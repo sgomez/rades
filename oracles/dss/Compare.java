@@ -1,0 +1,236 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 17+
+//DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
+//DEPS org.slf4j:slf4j-nop:2.0.17
+
+import eu.europa.esig.dss.cades.CAdESSignatureParameters;
+import eu.europa.esig.dss.cades.signature.CAdESService;
+import eu.europa.esig.dss.enumerations.DigestAlgorithm;
+import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
+import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.SignaturePackaging;
+import eu.europa.esig.dss.model.DSSDocument;
+import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.Policy;
+import eu.europa.esig.dss.model.SpDocSpecification;
+import eu.europa.esig.dss.model.ToBeSigned;
+import eu.europa.esig.dss.model.UserNotice;
+import eu.europa.esig.dss.model.x509.CertificateToken;
+import eu.europa.esig.dss.spi.DSSUtils;
+import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
+import eu.europa.esig.dss.token.Pkcs12SignatureToken;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore.PasswordProtection;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import org.bouncycastle.asn1.ASN1Encodable;
+import org.bouncycastle.asn1.ASN1Encoding;
+import org.bouncycastle.asn1.ASN1Primitive;
+import org.bouncycastle.asn1.ASN1Set;
+import org.bouncycastle.asn1.cms.Attribute;
+import org.bouncycastle.asn1.cms.ContentInfo;
+import org.bouncycastle.asn1.cms.SignedData;
+import org.bouncycastle.asn1.cms.SignerInfo;
+import org.bouncycastle.util.encoders.Hex;
+
+/** Signs the cases of `tests/dss_cades_bb.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
+public class Compare {
+    private static final long SIGNING_TIME = 1_792_584_000L;
+    private static final long YEAR_2050 = 2_524_608_000L;
+    private static final String POLICY_OID = "1.2.3.4.5.6";
+    private static final String POLICY_URL = "http://example.org/policy";
+
+    /** Field to the reason rades and DSS may differ in it. */
+    private static final Map<String, String> EXPECTED = Map.of(
+            "signedAttrs 1.2.840.113549.1.9.52", "rades adds cms-algorithm-protection (RFC 6211)");
+
+    private record Case(String name, byte[] content, boolean detached, SignatureAlgorithm algorithm,
+            Consumer<CAdESSignatureParameters> options) {}
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 2 && args.length != 3) {
+            System.err.println("usage: Compare <test PKI directory> <rades signatures> [directory for DSS' signatures]");
+            System.exit(2);
+        }
+        Path pki = Path.of(args[0]);
+        Path rades = Path.of(args[1]);
+        int unexpected = 0;
+        List<Case> cases = cases(rades);
+        for (Case c : cases) {
+            byte[] theirs = sign(pki, c);
+            if (args.length == 3) {
+                Files.write(Path.of(args[2]).resolve(c.name() + ".p7m"), theirs);
+            }
+            Map<String, String> dss = fields(theirs);
+            byte[] signature = Files.readAllBytes(rades.resolve(c.name() + ".p7m"));
+            Map<String, String> ours = fields(signature);
+            TreeSet<String> names = new TreeSet<>(dss.keySet());
+            names.addAll(ours.keySet());
+            int before = unexpected;
+            if (!Arrays.equals(signature, ASN1Primitive.fromByteArray(signature).getEncoded(ASN1Encoding.DER))) {
+                unexpected++;
+                System.out.println("NOT DER  " + c.name());
+            }
+            for (String field : names) {
+                String a = dss.getOrDefault(field, "absent");
+                String b = ours.getOrDefault(field, "absent");
+                if (!a.equals(b) && !EXPECTED.containsKey(field)) {
+                    unexpected++;
+                    System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+                }
+            }
+            if (before == unexpected) {
+                System.out.println("ok       " + c.name() + ": " + names.size() + " fields");
+            }
+        }
+        if (unexpected > 0) {
+            System.err.println(unexpected + " unexpected differences with DSS");
+            System.exit(1);
+        }
+        System.out.println("rades signs like DSS on " + cases.size() + " cases");
+    }
+
+    private static List<Case> cases(Path dir) throws Exception {
+        byte[] hello = Files.readAllBytes(dir.resolve("hello.txt"));
+        byte[] inner = Files.readAllBytes(dir.resolve("rsa-sha512.p7m"));
+        SignatureAlgorithm rsa = SignatureAlgorithm.RSA_SHA512;
+        Consumer<CAdESSignatureParameters> none = p -> {};
+        List<Case> cases = new ArrayList<>(List.of(
+                new Case("hints", hello, false, rsa, p -> {
+                    p.setContentHintsType("1.2.840.113549.1.7.1");
+                    p.setContentHintsDescription("text/plain");
+                    p.setContentIdentifierPrefix("TEST-PREFIX");
+                    p.setContentIdentifierSuffix("-TEST-SUFFIX");
+                }),
+                new Case("detached", hello, true, rsa, none),
+                new Case("detached-empty", new byte[0], true, rsa, none),
+                new Case("only-signer", hello, false, rsa, p -> {
+                    // `setCertificateChain` adds to the chain already set.
+                    p.getCertificateChain().clear();
+                    p.setCertificateChain(p.getSigningCertificate());
+                }),
+                new Case("after-2049", hello, false, rsa, p -> p.bLevel().setSigningDate(new Date(YEAR_2050 * 1000))),
+                new Case("nested-attached", inner, false, rsa, p -> p.setParallelSignature(false)),
+                new Case("nested-detached", inner, true, rsa, p -> p.setParallelSignature(false)),
+                new Case("policy-uri", hello, false, rsa,
+                        p -> p.bLevel().setSignaturePolicy(policy(DigestAlgorithm.SHA256, 32))),
+                new Case("policy-qualifiers", hello, false, rsa, p -> {
+                    Policy policy = policy(DigestAlgorithm.SHA1, 20);
+                    UserNotice notice = new UserNotice();
+                    notice.setOrganization("rades test");
+                    notice.setNoticeNumbers(1, 2, 3, 4);
+                    notice.setExplicitText("test notice");
+                    policy.setUserNotice(notice);
+                    SpDocSpecification specification = new SpDocSpecification();
+                    specification.setId(POLICY_OID);
+                    policy.setSpDocSpecification(specification);
+                    p.bLevel().setSignaturePolicy(policy);
+                })));
+        Map<String, EncryptionAlgorithm> schemes = Map.of(
+                "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA);
+        for (String scheme : new TreeSet<>(schemes.keySet())) {
+            for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
+                DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
+                cases.add(new Case(scheme + "-" + digest, hello, false,
+                        SignatureAlgorithm.getAlgorithm(schemes.get(scheme), algorithm), none));
+            }
+        }
+        return cases;
+    }
+
+    private static Policy policy(DigestAlgorithm algorithm, int length) {
+        Policy policy = new Policy();
+        policy.setId(POLICY_OID);
+        policy.setDigestAlgorithm(algorithm);
+        byte[] hash = new byte[length];
+        Arrays.fill(hash, (byte) 0x5a);
+        policy.setDigestValue(hash);
+        policy.setSpuri(POLICY_URL);
+        return policy;
+    }
+
+    private static byte[] sign(Path pki, Case c) throws Exception {
+        boolean ec = c.algorithm().getEncryptionAlgorithm() == EncryptionAlgorithm.ECDSA;
+        Path store = pki.resolve(ec ? "signer-ecdsa.p12" : "signer-rsa.p12");
+        try (Pkcs12SignatureToken token =
+                new Pkcs12SignatureToken(store.toFile(), new PasswordProtection("rades".toCharArray()))) {
+            DSSPrivateKeyEntry key = token.getKeys().get(0);
+            CertificateToken intermediate = DSSUtils.loadCertificate(pki.resolve("intermediate.crt").toFile());
+            CAdESSignatureParameters parameters = new CAdESSignatureParameters();
+            parameters.setSignatureLevel(SignatureLevel.CAdES_BASELINE_B);
+            parameters.setSignaturePackaging(c.detached() ? SignaturePackaging.DETACHED : SignaturePackaging.ENVELOPING);
+            parameters.setSigningCertificate(key.getCertificate());
+            parameters.setCertificateChain(key.getCertificate(), intermediate);
+            parameters.setDigestAlgorithm(c.algorithm().getDigestAlgorithm());
+            parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
+            parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            c.options().accept(parameters);
+            CAdESService service = new CAdESService(new CommonCertificateVerifier());
+            DSSDocument document = new InMemoryDocument(c.content());
+            ToBeSigned data = service.getDataToSign(document, parameters);
+            DSSDocument signed = service.signDocument(document, parameters, token.sign(data, c.algorithm(), key));
+            return DSSUtils.toByteArray(signed);
+        }
+    }
+
+    /** Every field of the signature but the value itself, which covers the attributes that differ. */
+    private static Map<String, String> fields(byte[] cms) throws Exception {
+        Map<String, String> fields = new TreeMap<>();
+        ContentInfo info = ContentInfo.getInstance(cms);
+        SignedData data = SignedData.getInstance(info.getContent());
+        fields.put("contentType", info.getContentType().getId());
+        fields.put("version", data.getVersion().toString());
+        fields.put("digestAlgorithms", hex(data.getDigestAlgorithms()));
+        fields.put("eContentType", data.getEncapContentInfo().getContentType().getId());
+        put(fields, "eContent", data.getEncapContentInfo().getContent());
+        members(fields, "certificate", data.getCertificates());
+        members(fields, "crl", data.getCRLs());
+        fields.put("signerInfos", String.valueOf(data.getSignerInfos().size()));
+        SignerInfo signer = SignerInfo.getInstance(data.getSignerInfos().getObjectAt(0));
+        fields.put("signer version", signer.getVersion().toString());
+        fields.put("signer sid", hex(signer.getSID()));
+        fields.put("signer digestAlgorithm", hex(signer.getDigestAlgorithm()));
+        fields.put("signer signatureAlgorithm", hex(signer.getDigestEncryptionAlgorithm()));
+        for (ASN1Encodable element : signer.getAuthenticatedAttributes()) {
+            Attribute attribute = Attribute.getInstance(element);
+            String previous = fields.put("signedAttrs " + attribute.getAttrType().getId(), hex(attribute.getAttrValues()));
+            if (previous != null) {
+                throw new IllegalStateException("repeated attribute " + attribute.getAttrType());
+            }
+        }
+        put(fields, "unsignedAttrs", signer.getUnauthenticatedAttributes());
+        return fields;
+    }
+
+    private static void members(Map<String, String> fields, String name, ASN1Set set) throws Exception {
+        if (set != null) {
+            for (ASN1Encodable element : set) {
+                fields.put(name + " " + Hex.toHexString(DSSUtils.digest(DigestAlgorithm.SHA256,
+                        element.toASN1Primitive().getEncoded(ASN1Encoding.DER))), "present");
+            }
+        }
+    }
+
+    private static void put(Map<String, String> fields, String name, ASN1Encodable value) throws Exception {
+        if (value != null) {
+            fields.put(name, hex(value));
+        }
+    }
+
+    private static String hex(ASN1Encodable value) throws Exception {
+        return Hex.toHexString(value.toASN1Primitive().getEncoded(ASN1Encoding.DER));
+    }
+}
