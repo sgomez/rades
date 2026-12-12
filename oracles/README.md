@@ -8,6 +8,8 @@ The seam is a directory of signatures with a `manifest.tsv`: one line per signat
 
 `dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL.
 
+`dss/Compare.java` signs the cases of `tests/dss_cades_bb.rs` with DSS, with the same key, time and options, and compares every field with rades' signature in `tests/dss`. It leaves out only the signature value. A difference fails unless `EXPECTED` gives its reason.
+
 ## AutoFirma
 
 `autofirma/AutoFirma.java` verifies with AutoFirma 1.8.2 (`es.gob.afirma:afirma-crypto-*`, on Maven Central). Its `verify` checks the signature's cryptography and the certificate's validity dates, not the chain, so DSS stays the validity oracle. It reads the same manifests: `TOTAL_PASSED` expects `OK`, `TOTAL_FAILED` expects `KO`, and the level column is DSS's. Any other indication is skipped, and so is a signature a manifest line `#autofirma-skip <file> <reason>` names: AutoFirma cannot judge it (SHA-3).
