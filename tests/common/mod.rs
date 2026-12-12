@@ -65,14 +65,9 @@ pub fn sign_ecdsa(signer: &str, data: &DataToSign) -> SignatureValue {
         ($curve:ident, $curve_type:ty, $hash:ty, $pem:expr) => {{
             use $curve::pkcs8::DecodePrivateKey;
             let secret = $curve::SecretKey::from_pkcs8_pem($pem).unwrap();
-            let digest = data.digest();
-            let mut z = $curve::FieldBytes::default();
-            let len = digest.len().min(z.len());
-            let start = z.len() - len;
-            z[start..].copy_from_slice(&digest[..len]);
             let (signature, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<$curve_type, $hash>(
                 &secret.to_nonzero_scalar(),
-                &z,
+                &data.digest(),
                 &[],
             );
             signature.to_der().as_bytes().to_vec()
