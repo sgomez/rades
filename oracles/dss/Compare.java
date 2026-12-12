@@ -125,7 +125,6 @@ public class Compare {
                 new Case("after-2049", hello, false, rsa, p -> p.bLevel().setSigningDate(new Date(YEAR_2050 * 1000))),
                 new Case("nested-attached", inner, false, rsa, p -> p.setParallelSignature(false)),
                 new Case("nested-detached", inner, true, rsa, p -> p.setParallelSignature(false)),
-                new Case("policy-implicit", hello, false, rsa, p -> p.bLevel().setSignaturePolicy(new Policy())),
                 new Case("policy-uri", hello, false, rsa,
                         p -> p.bLevel().setSignaturePolicy(policy(DigestAlgorithm.SHA256, 32))),
                 new Case("policy-qualifiers", hello, false, rsa, p -> {

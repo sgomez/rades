@@ -10,6 +10,8 @@ The seam is a directory of signatures with a `manifest.tsv`: one line per signat
 
 `dss/Compare.java` signs the cases of `tests/dss_cades_bb.rs` with DSS, with the same key, time and options, and compares every field with rades' signature in `tests/dss`. It leaves out only the signature value. A difference fails unless `EXPECTED` gives its reason.
 
+The comparison decodes both CMS structures and lists their fields: version, digest algorithms, encapsulated content, certificates, and per signer the identifier, algorithms and every signed and unsigned attribute. A field present on one side only counts as a difference. `EXPECTED` in `Compare.java` is the list of accepted differences, each with its reason; today only `signedAttrs 1.2.840.113549.1.9.52` (`cms-algorithm-protection`, which rades adds and DSS does not). To add a case, add its test in `tests/dss_cades_bb.rs`, its line in `tests/dss/manifest.tsv` and its `Case` in `Compare.java`; `RADES_BLESS=1` writes the golden vector.
+
 ## AutoFirma
 
 `autofirma/AutoFirma.java` verifies with AutoFirma 1.8.2 (`es.gob.afirma:afirma-crypto-*`, on Maven Central). Its `verify` checks the signature's cryptography and the certificate's validity dates, not the chain, so DSS stays the validity oracle. It reads the same manifests: `TOTAL_PASSED` expects `OK`, `TOTAL_FAILED` expects `KO`, and the level column is DSS's. Any other indication is skipped, and so is a signature a manifest line `#autofirma-skip <file> <reason>` names: AutoFirma cannot judge it (SHA-3).

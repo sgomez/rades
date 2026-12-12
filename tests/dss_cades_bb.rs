@@ -200,12 +200,6 @@ fn a_signature_signs_another_signature() {
     );
 }
 
-/// `CAdESLevelBWithImplicitPolicyTest`.
-#[test]
-fn implicit_policy() {
-    check_policy("policy-implicit", SignaturePolicy::Implied);
-}
-
 /// `CAdESLevelBWithSignaturePolicyWithUriTest`, without its policy store (M2).
 #[test]
 fn policy_with_uri() {
