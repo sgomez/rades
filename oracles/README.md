@@ -39,7 +39,11 @@ A manual step, since the checker is web upload only, with no API: closing a form
 3. Upload the signature. The CAdES checker takes only `.p7m` files. Upload only signatures made with `tests/pki`.
 4. Download the report zip. `CAdES-signature-1/docs/errorsandwarnings.html` lists errors and warnings; `fullreport.html` states whether the validation succeeded.
 
-A signature passes with no errors. The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.
+A signature passes with no errors.
+
+PAdES uses ETSI EN 319 142-1 v1.1.1, one profile for B-B and B-T. A run over one golden vector of `tests/pades` of each kind (the algorithms, the optional attributes, several signatures, an existing field, certification, a lock, and B-T by both routes) found no errors and no warnings. The checker crashes with a `NullPointerException` on `bb-content.pdf` when it computes the imprint of the content time stamp, a fault of the tool: DSS checks that imprint.
+
+ The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.
 
 In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
 
