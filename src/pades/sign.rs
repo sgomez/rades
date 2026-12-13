@@ -2,7 +2,7 @@
 
 use super::options::FieldChoice;
 use super::seed::Signature;
-use super::{Document, Options, certification, extensions, new_field, reference};
+use super::{Document, Options, certification, extensions, new_field, reference, stamp};
 use crate::cades::{self, Content, Profile};
 use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
@@ -123,25 +123,39 @@ impl Document<'_> {
         digest: DigestAlgorithm,
         options: &Options,
     ) -> Result<Revision, PdfError> {
-        let mut update = Update::new(&self.pdf)?;
+        let mut update = Update::new(&self.pdf)?.with_ivs(options.seed);
         let signature = update.new_id()?;
         let lock = match &options.field {
             FieldChoice::Existing(name) => {
+                self.check_may_fill()?;
                 let seed = Signature {
                     digest,
                     reason: options.reason.as_deref(),
                     certification: options.certification,
                 };
-                self.sign_existing(&mut update, name, signature, &seed)?
+                let lock = self.sign_existing(&mut update, name, signature, &seed)?;
+                if let Some(stamp) = &options.stamp {
+                    self.check_copies(stamp.places.len())?;
+                    let id = self.named_field(name)?.object();
+                    let id = id.ok_or_else(|| PdfError::DirectField(name.clone()))?;
+                    stamp::stamp_existing(&mut update, &self.pdf.reader(), id, stamp)?;
+                }
+                lock
             }
             choice => {
                 let given = match choice {
                     FieldChoice::New(name) => Some(name.as_str()),
                     _ => None,
                 };
+                self.check_may_create_field()?;
                 let name = new_field::name(self, given)?;
                 self.check_locks(&name)?;
-                new_field::add(&mut update, &name, signature)?;
+                if let Some(stamp) = &options.stamp {
+                    self.check_copies(stamp.places.len().saturating_sub(1))?;
+                    stamp::add_field(&mut update, &name, signature, stamp)?;
+                } else {
+                    new_field::add(&mut update, &name, signature)?;
+                }
                 None
             }
         };

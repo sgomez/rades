@@ -76,7 +76,8 @@ impl Document<'_> {
         let cms = cades::add_signature_time_stamp(target.cms, &SignerPath::signer(0), token)?;
         let pdf = Revision::signed(&self.pdf, target.space).fill(&cms)?;
         // A later revision may have written the signature again, so the space is not in use.
-        let stamped = Document::open(&pdf)?;
+        let password = self.pdf.crypt.as_ref().map(|crypt| crypt.password.as_str());
+        let stamped = Document::read(&pdf, password)?;
         let signature = stamped.named_field(field)?.signature();
         if !signature.is_some_and(|signature| signature.contents().starts_with(&cms)) {
             return Err(PdfError::InvalidEntry("/Contents").into());
@@ -86,6 +87,7 @@ impl Document<'_> {
 
     fn time_stamp_target(&self, name: &str) -> Result<Target<'_>, Error> {
         let field = self.named_field(name)?;
+        self.check_may_fill()?;
         let not_signed = || PdfError::FieldNotSigned(name.to_owned());
         let signature = field.signature().ok_or_else(not_signed)?;
         match signature.content() {

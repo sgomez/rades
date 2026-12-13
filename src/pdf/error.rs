@@ -27,8 +27,20 @@ pub enum PdfError {
         /// The offset of that section.
         offset: u64,
     },
-    /// The file is encrypted.
-    Encrypted,
+    /// The file is encrypted and does not open without a password.
+    PasswordNeeded,
+    /// The password is neither the user's nor the owner's.
+    WrongPassword,
+    /// The permissions of the PDF do not allow this without the owner's password.
+    NotPermitted(&'static str),
+    /// The file is encrypted in a way rades does not read.
+    UnsupportedEncryption(String),
+    /// Signing an encrypted PDF takes a seed for its initialization vectors.
+    SeedNeeded,
+    /// The rubric is not a JPEG that a PDF can hold.
+    UnsupportedImage(&'static str),
+    /// A stamp has no place, repeats a page or names one that the PDF does not have.
+    InvalidPlace(usize),
     /// The bytes at an offset are not what the syntax asks for.
     Syntax {
         /// Where.
@@ -135,7 +147,13 @@ impl fmt::Display for PdfError {
                 f,
                 "cross-reference sections come back to the one at offset {offset}"
             ),
-            Self::Encrypted => f.write_str("pdf is encrypted"),
+            Self::PasswordNeeded => f.write_str("pdf is encrypted and needs a password"),
+            Self::WrongPassword => f.write_str("password does not open the pdf"),
+            Self::NotPermitted(what) => write!(f, "permissions of the pdf do not allow {what}"),
+            Self::UnsupportedEncryption(what) => write!(f, "encryption is not supported: {what}"),
+            Self::SeedNeeded => f.write_str("signing an encrypted pdf needs a random seed"),
+            Self::UnsupportedImage(what) => write!(f, "image is not supported: {what}"),
+            Self::InvalidPlace(page) => write!(f, "stamp cannot go on page {page}"),
             Self::Syntax { offset, expected } => {
                 write!(f, "expected {expected} at offset {offset}")
             }

@@ -44,7 +44,10 @@ impl Document<'_> {
         if !signatures.any(is_filled_signature) {
             return Err(PdfError::NoSignature.into());
         }
-        let mut update = crate::pdf::Update::new(&self.pdf)?;
+        self.check_may_create_field()?;
+        let mut seed = [0; 32];
+        rng.fill_bytes(&mut seed);
+        let mut update = crate::pdf::Update::new(&self.pdf)?.with_ivs(Some(seed));
         let stamp = update.new_id()?;
         let name = new_field::name(self, None)?;
         new_field::add(&mut update, &name, stamp)?;

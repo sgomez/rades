@@ -1,6 +1,6 @@
 //! What a signer may ask for beyond the signature algorithm and time.
 
-use super::CertificationLevel;
+use super::{CertificationLevel, Stamp};
 use crate::Certificate;
 use crate::cades::{self, Certificates};
 use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
@@ -29,6 +29,8 @@ pub struct Options {
     pub(super) has_policy_or_commitment: bool,
     pub(super) time_stamp_allowance: usize,
     pub(super) certification: Option<CertificationLevel>,
+    pub(super) stamp: Option<Stamp>,
+    pub(super) seed: Option<[u8; 32]>,
 }
 
 impl Options {
@@ -51,6 +53,21 @@ impl Options {
     #[must_use]
     pub fn field(mut self, full_name: impl Into<String>) -> Self {
         self.field = FieldChoice::Existing(full_name.into());
+        self
+    }
+
+    /// Makes the signature visible: in the first place of the stamp if the field is new, and in the
+    /// box it already has if it exists.
+    #[must_use]
+    pub fn stamp(mut self, stamp: Stamp) -> Self {
+        self.stamp = Some(stamp);
+        self
+    }
+
+    /// Random bytes for the initialization vectors, which an encrypted PDF needs.
+    #[must_use]
+    pub fn seed(mut self, random: [u8; 32]) -> Self {
+        self.seed = Some(random);
         self
     }
 

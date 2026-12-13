@@ -24,6 +24,12 @@ pub(crate) fn decode_text(bytes: &[u8]) -> String {
     bytes.iter().map(|b| decode_byte(*b)).collect()
 }
 
+/// `text` in `PDFDocEncoding`, as passwords are up to revision 4; none if it lacks a character.
+pub(super) fn encode_pdf_doc(text: &str) -> Option<Vec<u8>> {
+    let byte = |c| (0..=u8::MAX).find(|byte| decode_byte(*byte) == c);
+    text.chars().map(byte).collect()
+}
+
 /// ASCII as it is, which reads the same in `PDFDocEncoding`, and anything else as UTF-16.
 pub(crate) fn encode_text(text: &str) -> Vec<u8> {
     if text.bytes().all(|b| matches!(b, b' '..=b'~')) {

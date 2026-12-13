@@ -12,7 +12,7 @@ use super::parser::Parser;
 use super::reader::Reader;
 use super::write::hex;
 use super::xref::{MAX_OBJECT, Section};
-use super::{Pdf, PdfError, pages};
+use super::{Ivs, Pdf, PdfError, pages};
 use crate::DigestAlgorithm;
 
 /// The widest `/ByteRange` of a file whose offsets fit a cross-reference table.
@@ -42,6 +42,7 @@ pub(crate) struct Update<'p> {
     reader: Reader<'p>,
     objects: BTreeMap<u32, (u16, Object)>,
     next: u64,
+    ivs: Option<Ivs>,
 }
 
 /// A PDF whose last revision has reserved space to fill.
@@ -65,7 +66,25 @@ impl<'p> Update<'p> {
             reader: pdf.reader(),
             objects: BTreeMap::new(),
             next: free.max(size),
+            ivs: None,
         })
+    }
+
+    /// Where the initialization vectors come from, which an encrypted PDF needs.
+    pub(crate) fn with_ivs(mut self, seed: Option<[u8; 32]>) -> Self {
+        self.ivs = seed.map(Ivs::new);
+        self
+    }
+
+    /// `object` as the revision has it: encrypted if the PDF is.
+    fn written(&mut self, id: Id, object: Object) -> Result<Object, PdfError> {
+        match &self.pdf.crypt {
+            None => Ok(object),
+            Some(crypt) => {
+                let ivs = self.ivs.as_mut().ok_or(PdfError::SeedNeeded)?;
+                crypt.encrypt(object, id, ivs)
+            }
+        }
     }
 
     /// The number of a new object.
@@ -167,8 +186,36 @@ impl<'p> Update<'p> {
         }
     }
 
+    pub(crate) fn pages(&self) -> Result<Vec<pages::Page>, PdfError> {
+        pages::all(&self.reader, &self.pdf.catalog)
+    }
+
     pub(crate) fn first_page(&self) -> Result<(Id, Dict), PdfError> {
         pages::first(&self.reader, &self.pdf.catalog)
+    }
+
+    /// The whole PDF with a revision that has no signature.
+    pub(crate) fn finish(mut self) -> Result<Vec<u8>, PdfError> {
+        let mut added = Vec::new();
+        let offsets = self.write_objects(&mut added)?;
+        self.write_section(offsets, &mut added)?;
+        Ok([self.pdf.bytes, &added].concat())
+    }
+
+    fn write_objects(&mut self, added: &mut Vec<u8>) -> Result<Offsets, PdfError> {
+        let start = self.pdf.bytes.len();
+        if !self.pdf.bytes.ends_with(b"\n") {
+            added.push(b'\n');
+        }
+        let mut offsets = Offsets::new();
+        for (number, (generation, object)) in std::mem::take(&mut self.objects) {
+            let object = self.written((number, generation), object)?;
+            offsets.insert(number, (start + added.len(), generation));
+            added.extend(format!("{number} {generation} obj\n").bytes());
+            object.write(added);
+            added.extend(b"\nendobj\n");
+        }
+        Ok(offsets)
     }
 
     /// Lays out the revision, with the signature `dict` as the object `id` and `reserved` bytes of
@@ -184,19 +231,12 @@ impl<'p> Update<'p> {
         let digits = reserved.checked_mul(2).filter(fits);
         let digits = digits.ok_or(PdfError::Limit("the size of the file"))?;
         let mut added = Vec::new();
-        if !self.pdf.bytes.ends_with(b"\n") {
-            added.push(b'\n');
-        }
-        let mut offsets = Offsets::new();
-        for (number, (generation, object)) in &self.objects {
-            offsets.insert(*number, (start + added.len(), *generation));
-            added.extend(format!("{number} {generation} obj\n").bytes());
-            object.write(&mut added);
-            added.extend(b"\nendobj\n");
-        }
+        let mut offsets = self.write_objects(&mut added)?;
         offsets.insert(id.0, (start + added.len(), id.1));
         added.extend(format!("{} {} obj\n<<", id.0, id.1).bytes());
-        dict.write_entries(&mut added);
+        if let Object::Dict(dict) = self.written(id, Object::Dict(dict.clone()))? {
+            dict.write_entries(&mut added);
+        }
         added.extend(b" /ByteRange ");
         let byte_range = start + added.len();
         added.resize(added.len() + BYTE_RANGE_LEN, b' ');

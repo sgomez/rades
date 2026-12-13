@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::budget::Budget;
+use super::crypt::Crypt;
 use super::object::{Dict, Id, Object};
 use super::object_stream::ObjectStream;
 use super::parser::Parser;
@@ -21,10 +22,11 @@ pub(crate) struct Pdf<'a> {
     pub(super) section: Section,
     pub(crate) catalog: Dict,
     pub(crate) version: PdfVersion,
+    pub(crate) crypt: Option<Crypt>,
 }
 
 impl<'a> Pdf<'a> {
-    pub(crate) fn open(bytes: &'a [u8]) -> Result<Self, PdfError> {
+    pub(crate) fn open(bytes: &'a [u8], password: Option<&str>) -> Result<Self, PdfError> {
         let version = bytes.strip_prefix(b"%PDF-").and_then(|rest| rest.get(..3));
         let version = version
             .and_then(PdfVersion::parse)
@@ -39,7 +41,9 @@ impl<'a> Pdf<'a> {
             section,
             catalog: Dict::default(),
             version,
+            crypt: None,
         };
+        pdf.crypt = Crypt::open(&pdf, password)?;
         let root = pdf.trailer.get("Root")?;
         let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
         let catalog_type = Object::Name(b"Catalog".to_vec());
@@ -98,7 +102,10 @@ impl Reader<'_> {
         let object = parse(&mut parser, id, generation);
         // An error costs too: that of a lock does not stop the PDF from opening.
         self.budget.spend(parser.scanned(offset))?;
-        object
+        match &self.pdf.crypt {
+            Some(crypt) => crypt.decrypt(object?, id),
+            None => object,
+        }
     }
 
     fn object_stream(&self, number: u32) -> Result<Rc<ObjectStream>, PdfError> {
@@ -120,7 +127,11 @@ impl Reader<'_> {
             Some(_) => Err(PdfError::InvalidEntry(entry)),
         };
         let (count, first) = (int("/N")?, int("/First")?);
-        let plain = stream::decode(&dict, data, &self.budget)?;
+        let data = match &self.pdf.crypt {
+            Some(crypt) => Cow::Owned(crypt.decrypt_stream(data, (number, generation))?),
+            None => Cow::Borrowed(data),
+        };
+        let plain = stream::decode(&dict, &data, &self.budget)?;
         let stream = Rc::new(ObjectStream::new(number, plain, count, first)?);
         self.streams.borrow_mut().insert(number, Rc::clone(&stream));
         Ok(stream)

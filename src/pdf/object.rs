@@ -18,6 +18,8 @@ pub(crate) enum Object {
     Array(Vec<Object>),
     Dict(Dict),
     Ref(Id),
+    /// Only written: reading a stream gives its dictionary.
+    Stream(Dict, Vec<u8>),
 }
 
 /// A dictionary without its null entries, which mean the same as no entry.
@@ -65,12 +67,38 @@ impl Dict {
         entries.map(|(key, value)| key.len() + value.size()).sum()
     }
 
+    pub(super) fn into_entries(self) -> impl Iterator<Item = (Vec<u8>, Object)> {
+        self.0.into_iter()
+    }
+
     pub(super) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
         self.0.iter()
     }
 }
 
 impl Object {
+    pub(crate) fn number(&self) -> Option<f64> {
+        match self {
+            #[allow(clippy::cast_precision_loss)]
+            Self::Int(value) => Some(*value as f64),
+            Self::Real(written) => std::str::from_utf8(written).ok()?.parse().ok(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn numbers(numbers: &[f64]) -> Self {
+        let real = |number: &f64| {
+            let text = format!("{number:.4}");
+            let text = text.trim_end_matches('0').trim_end_matches('.');
+            Self::Real(text.as_bytes().to_vec())
+        };
+        Self::Array(numbers.iter().map(real).collect())
+    }
+
+    pub(crate) fn rectangle(corners: [f64; 4]) -> Self {
+        Self::numbers(&corners)
+    }
+
     pub(crate) fn name(name: &str) -> Self {
         Self::Name(name.as_bytes().to_vec())
     }
@@ -81,6 +109,7 @@ impl Object {
             Self::Real(bytes) | Self::Str(bytes) | Self::Name(bytes) => bytes.len(),
             Self::Array(items) => items.iter().map(Self::size).sum(),
             Self::Dict(dict) => dict.size(),
+            Self::Stream(dict, data) => dict.size() + data.len(),
         };
         size_of::<Self>() + held
     }

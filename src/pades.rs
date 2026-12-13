@@ -10,10 +10,12 @@ mod fields;
 mod lock;
 mod new_field;
 mod options;
+mod permission;
 mod reference;
 mod seed;
 mod sign;
 mod signature_time_stamp;
+mod stamp;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
@@ -22,6 +24,7 @@ pub use document_time_stamp::PendingDocumentTimeStamp;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
 pub use sign::PendingSignature;
+pub use stamp::{Place, Stamp, StampWarning};
 
 use std::collections::HashSet;
 
@@ -50,7 +53,19 @@ impl<'a> Document<'a> {
     /// # Errors
     /// [`Error::Pdf`] if the file is damaged, encrypted or hostile.
     pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
-        let pdf = Pdf::open(bytes)?;
+        Self::read(bytes, None)
+    }
+
+    /// [`Document::open`] for an encrypted PDF, with the password of its user or of its owner.
+    ///
+    /// # Errors
+    /// Those of [`Document::open`], and [`PdfError::WrongPassword`].
+    pub fn open_with_password(bytes: &'a [u8], password: &str) -> Result<Self, Error> {
+        Self::read(bytes, Some(password))
+    }
+
+    pub(crate) fn read(bytes: &'a [u8], password: Option<&str>) -> Result<Self, Error> {
+        let pdf = Pdf::open(bytes, password)?;
         let form = fields::read(&pdf)?;
         let reader = pdf.reader();
         let in_perms = certification::of_catalog(&reader, &pdf.catalog)?;

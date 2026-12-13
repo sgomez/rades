@@ -331,19 +331,13 @@ fn a_string_that_never_ends_is_an_error() {
 }
 
 #[test]
-fn an_encrypted_pdf_is_told_before_reading_any_object() {
-    let encrypted = |pdf: PdfBuilder| pdf.table("/Root 9 0 R /Encrypt 8 0 R");
+fn an_encryption_that_is_missing_or_unknown_is_refused() {
     let plain = PdfBuilder::new("1.7").object(1, "<< /Type /Catalog >>");
-    for pdf in [
-        encrypted(plain.clone()),
-        encrypted(plain.clone()).object(2, "1").table("/Root 1 0 R"),
-        plain.clone().table("/Root 1 0 R /Encrypt << >> /XRefStm 9"),
-    ] {
-        assert_eq!(error(&pdf.build()), PdfError::Encrypted);
-    }
-    let stream =
-        "<< /Type /XRef /Size 3 /W [1 2 1] /Encrypt 8 0 R /Length 0 >> stream\n\nendstream";
-    assert_eq!(error(&xref_stream(stream)), PdfError::Encrypted);
+    let missing = plain.clone().table("/Root 1 0 R /Encrypt 8 0 R");
+    assert_eq!(error(&missing.build()), PdfError::InvalidEntry("/Encrypt"));
+    let unknown = plain.table("/Root 1 0 R /Encrypt << /Filter /Other >>");
+    let expected = PdfError::UnsupportedEncryption("its security handler".to_owned());
+    assert_eq!(error(&unknown.build()), expected);
 }
 
 /// A PDF whose only cross-reference section is object 2.
