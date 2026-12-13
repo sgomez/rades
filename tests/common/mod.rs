@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod cms;
+pub mod pdf;
 pub mod tsa;
 
 use std::path::PathBuf;

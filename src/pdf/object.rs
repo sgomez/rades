@@ -1,0 +1,41 @@
+//! PDF objects (ISO 32000-1, section 7.3).
+
+use super::PdfError;
+
+/// An object number and its generation.
+pub(crate) type Id = (u32, u16);
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Object {
+    Null,
+    Bool,
+    Int(i64),
+    Real,
+    /// The bytes a string stands for, not how it is written.
+    Str(Vec<u8>),
+    Name(Vec<u8>),
+    Array(Vec<Object>),
+    Dict(Dict),
+    Ref(Id),
+}
+
+/// A dictionary without its null entries, which mean the same as no entry.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Dict(Vec<(Vec<u8>, Object)>);
+
+impl Dict {
+    pub(super) fn new(mut entries: Vec<(Vec<u8>, Object)>) -> Self {
+        entries.retain(|(_, value)| *value != Object::Null);
+        Self(entries)
+    }
+
+    /// The value of `key`; an error if it has two, since readers disagree on which one counts.
+    pub(crate) fn get(&self, key: &str) -> Result<Option<&Object>, PdfError> {
+        let mut values = self.0.iter().filter(|(k, _)| k == key.as_bytes());
+        let value = values.next().map(|(_, value)| value);
+        if values.next().is_some() {
+            return Err(PdfError::RepeatedKey(format!("/{key}")));
+        }
+        Ok(value)
+    }
+}
