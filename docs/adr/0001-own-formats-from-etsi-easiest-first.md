@@ -13,4 +13,5 @@ Building on the existing Rust AdES crates (`underskrift`, `bergshamra`, `tsp-ltv
 - DSS validates every format in the CI. It is Java, but only in the tests, never in the crate.
 - DSS proves that what we generate is valid, not that a format is complete. Completeness is a matrix of the ETSI baseline requirements (EN 319 122, 132, 142, 162; TS 119 182-1) and their test specifications, each row pointing at its test.
 - Deflate counts as a primitive (2026-12-13): reading a PDF needs it, it is a generic algorithm like a hash, and RustCrypto has none. It comes from `miniz_oxide`, only to decompress; the PNG predictors are part of PDF and are ours.
+- Symmetric ciphers are primitives too (2026-12-13): signing an encrypted PDF needs AES and, to open most of them, RC4 and MD5. They come from RustCrypto, and RC4 and MD5 stay in one private module that serves nothing else.
 - A third-party crate in the format layers needs a new ADR that supersedes this one.

@@ -58,6 +58,13 @@ _Avoid_: signature box
 The gap a revision leaves for its signature or token. It is fixed before signing and cannot grow.
 _Avoid_: placeholder, padding
 
+**Certification**:
+The first signature of a PDF when it also states which later changes are allowed.
+_Avoid_: author signature, DocMDP signature
+
+**Field lock**:
+The form fields that may not change once a given signature field is signed.
+
 **Visible signature**:
 A signature that shows a stamp on one or more pages. It is still one signature, however many pages show it.
 
