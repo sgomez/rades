@@ -2,7 +2,7 @@
 
 use super::options::FieldChoice;
 use super::seed::Signature;
-use super::{Document, Options, extensions, new_field};
+use super::{Document, Options, certification, extensions, new_field};
 use crate::cades::{self, Content, Profile};
 use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
@@ -29,12 +29,19 @@ impl Document<'_> {
     /// `/ESIC`; the version is never raised. A PDF 2.0 file is signed under the 1.7 rules, and no
     /// level is claimed for it.
     ///
+    /// [`Options::certify`] makes it the certification of the PDF. One that the PDF already has is
+    /// respected, wherever it is: in `/Perms` or in the `/Reference` of any signature.
+    ///
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
+    /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
+    ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
+    ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
+    ///   a signature or a document time stamp.
     /// - [`Error::Pdf`] with [`PdfError::FieldNameInUse`] or [`PdfError::InvalidFieldName`] if the
     ///   field cannot take the name given, with [`PdfError::FieldNotFound`],
     ///   [`PdfError::NotASignatureField`] or [`PdfError::FieldAlreadySigned`] if the field to sign
@@ -52,6 +59,7 @@ impl Document<'_> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
+        self.check_certification(options.certification)?;
         let digest_algorithm = algorithm.digest_algorithm();
         let cms = |digest: &[u8]| {
             let content = Content::Digest {
@@ -118,6 +126,9 @@ impl Document<'_> {
             if let Some(text) = text {
                 dict.set(key, Object::Str(encode_text(text)));
             }
+        }
+        if let Some(level) = options.certification {
+            certification::add(&mut update, signature, &mut dict, level)?;
         }
         update.reserve(signature, &dict, reserved)
     }

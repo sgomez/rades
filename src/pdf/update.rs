@@ -119,12 +119,47 @@ impl<'p> Update<'p> {
         Ok(())
     }
 
-    pub(crate) fn catalog(&self) -> Result<(Id, Dict), PdfError> {
+    fn catalog(&self) -> Result<(Id, Dict), PdfError> {
         let root = self.pdf.trailer.get("Root")?;
         let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
-        let (id, _) = self.reader.locate(root)?;
-        let id = id.ok_or(PdfError::InvalidEntry("/Root"))?;
-        Ok((id, self.pdf.catalog.clone()))
+        match self.locate(root)? {
+            (Some(id), Object::Dict(catalog)) => Ok((id, catalog)),
+            _ => Err(PdfError::InvalidEntry("/Root")),
+        }
+    }
+
+    /// The dictionary in an entry such as `/AcroForm` of the catalog; empty if there is none.
+    pub(crate) fn catalog_dict(&self, entry: &'static str) -> Result<Dict, PdfError> {
+        Ok(self.locate_in_catalog(entry)?.1)
+    }
+
+    /// Puts back what [`Update::catalog_dict`] gave: in the catalog, or in the object of its own
+    /// that it was.
+    pub(crate) fn set_catalog_dict(
+        &mut self,
+        entry: &'static str,
+        dict: Dict,
+    ) -> Result<(), PdfError> {
+        if let (Some(id), _) = self.locate_in_catalog(entry)? {
+            self.put(id, Object::Dict(dict));
+            return Ok(());
+        }
+        let (id, mut catalog) = self.catalog()?;
+        catalog.set(entry.trim_start_matches('/'), Object::Dict(dict));
+        self.put(id, Object::Dict(catalog));
+        Ok(())
+    }
+
+    fn locate_in_catalog(&self, entry: &'static str) -> Result<(Option<Id>, Dict), PdfError> {
+        let (_, catalog) = self.catalog()?;
+        let Some(value) = catalog.get(entry.trim_start_matches('/'))? else {
+            return Ok((None, Dict::default()));
+        };
+        match self.locate(value)? {
+            (_, Object::Null) => Ok((None, Dict::default())),
+            (id, Object::Dict(dict)) => Ok((id, dict)),
+            _ => Err(PdfError::InvalidEntry(entry)),
+        }
     }
 
     pub(crate) fn first_page(&self) -> Result<(Id, Dict), PdfError> {

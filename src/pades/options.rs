@@ -1,5 +1,6 @@
 //! What a signer may ask for beyond the signature algorithm and time.
 
+use super::CertificationLevel;
 use crate::Certificate;
 use crate::cades::{self, Certificates};
 use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
@@ -26,6 +27,7 @@ pub struct Options {
     pub(super) contact_info: Option<String>,
     pub(super) name: Option<String>,
     pub(super) has_policy_or_commitment: bool,
+    pub(super) certification: Option<CertificationLevel>,
 }
 
 impl Options {
@@ -43,6 +45,16 @@ impl Options {
     #[must_use]
     pub fn field(mut self, full_name: impl Into<String>) -> Self {
         self.field = FieldChoice::Existing(full_name.into());
+        self
+    }
+
+    /// Certifies the PDF: the signature, which has to be its first, states what may change later.
+    ///
+    /// Phase 1 refuses a PDF with a signature or a document time stamp, and
+    /// [`CertificationLevel::Unknown`].
+    #[must_use]
+    pub fn certify(mut self, level: CertificationLevel) -> Self {
+        self.certification = Some(level);
         self
     }
 
