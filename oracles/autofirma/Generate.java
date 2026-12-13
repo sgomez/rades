@@ -53,7 +53,7 @@ public class Generate {
         write(out, "countersign-ecdsa-by-rsa.p7s", countersigned, null);
     }
 
-    private static Signer load(Path pki, String name, String algorithm) throws Exception {
+    static Signer load(Path pki, String name, String algorithm) throws Exception {
         KeyStore store = KeyStore.getInstance("PKCS12");
         try (InputStream in = Files.newInputStream(pki.resolve(name + ".p12"))) {
             store.load(in, PASSWORD);

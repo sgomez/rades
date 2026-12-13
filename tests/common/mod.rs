@@ -2,6 +2,10 @@
 #![allow(dead_code)]
 
 pub mod cms;
+pub mod deflate;
+pub mod foreign;
+pub mod pades;
+pub mod pdf;
 pub mod tsa;
 
 use std::path::PathBuf;
@@ -116,6 +120,14 @@ pub fn sign_rsa_pss(signer: &str, data: &DataToSign) -> SignatureValue {
     };
     let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(0);
     SignatureValue::new(key.sign_with_rng(&mut rng, scheme, &data.digest()).unwrap())
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    })
 }
 
 /// Compares with the committed file; `RADES_BLESS=1` rewrites it instead.

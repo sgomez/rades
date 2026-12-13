@@ -402,9 +402,9 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-16 XAdES-B-LTA (`ArchiveTimeStamp` v1.4.1, not-distributed and distributed cases) — EN 319 132-1 §5.5.2
 - [ ] F-17 XAdES `RenewedDigestsV2` — EN 319 132-1 §5.5.3
 - [ ] F-18 XAdES-E-BES / E-EPES / E-T / E-A and E-C / E-X / E-X-Long / E-X-L — EN 319 132-2
-- [ ] F-19 PAdES-B-B (`ETSI.CAdES.detached`, `/M`, no `signing-time`) — EN 319 142-1 §6.3
-- [ ] F-20 PAdES-B-T via signature TST — EN 319 142-1 §6.3 (n)
-- [ ] F-21 PAdES-B-T via document time stamp — EN 319 142-1 §5.4.3, (n)
+- [x] F-19 PAdES-B-B (`ETSI.CAdES.detached`, `/M`, no `signing-time`) — EN 319 142-1 §6.3
+- [x] F-20 PAdES-B-T via signature TST — EN 319 142-1 §6.3 (n)
+- [x] F-21 PAdES-B-T via document time stamp — EN 319 142-1 §5.4.3, (n)
 - [ ] F-22 PAdES-B-LT (DSS; optional VRI) — EN 319 142-1 §5.4.2, §6.3
 - [ ] F-23 PAdES-B-LTA (DocTimeStamp `ETSI.RFC3161`) — EN 319 142-1 §5.4.3, §6.3
 - [ ] F-24 PAdES on PDF 2.0 (ISO 32000-2) — draft EN 319 142-1 V1.3.0 §4.1, §5.6.2–5.6.3
@@ -435,7 +435,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-49 CB-AdES (CBOR/COSE) baseline — TS 119 152-1 (new, 2026-03)
 - [ ] F-50 FacturaE (XAdES-EPES enveloped, policy v3.1/3.0, roles) — FacturaE policy v3.1 §1
 - [ ] F-51 FacturaE long-term (XAdES-X-L) — FacturaE policy v3.1 §2
-- [ ] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES is done (M2); XAdES and PAdES come in M11 and M7
+- [ ] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES (M2) and PAdES (M7) are done; XAdES comes in M11
 - [x] F-53 Bare CMS/PKCS#7 and raw PKCS#1 (`NONE`) as in AutoFirma — AutoFirma `AOSignConstants`
 
 ### Legacy forms (validation and augmentation)
@@ -455,24 +455,24 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] O-02 CAdES co-sign (parallel SignerInfo) — EN 319 122-1 §4.4
 - [ ] O-03 XAdES co-sign (sibling signatures) — EN 319 162-1 §4.3.3.2
 - [ ] O-04 JAdES co-sign (general JSON) — RFC 7515 §7.2
-- [ ] O-05 PAdES additional signature (new field, incremental update) — EN 319 142-1 §4.1(a)
+- [x] O-05 PAdES additional signature (new field, incremental update) — EN 319 142-1 §4.1(a)
 - [ ] O-06 ASiC co-sign (more signatures in -S, more signature files in -E) — EN 319 162-1 §4.3–4.4
 - [x] O-07 CAdES countersignature (recursive; of any signatures the caller picks from the signer tree) — EN 319 122-1 §5.2.7
 - [ ] O-08 XAdES enveloped countersignature (`CounterSignature`) — EN 319 132-1 §5.2.7.2
 - [ ] O-09 XAdES detached countersignature (`ds:Reference/@Type`) — EN 319 132-1 §5.2.7.1
 - [ ] O-10 JAdES `cSig` — TS 119 182-1 §5.3.2
-- [ ] O-11 Augment B-B→B-T (all formats; done only for CAdES) — EN 319 102-1 §4.3.3
+- [ ] O-11 Augment B-B→B-T (all formats; done for CAdES and PAdES) — EN 319 102-1 §4.3.3
 - [ ] O-12 Augment →B-LT (all formats) — EN 319 102-1 §4.3.4
 - [ ] O-13 Augment →B-LTA (all formats) — EN 319 102-1 §4.3.5
 - [ ] O-14 Archive time stamp renewal (repeatable) — EN 319 122-1 (s); 132-1 (aa); 182-1 (m); 142-1 §5.4.1
 - [ ] O-15 Preserve the DSS contents of earlier revisions on PDF update — EN 319 142-1 §5.4.1
-- [ ] O-16 PDF certification signature with DocMDP P=1/2/3 — EN 319 142-1 §5.4.2.3 note; ISO 32000-1 §12.8.2.2
-- [ ] O-17 PDF approval signature; DocMDP checks before signing a certified PDF — ISO 32000-1 §12.8.2.2
+- [x] O-16 PDF certification signature with DocMDP P=1/2/3 — EN 319 142-1 §5.4.2.3 note; ISO 32000-1 §12.8.2.2
+- [x] O-17 PDF approval signature; DocMDP checks before signing a certified PDF — ISO 32000-1 §12.8.2.2
 - [ ] O-18 PDF visible signature appearance (rubric image, text, page, position, rotation) — ISO 32000-1 §12.7.4.5 (UNVERIFIED); AutoFirma `PdfExtraParams`
-- [ ] O-19 PDF invisible signature — ISO 32000-1 (UNVERIFIED clause)
-- [ ] O-20 Reserved `/Contents` size for later time stamps — EN 319 142-1 Table 1 (q)
+- [x] O-19 PDF invisible signature — ISO 32000-1 (UNVERIFIED clause)
+- [x] O-20 Reserved `/Contents` size for later time stamps — EN 319 142-1 Table 1 (q)
 - [ ] O-21 PDF encryption applied before signing (encrypted PDFs, owner and user passwords) — EN 319 142-1 §5.5
-- [ ] O-22 PDF extensions dictionary `/ESIC` (1.7 only) — EN 319 142-1 §5.6
+- [x] O-22 PDF extensions dictionary `/ESIC` (1.7 only) — EN 319 142-1 §5.6
 - [ ] O-23 Batch signing (one key, many documents) — AutoFirma batch modules
 - [ ] O-24 Shadow-attack and form-modification checks before co-signing a PDF — AutoFirma `PdfExtraParams`
 
@@ -500,10 +500,10 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-20 C14N 1.0, C14N 1.1, Exclusive C14N (± comments) — EN 319 132-1 (d)
 - [ ] B-21 Transforms: enveloped-signature, base64, XPath, XPath Filter 2.0, XSLT, OOXML relationship — EN 319 132-1 (g)
 - [ ] B-22 XML algorithm URIs — RFC 6931, RFC 9231; TS 119 312 §10.3
-- [ ] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
-- [ ] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
+- [x] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
+- [x] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
 - [ ] B-25 PDF DSS and VRI dictionaries — EN 319 142-1 §5.4.2
-- [ ] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3
+- [x] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3
 - [ ] B-27 PDF hash and curve extensions (SHA-3, EdDSA, Brainpool) — ISO/TS 32001, ISO/TS 32002
 - [ ] B-28 PDF/A awareness when signing — EN 319 142-2 A.6–A.7
 - [ ] B-29 JWS compact and JSON serializations — RFC 7515
@@ -577,8 +577,8 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] C-04 CAdES extended conformance assertions — TS 119 124-5
 - [ ] C-05 XAdES interop (baseline, extended) — TS 119 134-2, -3
 - [ ] C-06 XAdES conformance (baseline, extended) — TS 119 134-4, -5 (V2.1.1)
-- [ ] C-07 PAdES interop (baseline V2.1.1, additional) — TS 119 144-2, -3
-- [ ] C-08 PAdES conformance — TS 119 144-4, -5
+- [ ] C-07 PAdES interop (baseline V2.1.1, additional) — TS 119 144-2, -3 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
+- [ ] C-08 PAdES conformance — TS 119 144-4, -5 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
 - [ ] C-09 ASiC interop (baseline V2.1.1, additional) — TS 119 164-2, -3
 - [ ] C-10 ASiC conformance — TS 119 164-4, -5
 - [ ] C-11 JAdES: no ETSI test specification; derive from TS 119 182-1 Table 1 — etsi.org/deliver listing

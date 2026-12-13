@@ -1,0 +1,64 @@
+# PAdES golden vectors
+
+PDFs the integration tests build and sign with rades from fixed inputs and compare byte for byte; `RADES_BLESS=1 cargo test` rewrites them. `manifest.tsv` lists the verdict each one expects from the oracles (`oracles/README.md`).
+
+The PDFs have a blank page. Where the name says nothing else, they start with no form, no fields and no annotations:
+
+* `bb-form-no-fields`: the form is there, without `/Fields`.
+* `bb-form-direct`: the form, `/Fields` and `/Annots` are direct.
+* `bb-form-referenced`: the three are references.
+
+`-extensions-other`, `-extensions-esic` and `-extensions-referenced` are PDF 1.7 files that already have an `/Extensions` of another developer, an `/ESIC` and an `/Extensions` that is an object of its own. `-version-1-4` and `-version-2-0` are signed with no extension added.
+
+The next ones start with other structures than a cross-reference table:
+
+* `bb-xref-stream`: a cross-reference stream, and no object in an object stream.
+* `bb-object-stream`: the same, with the catalog, the form and the page in an object stream.
+* `bb-hybrid`: a table with an `/XRefStm`, and the form and the page in an object stream.
+* `bb-linearized`, `bb-linearized-xref-stream`: the newest section is at the front, a table or a stream.
+
+`-predictor` encodes their streams with the PNG predictors.
+
+`-chain` embeds the chain, and `-field-name` gives the new field a name of its own.
+
+`field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
+
+Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions`, the trailer or the cross-reference stream (`section`) of the new revision.
+
+`bb-options-*` set the texts of the signature dictionary (`texts`, with `-utf16` for text outside `PDFDocEncoding`) or one attribute of the CMS (`roles`, `commitment`, `policy`); `all` combines them without a reason, which cannot go with a policy or a commitment type.
+
+`multi-two` and `multi-three` are signed in turn by an ECDSA and an RSA signer, each in a revision of its own. `multi-three-tampered-content` changes the page that every signature covers; `-tampered-second-field` the name of the second field, which the second and the third cover and the first does not.
+
+`foreign-*` have a field `Foreign`, laid out by hand, with a signature that rades did not make, and a rades signature after it: `adbe-pkcs7-detached` and `adbe-pkcs7-sha1` (its CMS is a CAdES one, so DSS fails it), `unknown` (a `/SubFilter` rades does not read) and `undecodable` (bytes that are no CMS). They are tampered in the page.
+
+`autofirma-*-then-rades` are the PDFs of `../autofirma` with a rades signature after AutoFirma's. AutoFirma verifies them in `just oracles`, which skips the files its PDF verifier cannot judge, each with its reason in the manifest.
+
+`autofirma-rsa-then-rades-tampered-content` changes the page that rades' revision rewrites, so only its signature fails.
+
+`bb-existing-field-*` sign a field that the PDF already has, by its full name: `simple` is a widget that is the field, `nested` sits under a parent (`Form.Sign`) and `widget` has a widget that is an object of its own. `-tampered-field` has one byte changed in the field of the new revision and `-tampered-form` the `/SigFlags`.
+
+`certified-<P>` certify a PDF that has an empty field `Approval`, with that `/P`. `-then-new-field` and `-then-existing-field` add an ECDSA signature in a new field or in `Approval`; DSS must not warn of them. `-tampered-level` has the `/P` of the `DocMDP` changed and `-tampered-perms` the key in the `/Perms` of the catalog.
+
+`lock-<action>` sign the field `Approval`, whose `/Lock` has that `/Action`, in a PDF that also has an empty field `Review` and a text field `Notes`; `lock-certified` also certifies the PDF. `-then-existing-field` and `-then-new-field` add an ECDSA signature in `Review` or in a new field, which the lock leaves free; DSS must not warn of them. `-tampered-reference` has a name changed in the `FieldMDP` of the signature and `-tampered-lock` in the `/Lock` of the field.
+
+`bt-*` have a signature time stamp of the test TSA (`../tsa/bt-pades-*`) in the space the signature reserved, and the same revisions as before it:
+
+* `bt-rsa` and `bt-ecdsa`, with `-twice` for a second token on the same signature.
+* `bt-roles` and `bt-policy`: with a claimed role, and with a policy and a commitment type.
+* `bt-certified`: the signature certifies the PDF against any change.
+* `bt-multi`: two signatures, the last one time-stamped.
+* `bt-autofirma` and `bt-adbe`: signatures rades did not make, of AutoFirma and laid out by hand (`adbe.pkcs7.detached`).
+
+`bt-doc-*` have a document time stamp of the test TSA (`../tsa/bt-doc-*`) in a revision of its own, after the signature:
+
+* `bt-doc-rsa` and `bt-doc-xref-stream`: over a cross-reference table and a cross-reference stream.
+* `bt-doc-certified`: the signature certifies the PDF against any change.
+* `bt-doc-locked-all`, `-include` and `-first-name`: the signature locks all fields, the text field `Notes`, or `Signature1`, which the time stamp then does not take as its name.
+* `bt-doc-between`: another signature follows the time stamp.
+* `bt-doc-both`: the signature also has a signature time stamp.
+
+DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page.
+
+`bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
+
+`bb-content`, `bb-content-sha512` carry a `content-time-stamp` over the bytes of the `/ByteRange`, in SHA-256 and in SHA-512 (another digest than the signature's); `bt-content` and `bt-content-all` (roles, policy and commitment type) add a signature time stamp. `bb-content-tampered-content` changes the page and `-tampered-token` the token's signature value.

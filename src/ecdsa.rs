@@ -1,8 +1,8 @@
 //! Shape check of an `ECDSA-Sig-Value` (RFC 3279 section 2.2.3).
 
-use der::Decode;
 use der::Sequence;
 use der::asn1::UintRef;
+use der::{Decode, Encode};
 
 use crate::Error;
 
@@ -29,4 +29,15 @@ pub(crate) fn check(value: &[u8], order_len: usize) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// The longest `ECDSA-Sig-Value` on a curve: `r` and `s` of `order_len` bytes, top bit set.
+pub(crate) fn longest(order_len: usize) -> Result<Vec<u8>, Error> {
+    let integer = vec![0xff; order_len];
+    let integer = UintRef::new(&integer)?;
+    Ok(EcdsaSigValue {
+        r: integer,
+        s: integer,
+    }
+    .to_der()?)
 }

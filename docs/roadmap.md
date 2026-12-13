@@ -59,13 +59,17 @@ First wall: a PDF parser and incremental writer that survive real-world files. C
 
 B-23, B-24, F-19, F-52, O-05, O-16, O-17, O-19, O-20, O-22, C-07, C-08
 
-F-52 is done for CAdES; it is rechecked here for PAdES and in M11 for XAdES.
+Done for invisible signatures: opening a PDF with any kind of cross-reference section and signing it at B-B in a new invisible field (B-23, B-24, F-19, O-05, O-19, O-20, O-22), certifying it and respecting its certification (O-16, O-17), applying and respecting field locks, and the AGE policy (F-52). The ETSI conformance checker reports no error (C-07, C-08 for B-B and B-T). Its requirements are in [the PAdES matrix](pades-bb-matrix.md). Visible signatures and encrypted PDFs wait in M8.
+
+F-52 waits in M11 for XAdES.
 
 ### M9. PAdES B-T
 
 Built with M7, from one spec.
 
 F-20, F-21, B-26, O-11
+
+Done: a signature time stamp in the space a signature reserved (F-20), and a document time stamp (F-21, B-26). O-11 is done for PAdES; it waits in M9 for the other formats.
 
 ### M8. Visible PAdES and encrypted PDFs
 

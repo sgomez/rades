@@ -1,0 +1,214 @@
+//! The objects of an open PDF.
+
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use super::budget::Budget;
+use super::object::{Dict, Id, Object};
+use super::object_stream::ObjectStream;
+use super::parser::Parser;
+use super::xref::{self, Entries, Entry, Section};
+use super::{MAX_NESTING, PdfError, PdfVersion, stream};
+
+pub(crate) struct Pdf<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(super) entries: Entries,
+    pub(super) trailer: Dict,
+    /// The offset of the newest cross-reference section.
+    pub(super) start: u64,
+    pub(super) section: Section,
+    pub(crate) catalog: Dict,
+    pub(crate) version: PdfVersion,
+}
+
+impl<'a> Pdf<'a> {
+    pub(crate) fn open(bytes: &'a [u8]) -> Result<Self, PdfError> {
+        let version = bytes.strip_prefix(b"%PDF-").and_then(|rest| rest.get(..3));
+        let version = version
+            .and_then(PdfVersion::parse)
+            .ok_or(PdfError::NoHeader)?;
+        let start = xref::start(bytes)?;
+        let (entries, trailer, section) = xref::read(bytes, start)?;
+        let mut pdf = Self {
+            bytes,
+            entries,
+            trailer,
+            start,
+            section,
+            catalog: Dict::default(),
+            version,
+        };
+        let root = pdf.trailer.get("Root")?;
+        let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
+        let catalog_type = Object::Name(b"Catalog".to_vec());
+        let reader = pdf.reader();
+        let catalog = match reader.follow(root)?.into_owned() {
+            Object::Dict(catalog) if catalog.get("Type")? == Some(&catalog_type) => catalog,
+            _ => return Err(PdfError::InvalidEntry("/Root")),
+        };
+        let mut version = version;
+        if let Some(newer) = reader.lookup(&catalog, "Version")? {
+            let newer = match &*newer {
+                Object::Name(name) => PdfVersion::parse(name),
+                _ => None,
+            };
+            version = version.max(newer.ok_or(PdfError::InvalidEntry("/Version"))?);
+        }
+        pdf.catalog = catalog;
+        pdf.version = version;
+        Ok(pdf)
+    }
+
+    /// A reader for one operation, with a budget of its own.
+    pub(crate) fn reader(&self) -> Reader<'_> {
+        Reader {
+            pdf: self,
+            budget: Budget::default(),
+            streams: RefCell::default(),
+        }
+    }
+}
+
+pub(crate) struct Reader<'p> {
+    pdf: &'p Pdf<'p>,
+    pub(crate) budget: Budget,
+    /// The object streams already decoded, by object number.
+    streams: RefCell<BTreeMap<u32, Rc<ObjectStream>>>,
+}
+
+impl Reader<'_> {
+    /// The object `id` names; null if there is none.
+    fn resolve(&self, id: Id) -> Result<Object, PdfError> {
+        match self.pdf.entries.get(&id.0) {
+            Some(&Entry::At { offset, generation }) => self.written(id, offset, generation),
+            Some(&Entry::In { stream, index }) if id.1 == 0 => {
+                let (object, scanned) = self.object_stream(stream)?.object(id.0, index);
+                self.budget.spend(scanned)?;
+                object
+            }
+            _ => Ok(Object::Null),
+        }
+    }
+
+    /// The object `id` names, which is at `offset` of the file.
+    fn written(&self, id: Id, offset: usize, generation: u16) -> Result<Object, PdfError> {
+        let mut parser = Parser::new(self.pdf.bytes, offset);
+        let object = parse(&mut parser, id, generation);
+        // An error costs too: that of a lock does not stop the PDF from opening.
+        self.budget.spend(parser.scanned(offset))?;
+        object
+    }
+
+    fn object_stream(&self, number: u32) -> Result<Rc<ObjectStream>, PdfError> {
+        if let Some(stream) = self.streams.borrow().get(&number) {
+            return Ok(Rc::clone(stream));
+        }
+        let Some(&Entry::At { offset, generation }) = self.pdf.entries.get(&number) else {
+            return Err(PdfError::MisplacedObject { object: number });
+        };
+        let mut parser = Parser::new(self.pdf.bytes, offset);
+        let encoded = self.encoded(&mut parser, (number, generation));
+        self.budget.spend(parser.scanned(offset))?;
+        let (dict, data) = encoded?;
+        let int = |entry| match self.outside(&dict, entry)? {
+            None => Err(PdfError::MissingEntry(entry)),
+            Some(Object::Int(value)) => {
+                usize::try_from(value).map_err(|_| PdfError::InvalidEntry(entry))
+            }
+            Some(_) => Err(PdfError::InvalidEntry(entry)),
+        };
+        let (count, first) = (int("/N")?, int("/First")?);
+        let plain = stream::decode(&dict, data, &self.budget)?;
+        let stream = Rc::new(ObjectStream::new(number, plain, count, first)?);
+        self.streams.borrow_mut().insert(number, Rc::clone(&stream));
+        Ok(stream)
+    }
+
+    /// The dictionary and the data of the object stream `id`, at the start of `parser`.
+    fn encoded<'b>(&self, parser: &mut Parser<'b>, id: Id) -> Result<(Dict, &'b [u8]), PdfError> {
+        header(parser, id)?;
+        let Object::Dict(dict) = parser.object()? else {
+            return Err(PdfError::InvalidEntry("object stream"));
+        };
+        if dict.get("Type")? != Some(&Object::Name(b"ObjStm".to_vec())) {
+            return Err(PdfError::InvalidEntry("object stream"));
+        }
+        let data = stream::read(parser, self.outside(&dict, "/Length")?.as_ref())?;
+        Ok((dict, data))
+    }
+
+    /// The value of an entry of an object stream. A referenced one may not be in an object stream
+    /// itself, so that no stream needs another one to be read.
+    fn outside(&self, dict: &Dict, entry: &'static str) -> Result<Option<Object>, PdfError> {
+        match dict.get(&entry[1..])? {
+            Some(&Object::Ref(id)) => match self.pdf.entries.get(&id.0) {
+                Some(&Entry::At { offset, generation }) => {
+                    self.written(id, offset, generation).map(Some)
+                }
+                _ => Err(PdfError::InvalidEntry(entry)),
+            },
+            value => Ok(value.cloned()),
+        }
+    }
+
+    /// `object`, or what it refers to.
+    pub(crate) fn follow<'o>(&self, object: &'o Object) -> Result<Cow<'o, Object>, PdfError> {
+        Ok(self.locate(object)?.1)
+    }
+
+    /// `object`, or what it refers to and the number of that object.
+    pub(super) fn locate<'o>(
+        &self,
+        object: &'o Object,
+    ) -> Result<(Option<Id>, Cow<'o, Object>), PdfError> {
+        let mut object = Cow::Borrowed(object);
+        let mut seen = Vec::new();
+        while let Object::Ref(id) = *object {
+            if seen.contains(&id) {
+                return Err(PdfError::ReferenceLoop { object: id.0 });
+            }
+            if seen.len() == MAX_NESTING {
+                return Err(PdfError::Limit("the length of a chain of references"));
+            }
+            seen.push(id);
+            object = Cow::Owned(self.resolve(id)?);
+        }
+        Ok((seen.pop(), object))
+    }
+
+    /// The value of `key`, whether direct or by reference; a null one is absent.
+    pub(crate) fn lookup<'o>(
+        &self,
+        dict: &'o Dict,
+        key: &str,
+    ) -> Result<Option<Cow<'o, Object>>, PdfError> {
+        let value = dict.get(key)?.map(|value| self.follow(value)).transpose()?;
+        Ok(value.filter(|value| **value != Object::Null))
+    }
+}
+
+/// The object `id` at the start of `parser`, which has this `generation`; null if `id` has another.
+fn parse(parser: &mut Parser<'_>, id: Id, generation: u16) -> Result<Object, PdfError> {
+    header(parser, (id.0, generation))?;
+    if generation != id.1 {
+        return Ok(Object::Null);
+    }
+    let object = parser.object()?;
+    parser.skip_blanks_and_comments();
+    let stream = matches!(object, Object::Dict(_)) && parser.eat("stream");
+    if !stream {
+        parser.keyword("endobj")?;
+    }
+    Ok(object)
+}
+
+/// Reads the header of an object, which must be that of `id`.
+fn header(parser: &mut Parser<'_>, id: Id) -> Result<(), PdfError> {
+    parser.skip_blanks();
+    if parser.header() != Ok(id) {
+        return Err(PdfError::MisplacedObject { object: id.0 });
+    }
+    Ok(())
+}

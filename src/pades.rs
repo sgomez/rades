@@ -1,0 +1,101 @@
+//! `PAdES` signatures (EN 319 142-1) in PDF files (ISO 32000-1).
+
+mod certification;
+mod content;
+mod content_time_stamp;
+mod document_time_stamp;
+mod existing_field;
+mod extensions;
+mod fields;
+mod lock;
+mod new_field;
+mod options;
+mod reference;
+mod seed;
+mod sign;
+mod signature_time_stamp;
+
+pub use crate::pdf::{PdfError, PdfVersion};
+pub use certification::CertificationLevel;
+pub use content::SignatureContent;
+pub use document_time_stamp::PendingDocumentTimeStamp;
+pub use fields::{FieldSignature, SignatureField, SignatureKind};
+pub use options::Options;
+pub use sign::PendingSignature;
+
+use std::collections::HashSet;
+
+use crate::Error;
+use crate::pdf::Pdf;
+
+/// An open PDF: its facts, never whether its signatures are valid.
+///
+/// The whole file stays in memory: rades borrows its bytes.
+pub struct Document<'a> {
+    pdf: Pdf<'a>,
+    fields: Vec<SignatureField>,
+    /// The full names of all the fields of the form, signature fields or not.
+    names: HashSet<String>,
+    /// Those of `/Perms` and of each signature, in this order.
+    certifications: Vec<CertificationLevel>,
+    xfa: bool,
+    validation_data: bool,
+}
+
+impl<'a> Document<'a> {
+    /// Reads the structure of a PDF and its signature fields.
+    ///
+    /// A damaged file is refused, never repaired.
+    ///
+    /// # Errors
+    /// [`Error::Pdf`] if the file is damaged, encrypted or hostile.
+    pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
+        let pdf = Pdf::open(bytes)?;
+        let form = fields::read(&pdf)?;
+        let reader = pdf.reader();
+        let in_perms = certification::of_catalog(&reader, &pdf.catalog)?;
+        let signatures = form.fields.iter().filter_map(SignatureField::signature);
+        let in_signatures = signatures.filter_map(FieldSignature::certification);
+        let certifications = in_perms.into_iter().chain(in_signatures).collect();
+        let validation_data = reader.lookup(&pdf.catalog, "DSS")?.is_some();
+        Ok(Self {
+            pdf,
+            fields: form.fields,
+            names: form.names,
+            certifications,
+            xfa: form.xfa,
+            validation_data,
+        })
+    }
+
+    /// The version of PDF: the higher of the header's and the catalog's.
+    #[must_use]
+    pub fn version(&self) -> PdfVersion {
+        self.pdf.version
+    }
+
+    /// The signature fields, signed and empty, in the order of the form.
+    #[must_use]
+    pub fn signature_fields(&self) -> &[SignatureField] {
+        &self.fields
+    }
+
+    /// What the certification of the PDF allows after it, from `/Perms` or the `/Reference` of a
+    /// signature; `None` if it is not certified.
+    #[must_use]
+    pub fn certification(&self) -> Option<CertificationLevel> {
+        self.certifications.first().copied()
+    }
+
+    /// Whether the form has an `/XFA`, which a viewer may show instead of the page.
+    #[must_use]
+    pub fn has_xfa(&self) -> bool {
+        self.xfa
+    }
+
+    /// Whether the catalog has a `/DSS` with validation data.
+    #[must_use]
+    pub fn has_validation_data(&self) -> bool {
+        self.validation_data
+    }
+}

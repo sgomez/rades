@@ -10,6 +10,6 @@ RFC 3161 requests rades built (`.tsq`) over `../cades/content.txt`, and the resp
 | `other.tsr` | `other.tsq` | SHA-256 of `../dss/hello.txt`: a time stamp of other content |
 | `refused.tsr` | `refused.tsq` | A refusal: the TSA does not know the policy |
 
-`bt-*` are requests over signature values, made by `../cades_bt.rs` and `../dss_cades_bt.rs`. They follow the signatures: if one changes, delete its `.tsr`. To add one, use `stamp` (`../common/tsa.rs`) in a test, run it with `RADES_BLESS=1` to write the request, run `../pki/generate.sh` to answer it, and run the test again with `RADES_BLESS=1`.
+`bt-*` are requests over signature values, made by `../cades_bt.rs`, `../dss_cades_bt.rs` and `../pades_time_stamp.rs` (`bt-pades-*`; `bt-pades-ct-*` are content time stamps, over the bytes of a `/ByteRange` taken from `PendingSignature::content_time_stamp_request`). They follow the signatures: if one changes, delete its `.tsr`. To add one, use `stamp`, or `stamp_pdf` for a PDF (`../common/tsa.rs`) in a test, run it with `RADES_BLESS=1` to write the request, run `../pki/generate.sh` to answer it, and run the test again with `RADES_BLESS=1`.
 
 To add one of the others: describe the request in `time_stamp_request` (`../common/mod.rs`), write it with `RADES_BLESS=1 just test-one requests_match`, add a `stamp` line to `../pki/generate.sh` and run it.

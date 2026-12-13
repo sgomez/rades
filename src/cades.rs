@@ -1,5 +1,6 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
+mod attributes;
 mod co_sign;
 mod content_time_stamp;
 mod countersign;
@@ -7,6 +8,8 @@ mod decode;
 mod policy_store;
 mod rewrite;
 mod signature_time_stamp;
+#[cfg(test)]
+mod tests;
 
 pub use co_sign::co_sign;
 pub use countersign::{SignerPath, countersign};
@@ -18,28 +21,28 @@ pub use policy_store::add_signature_policy_store;
 pub use signature_time_stamp::{add_signature_time_stamp, signature_time_stamp_request};
 
 pub(crate) use decode::{MD5, decode_without_time_stamps};
-use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
-use der::{Decode, Encode};
+use der::Encode;
+use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
 use x509_cert::attr::Attribute as DerAttribute;
-use x509_cert::ext::pkix::name::GeneralName;
 
+use self::attributes::{raw_attribute, signed_attributes};
 use self::rewrite::Rewrite;
 use crate::certificate::PublicKey;
-use crate::cms::{
-    self, CmsAlgorithmProtection, EssCertIdV2, ID_CMS_ALGORITHM_PROTECTION,
-    ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_HINTS, ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE,
-    ID_CONTENT_TIME_STAMP, ID_CONTENT_TYPE, ID_MESSAGE_DIGEST, ID_MIME_TYPE,
-    ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME, IssuerAndSerialNumber, IssuerSerial, SignerInfo,
-    SigningCertificateV2,
-};
+use crate::cms::{IssuerAndSerialNumber, SignerInfo};
 use crate::ecdsa;
-use crate::signature_policy::ID_SIGNATURE_POLICY;
-use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
 use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ExplicitPolicy,
     SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
 };
+
+/// Which standard the signed attributes follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Profile {
+    Cades,
+    /// EN 319 142-1 section 6.3 forbids `signing-time` and `cms-algorithm-protection`.
+    Pdf,
+}
 
 /// The content a signature covers.
 #[derive(Debug, Clone, Copy)]
@@ -198,6 +201,14 @@ enum ValueShape {
 }
 
 impl ValueShape {
+    /// A value of the longest encoding the shape allows.
+    fn longest(self) -> Result<SignatureValue, Error> {
+        match self {
+            Self::Rsa { modulus_len } => Ok(SignatureValue::new(vec![0xff; modulus_len])),
+            Self::Ecdsa { order_len } => Ok(SignatureValue::new(ecdsa::longest(order_len)?)),
+        }
+    }
+
     fn check(self, value: &SignatureValue) -> Result<(), Error> {
         let actual = value.as_bytes().len();
         match self {
@@ -214,7 +225,7 @@ impl ValueShape {
 }
 
 /// A `SignerInfo` without its signature value.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct PendingSigner {
     signed_attrs: SetOfVec<DerAttribute>,
     /// The signer it countersigns, `None` if it signs the content.
@@ -222,7 +233,7 @@ struct PendingSigner {
 }
 
 /// Phase 1 done: the data to sign, waiting for its signature values.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PendingSignature {
     data_to_sign: Vec<DataToSign>,
     signers: Vec<PendingSigner>,
@@ -257,7 +268,27 @@ pub fn sign(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
+    sign_with_profile(
+        Profile::Cades,
+        content,
+        certificate,
+        algorithm,
+        signing_time,
+        options,
+    )
+}
+
+/// Phase 1 of a signature that follows `profile`.
+pub(crate) fn sign_with_profile(
+    profile: Profile,
+    content: Content<'_>,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
     build(
+        profile,
         new_signed_data(content)?,
         content,
         certificate,
@@ -281,6 +312,7 @@ pub fn sign_bare(
     certificates: &Certificates,
 ) -> Result<PendingSignature, Error> {
     build(
+        Profile::Cades,
         new_signed_data(content)?,
         content,
         certificate,
@@ -299,7 +331,12 @@ fn new_signed_data(content: Content<'_>) -> Result<Rewrite, Error> {
 }
 
 /// Phase 1 of a signer added to `signed_data`; `options` is `None` for bare CMS.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each is a distinct input of phase 1"
+)]
 fn build(
+    profile: Profile,
     signed_data: Rewrite,
     content: Content<'_>,
     certificate: &Certificate,
@@ -309,10 +346,13 @@ fn build(
     options: Option<&Options>,
 ) -> Result<PendingSignature, Error> {
     value_shape(certificate, algorithm)?;
-    if let Some(token) = options.and_then(|options| options.content_time_stamp.as_ref()) {
+    // A PDF's content is out of reach here: `pades` checks the token against its `/ByteRange`.
+    let token = options.and_then(|options| options.content_time_stamp.as_ref());
+    if let Some(token) = token.filter(|_| profile == Profile::Cades) {
         content_time_stamp::check(token, content)?;
     }
     let signed_attrs = signed_attributes(
+        profile,
         content_digest(content, algorithm.digest_algorithm())?,
         Some(signed_data.content_type()),
         certificate,
@@ -398,108 +438,6 @@ fn content_digest(content: Content<'_>, expected: DigestAlgorithm) -> Result<Vec
     }
 }
 
-/// The signed attributes; a countersignature has no `content_type` (RFC 5652, section 11.4).
-fn signed_attributes(
-    message_digest: Vec<u8>,
-    content_type: Option<ObjectIdentifier>,
-    certificate: &Certificate,
-    algorithm: SignatureAlgorithm,
-    signing_time: SigningTime,
-    options: Option<&Options>,
-) -> Result<SetOfVec<DerAttribute>, Error> {
-    let digest_algorithm = algorithm.digest_algorithm();
-    let mut attributes = vec![
-        attribute(ID_MESSAGE_DIGEST, &OctetString::new(message_digest)?)?,
-        attribute(ID_SIGNING_TIME, &signing_time.to_time())?,
-    ];
-    if let Some(content_type) = content_type {
-        attributes.push(attribute(ID_CONTENT_TYPE, &content_type)?);
-    }
-    if let Some(options) = options {
-        attributes.push(attribute(
-            ID_SIGNING_CERTIFICATE_V2,
-            &signing_certificate_v2(certificate, digest_algorithm)?,
-        )?);
-        attributes.push(attribute(
-            ID_CMS_ALGORITHM_PROTECTION,
-            &CmsAlgorithmProtection {
-                digest_algorithm: digest_algorithm.identifier(),
-                signature_algorithm: algorithm.identifier()?,
-            },
-        )?);
-        attributes.extend(optional_attributes(options)?);
-    }
-    Ok(SetOfVec::try_from(attributes)?)
-}
-
-fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
-    let mut attributes = Vec::new();
-    if let Some(mime_type) = &options.mime_type {
-        attributes.push(attribute(ID_MIME_TYPE, mime_type)?);
-    }
-    if let Some(hints) = &options.content_hints {
-        attributes.push(attribute(
-            ID_CONTENT_HINTS,
-            &cms::ContentHints {
-                description: hints.description.clone(),
-                content_type: hints.content_type,
-            },
-        )?);
-    }
-    if let Some(identifier) = &options.content_identifier {
-        attributes.push(attribute(
-            ID_CONTENT_IDENTIFIER,
-            &OctetString::new(identifier.as_slice())?,
-        )?);
-    }
-    if let Some(reference) = &options.content_reference {
-        attributes.push(attribute(
-            ID_CONTENT_REFERENCE,
-            &cms::ContentReference {
-                content_type: reference.content_type,
-                signed_content_identifier: OctetString::new(
-                    reference.signed_content_identifier.as_slice(),
-                )?,
-                originator_signature_value: OctetString::new(
-                    reference.originator_signature_value.as_slice(),
-                )?,
-            },
-        )?);
-    }
-    if let Some(policy) = &options.signature_policy {
-        attributes.push(DerAttribute {
-            oid: ID_SIGNATURE_POLICY,
-            values: SetOfVec::try_from(vec![Any::from_der(&policy.to_der()?)?])?,
-        });
-    }
-    if let Some(indication) = &options.commitment_type {
-        attributes.push(DerAttribute {
-            oid: ID_COMMITMENT_TYPE_INDICATION,
-            values: SetOfVec::try_from(vec![Any::from_der(&indication.to_der()?)?])?,
-        });
-    }
-    if let Some(location) = &options.signer_location {
-        attributes.push(raw_attribute(ID_SIGNER_LOCATION, &location.to_der()?)?);
-    }
-    if let Some(signer_attributes) = &options.signer_attributes {
-        attributes.push(raw_attribute(
-            ID_SIGNER_ATTRIBUTES_V2,
-            &signer_attributes.to_der()?,
-        )?);
-    }
-    if let Some(token) = &options.content_time_stamp {
-        attributes.push(raw_attribute(ID_CONTENT_TIME_STAMP, &token.to_der()?)?);
-    }
-    Ok(attributes)
-}
-
-fn raw_attribute(oid: ObjectIdentifier, value: &[u8]) -> Result<DerAttribute, Error> {
-    Ok(DerAttribute {
-        oid,
-        values: SetOfVec::try_from(vec![Any::from_der(value)?])?,
-    })
-}
-
 fn embedded_certificates<'a>(
     signer: &'a Certificate,
     certificates: &'a Certificates,
@@ -511,32 +449,14 @@ fn embedded_certificates<'a>(
     }
 }
 
-fn attribute(oid: ObjectIdentifier, value: &impl Encode) -> Result<DerAttribute, Error> {
-    Ok(DerAttribute {
-        oid,
-        values: SetOfVec::try_from(vec![Any::from_der(&value.to_der()?)?])?,
-    })
-}
-
-fn signing_certificate_v2(
-    certificate: &Certificate,
-    digest_algorithm: DigestAlgorithm,
-) -> Result<SigningCertificateV2, Error> {
-    let tbs = certificate.inner().tbs_certificate();
-    Ok(SigningCertificateV2 {
-        certs: vec![EssCertIdV2 {
-            hash_algorithm: (digest_algorithm != DigestAlgorithm::Sha256)
-                .then(|| digest_algorithm.identifier()),
-            cert_hash: OctetString::new(digest_algorithm.digest(&certificate.inner().to_der()?))?,
-            issuer_serial: IssuerSerial {
-                issuer: vec![GeneralName::DirectoryName(tbs.issuer().clone())],
-                serial_number: tbs.serial_number().clone(),
-            },
-        }],
-    })
-}
-
 impl PendingSignature {
+    /// The length of the longest CMS `complete` can return, whatever the signature values.
+    pub(crate) fn max_len(&self) -> Result<usize, Error> {
+        let longest = self.value_shape.longest()?;
+        let values = vec![longest; self.signers.len()];
+        Ok(self.clone().complete(&values)?.len())
+    }
+
     /// The data to sign, one signature value each.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {

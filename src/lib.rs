@@ -8,6 +8,8 @@ mod cms;
 mod commitment;
 mod ecdsa;
 mod error;
+pub mod pades;
+mod pdf;
 pub mod pkcs1;
 mod signature_policy;
 mod signer_attributes;

@@ -1,7 +1,7 @@
 //! Adding a signer to a finished signature (EN 319 122-1, section 4.4).
 
 use super::rewrite::Rewrite;
-use super::{Content, Options, PendingSignature, Signer, build, decode};
+use super::{Content, Options, PendingSignature, Profile, Signer, build, decode};
 use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 
 /// Phase 1 of a co-signature: a CAdES B-B over the content of `signature`, added to it as one
@@ -50,6 +50,7 @@ pub fn co_sign(
         (None, given) => given.ok_or(Error::MissingContent)?,
     };
     let pending = build(
+        Profile::Cades,
         signed_data,
         signed,
         certificate,

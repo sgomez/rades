@@ -3,6 +3,7 @@ tests/**/content.txt -text
 tests/**/policy.txt -text
 *.p7m binary
 *.p7s binary
+*.pdf binary
 *.p12 binary
 *.tsq binary
 *.tsr binary
