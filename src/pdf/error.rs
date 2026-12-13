@@ -98,6 +98,8 @@ pub enum PdfError {
     PageNotFound(usize),
     /// The box of the stamp on the page with this index has no area, or a side that is not finite.
     EmptyStampBox(usize),
+    /// The signature field with this name has no box on a page, so a stamp has nowhere to go.
+    FieldWithoutBox(String),
     /// The stamp has nothing to show: no text, or only spaces.
     EmptyStamp,
     /// The rubric of the stamp is a CMYK JPEG, whose colours may be inverted and no reader says.
@@ -209,6 +211,9 @@ impl fmt::Display for PdfError {
             Self::PageNotFound(page) => write!(f, "pdf has no page with index {page}"),
             Self::EmptyStampBox(page) => {
                 write!(f, "box of the stamp on the page with index {page} has no area")
+            }
+            Self::FieldWithoutBox(name) => {
+                write!(f, "signature field {name:?} has no box on a page to draw the stamp in")
             }
             Self::EmptyStamp => f.write_str("stamp has nothing to show"),
             Self::CmykRubric => f.write_str("rubric is a cmyk jpeg, which is not supported"),

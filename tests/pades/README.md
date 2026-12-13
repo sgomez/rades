@@ -78,3 +78,5 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `bb-rubric-progressive`: a progressive JPEG, in the first page.
 
 `bb-rubric-tampered-image` has the width of the image changed.
+
+`bb-stamp-field-*` have a text in a field that the PDF already had, in a page of 200 by 200: `-0`, `-90`, `-180` and `-270` turn the page, and `-kid` has the widget in an object of its own. `bb-stamp-field-tampered-appearance` has a letter of the text changed.

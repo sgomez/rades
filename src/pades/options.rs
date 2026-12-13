@@ -48,7 +48,7 @@ impl Options {
     }
 
     /// Signs the existing empty signature field with this full name, and leaves the rest of it as
-    /// it was; it replaces [`Options::new_field`].
+    /// it was but for its appearance, if there is a [`Stamp`]; it replaces [`Options::new_field`].
     #[must_use]
     pub fn field(mut self, full_name: impl Into<String>) -> Self {
         self.field = FieldChoice::Existing(full_name.into());

@@ -131,6 +131,12 @@ impl Widget {
     }
 }
 
+impl Widget {
+    pub(super) fn id(&self) -> Option<Id> {
+        self.id
+    }
+}
+
 pub(super) fn position(
     pages: &Pages,
     widget: &Result<Widget, PdfError>,

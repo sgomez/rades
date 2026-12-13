@@ -173,3 +173,9 @@ bb-rubric-text-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-text-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-progressive.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-tampered-image.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-stamp-field-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-kid.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B

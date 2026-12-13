@@ -4,9 +4,9 @@ mod common;
 
 use common::assert_golden;
 use common::pades::{RSA_SHA256, pending, sign};
-use common::pdf::{PdfBuilder, one_page, replace};
+use common::pdf::{PdfBuilder, replace};
 use rades::Error;
-use rades::pades::{Document, Font, Options, PdfError, Place, Rect, Stamp};
+use rades::pades::{CertificationLevel, Document, Font, Options, PdfError, Place, Rect, Stamp};
 
 /// Two pages of 200 by 300, which turn by the `/Rotate` of the tree.
 fn turned(rotate: u16) -> Vec<u8> {
@@ -246,18 +246,161 @@ fn a_stamp_that_cannot_be_drawn_is_refused_before_any_data_to_sign() {
     }
 }
 
-#[test]
-fn a_stamp_in_an_existing_field_is_refused() {
-    let pdf = one_page(
-        "/AcroForm << /Fields [4 0 R] >>",
-        &[(4, "<< /FT /Sig /T (Approval) >>")],
+const EMPTY_FIELD: &str = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
+                           /Rect [10 20 110 70] /P 3 0 R /MK << /BC [0] >> >>";
+
+/// A one-page PDF of 200 by 200, turned `rotate`, with these field objects from number 4, of which
+/// the first is the only one in `/Fields`.
+fn with_field(rotate: u16, fields: &[&str]) -> Vec<u8> {
+    let page = format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Rotate {rotate} \
+         /Resources << >> /Annots [4 0 R] >>"
     );
-    let stamp = at(0, [10.0, 10.0, 110.0, 60.0]).text("Ana");
-    let error = PdfError::UnsupportedStamp("in an existing field");
+    let mut pdf = PdfBuilder::new("1.7")
+        .object(
+            1,
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+        )
+        .object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .object(3, &page);
+    for (number, field) in (4..).zip(fields) {
+        pdf = pdf.object(number, field);
+    }
+    pdf.table("/Root 1 0 R").build()
+}
+
+fn into_field(pdf: &[u8], stamp: Stamp) -> Vec<u8> {
+    sign(pdf, &visible(stamp).field("Approval"))
+}
+
+#[test]
+fn a_stamp_in_an_existing_field_takes_its_box_and_changes_only_its_appearance() {
+    let pdf = with_field(0, &[EMPTY_FIELD]);
+    let signed = into_field(&pdf, Stamp::new([]).text("Ana"));
+
+    assert!(signed.starts_with(&pdf));
+    let widget = object(&signed, "/Subtype /Widget");
+    assert!(
+        widget.contains("/Rect [10 20 110 70] /P 3 0 R /MK << /BC [0] >>"),
+        "{widget}"
+    );
+    assert!(widget.contains("/AP << /N "), "{widget}");
+    assert!(widget.contains("/V "), "{widget}");
+    let (dict, content) = appearance(&signed);
+    assert!(dict.contains("/BBox [0 0 100 50]"), "{dict}");
+    assert!(content.contains("(Ana) Tj"), "{content}");
+    let document = Document::open(&signed).unwrap();
+    assert!(document.signature_fields()[0].signature().is_some());
+}
+
+#[test]
+fn a_widget_that_is_a_kid_gets_the_appearance_and_the_field_does_not() {
+    let field = "<< /FT /Sig /T (Approval) /Kids [5 0 R] >>";
+    let widget = "<< /Type /Annot /Subtype /Widget /F 4 /Parent 4 0 R \
+                  /Rect [10 20 110 70] /P 3 0 R >>";
+    let pdf = with_field(0, &[field, widget]);
+    let signed = into_field(&pdf, Stamp::new([]).text("Ana"));
+
+    let revision = String::from_utf8_lossy(&signed[pdf.len()..]).into_owned();
+    let (_, widget) = revision.split_once("5 0 obj\n").unwrap();
+    assert!(widget.starts_with("<< "), "{revision}");
+    assert!(
+        widget
+            .split("endobj")
+            .next()
+            .unwrap()
+            .contains("/AP << /N ")
+    );
+    let (field, _) = revision.split_once("5 0 obj\n").unwrap();
+    assert!(!field.contains("/AP"), "{field}");
+    assert!(appearance(&signed).0.contains("/BBox [0 0 100 50]"));
+}
+
+#[test]
+fn a_stamp_in_a_field_of_a_turned_page_is_turned_back() {
+    for (rotate, bounds) in [(90, "0 0 50 100"), (180, "0 0 100 50"), (270, "0 0 50 100")] {
+        let pdf = with_field(rotate, &[EMPTY_FIELD]);
+        let signed = into_field(&pdf, Stamp::new([]).text("Ana"));
+        let dict = appearance(&signed).0;
+        assert!(
+            dict.contains(&format!("/BBox [{bounds}]")),
+            "{rotate}: {dict}"
+        );
+    }
+}
+
+#[test]
+fn a_field_without_a_box_or_area_is_refused_only_if_there_is_a_stamp() {
+    let stamp = || visible(Stamp::new([]).text("Ana")).field("Approval");
+    let no_box = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 /P 3 0 R >>";
+    let flat = EMPTY_FIELD.replace("[10 20 110 70]", "[10 20 10 70]");
+    for (field, error) in [
+        (no_box, PdfError::FieldWithoutBox("Approval".into())),
+        (flat.as_str(), PdfError::EmptyStampBox(0)),
+    ] {
+        let pdf = with_field(0, &[field]);
+        assert_eq!(refused(&pdf, &stamp()), error.into());
+        sign(&pdf, &Options::default().field("Approval"));
+    }
+    let pdf = with_field(0, &[EMPTY_FIELD]);
+    let places = Stamp::new([Place::new(0, Rect::new(0.0, 0.0, 9.0, 9.0))]).text("Ana");
+    let error = PdfError::UnsupportedStamp("copies in an existing field");
     assert_eq!(
-        refused(&pdf.build(), &visible(stamp).field("Approval")),
+        refused(&pdf, &visible(places).field("Approval")),
         error.into()
     );
+}
+
+#[test]
+fn an_empty_stamp_is_refused_in_an_existing_field_too() {
+    let pdf = with_field(0, &[EMPTY_FIELD]);
+    let options = visible(Stamp::new([])).field("Approval");
+    assert_eq!(refused(&pdf, &options), PdfError::EmptyStamp.into());
+}
+
+#[test]
+fn a_stamp_goes_in_a_field_of_a_pdf_certified_with_p_2() {
+    let pdf = with_field(0, &[EMPTY_FIELD]);
+    let certified = sign(
+        &pdf,
+        &Options::default().certify(CertificationLevel::FormFilling),
+    );
+    let signed = into_field(&certified, Stamp::new([]).text("Ana"));
+    assert!(signed.starts_with(&certified));
+    let document = Document::open(&signed).unwrap();
+    assert!(
+        document
+            .signature_fields()
+            .iter()
+            .all(|field| field.signature().is_some())
+    );
+    assert_eq!(document.signature_fields().len(), 2);
+}
+
+#[test]
+fn a_stamp_in_an_existing_field_matches_its_golden_vector() {
+    let kid = "<< /Type /Annot /Subtype /Widget /F 4 /Parent 4 0 R \
+               /Rect [10 20 110 70] /P 3 0 R >>";
+    for rotate in [0, 90, 180, 270] {
+        let signed = into_field(
+            &with_field(rotate, &[EMPTY_FIELD]),
+            Stamp::new([]).text("Ana"),
+        );
+        assert_golden(&format!("pades/bb-stamp-field-{rotate}.pdf"), &signed);
+    }
+    let parent = "<< /FT /Sig /T (Approval) /Kids [5 0 R] >>";
+    let signed = into_field(&with_field(0, &[parent, kid]), Stamp::new([]).text("Ana"));
+    assert_golden("pades/bb-stamp-field-kid.pdf", &signed);
+}
+
+#[test]
+fn a_field_stamp_with_its_appearance_tampered_matches_its_golden_vector() {
+    let signed = into_field(
+        &with_field(0, &[EMPTY_FIELD]),
+        Stamp::new([]).text("Approved"),
+    );
+    let tampered = replace(&signed, "(Approved) Tj", "(Approver) Tj");
+    assert_golden("pades/bb-stamp-field-tampered-appearance.pdf", &tampered);
 }
 
 #[test]

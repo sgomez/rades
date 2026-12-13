@@ -6,8 +6,9 @@ mod layout;
 mod win_ansi;
 
 use super::Rect;
+use super::fields::SignatureField;
 use super::new_field::Look;
-use crate::pdf::{Object, Page, PdfError, Update, round};
+use crate::pdf::{Id, Object, Page, PdfError, Update, round};
 use draw::Drawing;
 
 /// The font of the text of a [`Stamp`].
@@ -60,7 +61,9 @@ pub struct Stamp {
 impl Stamp {
     /// A stamp in the first of these places, with nothing to show yet.
     ///
-    /// Several places are not supported yet: phase 1 refuses them.
+    /// For a new field the first place holds the signature. In an existing field the stamp takes the
+    /// box that the field has and the list is empty; places in it are not supported yet. Several
+    /// places are not supported yet either: phase 1 refuses them.
     #[must_use]
     pub fn new(places: impl Into<Vec<Place>>) -> Self {
         Self {
@@ -121,23 +124,51 @@ impl Stamp {
         };
         let page = pages.get(place.page);
         let page = page.ok_or(PdfError::PageNotFound(place.page))?;
-        let Rect {
-            left,
-            bottom,
-            right,
-            top,
-        } = place.rect;
-        let [left, bottom, right, top] = [left, bottom, right, top].map(round);
-        let (width, height) = (round(right - left), round(top - bottom));
-        let has_area = |side: f64| side > 0.0 && side.is_finite();
-        if !has_area(width) || !has_area(height) {
-            return Err(PdfError::EmptyStampBox(place.page));
-        }
+        let (rect, width, height) = measure(place.page, place.rect)?;
         let drawing = Drawing::new(update, self)?;
         Ok(Look {
             page: page.id,
-            rect: Object::numbers([left, bottom, right, top]),
+            rect: Object::numbers(rect),
             appearance: Some(drawing.appearance(update, width, height, page.rotate)?),
         })
     }
+
+    /// Draws the stamp in the box of the widget of an existing field.
+    pub(super) fn draw_in(
+        &self,
+        update: &mut Update<'_>,
+        pages: &[Page],
+        field: &SignatureField,
+    ) -> Result<Id, PdfError> {
+        if !self.places.is_empty() {
+            return Err(PdfError::UnsupportedStamp("copies in an existing field"));
+        }
+        let position = match field.position() {
+            Ok(Some(position)) => position,
+            Ok(None) => return Err(PdfError::FieldWithoutBox(field.name().to_owned())),
+            Err(error) => return Err(error.clone()),
+        };
+        let page = pages.get(position.page());
+        let page = page.ok_or(PdfError::PageNotFound(position.page()))?;
+        let (_, width, height) = measure(position.page(), position.rect())?;
+        Drawing::new(update, self)?.appearance(update, width, height, page.rotate)
+    }
+}
+
+/// The corners of a box as they are written, and its width and height; an error if it has no area.
+fn measure(page: usize, rect: Rect) -> Result<([f64; 4], f64, f64), PdfError> {
+    let Rect {
+        left,
+        bottom,
+        right,
+        top,
+    } = rect;
+    let corners = [left, bottom, right, top].map(round);
+    let [left, bottom, right, top] = corners;
+    let (width, height) = (round(right - left), round(top - bottom));
+    let has_area = |side: f64| side > 0.0 && side.is_finite();
+    if !has_area(width) || !has_area(height) {
+        return Err(PdfError::EmptyStampBox(page));
+    }
+    Ok((corners, width, height))
 }
