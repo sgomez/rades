@@ -5,7 +5,6 @@ use der::Encode;
 use super::rewrite::Rewrite;
 use super::{Options, PendingSignature, PendingSigner, Signer, decode, pending, signed_attributes};
 use crate::ber;
-
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
 /// Depth of the signed attributes of a signer of the `SignedData`.

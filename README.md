@@ -28,7 +28,7 @@ Each cell links to its requirements matrix, which names what is covered and the 
 | ✅ | Conformant, as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines it: every *shall* row covered, DSS and the ETSI conformance checker validate it |
 | ⭐ | Complete: every *should* and *may* row is covered too, or left out on purpose |
 
-The signature and digest algorithms are those of [`SignatureAlgorithm`](https://docs.rs/rades/latest/rades/enum.SignatureAlgorithm.html) and [`DigestAlgorithm`](https://docs.rs/rades/latest/rades/enum.DigestAlgorithm.html). [`cades::decode`](https://docs.rs/rades/latest/rades/cades/fn.decode.html) reads the signers and attributes of a CAdES signature, in BER or DER, without validating it.
+The signature and digest algorithms are those of [`SignatureAlgorithm`](https://docs.rs/rades/latest/rades/enum.SignatureAlgorithm.html) and [`DigestAlgorithm`](https://docs.rs/rades/latest/rades/enum.DigestAlgorithm.html). [`cades::decode`](https://docs.rs/rades/latest/rades/cades/fn.decode.html) reads the signers and attributes of a CAdES signature, in BER or DER, without validating it. [`time_stamp`](https://docs.rs/rades/latest/rades/time_stamp/index.html) builds RFC 3161 requests and checks their responses, without network access.
 
 ## Usage
 

@@ -177,3 +177,92 @@ pub fn certificates() -> Vec<Vec<u8>> {
         .filter_map(|file| Some(certificate_der(file.strip_suffix(".crt")?)))
         .collect()
 }
+
+/// A DER element.
+pub fn der_tlv(tag: u8, value: &[u8]) -> Vec<u8> {
+    use der::Encode;
+    let mut out = vec![tag];
+    out.extend(
+        der::Length::try_from(value.len())
+            .unwrap()
+            .to_der()
+            .unwrap(),
+    );
+    out.extend(value);
+    out
+}
+
+/// `der` with each element equal to `from`, of which there is at least one, changed to `to`.
+pub fn substitute(der: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    fn walk(der: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut rest = der;
+        while !rest.is_empty() {
+            let (header, value, tail) = split(rest);
+            let whole = &rest[..rest.len() - tail.len()];
+            if whole == from {
+                out.extend(to);
+            } else if header[0] & 0x20 == 0 {
+                out.extend(whole);
+            } else {
+                out.extend(der_tlv(header[0], &walk(value, from, to)));
+            }
+            rest = tail;
+        }
+        out
+    }
+    let out = walk(der, from, to);
+    assert!(out != der, "nothing to substitute");
+    out
+}
+
+/// A generator that always gives the same byte.
+pub struct FixedRng(pub u8);
+
+impl rades::rand_core::TryRng for FixedRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok(u32::from_ne_bytes([self.0; 4]))
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        Ok(u64::from_ne_bytes([self.0; 8]))
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        dst.fill(self.0);
+        Ok(())
+    }
+}
+
+impl rades::rand_core::TryCryptoRng for FixedRng {}
+
+/// The policy `policy.tsq` asks for; the test TSA's default is `1.2.3.4.1`.
+pub const TSA_POLICY: rades::ObjectIdentifier = rades::ObjectIdentifier::new_unwrap("1.2.3.4.2");
+
+/// The request of `tests/tsa/<name>.tsq`, over the content of `tests/cades/content.txt`.
+pub fn time_stamp_request(name: &str) -> rades::time_stamp::TimeStampRequest {
+    use sha2::Digest as _;
+    let content = read("cades/content.txt");
+    let (algorithm, digest, policy) = match name {
+        "content" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(&content).to_vec(),
+            None,
+        ),
+        "policy" => (
+            DigestAlgorithm::Sha512,
+            sha2::Sha512::digest(&content).to_vec(),
+            Some(TSA_POLICY),
+        ),
+        "refused" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(&content).to_vec(),
+            Some(rades::ObjectIdentifier::new_unwrap("1.2.3.4.9")),
+        ),
+        _ => panic!("no request {name}"),
+    };
+    rades::time_stamp::TimeStampRequest::new(algorithm, &digest, policy, &mut FixedRng(0x91))
+        .unwrap()
+}

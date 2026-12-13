@@ -2,9 +2,10 @@
 
 use std::fmt;
 
+use crate::time_stamp::TimeStampError;
 use crate::{DigestAlgorithm, PolicyHashAlgorithm, SignatureAlgorithm};
 
-/// Why rades could not produce a signature.
+/// Why rades could not produce or read a signature or a time stamp.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -118,6 +119,8 @@ pub enum Error {
     MalformedSignature(String),
     /// A decoded signature uses a broken digest algorithm.
     RejectedDigestAlgorithm(String),
+    /// A time stamp cannot be used.
+    TimeStamp(TimeStampError),
     /// A DER structure could not be encoded.
     Encoding(String),
 }
@@ -215,6 +218,7 @@ impl fmt::Display for Error {
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
+            Self::TimeStamp(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
         }
     }
@@ -225,5 +229,11 @@ impl std::error::Error for Error {}
 impl From<der::Error> for Error {
     fn from(error: der::Error) -> Self {
         Self::Encoding(error.to_string())
+    }
+}
+
+impl From<TimeStampError> for Error {
+    fn from(error: TimeStampError) -> Self {
+        Self::TimeStamp(error)
     }
 }
