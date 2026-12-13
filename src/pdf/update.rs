@@ -38,6 +38,10 @@ pub(crate) struct Revision {
 
 impl<'p> Update<'p> {
     pub(crate) fn new(pdf: &'p Pdf<'p>) -> Result<Self, PdfError> {
+        let is_stream = pdf.trailer.get("Type")? == Some(&Object::name("XRef"));
+        if is_stream || pdf.trailer.get("XRefStm")?.is_some() {
+            return Err(PdfError::UnsignableXrefStream);
+        }
         let used = pdf.entries.keys().next_back();
         let free = used.map_or(1, |number| u64::from(*number) + 1);
         let size = match pdf.trailer.get("Size")? {

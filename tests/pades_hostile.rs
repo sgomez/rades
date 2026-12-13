@@ -2,7 +2,9 @@
 
 mod common;
 
+use common::deflate::{wrap, zlib};
 use common::pades::RSA_SHA256;
+use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page, replace};
 use proptest::prelude::*;
 use rades::Error;
@@ -177,6 +179,129 @@ fn trailers_inside_trailers_are_not_read_without_limit() {
     assert_eq!(error(&bytes), expected);
 }
 
+const MIB: usize = 1 << 20;
+
+/// A PDF with one field per size, each in an object stream of that decompressed size.
+fn inflating_to(sizes: &[usize]) -> Vec<u8> {
+    let count = u32::try_from(sizes.len()).unwrap();
+    let references: Vec<_> = (10..10 + count).map(|n| format!("{n} 0 R")).collect();
+    let references = references.join(" ");
+    let catalog = format!("<< /Type /Catalog /AcroForm << /Fields [{references}] >> >>");
+    let mut pdf = PdfBuilder::new("1.7").object(1, &catalog);
+    for (field, size) in (10..).zip(sizes) {
+        let mut content = format!("{field} 0 << /FT /Sig >>").into_bytes();
+        content.resize(*size, b' ');
+        let dict = "/Type /ObjStm /N 1 /First 5 /Filter /FlateDecode";
+        let pdf_with_stream = pdf.stream(field + 10, dict, &zlib(&content));
+        pdf = pdf_with_stream.packed(field + 10, &[field]);
+    }
+    pdf.xref_stream(Coding::Plain, "/Root 1 0 R").build()
+}
+
+#[test]
+fn the_decompressed_size_of_a_stream_has_a_limit() {
+    let expected = PdfError::Limit("the decompressed size of a stream");
+    assert!(Document::open(&inflating_to(&[16 * MIB])).is_ok());
+    assert_eq!(error(&inflating_to(&[16 * MIB + 1])), expected);
+
+    let rows = zlib(&vec![0; 16 * MIB + 1]);
+    let dict = "/Type /XRef /Size 1 /W [1 1 1] /Filter /FlateDecode";
+    assert_eq!(error(&with_section(dict, &rows)), expected);
+}
+
+#[test]
+fn the_decompressed_size_of_all_streams_has_a_limit() {
+    let expected = PdfError::Limit("the decompressed size of all streams");
+    let opens = [15 * MIB, 16 * MIB, 16 * MIB, 16 * MIB, MIB];
+    assert!(Document::open(&inflating_to(&opens)).is_ok());
+    let exceeds = [15 * MIB, 16 * MIB, 16 * MIB, 16 * MIB, MIB + 1];
+    assert_eq!(error(&inflating_to(&exceeds)), expected);
+}
+
+/// A PDF whose only section is a cross-reference stream.
+fn with_section(dict: &str, data: &[u8]) -> Vec<u8> {
+    let pdf = PdfBuilder::new("1.7");
+    let at = pdf.len();
+    let pdf = pdf.stream(1, dict, data);
+    pdf.raw(&format!("startxref\n{at}\n%%EOF\n")).build()
+}
+
+#[test]
+fn entries_that_compress_well_are_not_read_without_limit() {
+    let rows = zlib(&vec![0; 4 * MIB]);
+    let dict = "/Type /XRef /Size 4194304 /W [1 0 0] /Filter /FlateDecode";
+    let expected = PdfError::Limit("the bytes read from objects");
+    assert_eq!(error(&with_section(dict, &rows)), expected);
+}
+
+#[test]
+fn a_stream_shared_by_many_revisions_is_not_read_without_limit() {
+    // Empty stored blocks, which take time and decompress to nothing.
+    let mut blocks = [0, 0, 0, 0xff, 0xff].repeat(MIB / 5);
+    blocks.extend([1, 0, 0, 0xff, 0xff]);
+    let pdf = PdfBuilder::new("1.7").object(1, "<< /Type /Catalog >>");
+    let shared = pdf.len();
+    let dict = "/Type /XRef /Size 1 /W [1 1 1] /Index [] /Filter /FlateDecode";
+    let mut pdf = pdf.stream(2, dict, &wrap(&blocks, b""));
+    for revisions in [10, 60] {
+        for _ in 0..revisions {
+            pdf = pdf.table(&format!("/Root 1 0 R /XRefStm {shared}"));
+        }
+        if revisions == 10 {
+            assert!(Document::open(&pdf.clone().build()).is_ok());
+        }
+    }
+    let expected = PdfError::Limit("the bytes read from objects");
+    assert_eq!(error(&pdf.build()), expected);
+}
+
+#[test]
+fn an_object_of_a_stream_shared_by_many_fields_is_not_read_without_limit() {
+    let kids: Vec<_> = (100..300).map(|n| format!("{n} 0 R")).collect();
+    let parent = format!("<< /FT /Sig /Kids [{}] >>", kids.join(" "));
+    let no_kids = format!("[{}]", " ".repeat(MIB));
+    let mut pdf = PdfBuilder::new("1.7")
+        .object(1, &format!("<< /Type /Catalog {FORM} >>"))
+        .object(4, &parent)
+        .pack(8, Coding::Flate, &[(5, &no_kids)]);
+    for kid in 100..300 {
+        pdf = pdf.object(kid, "<< /T (A) /Kids 5 0 R >>");
+    }
+    let bytes = pdf.xref_stream(Coding::Flate, "/Root 1 0 R").build();
+    let expected = PdfError::Limit("the bytes read from objects");
+    assert_eq!(error(&bytes), expected);
+}
+
+#[test]
+fn object_streams_inside_object_streams_are_not_read_without_limit() {
+    let nested = |streams: u32| {
+        let kids: Vec<_> = (100..100 + streams).map(|n| format!("{n} 0 R")).collect();
+        let catalog = format!(
+            "<< /Type /Catalog /AcroForm << /Fields [{}] >> >>",
+            kids.join(" ")
+        );
+        let add = |pdf: PdfBuilder, field: u32, length: usize| {
+            let dict = format!("/Type /ObjStm /N 1 /First 6 /Length {length:09}");
+            let content = format!("{field} 0 << /FT /Sig >>\n");
+            let pdf = pdf.open_stream(field + 100, &dict, content.as_bytes());
+            pdf.packed(field + 100, &[field])
+        };
+        let content = "100 0 << /FT /Sig >>\n".len();
+        let empty = PdfBuilder::new("1.7");
+        let each = add(empty.clone(), 100, 0).len() - empty.len();
+        let mut pdf = empty.object(1, &catalog);
+        for field in 100..100 + streams {
+            let after = (99 + streams - field) as usize * each;
+            pdf = add(pdf, field, content + after + 2 * MIB);
+        }
+        let pdf = pdf.raw(&" ".repeat(2 * MIB)).raw("endstream\nendobj\n");
+        pdf.xref_stream(Coding::Flate, "/Root 1 0 R").build()
+    };
+    assert!(Document::open(&nested(20)).is_ok());
+    let expected = PdfError::Limit("the bytes read from objects");
+    assert_eq!(error(&nested(40)), expected);
+}
+
 fn samples() -> Vec<Vec<u8>> {
     let pdf = one_page(
         "/Version /1.7 /AcroForm 4 0 R",
@@ -204,7 +329,50 @@ fn samples() -> Vec<Vec<u8>> {
         (2, "<< /FT /Sig /T (First) /V << /Contents (\\000) >> >>"),
         (3, "<< /Type /Page >>"),
     ]);
-    vec![pdf.build(), updated.build(), linearized.build()]
+    let mut samples = vec![pdf.build(), updated.build(), linearized.build()];
+    for coding in Coding::ALL {
+        samples.extend([streams(coding, false), streams(coding, true)]);
+    }
+    samples
+}
+
+/// Two revisions with every object in object streams; `hybrid` tells the kind of the second one.
+fn streams(coding: Coding, hybrid: bool) -> Vec<u8> {
+    let root = "/Root 1 0 R";
+    let pdf = PdfBuilder::new("1.5")
+        .pack(
+            8,
+            coding,
+            &[
+                (1, "<< /Type /Catalog /AcroForm 4 0 R >>"),
+                (4, "<< /Fields [5 0 R 6 0 R] >>"),
+                (5, "<< /FT /Sig /T (First) >>"),
+                (6, "<< /FT /Sig /T (Second) >>"),
+            ],
+        )
+        .xref_stream(coding, root)
+        .pack(
+            20,
+            coding,
+            &[
+                (5, "<< /FT /Sig /T (First) /V 7 0 R >>"),
+                (7, "<< /SubFilter /ETSI.RFC3161 /Contents <3000> >>"),
+            ],
+        );
+    let pdf = if hybrid {
+        pdf.hybrid(coding, root)
+    } else {
+        pdf.xref_stream(coding, root)
+    };
+    pdf.build()
+}
+
+#[test]
+fn the_samples_open_before_they_are_changed() {
+    for sample in samples() {
+        let document = Document::open(&sample).unwrap();
+        assert_ne!(document.signature_fields(), []);
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -240,6 +408,12 @@ fn change() -> impl Strategy<Value = Change> {
         "trailer",
         "stream",
         "endobj",
+        "endstream",
+        "/Filter /FlateDecode",
+        "/Index [0 9]",
+        "/XRefStm 9",
+        "/Type /XRef",
+        "/Type /ObjStm",
     ]);
     prop_oneof![
         any::<u8>().prop_map(Change::Set),
@@ -250,14 +424,14 @@ fn change() -> impl Strategy<Value = Change> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(2_000))]
+    #![proptest_config(ProptestConfig::with_cases(6_000))]
 
     #[test]
     fn a_mutated_pdf_never_panics(
-        sample in 0..3usize,
+        sample in prop::sample::select(samples()),
         changes in prop::collection::vec((any::<prop::sample::Index>(), change()), 1..6),
     ) {
-        let mut bytes = samples().swap_remove(sample);
+        let mut bytes = sample;
         for (at, change) in changes {
             let at = at.index(bytes.len());
             match change {

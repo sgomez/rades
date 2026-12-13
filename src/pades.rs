@@ -1,11 +1,15 @@
 //! `PAdES` signatures (EN 319 142-1) in PDF files (ISO 32000-1).
 
+mod certification;
+mod content;
 mod fields;
 mod new_field;
 mod options;
 mod sign;
 
 pub use crate::pdf::{PdfError, PdfVersion};
+pub use certification::CertificationLevel;
+pub use content::SignatureContent;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
 pub use sign::PendingSignature;
@@ -23,6 +27,9 @@ pub struct Document<'a> {
     fields: Vec<SignatureField>,
     /// The full names of all the fields of the form, signature fields or not.
     names: HashSet<String>,
+    certification: Option<CertificationLevel>,
+    xfa: bool,
+    validation_data: bool,
 }
 
 impl<'a> Document<'a> {
@@ -31,11 +38,27 @@ impl<'a> Document<'a> {
     /// A damaged file is refused, never repaired.
     ///
     /// # Errors
-    /// [`Error::Pdf`] if the file is damaged, encrypted, hostile or needs cross-reference streams.
+    /// [`Error::Pdf`] if the file is damaged, encrypted or hostile.
     pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
         let pdf = Pdf::open(bytes)?;
-        let (fields, names) = fields::read(&pdf)?;
-        Ok(Self { pdf, fields, names })
+        let form = fields::read(&pdf)?;
+        let reader = pdf.reader();
+        let certification = match certification::of_catalog(&reader, &pdf.catalog)? {
+            Some(level) => Some(level),
+            None => form
+                .fields
+                .iter()
+                .find_map(|field| field.signature()?.certification()),
+        };
+        let validation_data = reader.lookup(&pdf.catalog, "DSS")?.is_some();
+        Ok(Self {
+            pdf,
+            fields: form.fields,
+            names: form.names,
+            certification,
+            xfa: form.xfa,
+            validation_data,
+        })
     }
 
     /// The version of PDF: the higher of the header's and the catalog's.
@@ -48,5 +71,24 @@ impl<'a> Document<'a> {
     #[must_use]
     pub fn signature_fields(&self) -> &[SignatureField] {
         &self.fields
+    }
+
+    /// What the certification of the PDF allows after it, from `/Perms` or the `/Reference` of a
+    /// signature; `None` if it is not certified.
+    #[must_use]
+    pub fn certification(&self) -> Option<CertificationLevel> {
+        self.certification
+    }
+
+    /// Whether the form has an `/XFA`, which a viewer may show instead of the page.
+    #[must_use]
+    pub fn has_xfa(&self) -> bool {
+        self.xfa
+    }
+
+    /// Whether the catalog has a `/DSS` with validation data.
+    #[must_use]
+    pub fn has_validation_data(&self) -> bool {
+        self.validation_data
     }
 }

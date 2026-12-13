@@ -4,7 +4,10 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use crate::pdf::{Dict, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text};
+use super::certification::{self, CertificationLevel};
+use super::content::{self, SignatureContent};
+use crate::SigningTime;
+use crate::pdf::{Dict, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text, unix_seconds};
 
 /// A signature field.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +49,19 @@ pub struct FieldSignature {
     byte_range: Result<Vec<Range<usize>>, PdfError>,
     bytes_follow: bool,
     contents: Vec<u8>,
+    content: SignatureContent,
+    texts: Texts,
+    signing_time: Option<SigningTime>,
+    certification: Option<CertificationLevel>,
+}
+
+/// The texts of a signature dictionary.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Texts {
+    reason: Option<String>,
+    location: Option<String>,
+    contact_info: Option<String>,
+    name: Option<String>,
 }
 
 impl FieldSignature {
@@ -59,6 +75,54 @@ impl FieldSignature {
             Some("ETSI.RFC3161") => SignatureKind::DocumentTimeStamp,
             _ => SignatureKind::Unknown,
         }
+    }
+
+    /// Whether the `/SubFilter` allows a PAdES baseline signature: only `ETSI.CAdES.detached`.
+    ///
+    /// It says nothing about whether the signature is one.
+    #[must_use]
+    pub fn is_pades_baseline(&self) -> bool {
+        self.sub_filter() == Some("ETSI.CAdES.detached")
+    }
+
+    /// The `/Contents` decoded, or left raw with the reason.
+    #[must_use]
+    pub fn content(&self) -> &SignatureContent {
+        &self.content
+    }
+
+    /// The `/Reason`.
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        self.texts.reason.as_deref()
+    }
+
+    /// The `/Location`.
+    #[must_use]
+    pub fn location(&self) -> Option<&str> {
+        self.texts.location.as_deref()
+    }
+
+    /// The `/ContactInfo`.
+    #[must_use]
+    pub fn contact_info(&self) -> Option<&str> {
+        self.texts.contact_info.as_deref()
+    }
+
+    /// The `/Name` of the signer.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.texts.name.as_deref()
+    }
+
+    /// The `/M`; `None` if there is none or it is not a date.
+    #[must_use]
+    pub fn signing_time(&self) -> Option<SigningTime> {
+        self.signing_time
+    }
+
+    pub(super) fn certification(&self) -> Option<CertificationLevel> {
+        self.certification
     }
 
     /// The `/SubFilter`.
@@ -90,17 +154,30 @@ impl FieldSignature {
     }
 }
 
-/// The signature fields of the form, in its order, and the full names of all its fields.
-pub(super) fn read(pdf: &Pdf<'_>) -> Result<(Vec<SignatureField>, HashSet<String>), PdfError> {
+/// The form of a PDF.
+pub(super) struct Form {
+    pub(super) fields: Vec<SignatureField>,
+    /// The full names of all fields, terminal or not.
+    pub(super) names: HashSet<String>,
+    pub(super) xfa: bool,
+}
+
+/// The signature fields of the form, in its order.
+pub(super) fn read(pdf: &Pdf<'_>) -> Result<Form, PdfError> {
     let mut walk = Walk {
         reader: pdf.reader(),
         end: pdf.bytes.len(),
         seen: HashSet::new(),
         found: Vec::new(),
         names: HashSet::new(),
+        xfa: false,
     };
     walk.form(&pdf.catalog)?;
-    Ok((walk.found, walk.names))
+    Ok(Form {
+        fields: walk.found,
+        names: walk.names,
+        xfa: walk.xfa,
+    })
 }
 
 struct Walk<'p> {
@@ -111,6 +188,7 @@ struct Walk<'p> {
     found: Vec<SignatureField>,
     /// The full names of all fields, terminal or not.
     names: HashSet<String>,
+    xfa: bool,
 }
 
 /// A node of the field tree and the way up to the root.
@@ -128,6 +206,7 @@ impl Walk<'_> {
         let Object::Dict(form) = &*form else {
             return Err(PdfError::InvalidEntry("/AcroForm"));
         };
+        self.xfa = self.reader.lookup(form, "XFA")?.is_some();
         for dict in self.children(form, "Fields", "/Fields")? {
             self.field(&dict, None, 1)?;
         }
@@ -256,14 +335,37 @@ impl Walk<'_> {
             Some(_) => return Err(PdfError::InvalidEntry("/Contents")),
         };
         self.reader.budget.spend(contents.len())?;
+        let texts = Texts {
+            reason: self.text(dict, "Reason")?,
+            location: self.text(dict, "Location")?,
+            contact_info: self.text(dict, "ContactInfo")?,
+            name: self.text(dict, "Name")?,
+        };
+        let signing_time = match self.reader.lookup(dict, "M")?.as_deref() {
+            Some(Object::Str(date)) => unix_seconds(&decode_text(date)),
+            _ => None,
+        };
+        let signing_time = signing_time.and_then(|s| SigningTime::from_unix_seconds(s).ok());
         let ranges = byte_range.iter().flatten();
         let covered = ranges.map(|range| range.end).max();
         Ok(FieldSignature {
+            content: content::read(sub_filter.as_deref(), &contents),
+            texts,
+            signing_time,
+            certification: certification::of_signature(&self.reader, dict)?,
             sub_filter,
             bytes_follow: covered.unwrap_or(0) < self.end,
             byte_range,
             contents,
         })
+    }
+
+    fn text(&self, dict: &Dict, key: &str) -> Result<Option<String>, PdfError> {
+        match self.reader.lookup(dict, key)?.as_deref() {
+            None => Ok(None),
+            Some(Object::Str(text)) => Ok(Some(decode_text(text))),
+            Some(_) => Err(PdfError::InvalidEntry("a text of the signature")),
+        }
     }
 
     /// The ranges, or what is wrong with them: that does not stop the PDF from opening.

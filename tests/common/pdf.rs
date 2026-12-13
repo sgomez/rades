@@ -1,5 +1,7 @@
 //! PDFs built byte by byte, one revision after another.
 
+pub mod streams;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -8,6 +10,8 @@ use std::fmt::Write as _;
 pub struct PdfBuilder {
     bytes: Vec<u8>,
     written: BTreeMap<u32, usize>,
+    /// The object stream and the index of each object that goes in one.
+    packed: BTreeMap<u32, (u32, usize)>,
     size: u32,
     section: Option<usize>,
 }
@@ -19,6 +23,7 @@ impl PdfBuilder {
         Self {
             bytes,
             written: BTreeMap::new(),
+            packed: BTreeMap::new(),
             size: 1,
             section: None,
         }
@@ -41,7 +46,10 @@ impl PdfBuilder {
             .into_iter()
             .map(|(number, offset)| (number, format!("{offset:010} 00000 n \n")))
             .collect();
-        entries.insert(0, "0000000000 65535 f \n".to_owned());
+        for free in std::mem::take(&mut self.packed).into_keys().chain([0]) {
+            let entry = entries.entry(free);
+            entry.or_insert_with(|| "0000000000 65535 f \n".to_owned());
+        }
         let at = self.bytes.len();
         let mut text = "xref\n".to_owned();
         for (number, entry) in &entries {

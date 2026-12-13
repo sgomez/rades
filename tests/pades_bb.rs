@@ -2,12 +2,12 @@
 
 mod common;
 
-use common::pades::{RSA_SHA256, pending, sign, sign_with};
+use common::pades::{RSA_SHA256, SIGNING_TIME, pending, sign, sign_with};
 use common::pdf::{PdfBuilder, one_page, replace};
 use common::{assert_golden, certificate, split};
 use der::Decode;
 use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
-use rades::pades::{Document, Options};
+use rades::pades::{Document, Options, SignatureContent};
 use rades::{DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue, SigningTime};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 use sha3::{Sha3_256, Sha3_384, Sha3_512};
@@ -323,5 +323,23 @@ fn the_signing_time_is_a_date_in_utc() {
         let value = SignatureValue::new(vec![1; 384]);
         let signed = pending.unwrap().complete(&[value]).unwrap();
         replace(&signed, &format!("/M ({date})"), "");
+    }
+}
+
+#[test]
+fn the_signature_reads_back_as_what_was_signed() {
+    for (name, signer, algorithm) in algorithms() {
+        let signed = sign_with(&blank(), signer, algorithm, &Options::default());
+        let document = Document::open(&signed).unwrap();
+        let signature = document.signature_fields()[0].signature().unwrap();
+        assert!(signature.is_pades_baseline());
+        assert!(!signature.bytes_follow());
+        let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
+        assert_eq!(signature.signing_time(), Some(time));
+        let SignatureContent::Cms(cms) = signature.content() else {
+            panic!("{name}: {:?}", signature.content());
+        };
+        assert_eq!(cms.signers()[0].certificate(), Some(&certificate(signer)));
+        assert_eq!(document.certification(), None);
     }
 }

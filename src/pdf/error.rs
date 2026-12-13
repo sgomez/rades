@@ -17,8 +17,11 @@ pub enum PdfError {
         /// The offset pointed to.
         offset: u64,
     },
-    /// The file uses cross-reference streams, which rades does not read yet.
-    UnsupportedXrefStream,
+    /// A cross-reference or object stream has a filter other than `FlateDecode` with the PNG
+    /// predictors.
+    UnsupportedFilter(String),
+    /// A cross-reference or object stream cannot be decompressed.
+    DamagedStream(&'static str),
     /// The `/Prev` entries come back to a section already read.
     XrefLoop {
         /// The offset of that section.
@@ -33,7 +36,16 @@ pub enum PdfError {
         /// What was expected there.
         expected: &'static str,
     },
-    /// An object is not where the cross-reference table says.
+    /// The bytes at an offset of an object stream are not what the syntax asks for.
+    StreamSyntax {
+        /// The object number of the stream.
+        stream: u32,
+        /// Where in its decompressed content.
+        offset: usize,
+        /// What was expected there.
+        expected: &'static str,
+    },
+    /// An object is not where the cross-reference section says.
     MisplacedObject {
         /// The object number.
         object: u32,
@@ -53,6 +65,9 @@ pub enum PdfError {
     ByteRangePastEnd,
     /// A dictionary gives two values to a key that rades reads.
     RepeatedKey(String),
+    /// The newest cross-reference section is a stream or a hybrid, after which rades cannot append a
+    /// revision yet.
+    UnsignableXrefStream,
     /// The form already has a field with the name for the new one.
     FieldNameInUse(String),
     /// The name for the new field is empty or has a period, which only joins names.
@@ -75,9 +90,10 @@ impl fmt::Display for PdfError {
             Self::NoXrefSection { offset } => {
                 write!(f, "no cross-reference section at offset {offset}")
             }
-            Self::UnsupportedXrefStream => {
-                f.write_str("cross-reference streams are not supported yet")
+            Self::UnsupportedFilter(filter) => {
+                write!(f, "filter {filter} is not supported in this kind of stream")
             }
+            Self::DamagedStream(what) => write!(f, "a stream is damaged: {what}"),
             Self::XrefLoop { offset } => write!(
                 f,
                 "cross-reference sections come back to the one at offset {offset}"
@@ -86,9 +102,17 @@ impl fmt::Display for PdfError {
             Self::Syntax { offset, expected } => {
                 write!(f, "expected {expected} at offset {offset}")
             }
+            Self::StreamSyntax {
+                stream,
+                offset,
+                expected,
+            } => write!(
+                f,
+                "expected {expected} at offset {offset} of object stream {stream}"
+            ),
             Self::MisplacedObject { object } => write!(
                 f,
-                "object {object} is not where the cross-reference table says"
+                "object {object} is not where the cross-reference section says"
             ),
             Self::ReferenceLoop { object } => {
                 write!(f, "following references reaches object {object} twice")
@@ -98,6 +122,9 @@ impl fmt::Display for PdfError {
             Self::InvalidEntry(entry) => write!(f, "pdf has an invalid {entry}"),
             Self::ByteRangePastEnd => f.write_str("/ByteRange reaches past the end of the file"),
             Self::RepeatedKey(key) => write!(f, "a dictionary has {key} twice"),
+            Self::UnsignableXrefStream => {
+                f.write_str("signing a pdf with cross-reference streams is not supported yet")
+            }
             Self::FieldNameInUse(name) => write!(f, "form already has a field named {name:?}"),
             Self::InvalidFieldName(name) => write!(f, "{name:?} cannot name a new field"),
             Self::NotEnoughSpace { needed, reserved } => {

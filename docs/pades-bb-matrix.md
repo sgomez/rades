@@ -57,7 +57,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 
 | Requirement | Obligation | Covered by |
 | --- | --- | --- |
-| A signature goes in an incremental update, with the earlier bytes untouched | shall | `pades_sign::a_signature_goes_in_a_new_field_of_a_new_revision`, `pades_sign::the_revision_ends_in_a_table_of_its_objects`, `pades_sign::a_revision_starts_on_a_line_of_its_own`, `pades_sign::objects_keep_their_generation_and_numbers_in_use_are_not_taken`, `pades_sign::what_the_revision_rewrites_keeps_its_values` |
+| A signature goes in an incremental update, with the earlier bytes untouched | shall | `pades_sign::a_signature_goes_in_a_new_field_of_a_new_revision`, `pades_bb::the_signature_reads_back_as_what_was_signed`, `pades_sign::the_revision_ends_in_a_table_of_its_objects`, `pades_sign::a_revision_starts_on_a_line_of_its_own`, `pades_sign::objects_keep_their_generation_and_numbers_in_use_are_not_taken`, `pades_sign::what_the_revision_rewrites_keeps_its_values` |
 | No `cms-algorithm-protection` (§6.3) | shall | `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes` |
 | The second half of `/ID` changes with the file | should | `pades_sign::the_second_half_of_the_id_follows_the_content` |
 | The signature field is in the form and on a page | shall | `pades_sign::the_field_is_invisible_and_on_the_first_page`, `pades_sign::the_form_may_be_missing_direct_or_referenced`, `pades_sign::the_annotations_of_the_page_may_be_missing_direct_or_referenced`, `pades_sign::the_first_page_is_found_in_the_page_tree` |
