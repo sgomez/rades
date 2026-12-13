@@ -1,6 +1,8 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //JAVA 17+
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-validation:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-policy-jaxb:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
@@ -14,15 +16,19 @@ import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.enumerations.SignaturePackaging;
+import eu.europa.esig.dss.diagnostic.DiagnosticData;
+import eu.europa.esig.dss.diagnostic.SignatureWrapper;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
+import eu.europa.esig.dss.model.SignerLocation;
 import eu.europa.esig.dss.model.SpDocSpecification;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.UserNotice;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.validation.SignedDocumentValidator;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
 import java.nio.file.Files;
@@ -92,6 +98,12 @@ public class Compare {
                     System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
                 }
             }
+            String theirsRead = reading(theirs);
+            String oursRead = reading(signature);
+            if (!theirsRead.equals(oursRead)) {
+                unexpected++;
+                System.out.println("READS    " + c.name() + ": location and roles\n  DSS   " + theirsRead + "\n  rades " + oursRead);
+            }
             if (before == unexpected) {
                 System.out.println("ok       " + c.name() + ": " + names.size() + " fields");
             }
@@ -125,6 +137,14 @@ public class Compare {
                 new Case("after-2049", hello, false, rsa, p -> p.bLevel().setSigningDate(new Date(YEAR_2050 * 1000))),
                 new Case("nested-attached", inner, false, rsa, p -> p.setParallelSignature(false)),
                 new Case("nested-detached", inner, true, rsa, p -> p.setParallelSignature(false)),
+                new Case("signer-attributes", hello, false, rsa, p -> {
+                    SignerLocation location = new SignerLocation();
+                    location.setCountry("LU");
+                    location.setLocality("Kehlen");
+                    location.setPostalAddress(List.of("Line1", "Line2"));
+                    p.bLevel().setSignerLocation(location);
+                    p.bLevel().setClaimedSignerRoles(List.of("supplier"));
+                }),
                 new Case("policy-uri", hello, false, rsa,
                         p -> p.bLevel().setSignaturePolicy(policy(DigestAlgorithm.SHA256, 32))),
                 new Case("policy-qualifiers", hello, false, rsa, p -> {
@@ -184,6 +204,17 @@ public class Compare {
             DSSDocument signed = service.signDocument(document, parameters, token.sign(data, c.algorithm(), key));
             return DSSUtils.toByteArray(signed);
         }
+    }
+
+    /** The signer location and the claimed roles DSS reads from a signature. */
+    private static String reading(byte[] cms) {
+        SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new InMemoryDocument(cms));
+        validator.setCertificateVerifier(new CommonCertificateVerifier());
+        DiagnosticData data = validator.validateDocument().getDiagnosticData();
+        SignatureWrapper signature = data.getSignatures().get(0);
+        String location = signature.getCountryName() + "|" + signature.getCity() + "|" + signature.getStreetAddress();
+        List<String> roles = signature.getClaimedRoles().stream().map(role -> role.getRole()).toList();
+        return location + " roles=" + roles;
     }
 
     /** Every field of the signature but the value itself, which covers the attributes that differ. */

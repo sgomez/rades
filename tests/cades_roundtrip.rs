@@ -11,8 +11,8 @@ use rades::cades::{
 };
 use rades::{
     DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SigningTime,
-    UserNotice,
+    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2,
+    SignerLocation, SigningTime, UserNotice,
 };
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
@@ -175,6 +175,30 @@ fn signature_policy() -> impl Strategy<Value = ExplicitPolicy> {
         })
 }
 
+fn signer_location() -> impl Strategy<Value = SignerLocation> {
+    (
+        prop::option::of(text()),
+        prop::option::of(text()),
+        prop::option::of(prop::collection::vec(text(), 1..=6)),
+    )
+        .prop_filter("a location has a field", |(c, l, p)| {
+            c.is_some() || l.is_some() || p.is_some()
+        })
+        .prop_map(|(country, locality, address)| {
+            let mut location = SignerLocation::new();
+            if let Some(country) = country {
+                location = location.country(country);
+            }
+            if let Some(locality) = locality {
+                location = location.locality(locality);
+            }
+            if let Some(address) = address {
+                location = location.postal_address(address);
+            }
+            location
+        })
+}
+
 #[derive(Debug, Clone)]
 struct Case {
     attached: bool,
@@ -188,6 +212,8 @@ struct Case {
     identifier: Option<Vec<u8>>,
     reference: Option<(ObjectIdentifier, Vec<u8>, Vec<u8>)>,
     policy: Option<ExplicitPolicy>,
+    location: Option<SignerLocation>,
+    roles: Option<Vec<String>>,
     /// 0 signer only, 1 with its chain, 2 none.
     certificates: u8,
 }
@@ -207,12 +233,14 @@ fn case() -> impl Strategy<Value = Case> {
         prop::option::of(bytes()),
         prop::option::of((object_identifier(), bytes(), bytes())),
         prop::option::of(signature_policy()),
+        prop::option::of(signer_location()),
+        prop::option::of(prop::collection::vec(text(), 1..4)),
         0..3u8,
     );
     (basics, attributes).prop_map(
         |(
             (attached, content, signing_time, signer, pss, digest),
-            (mime_type, hints, identifier, reference, policy, certificates),
+            (mime_type, hints, identifier, reference, policy, location, roles, certificates),
         )| Case {
             attached,
             content,
@@ -229,6 +257,8 @@ fn case() -> impl Strategy<Value = Case> {
             identifier,
             reference,
             policy,
+            location,
+            roles,
             certificates,
         },
     )
@@ -372,6 +402,12 @@ fn options(case: &Case) -> Options {
     if let Some(policy) = &case.policy {
         options = options.signature_policy(policy.clone());
     }
+    if let Some(location) = &case.location {
+        options = options.signer_location(location.clone());
+    }
+    if let Some(roles) = &case.roles {
+        options = options.signer_attributes(SignerAttributesV2::claimed_roles(roles.clone()));
+    }
     options.certificates(match case.certificates {
         0 => Certificates::Signer,
         1 => Certificates::Chain(vec![
@@ -420,6 +456,18 @@ fn check_reference(
         }
         (expected, found) => panic!("content-reference: expected {expected:?}, found {found:?}"),
     }
+}
+
+fn check_claims(case: &Case, info: &cades::Signer) {
+    assert_eq!(
+        info.signature_policy(),
+        case.policy.clone().map(SignaturePolicy::from).as_ref()
+    );
+    assert_eq!(info.signer_location(), case.location.as_ref());
+    assert_eq!(
+        info.signer_attributes().map(SignerAttributesV2::roles),
+        case.roles.as_deref()
+    );
 }
 
 fn round_trip(case: &Case) {
@@ -514,10 +562,7 @@ fn round_trip(case: &Case) {
     );
     check_reference(case.reference.as_ref(), single(CONTENT_REFERENCE));
 
-    assert_eq!(
-        info.signature_policy(),
-        case.policy.clone().map(SignaturePolicy::from).as_ref()
-    );
+    check_claims(case, info);
 
     verify(
         signer,
