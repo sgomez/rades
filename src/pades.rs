@@ -55,14 +55,20 @@ impl<'a> Document<'a> {
     /// # Errors
     /// [`Error::Pdf`] if the file is damaged or hostile, with [`PdfError::PasswordNeeded`] if it is
     /// encrypted and the empty password does not open it, and with
-    /// [`PdfError::UnsupportedEncryption`] if it is encrypted in another way than RC4 or AES-128
-    /// with passwords.
+    /// [`PdfError::UnsupportedEncryption`] if it is encrypted in another way than RC4, AES-128
+    /// or AES-256 at revision 6, with passwords.
     pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
         Self::read(bytes, None)
     }
 
     /// [`Document::open`] for an encrypted PDF, with the password of its user or of its owner. One
     /// for a PDF that is not encrypted is not used.
+    ///
+    /// Up to revision 4 a password is read in `PDFDocEncoding`, and one with characters that it
+    /// lacks opens nothing. At revision 6 (AES-256) it is read in UTF-8, cut to 127 bytes, but
+    /// without the `SASLprep` that ISO 32000-2 asks for. A password that it would change may not
+    /// open the file: one with `ª`, `º`, ligatures, full-width letters, accents apart from their
+    /// letter or spaces that are not the ordinary one. Letters such as `ñ` and `á` are not changed.
     ///
     /// # Errors
     /// Those of [`Document::open`], but with [`PdfError::WrongPassword`] if neither the user nor the

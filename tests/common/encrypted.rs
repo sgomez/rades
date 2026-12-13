@@ -6,7 +6,7 @@ use super::pdf::replace;
 use super::read;
 
 /// Those whose passwords are `user` and `owner`.
-pub const FILES: [&str; 11] = [
+pub const FILES: [&str; 17] = [
     "rc4-40",
     "rc4-40-r3",
     "rc4-64",
@@ -18,6 +18,12 @@ pub const FILES: [&str; 11] = [
     "aes-128-clear-strings",
     "aes-128-clear-streams",
     "aes-128-attachments",
+    "aes-256",
+    "aes-256-openpdf",
+    "aes-256-clear-metadata",
+    "aes-256-clear-strings",
+    "aes-256-clear-streams",
+    "aes-256-attachments",
 ];
 
 /// The bytes of a file without object streams, and with them.

@@ -17,9 +17,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import javax.crypto.spec.SecretKeySpec;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSDictionary;
@@ -92,11 +94,36 @@ public class Encrypt {
             clearMetadata.metadata = false;
             pdfBox("aes-128-clear-metadata" + end, streams, clearMetadata);
             // With AES, OpenPDF takes this option for the one that encrypts only the attachments.
-            openPdf("v4-rc4-128-clear-metadata" + end, streams);
+            openPdf("v4-rc4-128-clear-metadata" + end, streams, PdfWriter.STANDARD_ENCRYPTION_128 | PdfWriter.DO_NOT_ENCRYPT_METADATA);
+            aes256(end, streams);
         }
     }
 
-    /** PDFBox's handler, which by itself encrypts all strings and streams with keys of 40 or 128 bits. */
+    private static void aes256(String end, boolean streams) throws IOException {
+        Cipher aes = new Cipher(256, true, true);
+        pdfBox("aes-256" + end, streams, new Handler(aes, "user"));
+        pdfBox("aes-256-empty" + end, streams, new Handler(aes, ""));
+        pdfBox("aes-256-accents" + end, streams, new Handler(aes, "contraseña única"));
+        pdfBox("aes-256-long" + end, streams, new Handler(aes, "a".repeat(126) + "ñandú"));
+        // PDFBox applies SASLprep, which makes it "1a".
+        pdfBox("aes-256-saslprep" + end, streams, new Handler(aes, "1ª"));
+        Handler clearStrings = new Handler(aes, "user");
+        clearStrings.strings = false;
+        pdfBox("aes-256-clear-strings" + end, streams, clearStrings);
+        Handler clearStreams = new Handler(aes, "user");
+        clearStreams.streams = false;
+        pdfBox("aes-256-clear-streams" + end, streams, clearStreams);
+        Handler attachments = new Handler(aes, "user");
+        attachments.strings = false;
+        attachments.streams = false;
+        pdfBox("aes-256-attachments" + end, streams, attachments);
+        Handler clearMetadata = new Handler(aes, "user");
+        clearMetadata.metadata = false;
+        pdfBox("aes-256-clear-metadata" + end, streams, clearMetadata);
+        openPdf("aes-256-openpdf" + end, streams, PdfWriter.ENCRYPTION_AES_256_V3);
+    }
+
+    /** PDFBox's handler, which by itself encrypts all strings and streams with keys of 40, 128 or 256 bits. */
     private static class Handler extends SecurityHandler<ProtectionPolicy> {
         private final StandardSecurityHandler standard;
         boolean strings = true;
@@ -147,8 +174,26 @@ public class Encrypt {
             if (!strings && !streams) {
                 encryption.getCOSObject().setItem(COSName.getPDFName("EFF"), COSName.STD_CF);
             }
-            if (!metadata) {
+            if (!metadata && encryption.getRevision() == 6) {
+                encryption.getCOSObject().setBoolean(COSName.ENCRYPT_META_DATA, false);
+                encryption.setPerms(clearMetadata(encryption.getPerms()));
+            } else if (!metadata) {
                 clearMetadata(encryption, ((COSString) document.getDocument().getDocumentID().get(0)).getBytes());
+            }
+        }
+
+        /** Says in `/Perms` too that the metadata is in clear. */
+        private byte[] clearMetadata(byte[] perms) throws IOException {
+            try {
+                SecretKeySpec key = new SecretKeySpec(standard.getEncryptionKey(), "AES");
+                javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/ECB/NoPadding");
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key);
+                byte[] clear = cipher.doFinal(perms);
+                clear[8] = 'F';
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key);
+                return cipher.doFinal(clear);
+            } catch (GeneralSecurityException e) {
+                throw new IOException(e);
             }
         }
 
@@ -195,7 +240,7 @@ public class Encrypt {
         }
     }
 
-    private static void openPdf(String file, boolean streams) throws IOException {
+    private static void openPdf(String file, boolean streams, int encryption) throws IOException {
         PdfReader reader = new PdfReader(plain(streams));
         for (int number = 1; number < reader.getXrefSize(); number++) {
             if (reader.getPdfObject(number) instanceof PdfDictionary dict && dict.contains(PdfName.BYTERANGE)) {
@@ -207,8 +252,7 @@ public class Encrypt {
         if (streams) {
             stamper.setFullCompression();
         }
-        stamper.setEncryption("user".getBytes(), "owner".getBytes(), -1,
-                PdfWriter.STANDARD_ENCRYPTION_128 | PdfWriter.DO_NOT_ENCRYPT_METADATA);
+        stamper.setEncryption("user".getBytes(), "owner".getBytes(), -1, encryption);
         stamper.close();
         write(file, bytes.toByteArray());
     }

@@ -2,12 +2,14 @@
 
 use super::Method;
 use super::legacy::{md5, padded, rc4, rc4_rounds};
+use super::revision6::{self, Wrapped};
 use crate::pdf::PdfError;
 use crate::pdf::object::{Dict, Object};
 use crate::pdf::reader::Reader;
 use crate::pdf::text::encode_pdf_doc;
 
-const AES_KEY_LEN: usize = 16;
+const AES_128_KEY_LEN: usize = 16;
+const AES_256_KEY_LEN: usize = 32;
 const PASSWORD_LEN: usize = 32;
 const HASH_LEN: usize = 16;
 
@@ -20,6 +22,8 @@ pub(super) struct Handler {
     permissions: [u8; 4],
     encrypt_metadata: bool,
     file_id: Vec<u8>,
+    /// Only at revision 6.
+    wrapped: Option<Wrapped>,
 }
 
 impl Handler {
@@ -49,7 +53,7 @@ impl Handler {
                 bits @ 40..=128 if bits % 8 == 0 => (bytes(bits), [Method::Rc4; 2]),
                 _ => return Err(PdfError::InvalidEntry("/Length")),
             },
-            (4, 4) => entries.filters()?,
+            (4, 4) | (5, 6) => entries.filters(version)?,
             _ => return Err(unsupported(&format!("/V {version} with /R {revision}"))),
         };
         let permissions = entries.int("/P")?.ok_or(PdfError::MissingEntry("/P"))?;
@@ -63,23 +67,35 @@ impl Handler {
             Some(Object::Bool(encrypted)) => encrypted,
             Some(_) => return Err(PdfError::InvalidEntry("/EncryptMetadata")),
         };
+        let (hash_len, wrapped) = if revision == 6 {
+            (revision6::HASH_LEN, Some(entries.wrapped()?))
+        } else {
+            (PASSWORD_LEN, None)
+        };
         let handler = Self {
             revision,
             key_len,
-            owner: entries.password_hash("/O")?,
-            user: entries.password_hash("/U")?,
+            owner: entries.bytes("/O", hash_len)?,
+            user: entries.bytes("/U", hash_len)?,
             permissions,
             encrypt_metadata,
             file_id: file_id(trailer)?,
+            wrapped,
         };
         Ok((handler, methods))
     }
 
     /// The key of the file, if `password` is the owner's or the user's.
-    pub(super) fn key(&self, password: &str) -> Option<Vec<u8>> {
-        let password = encode_pdf_doc(password)?;
+    pub(super) fn key(&self, password: &str) -> Result<Option<Vec<u8>>, PdfError> {
+        if let Some(wrapped) = &self.wrapped {
+            return wrapped.key(password, [&self.owner, &self.user], self.permissions);
+        }
+        let Some(password) = encode_pdf_doc(password) else {
+            return Ok(None);
+        };
         let owned = self.user_password(&password);
-        self.user_key(&owned).or_else(|| self.user_key(&password))
+        let key = self.user_key(&owned);
+        Ok(key.or_else(|| self.user_key(&password)))
     }
 
     /// The user password that the owner's gives (algorithm 7).
@@ -145,31 +161,43 @@ impl Entries<'_> {
         }
     }
 
-    /// `/O` or `/U`, which some programs pad beyond their length.
-    fn password_hash(&self, entry: &'static str) -> Result<Vec<u8>, PdfError> {
+    fn wrapped(&self) -> Result<Wrapped, PdfError> {
+        Ok(Wrapped {
+            by_owner: self.bytes("/OE", revision6::WRAPPED_LEN)?,
+            by_user: self.bytes("/UE", revision6::WRAPPED_LEN)?,
+            permissions: self.bytes("/Perms", revision6::PERMS_LEN)?,
+        })
+    }
+
+    /// The first `len` bytes of a string, which some programs pad beyond them.
+    fn bytes(&self, entry: &'static str, len: usize) -> Result<Vec<u8>, PdfError> {
         match self.get(entry)? {
             None => Err(PdfError::MissingEntry(entry)),
-            Some(Object::Str(mut hash)) if hash.len() >= PASSWORD_LEN => {
-                hash.truncate(PASSWORD_LEN);
-                Ok(hash)
+            Some(Object::Str(mut bytes)) if bytes.len() >= len => {
+                bytes.truncate(len);
+                Ok(bytes)
             }
             Some(_) => Err(PdfError::InvalidEntry(entry)),
         }
     }
 
     /// The length of the key and the methods of strings and of streams, from the crypt filters.
-    fn filters(&self) -> Result<(usize, [Method; 2]), PdfError> {
-        let (strings, strings_len) = self.filter("/StrF")?;
-        let (streams, streams_len) = self.filter("/StmF")?;
+    fn filters(&self, version: i64) -> Result<(usize, [Method; 2]), PdfError> {
+        let (strings, strings_len) = self.filter("/StrF", version)?;
+        let (streams, streams_len) = self.filter("/StmF", version)?;
         if strings_len.is_some() && streams_len.is_some() && strings_len != streams_len {
             return Err(unsupported("crypt filters with keys of different lengths"));
         }
-        let key_len = strings_len.or(streams_len).unwrap_or(AES_KEY_LEN);
+        let key_len = strings_len.or(streams_len).unwrap_or(AES_128_KEY_LEN);
         Ok((key_len, [strings, streams]))
     }
 
     /// The method of the crypt filter that `entry` names, and the length of its key.
-    fn filter(&self, entry: &'static str) -> Result<(Method, Option<usize>), PdfError> {
+    fn filter(
+        &self,
+        entry: &'static str,
+        version: i64,
+    ) -> Result<(Method, Option<usize>), PdfError> {
         let name = match self.get(entry)? {
             None => return Ok((Method::Identity, None)),
             Some(Object::Name(name)) if name == b"Identity" => {
@@ -187,10 +215,11 @@ impl Entries<'_> {
             return Err(invalid);
         };
         match filter.get("CFM")? {
-            Some(Object::Name(method)) => match method.as_slice() {
-                b"V2" => Ok((Method::Rc4, Some(rc4_key_len(filter)?))),
-                b"AESV2" => Ok((Method::Aes128, Some(AES_KEY_LEN))),
-                other => Err(unsupported(&format!("crypt filter method {}", text(other)))),
+            Some(Object::Name(method)) => match (version, method.as_slice()) {
+                (4, b"V2") => Ok((Method::Rc4, Some(rc4_key_len(filter)?))),
+                (4, b"AESV2") => Ok((Method::Aes128, Some(AES_128_KEY_LEN))),
+                (5, b"AESV3") => Ok((Method::Aes256, Some(AES_256_KEY_LEN))),
+                (_, other) => Err(unsupported(&format!("crypt filter method {}", text(other)))),
             },
             None => Err(unsupported("crypt filter method None")),
             Some(_) => Err(PdfError::InvalidEntry("/CFM")),
