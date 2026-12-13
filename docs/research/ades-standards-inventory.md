@@ -469,7 +469,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] O-16 PDF certification signature with DocMDP P=1/2/3 — EN 319 142-1 §5.4.2.3 note; ISO 32000-1 §12.8.2.2
 - [ ] O-17 PDF approval signature; DocMDP checks before signing a certified PDF — ISO 32000-1 §12.8.2.2
 - [ ] O-18 PDF visible signature appearance (rubric image, text, page, position, rotation) — ISO 32000-1 §12.7.4.5 (UNVERIFIED); AutoFirma `PdfExtraParams`
-- [ ] O-19 PDF invisible signature — ISO 32000-1 (UNVERIFIED clause)
+- [x] O-19 PDF invisible signature — ISO 32000-1 (UNVERIFIED clause)
 - [ ] O-20 Reserved `/Contents` size for later time stamps — EN 319 142-1 Table 1 (q)
 - [ ] O-21 PDF encryption applied before signing (encrypted PDFs, owner and user passwords) — EN 319 142-1 §5.5
 - [ ] O-22 PDF extensions dictionary `/ESIC` (1.7 only) — EN 319 142-1 §5.6
@@ -501,7 +501,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-21 Transforms: enveloped-signature, base64, XPath, XPath Filter 2.0, XSLT, OOXML relationship — EN 319 132-1 (g)
 - [ ] B-22 XML algorithm URIs — RFC 6931, RFC 9231; TS 119 312 §10.3
 - [ ] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
-- [ ] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
+- [x] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
 - [ ] B-25 PDF DSS and VRI dictionaries — EN 319 142-1 §5.4.2
 - [ ] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3
 - [ ] B-27 PDF hash and curve extensions (SHA-3, EdDSA, Brainpool) — ISO/TS 32001, ISO/TS 32002

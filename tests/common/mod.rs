@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod cms;
+pub mod pades;
 pub mod pdf;
 pub mod tsa;
 

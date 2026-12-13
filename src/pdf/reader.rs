@@ -10,7 +10,10 @@ use super::{MAX_NESTING, PdfError, PdfVersion};
 
 pub(crate) struct Pdf<'a> {
     pub(crate) bytes: &'a [u8],
-    entries: Entries,
+    pub(super) entries: Entries,
+    pub(super) trailer: Dict,
+    /// The offset of the newest cross-reference section.
+    pub(super) start: u64,
     pub(crate) catalog: Dict,
     pub(crate) version: PdfVersion,
 }
@@ -21,16 +24,18 @@ impl<'a> Pdf<'a> {
         let version = version
             .and_then(PdfVersion::parse)
             .ok_or(PdfError::NoHeader)?;
-        let (entries, trailer) = xref::read(bytes)?;
+        let start = xref::start(bytes)?;
+        let (entries, trailer) = xref::read(bytes, start)?;
         let mut pdf = Self {
             bytes,
             entries,
+            trailer,
+            start,
             catalog: Dict::default(),
             version,
         };
-        let root = trailer
-            .get("Root")?
-            .ok_or(PdfError::MissingEntry("/Root"))?;
+        let root = pdf.trailer.get("Root")?;
+        let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
         let catalog_type = Object::Name(b"Catalog".to_vec());
         pdf.catalog = match pdf.reader().follow(root)?.into_owned() {
             Object::Dict(catalog) if catalog.get("Type")? == Some(&catalog_type) => catalog,
@@ -86,6 +91,14 @@ impl Reader<'_> {
 
     /// `object`, or what it refers to.
     pub(crate) fn follow<'o>(&self, object: &'o Object) -> Result<Cow<'o, Object>, PdfError> {
+        Ok(self.locate(object)?.1)
+    }
+
+    /// `object`, or what it refers to and the number of that object.
+    pub(super) fn locate<'o>(
+        &self,
+        object: &'o Object,
+    ) -> Result<(Option<Id>, Cow<'o, Object>), PdfError> {
         let mut object = Cow::Borrowed(object);
         let mut seen = Vec::new();
         while let Object::Ref(id) = *object {
@@ -98,7 +111,7 @@ impl Reader<'_> {
             seen.push(id);
             object = Cow::Owned(self.resolve(id)?);
         }
-        Ok(object)
+        Ok((seen.pop(), object))
     }
 
     /// The value of `key`, whether direct or by reference; a null one is absent.

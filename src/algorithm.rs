@@ -4,7 +4,6 @@ use std::fmt;
 
 use der::Sequence;
 use der::asn1::{Any, Null, ObjectIdentifier};
-use sha2::Digest as _;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::Error;
@@ -38,13 +37,22 @@ impl DigestAlgorithm {
     ];
 
     pub(crate) fn digest(self, data: &[u8]) -> Vec<u8> {
+        self.digest_parts(&[data])
+    }
+
+    /// The digest of `parts` one after another.
+    pub(crate) fn digest_parts(self, parts: &[&[u8]]) -> Vec<u8> {
+        fn hash<D: sha2::Digest>(parts: &[&[u8]]) -> Vec<u8> {
+            let hasher = parts.iter().fold(D::new(), D::chain_update);
+            hasher.finalize().to_vec()
+        }
         match self {
-            Self::Sha256 => sha2::Sha256::digest(data).to_vec(),
-            Self::Sha384 => sha2::Sha384::digest(data).to_vec(),
-            Self::Sha512 => sha2::Sha512::digest(data).to_vec(),
-            Self::Sha3_256 => sha3::Sha3_256::digest(data).to_vec(),
-            Self::Sha3_384 => sha3::Sha3_384::digest(data).to_vec(),
-            Self::Sha3_512 => sha3::Sha3_512::digest(data).to_vec(),
+            Self::Sha256 => hash::<sha2::Sha256>(parts),
+            Self::Sha384 => hash::<sha2::Sha384>(parts),
+            Self::Sha512 => hash::<sha2::Sha512>(parts),
+            Self::Sha3_256 => hash::<sha3::Sha3_256>(parts),
+            Self::Sha3_384 => hash::<sha3::Sha3_384>(parts),
+            Self::Sha3_512 => hash::<sha3::Sha3_512>(parts),
         }
     }
 

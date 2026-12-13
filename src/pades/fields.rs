@@ -90,16 +90,17 @@ impl FieldSignature {
     }
 }
 
-/// The signature fields of the form, in its order.
-pub(super) fn read(pdf: &Pdf<'_>) -> Result<Vec<SignatureField>, PdfError> {
+/// The signature fields of the form, in its order, and the full names of all its fields.
+pub(super) fn read(pdf: &Pdf<'_>) -> Result<(Vec<SignatureField>, HashSet<String>), PdfError> {
     let mut walk = Walk {
         reader: pdf.reader(),
         end: pdf.bytes.len(),
         seen: HashSet::new(),
         found: Vec::new(),
+        names: HashSet::new(),
     };
     walk.form(&pdf.catalog)?;
-    Ok(walk.found)
+    Ok((walk.found, walk.names))
 }
 
 struct Walk<'p> {
@@ -108,6 +109,8 @@ struct Walk<'p> {
     /// The object numbers of the fields and widgets read so far.
     seen: HashSet<u32>,
     found: Vec<SignatureField>,
+    /// The full names of all fields, terminal or not.
+    names: HashSet<String>,
 }
 
 /// A node of the field tree and the way up to the root.
@@ -179,6 +182,7 @@ impl Walk<'_> {
             (_, partial) => partial.unwrap_or_default(),
         };
         self.reader.budget.spend(name.len())?;
+        self.names.insert(name.clone());
         let node = Node { name, dict, parent };
         let mut terminal = true;
         for kid in self.children(dict, "Kids", "/Kids")? {

@@ -2,10 +2,11 @@
 
 mod common;
 
+use common::pades::RSA_SHA256;
 use common::pdf::{PdfBuilder, one_page, replace};
 use proptest::prelude::*;
 use rades::Error;
-use rades::pades::{Document, PdfError};
+use rades::pades::{Document, Options, PdfError};
 
 fn error(bytes: &[u8]) -> PdfError {
     match Document::open(bytes) {
@@ -196,8 +197,12 @@ fn samples() -> Vec<Vec<u8>> {
         .object(8, "<< /T (Seller) /V 9 0 R >>")
         .table("/Root 1 0 R");
     let linearized = common::pdf::linearized(&[
-        (1, "<< /Type /Catalog /AcroForm << /Fields [2 0 R] >> >>"),
+        (
+            1,
+            "<< /Type /Catalog /Pages 3 0 R /AcroForm << /Fields [2 0 R] >> >>",
+        ),
         (2, "<< /FT /Sig /T (First) /V << /Contents (\\000) >> >>"),
+        (3, "<< /Type /Page >>"),
     ]);
     vec![pdf.build(), updated.build(), linearized.build()]
 }
@@ -266,6 +271,7 @@ proptest! {
             }
         }
         if let Ok(document) = Document::open(&bytes) {
+            let _ = common::pades::pending(&bytes, "signer-rsa", RSA_SHA256, &Options::default());
             for field in document.signature_fields() {
                 let _ = field.signature().map(|s| (s.kind(), s.contents().len()));
             }

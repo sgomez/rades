@@ -8,6 +8,8 @@ The seam is a directory of signatures with a `manifest.tsv`: one line per signat
 
 `dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL. DSS names the level from the attributes alone, so `Dss.java` reports as B-B a B-T with a signature time stamp DSS does not pass.
 
+In `tests/pades` each entry is a whole PDF, with no content column, and its level is `PAdES-BASELINE-B`.
+
 `dss/Compare.java` signs the cases of `tests/dss_cades_bb.rs` with DSS, with the same key, time and options, and compares every field with rades' signature in `tests/dss`. It leaves out only the signature value. For the cases of `tests/dss_cades_bt.rs`, DSS instead adds the tokens of `tests/tsa` to the signature rades started from. A difference fails unless `EXPECTED` gives its reason.
 
 The comparison decodes both CMS structures and lists their fields: version, digest algorithms, encapsulated content, certificates, and per signer the identifier, algorithms and every signed and unsigned attribute, with the fields of each countersignature listed as those of a signer. A field present on one side only counts as a difference. `EXPECTED` in `Compare.java` is the list of accepted differences, each with its reason. To add a case, add its test in `tests/dss_cades_bb.rs`, its line in `tests/dss/manifest.tsv` and its `Case` in `Compare.java`; `RADES_BLESS=1` writes the golden vector.

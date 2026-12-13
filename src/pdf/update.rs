@@ -1,0 +1,249 @@
+//! Appending a revision (ISO 32000-1, section 7.5.6).
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::ops::Range;
+
+use super::object::{Dict, Id, Object};
+use super::reader::Reader;
+use super::write::hex;
+use super::xref::MAX_OBJECT;
+use super::{Pdf, PdfError, pages};
+use crate::DigestAlgorithm;
+
+/// The widest `/ByteRange` of a file whose offsets fit a cross-reference table.
+const BYTE_RANGE_LEN: usize = "[0 9999999999 9999999999 9999999999]".len();
+const MAX_OFFSET: u64 = 9_999_999_999;
+/// The length of the second half of the `/ID`, that of the MD5 the standard suggests.
+const ID_LEN: usize = 16;
+
+/// The objects a new revision adds or replaces.
+pub(crate) struct Update<'p> {
+    pdf: &'p Pdf<'p>,
+    reader: Reader<'p>,
+    objects: BTreeMap<u32, (u16, Object)>,
+    next: u64,
+}
+
+/// A PDF whose last revision has reserved space to fill.
+#[derive(Debug, Clone)]
+pub(crate) struct Revision {
+    bytes: Vec<u8>,
+    /// Where the `/Contents` string is, with its delimiters.
+    space: Range<usize>,
+}
+
+impl<'p> Update<'p> {
+    pub(crate) fn new(pdf: &'p Pdf<'p>) -> Result<Self, PdfError> {
+        let used = pdf.entries.keys().next_back();
+        let free = used.map_or(1, |number| u64::from(*number) + 1);
+        let size = match pdf.trailer.get("Size")? {
+            Some(Object::Int(size)) => u64::try_from(*size).unwrap_or(0),
+            _ => 0,
+        };
+        Ok(Self {
+            pdf,
+            reader: pdf.reader(),
+            objects: BTreeMap::new(),
+            next: free.max(size),
+        })
+    }
+
+    /// The number of a new object.
+    pub(crate) fn new_id(&mut self) -> Result<Id, PdfError> {
+        let number = u32::try_from(self.next).ok();
+        let number = number.filter(|_| self.next <= MAX_OBJECT);
+        self.next += 1;
+        Ok((number.ok_or(PdfError::Limit("the number of objects"))?, 0))
+    }
+
+    pub(crate) fn put(&mut self, id: Id, object: Object) {
+        self.objects.insert(id.0, (id.1, object));
+    }
+
+    /// What `object` is or refers to as this revision leaves it, and the number of that object;
+    /// null and no number if it names nothing.
+    pub(crate) fn locate(&self, object: &Object) -> Result<(Option<Id>, Object), PdfError> {
+        let (id, object) = self.reader.locate(object)?;
+        if let Some((_, changed)) = id.and_then(|id| self.objects.get(&id.0)) {
+            return Ok((id, changed.clone()));
+        }
+        let id = id.filter(|_| *object != Object::Null);
+        Ok((id, object.into_owned()))
+    }
+
+    /// Adds `item` to the array in an entry such as `/Annots` of `dict`, which the caller puts back:
+    /// the array may be in it, an object of its own or missing.
+    pub(crate) fn append(
+        &mut self,
+        dict: &mut Dict,
+        entry: &'static str,
+        item: Object,
+    ) -> Result<(), PdfError> {
+        let key = entry.trim_start_matches('/');
+        let (id, array) = match dict.get(key)? {
+            Some(array) => self.locate(array)?,
+            None => (None, Object::Null),
+        };
+        let mut items = match array {
+            Object::Null => Vec::new(),
+            Object::Array(items) => items,
+            _ => return Err(PdfError::InvalidEntry(entry)),
+        };
+        items.push(item);
+        match id {
+            Some(id) => self.put(id, Object::Array(items)),
+            None => dict.set(key, Object::Array(items)),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn catalog(&self) -> Result<(Id, Dict), PdfError> {
+        let root = self.pdf.trailer.get("Root")?;
+        let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
+        let (id, _) = self.reader.locate(root)?;
+        let id = id.ok_or(PdfError::InvalidEntry("/Root"))?;
+        Ok((id, self.pdf.catalog.clone()))
+    }
+
+    pub(crate) fn first_page(&self) -> Result<(Id, Dict), PdfError> {
+        pages::first(&self.reader, &self.pdf.catalog)
+    }
+
+    /// Lays out the revision, with the signature `dict` as the object `id` and `reserved` bytes of
+    /// space for its `/Contents`.
+    pub(crate) fn reserve(
+        self,
+        id: Id,
+        dict: &Dict,
+        reserved: usize,
+    ) -> Result<Revision, PdfError> {
+        let start = self.pdf.bytes.len();
+        let mut added = Vec::new();
+        if !self.pdf.bytes.ends_with(b"\n") {
+            added.push(b'\n');
+        }
+        let mut offsets = BTreeMap::new();
+        for (number, (generation, object)) in &self.objects {
+            offsets.insert(*number, (start + added.len(), *generation));
+            added.extend(format!("{number} {generation} obj\n").bytes());
+            object.write(&mut added);
+            added.extend(b"\nendobj\n");
+        }
+        offsets.insert(id.0, (start + added.len(), id.1));
+        added.extend(format!("{} {} obj\n<<", id.0, id.1).bytes());
+        dict.write_entries(&mut added);
+        added.extend(b" /ByteRange ");
+        let byte_range = start + added.len();
+        added.resize(added.len() + BYTE_RANGE_LEN, b' ');
+        added.extend(b" /Contents ");
+        let space = start + added.len();
+        added.push(b'<');
+        added.resize(added.len() + reserved * 2, b'0');
+        added.push(b'>');
+        let space = space..start + added.len();
+        added.extend(b" >>\nendobj\n");
+        self.write_section(&offsets, &mut added)?;
+
+        let mut bytes = Vec::with_capacity(start + added.len());
+        bytes.extend(self.pdf.bytes);
+        bytes.extend(added);
+        if bytes.len() as u64 > MAX_OFFSET {
+            return Err(PdfError::Limit("the size of the file"));
+        }
+        let after = bytes.len() - space.end;
+        let range = format!("[0 {} {} {after}]", space.start, space.end);
+        bytes[byte_range..byte_range + range.len()].copy_from_slice(range.as_bytes());
+        Ok(Revision { bytes, space })
+    }
+
+    /// The first half of the `/ID`, and a second one from the content; none if there was none.
+    fn file_id(&self, added: &[u8]) -> Result<Option<Object>, PdfError> {
+        let id = self.reader.lookup(&self.pdf.trailer, "ID")?;
+        let first = match id.as_deref() {
+            None => return Ok(None),
+            Some(Object::Array(halves)) if halves.len() == 2 => halves[0].clone(),
+            Some(_) => return Err(PdfError::InvalidEntry("/ID")),
+        };
+        let mut second = DigestAlgorithm::Sha256.digest_parts(&[self.pdf.bytes, added]);
+        second.truncate(ID_LEN);
+        Ok(Some(Object::Array(vec![first, Object::Str(second)])))
+    }
+
+    fn write_section(
+        &self,
+        offsets: &BTreeMap<u32, (usize, u16)>,
+        added: &mut Vec<u8>,
+    ) -> Result<(), PdfError> {
+        let at = self.pdf.bytes.len() + added.len();
+        let mut trailer = self.pdf.trailer.clone();
+        trailer.set("Size", integer(self.next)?);
+        trailer.set("Prev", integer(self.pdf.start)?);
+        if let Some(id) = self.file_id(added)? {
+            trailer.set("ID", id);
+        }
+        let mut text = "xref\n".to_owned();
+        for (first, entries) in runs(offsets) {
+            let _ = writeln!(text, "{first} {}", entries.len());
+            for (offset, generation) in entries {
+                let _ = writeln!(text, "{offset:010} {generation:05} n ");
+            }
+        }
+        added.extend(text.bytes());
+        added.extend(b"trailer\n");
+        Object::Dict(trailer).write(added);
+        added.extend(format!("\nstartxref\n{at}\n%%EOF\n").bytes());
+        Ok(())
+    }
+}
+
+fn integer(number: u64) -> Result<Object, PdfError> {
+    let number = i64::try_from(number);
+    number
+        .map(Object::Int)
+        .map_err(|_| PdfError::Limit("the size of the file"))
+}
+
+/// The entries of consecutive object numbers, after the first of those numbers.
+fn runs(offsets: &BTreeMap<u32, (usize, u16)>) -> Vec<(u32, Vec<(usize, u16)>)> {
+    let mut runs: Vec<(u32, Vec<_>)> = Vec::new();
+    let mut previous = None;
+    for (number, entry) in offsets {
+        match runs.last_mut() {
+            Some((_, entries)) if previous == number.checked_sub(1) => entries.push(*entry),
+            _ => runs.push((*number, vec![*entry])),
+        }
+        previous = Some(*number);
+    }
+    runs
+}
+
+impl Revision {
+    /// The digest of everything but the reserved space.
+    pub(crate) fn digest(&self, algorithm: DigestAlgorithm) -> Vec<u8> {
+        let (before, after) = (
+            &self.bytes[..self.space.start],
+            &self.bytes[self.space.end..],
+        );
+        algorithm.digest_parts(&[before, after])
+    }
+
+    /// The whole PDF with `content` in the reserved space, and zeros after it.
+    pub(crate) fn fill(mut self, content: &[u8]) -> Result<Vec<u8>, PdfError> {
+        let space = &mut self.bytes[self.space.start + 1..self.space.end - 1];
+        let reserved = space.len() / 2;
+        if content.len() > reserved {
+            return Err(PdfError::NotEnoughSpace {
+                needed: content.len(),
+                reserved,
+            });
+        }
+        for (digit, written) in space.iter_mut().zip(hex(content)) {
+            *digit = written;
+        }
+        Ok(self.bytes)
+    }
+}

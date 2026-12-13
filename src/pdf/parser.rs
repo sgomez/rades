@@ -11,6 +11,10 @@ fn is_delimiter(b: u8) -> bool {
     b"()<>[]{}/%".contains(&b)
 }
 
+pub(super) fn is_regular(b: u8) -> bool {
+    !is_blank(b) && !is_delimiter(b)
+}
+
 pub(super) struct Parser<'a> {
     bytes: &'a [u8],
     pub(super) pos: usize,
@@ -144,14 +148,15 @@ impl<'a> Parser<'a> {
     }
 
     fn regular(&mut self) -> &'a [u8] {
-        self.take_while(|b| !is_blank(b) && !is_delimiter(b))
+        self.take_while(is_regular)
     }
 
     fn word(&mut self) -> Result<Object, PdfError> {
         let error = self.expected("an object");
         match self.regular() {
             b"null" => Ok(Object::Null),
-            b"true" | b"false" => Ok(Object::Bool),
+            b"true" => Ok(Object::Bool(true)),
+            b"false" => Ok(Object::Bool(false)),
             _ => Err(error),
         }
     }
@@ -191,7 +196,7 @@ impl<'a> Parser<'a> {
             let periods = digits.split(|b| *b == b'.').count() - 1;
             let only_digits = digits.iter().all(|b| b.is_ascii_digit() || *b == b'.');
             return if only_digits && periods <= 1 && digits.len() > periods {
-                Ok(Object::Real)
+                Ok(Object::Real(token.to_vec()))
             } else {
                 Err(error)
             };

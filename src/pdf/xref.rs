@@ -16,12 +16,11 @@ pub(super) enum Entry {
 pub(super) type Entries = BTreeMap<u32, Entry>;
 
 /// The highest object number (ISO 32000-1, annex C).
-const MAX_OBJECT: u64 = 8_388_607;
+pub(super) const MAX_OBJECT: u64 = 8_388_607;
 
-/// The newest entry of each object and the newest trailer.
-pub(super) fn read(bytes: &[u8]) -> Result<(Entries, Dict), PdfError> {
+/// The newest entry of each object and the newest trailer, from the section at `start` back.
+pub(super) fn read(bytes: &[u8], start: u64) -> Result<(Entries, Dict), PdfError> {
     let budget = Budget::default();
-    let start = start(bytes)?;
     let mut seen = HashSet::from([start]);
     let (mut entries, newest) = read_section(bytes, start, &budget)?;
     let mut next = previous(&newest)?;
@@ -58,7 +57,7 @@ fn check_size(trailer: &Dict) -> Result<(), PdfError> {
 }
 
 /// The offset after the last `startxref`.
-fn start(bytes: &[u8]) -> Result<u64, PdfError> {
+pub(super) fn start(bytes: &[u8]) -> Result<u64, PdfError> {
     let end = trim(bytes);
     let end = end.strip_suffix(b"%%EOF").ok_or(PdfError::NoEndOfFile)?;
     let end = trim(end);
