@@ -43,7 +43,11 @@ fn each_signature_keeps_every_byte_of_the_earlier_revisions() {
 fn every_signature_is_in_its_own_field_and_keeps_its_contents() {
     let revisions = signed_by(blank(), &THREE);
     let last = Document::open(revisions.last().unwrap()).unwrap();
-    let names: Vec<_> = last.signature_fields().iter().map(|f| f.name()).collect();
+    let names: Vec<_> = last
+        .signature_fields()
+        .iter()
+        .map(rades::pades::SignatureField::name)
+        .collect();
     assert_eq!(names, ["Signature1", "Signature2", "Signature3"]);
 
     for (count, revision) in revisions[1..].iter().enumerate() {
