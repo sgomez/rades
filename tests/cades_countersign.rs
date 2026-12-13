@@ -218,11 +218,18 @@ fn a_wrong_number_of_values_is_refused() {
 }
 
 #[test]
-fn content_hints_and_mime_type_are_refused() {
+fn content_hints_mime_type_and_content_time_stamp_are_refused() {
+    let stamp = common::time_stamp_request("content")
+        .check(&common::read("tsa/content.tsr"))
+        .unwrap();
     let hints = ContentHints::new(None, ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.1"));
     for (attribute, options) in [
         ("mime-type", Options::default().mime_type("text/plain")),
         ("content-hints", Options::default().content_hints(hints)),
+        (
+            "content-time-stamp",
+            Options::default().content_time_stamp(stamp),
+        ),
     ] {
         assert_eq!(
             start(&attached(), &[SignerPath::signer(0)], P384, &options).unwrap_err(),

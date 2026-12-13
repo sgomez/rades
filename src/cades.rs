@@ -294,6 +294,9 @@ fn build(
     options: Option<&Options>,
 ) -> Result<PendingSignature, Error> {
     value_shape(certificate, algorithm)?;
+    if let Some(token) = options.and_then(|options| options.content_time_stamp.as_ref()) {
+        check_content_time_stamp(token, content)?;
+    }
     let signed_attrs = signed_attributes(
         content_digest(content, algorithm.digest_algorithm())?,
         Some(signed_data.content_type()),
@@ -398,9 +401,6 @@ fn signed_attributes(
         attributes.push(attribute(ID_CONTENT_TYPE, &content_type)?);
     }
     if let Some(options) = options {
-        if let Some(token) = &options.content_time_stamp {
-            check_content_time_stamp(token, content)?;
-        }
         attributes.push(attribute(
             ID_SIGNING_CERTIFICATE_V2,
             &signing_certificate_v2(certificate, digest_algorithm)?,

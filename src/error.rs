@@ -136,6 +136,7 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
+    #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidCertificate(reason) => write!(f, "invalid certificate: {reason}"),
@@ -226,7 +227,7 @@ impl fmt::Display for Error {
                 f.write_str("content does not match the message digest of an existing signer")
             }
             Self::ContentTimeStampMismatch => {
-                f.write_str("content time stamp is not over the content being signed")
+                f.write_str("content time stamp is not over the content")
             }
             Self::ContentTimeStampNeedsContent { stamp, given } => write!(
                 f,
