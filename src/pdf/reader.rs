@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::budget::Budget;
+use super::crypt::Crypt;
 use super::object::{Dict, Id, Object};
 use super::object_stream::ObjectStream;
 use super::parser::Parser;
@@ -21,10 +22,12 @@ pub(crate) struct Pdf<'a> {
     pub(super) section: Section,
     pub(crate) catalog: Dict,
     pub(crate) version: PdfVersion,
+    crypt: Option<Crypt>,
 }
 
 impl<'a> Pdf<'a> {
-    pub(crate) fn open(bytes: &'a [u8]) -> Result<Self, PdfError> {
+    /// Without a password, the empty one is tried.
+    pub(crate) fn open(bytes: &'a [u8], password: Option<&str>) -> Result<Self, PdfError> {
         let version = bytes.strip_prefix(b"%PDF-").and_then(|rest| rest.get(..3));
         let version = version
             .and_then(PdfVersion::parse)
@@ -39,7 +42,10 @@ impl<'a> Pdf<'a> {
             section,
             catalog: Dict::default(),
             version,
+            crypt: None,
         };
+        // Before any other object, which may be encrypted.
+        pdf.crypt = Crypt::open(&pdf.reader(), &pdf.trailer, password)?;
         let root = pdf.trailer.get("Root")?;
         let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
         let catalog_type = Object::Name(b"Catalog".to_vec());
@@ -59,6 +65,10 @@ impl<'a> Pdf<'a> {
         pdf.catalog = catalog;
         pdf.version = version;
         Ok(pdf)
+    }
+
+    pub(crate) fn is_encrypted(&self) -> bool {
+        self.crypt.is_some()
     }
 
     /// A reader for one operation, with a budget of its own.
@@ -98,7 +108,10 @@ impl Reader<'_> {
         let object = parse(&mut parser, id, generation);
         // An error costs too: that of a lock does not stop the PDF from opening.
         self.budget.spend(parser.scanned(offset))?;
-        object
+        match &self.pdf.crypt {
+            Some(crypt) => crypt.decrypt(object?, (id.0, generation), &self.budget),
+            None => object,
+        }
     }
 
     fn object_stream(&self, number: u32) -> Result<Rc<ObjectStream>, PdfError> {
@@ -120,7 +133,12 @@ impl Reader<'_> {
             Some(_) => Err(PdfError::InvalidEntry(entry)),
         };
         let (count, first) = (int("/N")?, int("/First")?);
-        let plain = stream::decode(&dict, data, &self.budget)?;
+        stream::check_filters(&dict)?;
+        let data = match &self.pdf.crypt {
+            Some(crypt) => crypt.decrypt_stream(data, (number, generation))?,
+            None => Cow::Borrowed(data),
+        };
+        let plain = stream::decode(&dict, &data, &self.budget)?;
         let stream = Rc::new(ObjectStream::new(number, plain, count, first)?);
         self.streams.borrow_mut().insert(number, Rc::clone(&stream));
         Ok(stream)
@@ -139,9 +157,13 @@ impl Reader<'_> {
         Ok((dict, data))
     }
 
-    /// The value of an entry of an object stream. A referenced one may not be in an object stream
-    /// itself, so that no stream needs another one to be read.
-    fn outside(&self, dict: &Dict, entry: &'static str) -> Result<Option<Object>, PdfError> {
+    /// The value of an entry of an object stream or of the encryption. A referenced one may not be
+    /// in an object stream itself, so that no stream needs another one to be read.
+    pub(super) fn outside(
+        &self,
+        dict: &Dict,
+        entry: &'static str,
+    ) -> Result<Option<Object>, PdfError> {
         match dict.get(&entry[1..])? {
             Some(&Object::Ref(id)) => match self.pdf.entries.get(&id.0) {
                 Some(&Entry::At { offset, generation }) => {

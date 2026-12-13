@@ -48,6 +48,7 @@ pub(super) fn read(bytes: &[u8], start: u64) -> Result<(Entries, Dict, Section),
             return Err(PdfError::XrefLoop { offset });
         }
         let (older, trailer, _) = read_section(bytes, offset, &budget)?;
+        check_encryption(&newest, &trailer)?;
         for (number, entry) in older {
             entries.entry(number).or_insert(entry);
         }
@@ -68,6 +69,17 @@ fn offset(trailer: &Dict, entry: &'static str) -> Result<Option<u64>, PdfError> 
         Some(_) => None,
     };
     offset.map(Some).ok_or(PdfError::InvalidEntry(entry))
+}
+
+/// An encryption that only the older sections have, or another one, leaves objects that readers
+/// decrypt in different ways. A linearized PDF may have it only in the newest section.
+fn check_encryption(newest: &Dict, older: &Dict) -> Result<(), PdfError> {
+    match older.get("Encrypt")? {
+        Some(encryption) if newest.get("Encrypt")? != Some(encryption) => {
+            Err(PdfError::InvalidEntry("/Encrypt"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// An object that `/Size` leaves out is still read, as other readers do, so that it is not lost.
@@ -123,11 +135,9 @@ fn read_section(
         return Err(PdfError::InvalidEntry("trailer"));
     };
     budget.spend(parser.pos - start)?;
-    if trailer.get("Encrypt")?.is_some() {
-        return Err(PdfError::UnsupportedEncryption);
-    }
     if let Some(offset) = self::offset(&trailer, "/XRefStm")? {
-        let (hidden, _) = read_stream(bytes, offset, budget)?;
+        let (hidden, dict) = read_stream(bytes, offset, budget)?;
+        check_encryption(&trailer, &dict)?;
         for (number, entry) in hidden {
             // The table says that the objects of the stream are free, for readers without streams.
             let known = entries.entry(number).or_insert(entry);
@@ -151,9 +161,6 @@ fn read_stream(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, D
     };
     if dict.get("Type")? != Some(&Object::Name(b"XRef".to_vec())) {
         return Err(missing);
-    }
-    if dict.get("Encrypt")?.is_some() {
-        return Err(PdfError::UnsupportedEncryption);
     }
     let data = stream::read(&mut parser, dict.get("Length")?)?;
     budget.spend(parser.pos - start)?;

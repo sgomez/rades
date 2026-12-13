@@ -1,6 +1,7 @@
 //! The least of PDF (ISO 32000-1) that signing needs: read a whole file, append to it (ADR-0003).
 
 mod budget;
+mod crypt;
 mod date;
 mod error;
 mod object;

@@ -53,9 +53,26 @@ impl<'a> Document<'a> {
     /// A damaged file is refused, never repaired.
     ///
     /// # Errors
-    /// [`Error::Pdf`] if the file is damaged, encrypted or hostile.
+    /// [`Error::Pdf`] if the file is damaged or hostile, with [`PdfError::PasswordNeeded`] if it is
+    /// encrypted and the empty password does not open it, and with
+    /// [`PdfError::UnsupportedEncryption`] if it is encrypted in another way than RC4 or AES-128
+    /// with passwords.
     pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
-        let pdf = Pdf::open(bytes)?;
+        Self::read(bytes, None)
+    }
+
+    /// [`Document::open`] for an encrypted PDF, with the password of its user or of its owner. One
+    /// for a PDF that is not encrypted is not used.
+    ///
+    /// # Errors
+    /// Those of [`Document::open`], but with [`PdfError::WrongPassword`] if neither the user nor the
+    /// owner has this password.
+    pub fn open_with_password(bytes: &'a [u8], password: &str) -> Result<Self, Error> {
+        Self::read(bytes, Some(password))
+    }
+
+    fn read(bytes: &'a [u8], password: Option<&str>) -> Result<Self, Error> {
+        let pdf = Pdf::open(bytes, password)?;
         let form = fields::read(&pdf)?;
         let reader = pdf.reader();
         let in_perms = certification::of_catalog(&reader, &pdf.catalog)?;
@@ -84,6 +101,20 @@ impl<'a> Document<'a> {
     #[must_use]
     pub fn version(&self) -> PdfVersion {
         self.pdf.version
+    }
+
+    /// Writing to an encrypted PDF would need to encrypt what is added.
+    fn check_not_encrypted(&self) -> Result<(), PdfError> {
+        if self.is_encrypted() {
+            return Err(PdfError::UnsupportedEncryption("signing".to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Whether the PDF is encrypted, also if it opens without a password.
+    #[must_use]
+    pub fn is_encrypted(&self) -> bool {
+        self.pdf.is_encrypted()
     }
 
     /// The signature fields, signed and empty, in the order of the form.

@@ -30,6 +30,10 @@ The comparison decodes both CMS structures and lists their fields: version, dige
 
 `autofirma/Generate.java` makes the CAdES fixtures in `tests/autofirma` and `autofirma/GeneratePdf.java` its PDFs. In `tests/pades` it verifies every PDF the manifest lets it judge, rades' own and rades' over AutoFirma's; a file it cannot read is listed with `#autofirma-skip` and the reason, and an exception of its own counts as a disagreement.
 
+## Encrypted PDFs
+
+`pdfbox/Encrypt.java` judges nothing: it makes the inputs of `tests/encrypted` with PDFBox and OpenPDF, so that rades does not judge its own encryption.
+
 ## ETSI Signatures Conformance Checker
 
 A manual step, since the checker is web upload only, with no API: closing a format includes running its signatures through it. It checks structure and the signature value against the standard, not the chain or validity dates, so DSS stays the validity oracle.

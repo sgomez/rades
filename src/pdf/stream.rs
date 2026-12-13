@@ -34,11 +34,10 @@ pub(super) fn read<'a>(
     Ok(data)
 }
 
-pub(super) fn decode(dict: &Dict, data: &[u8], budget: &Budget) -> Result<Vec<u8>, PdfError> {
-    let mut data = data.to_vec();
-    let filters = one_or_more(dict.get("Filter")?);
-    let parms = one_or_more(dict.get("DecodeParms")?);
-    for (i, filter) in filters.iter().enumerate() {
+/// Whether rades undoes every `/Filter`, which can be told before decrypting the data: a `/Crypt`
+/// changes how that is done.
+pub(super) fn check_filters(dict: &Dict) -> Result<(), PdfError> {
+    for filter in one_or_more(dict.get("Filter")?) {
         match filter {
             Object::Name(name) if name == b"FlateDecode" => {}
             Object::Name(name) => {
@@ -47,6 +46,16 @@ pub(super) fn decode(dict: &Dict, data: &[u8], budget: &Budget) -> Result<Vec<u8
             }
             _ => return Err(PdfError::InvalidEntry("/Filter")),
         }
+    }
+    Ok(())
+}
+
+pub(super) fn decode(dict: &Dict, data: &[u8], budget: &Budget) -> Result<Vec<u8>, PdfError> {
+    check_filters(dict)?;
+    let mut data = data.to_vec();
+    let filters = one_or_more(dict.get("Filter")?);
+    let parms = one_or_more(dict.get("DecodeParms")?);
+    for i in 0..filters.len() {
         data = inflate(&data, budget)?;
         match parms.get(i) {
             None | Some(Object::Null) => {}

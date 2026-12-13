@@ -8,13 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `pades::Document` opens PDFs encrypted with RC4 or AES-128 (revisions 2 to 4 of the standard security handler): `open` tries the empty password, `open_with_password` takes that of the user or of the owner, and `is_encrypted` tells them apart. Signing them is still refused.
 - `pades::Options::stamp` makes a signature visible: a `Stamp` shows a text in a box of one page, in a new signature field, upright on a turned page.
 - `pades::Stamp::rubric` draws a JPEG behind the text, or alone, centred and as large as the box allows. The EXIF orientation is not applied.
 
 ### Changed
 
 - **Breaking:** `pades::Document::sign` takes an `rng`, as `document_time_stamp` does, also on a PDF that is not encrypted.
-- **Breaking:** `PdfError::Encrypted` is replaced by `PasswordNeeded`, `WrongPassword`, `OperationNotPermitted` and `UnsupportedEncryption`. Every encrypted PDF is still refused, as `UnsupportedEncryption`.
+- **Breaking:** `PdfError::Encrypted` is replaced by `PasswordNeeded`, `WrongPassword`, `OperationNotPermitted`, `DamagedEncryption` and `UnsupportedEncryption`, which names the encryption.
 
 ## [0.1.0] - 2026-10-22
 
