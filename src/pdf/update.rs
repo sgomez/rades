@@ -353,6 +353,11 @@ impl Revision {
         Self { bytes, space }
     }
 
+    /// The bytes that [`Revision::fill`] takes.
+    pub(crate) fn capacity(&self) -> usize {
+        (self.space.len() - 2) / 2
+    }
+
     /// The digest of everything but the reserved space.
     pub(crate) fn digest(&self, algorithm: DigestAlgorithm) -> Vec<u8> {
         let (before, after) = (

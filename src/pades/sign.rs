@@ -13,8 +13,35 @@ use crate::{
 /// Phase 1 done: the PDF with its new revision, waiting for the signature value.
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
-    revision: Revision,
-    cms: cades::PendingSignature,
+    pub(super) revision: Revision,
+    pub(super) cms: cades::PendingSignature,
+    pub(super) rebuild: Rebuild,
+}
+
+/// What phase 1 needs again to sign the same revision with another attribute.
+#[derive(Debug, Clone)]
+pub(super) struct Rebuild {
+    pub(super) certificate: Certificate,
+    pub(super) algorithm: SignatureAlgorithm,
+    pub(super) signing_time: SigningTime,
+    pub(super) options: cades::Options,
+}
+
+impl Rebuild {
+    pub(super) fn cms(&self, digest: &[u8]) -> Result<cades::PendingSignature, Error> {
+        let content = Content::Digest {
+            algorithm: self.algorithm.digest_algorithm(),
+            digest,
+        };
+        cades::sign_with_profile(
+            Profile::Pdf,
+            content,
+            &self.certificate,
+            self.algorithm,
+            self.signing_time,
+            &self.options,
+        )
+    }
 }
 
 impl Document<'_> {
@@ -61,27 +88,24 @@ impl Document<'_> {
         }
         self.check_certification(options.certification)?;
         let digest_algorithm = algorithm.digest_algorithm();
-        let cms = |digest: &[u8]| {
-            let content = Content::Digest {
-                algorithm: digest_algorithm,
-                digest,
-            };
-            let options = &options.cades;
-            cades::sign_with_profile(
-                Profile::Pdf,
-                content,
-                certificate,
-                algorithm,
-                signing_time,
-                options,
-            )
+        let rebuild = Rebuild {
+            certificate: certificate.clone(),
+            algorithm,
+            signing_time,
+            options: options.cades.clone(),
         };
         // Its length does not depend on the digest, which needs the space already laid out.
-        let reserved = cms(&vec![0; digest_algorithm.output_len()])?.max_len()?;
+        let reserved = rebuild
+            .cms(&vec![0; digest_algorithm.output_len()])?
+            .max_len()?;
         let reserved = reserved.saturating_add(options.time_stamp_allowance);
         let revision = self.reserve(signing_time, reserved, digest_algorithm, options)?;
-        let cms = cms(&revision.digest(digest_algorithm))?;
-        Ok(PendingSignature { revision, cms })
+        let cms = rebuild.cms(&revision.digest(digest_algorithm))?;
+        Ok(PendingSignature {
+            revision,
+            cms,
+            rebuild,
+        })
     }
 
     fn reserve(

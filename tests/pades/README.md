@@ -48,3 +48,5 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 * `bt-autofirma` and `bt-adbe`: signatures rades did not make, of AutoFirma and laid out by hand (`adbe.pkcs7.detached`).
 
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
+
+`bb-content`, `bb-content-sha512` carry a `content-time-stamp` over the bytes of the `/ByteRange`, in SHA-256 and in SHA-512 (another digest than the signature's); `bt-content` and `bt-content-all` (roles, policy and commitment type) add a signature time stamp. `bb-content-tampered-content` changes the page and `-tampered-token` the token's signature value.

@@ -124,3 +124,9 @@ certified-1-tampered-perms.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-signatures certified-2-then-existing-field.pdf 2 0
 #dss-signatures certified-3-then-new-field.pdf 2 0
 #dss-signatures certified-3-then-existing-field.pdf 2 0
+bb-content.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-content-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-content-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-content-tampered-token.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bt-content.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+bt-content-all.pdf	TOTAL_PASSED	PAdES-BASELINE-T
