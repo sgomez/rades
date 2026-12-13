@@ -63,6 +63,7 @@ impl Document<'_> {
     ///   document time stamp covers it; with [`PdfError::InvalidEntry`] if its `/ByteRange` does not
     ///   leave out just its `/Contents`, or that does not have exactly one signer; and with
     ///   [`PdfError::NotEnoughSpace`] if the signature with the token does not fit.
+    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
     /// - [`Error::MalformedSignature`] if the signature cannot be decoded.
     /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
     /// - [`TimeStampError::ImprintMismatch`](crate::time_stamp::TimeStampError::ImprintMismatch) if
@@ -85,6 +86,7 @@ impl Document<'_> {
     }
 
     fn time_stamp_target(&self, name: &str) -> Result<Target<'_>, Error> {
+        self.check_not_encrypted()?;
         let field = self.named_field(name)?;
         let not_signed = || PdfError::FieldNotSigned(name.to_owned());
         let signature = field.signature().ok_or_else(not_signed)?;

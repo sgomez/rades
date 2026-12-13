@@ -12,9 +12,13 @@ keywords = ["ades", "eidas", "signature", "etsi", "cades"]
 categories = ["cryptography"]
 
 [dependencies]
+aes = "0.9"
+cbc = { version = "0.2", features = ["alloc"] }
 der = { version = "0.8", features = ["derive", "oid", "alloc", "pem"] }
+md-5 = "0.11"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 rand_core = "0.10"
+rc4 = "0.2"
 sha2 = "0.11"
 sha3 = "0.12.0"
 x509-cert = { version = "0.3", default-features = false, features = ["pem"] }
