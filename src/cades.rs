@@ -1,9 +1,11 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
+mod co_sign;
 mod decode;
 mod policy_store;
 mod rewrite;
 
+pub use co_sign::co_sign;
 pub use decode::{
     AlgorithmIdentifier, Attribute, CertId, DecodedSignature, IssuerAndSerial, Signer,
     SignerIdentifier, SigningCertificate, decode,
@@ -16,13 +18,13 @@ use der::{Decode, Encode};
 use x509_cert::attr::Attribute as DerAttribute;
 use x509_cert::ext::pkix::name::GeneralName;
 
+use self::rewrite::Rewrite;
 use crate::certificate::PublicKey;
 use crate::cms::{
-    self, CmsAlgorithmProtection, ContentInfo, EncapsulatedContentInfo, EssCertIdV2,
-    ID_CMS_ALGORITHM_PROTECTION, ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_HINTS,
-    ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE, ID_CONTENT_TYPE, ID_DATA, ID_MESSAGE_DIGEST,
-    ID_MIME_TYPE, ID_SIGNED_DATA, ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME,
-    IssuerAndSerialNumber, IssuerSerial, SignedData, SignerInfo, SigningCertificateV2,
+    self, CmsAlgorithmProtection, EssCertIdV2, ID_CMS_ALGORITHM_PROTECTION,
+    ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_HINTS, ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE,
+    ID_CONTENT_TYPE, ID_MESSAGE_DIGEST, ID_MIME_TYPE, ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME,
+    IssuerAndSerialNumber, IssuerSerial, SignerInfo, SigningCertificateV2,
 };
 use crate::ecdsa;
 use crate::signature_policy::ID_SIGNATURE_POLICY;
@@ -183,10 +185,9 @@ enum ValueShape {
 pub struct PendingSignature {
     data_to_sign: Vec<DataToSign>,
     signed_attrs: SetOfVec<DerAttribute>,
-    embedded_content: Option<Vec<u8>>,
     certificate: Certificate,
-    embedded: Vec<x509_cert::Certificate>,
     value_shape: ValueShape,
+    signed_data: Rewrite,
 }
 
 /// Phase 1: builds a CAdES B-B up to its data to sign.
@@ -202,6 +203,7 @@ pub fn sign(
     options: &Options,
 ) -> Result<PendingSignature, Error> {
     build(
+        new_signed_data(content)?,
         content,
         certificate,
         algorithm,
@@ -224,6 +226,7 @@ pub fn sign_bare(
     certificates: &Certificates,
 ) -> Result<PendingSignature, Error> {
     build(
+        new_signed_data(content)?,
         content,
         certificate,
         algorithm,
@@ -233,8 +236,16 @@ pub fn sign_bare(
     )
 }
 
-/// `options` is `None` for bare CMS.
+fn new_signed_data(content: Content<'_>) -> Result<Rewrite, Error> {
+    Rewrite::new(match content {
+        Content::Attached(bytes) => Some(bytes),
+        Content::Detached(_) | Content::Digest { .. } => None,
+    })
+}
+
+/// Phase 1 of a signer added to `signed_data`; `options` is `None` for bare CMS.
 fn build(
+    mut signed_data: Rewrite,
     content: Content<'_>,
     certificate: &Certificate,
     algorithm: SignatureAlgorithm,
@@ -261,9 +272,8 @@ fn build(
         }
     };
     let digest_algorithm = algorithm.digest_algorithm();
-    let (content_digest, embedded) = match content {
-        Content::Detached(bytes) => (digest_algorithm.digest(bytes), None),
-        Content::Attached(bytes) => (digest_algorithm.digest(bytes), Some(bytes.to_vec())),
+    let content_digest = match content {
+        Content::Detached(bytes) | Content::Attached(bytes) => digest_algorithm.digest(bytes),
         Content::Digest {
             algorithm: given,
             digest,
@@ -275,11 +285,11 @@ fn build(
                 });
             }
             given.check_length(digest)?;
-            (digest.to_vec(), None)
+            digest.to_vec()
         }
     };
     let mut attributes = vec![
-        attribute(ID_CONTENT_TYPE, &ID_DATA)?,
+        attribute(ID_CONTENT_TYPE, &signed_data.content_type())?,
         attribute(ID_MESSAGE_DIGEST, &OctetString::new(content_digest)?)?,
         attribute(ID_SIGNING_TIME, &signing_time.to_time())?,
     ];
@@ -298,13 +308,16 @@ fn build(
         attributes.extend(optional_attributes(options)?);
     }
     let signed_attrs = SetOfVec::try_from(attributes)?;
+    signed_data.add_digest_algorithm(digest_algorithm)?;
+    for certificate in embedded_certificates(certificate, certificates) {
+        signed_data.add_certificate(certificate.inner().to_der()?);
+    }
     Ok(PendingSignature {
         data_to_sign: vec![DataToSign::new(signed_attrs.to_der()?, algorithm)],
         signed_attrs,
-        embedded_content: embedded,
         certificate: certificate.clone(),
-        embedded: embedded_certificates(certificate, certificates),
         value_shape,
+        signed_data,
     })
 }
 
@@ -373,21 +386,13 @@ fn raw_attribute(oid: ObjectIdentifier, value: &[u8]) -> Result<DerAttribute, Er
     })
 }
 
-fn embedded_certificates(
-    signer: &Certificate,
-    certificates: &Certificates,
-) -> Vec<x509_cert::Certificate> {
+fn embedded_certificates<'a>(
+    signer: &'a Certificate,
+    certificates: &'a Certificates,
+) -> Vec<&'a Certificate> {
     match certificates {
-        Certificates::Signer => vec![signer.inner().clone()],
-        Certificates::Chain(chain) => {
-            let mut unique = vec![signer];
-            for certificate in chain {
-                if !unique.contains(&certificate) {
-                    unique.push(certificate);
-                }
-            }
-            unique.into_iter().map(|c| c.inner().clone()).collect()
-        }
+        Certificates::Signer => vec![signer],
+        Certificates::Chain(chain) => [signer].into_iter().chain(chain).collect(),
         Certificates::None => Vec::new(),
     }
 }
@@ -429,7 +434,7 @@ impl PendingSignature {
     /// # Errors
     /// [`Error::SignatureValueCount`] or [`Error::SignatureValueLength`] if a value has the
     /// wrong shape.
-    pub fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+    pub fn complete(mut self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
         let [value] = values else {
             return Err(Error::SignatureValueCount {
                 expected: self.data_to_sign.len(),
@@ -460,24 +465,7 @@ impl PendingSignature {
             signature_algorithm: algorithm.identifier()?,
             signature: OctetString::new(value.as_bytes())?,
         };
-        let signed_data = SignedData {
-            version: 1,
-            digest_algorithms: SetOfVec::try_from(vec![digest_algorithm.identifier()])?,
-            encap_content_info: EncapsulatedContentInfo {
-                e_content_type: ID_DATA,
-                e_content: self.embedded_content.map(OctetString::new).transpose()?,
-            },
-            certificates: if self.embedded.is_empty() {
-                None
-            } else {
-                Some(SetOfVec::try_from(self.embedded)?)
-            },
-            signer_infos: SetOfVec::try_from(vec![signer_info])?,
-        };
-        Ok(ContentInfo {
-            content_type: ID_SIGNED_DATA,
-            content: Any::from_der(&signed_data.to_der()?)?,
-        }
-        .to_der()?)
+        self.signed_data.add_signer_info(&signer_info)?;
+        self.signed_data.finish()
     }
 }

@@ -50,6 +50,7 @@ import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Set;
 import org.bouncycastle.asn1.cms.Attribute;
 import org.bouncycastle.asn1.cms.ContentInfo;
+import org.bouncycastle.asn1.cms.IssuerAndSerialNumber;
 import org.bouncycastle.asn1.cms.SignedData;
 import org.bouncycastle.asn1.cms.SignerInfo;
 import org.bouncycastle.util.encoders.Hex;
@@ -61,7 +62,7 @@ public class Compare {
     private static final String POLICY_OID = "1.2.3.4.5.6";
     private static final String POLICY_URL = "http://example.org/policy";
 
-    /** Field to the reason rades and DSS may differ in it. */
+    /** Field, of any signer, to the reason rades and DSS may differ in it. */
     private static final Map<String, String> EXPECTED = Map.of(
             "signedAttrs 1.2.840.113549.1.9.52", "rades adds cms-algorithm-protection (RFC 6211)");
 
@@ -100,7 +101,7 @@ public class Compare {
             for (String field : names) {
                 String a = dss.getOrDefault(field, "absent");
                 String b = ours.getOrDefault(field, "absent");
-                if (!a.equals(b) && !EXPECTED.containsKey(field)) {
+                if (!a.equals(b) && !EXPECTED.containsKey(field.split(" @")[0])) {
                     unexpected++;
                     System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
                 }
@@ -144,6 +145,10 @@ public class Compare {
                 new Case("after-2049", hello, false, rsa, p -> p.bLevel().setSigningDate(new Date(YEAR_2050 * 1000))),
                 new Case("nested-attached", inner, false, rsa, p -> p.setParallelSignature(false)),
                 new Case("nested-detached", inner, true, rsa, p -> p.setParallelSignature(false)),
+                new Case("co-signed-attached", Files.readAllBytes(dir.resolve("rsa-sha512.p7m")), false,
+                        SignatureAlgorithm.ECDSA_SHA256, none),
+                new Case("co-signed-detached", Files.readAllBytes(dir.resolve("detached.p7m")), true,
+                        SignatureAlgorithm.ECDSA_SHA256, p -> p.setDetachedContents(List.of(new InMemoryDocument(hello)))),
                 new Case("signer-attributes", hello, false, rsa, p -> {
                     SignerLocation location = new SignerLocation();
                     location.setCountry("LU");
@@ -243,12 +248,15 @@ public class Compare {
         }
     }
 
-    /** The signer location and the claimed roles DSS reads from a signature. */
+    /** The signer location and the claimed roles DSS reads from each signature. */
     private static String reading(byte[] cms) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new InMemoryDocument(cms));
         validator.setCertificateVerifier(new CommonCertificateVerifier());
         DiagnosticData data = validator.validateDocument().getDiagnosticData();
-        SignatureWrapper signature = data.getSignatures().get(0);
+        return data.getSignatures().stream().map(Compare::reading).sorted().toList().toString();
+    }
+
+    private static String reading(SignatureWrapper signature) {
         String location = signature.getCountryName() + "|" + signature.getCity() + "|" + signature.getStreetAddress();
         List<String> roles = signature.getClaimedRoles().stream().map(role -> role.getRole()).toList();
         return location + " roles=" + roles;
@@ -267,20 +275,27 @@ public class Compare {
         members(fields, "certificate", data.getCertificates());
         members(fields, "crl", data.getCRLs());
         fields.put("signerInfos", String.valueOf(data.getSignerInfos().size()));
-        SignerInfo signer = SignerInfo.getInstance(data.getSignerInfos().getObjectAt(0));
-        fields.put("signer version", signer.getVersion().toString());
-        fields.put("signer sid", hex(signer.getSID()));
-        fields.put("signer digestAlgorithm", hex(signer.getDigestAlgorithm()));
-        fields.put("signer signatureAlgorithm", hex(signer.getDigestEncryptionAlgorithm()));
+        for (ASN1Encodable element : data.getSignerInfos()) {
+            signer(fields, SignerInfo.getInstance(element));
+        }
+        return fields;
+    }
+
+    /** The fields of one signer, each ending in `@` and the serial number of its certificate. */
+    private static void signer(Map<String, String> fields, SignerInfo signer) throws Exception {
+        String of = " @" + IssuerAndSerialNumber.getInstance(signer.getSID().getId()).getSerialNumber();
+        fields.put("signer version" + of, signer.getVersion().toString());
+        fields.put("signer sid" + of, hex(signer.getSID()));
+        fields.put("signer digestAlgorithm" + of, hex(signer.getDigestAlgorithm()));
+        fields.put("signer signatureAlgorithm" + of, hex(signer.getDigestEncryptionAlgorithm()));
         for (ASN1Encodable element : signer.getAuthenticatedAttributes()) {
             Attribute attribute = Attribute.getInstance(element);
-            String previous = fields.put("signedAttrs " + attribute.getAttrType().getId(), hex(attribute.getAttrValues()));
+            String previous = fields.put("signedAttrs " + attribute.getAttrType().getId() + of, hex(attribute.getAttrValues()));
             if (previous != null) {
                 throw new IllegalStateException("repeated attribute " + attribute.getAttrType());
             }
         }
-        put(fields, "unsignedAttrs", signer.getUnauthenticatedAttributes());
-        return fields;
+        put(fields, "unsignedAttrs" + of, signer.getUnauthenticatedAttributes());
     }
 
     private static void members(Map<String, String> fields, String name, ASN1Set set) throws Exception {

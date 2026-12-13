@@ -16,6 +16,7 @@ const SIGNING_TIME: u64 = 1_792_584_000;
 /// 2050-01-01T00:00:00Z, the first `GeneralizedTime`.
 const YEAR_2050: u64 = 2_524_608_000;
 const RSA_SHA512: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha512);
+const ECDSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256);
 const POLICY_OID: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.3.4.5.6");
 const POLICY_URL: &str = "http://example.org/policy";
 const DIGESTS: [(DigestAlgorithm, &str); 6] = [
@@ -300,5 +301,32 @@ fn commitment_types() {
             RSA_SHA512,
             &options().commitment_type(CommitmentTypeIndication::new(commitment)),
         );
+    }
+}
+
+/// `CAdESDoubleSignatureTest`, `CAdESDoubleSignatureDetachedTest`, with another signer.
+#[test]
+fn co_signatures() {
+    let hello = hello();
+    for (name, first, content) in [
+        ("co-signed-attached", "rsa-sha512", None),
+        (
+            "co-signed-detached",
+            "detached",
+            Some(Content::Detached(&hello)),
+        ),
+    ] {
+        let pending = cades::co_sign(
+            &common::read(&format!("dss/{first}.p7m")),
+            content,
+            &common::certificate("signer-ecdsa"),
+            ECDSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            &options(),
+        )
+        .unwrap();
+        let value = value(ECDSA_SHA256, &pending.data_to_sign()[0]);
+        let signature = pending.complete(&[value]).unwrap();
+        common::assert_golden(&format!("dss/{name}.p7m"), &signature);
     }
 }

@@ -63,7 +63,7 @@ fn sign_document(document: &[u8], certificate_pem: &str, now: u64) -> Result<Vec
 }
 ```
 
-`DataToSign` also gives its `digest` and `digest_info`, for keys that sign a precomputed hash. The signing time is a value, so the same inputs give the same signature.
+`DataToSign` also gives its `digest` and `digest_info`, for keys that sign a precomputed hash. The signing time is a value, so the same inputs give the same signature. [`cades::co_sign`](https://docs.rs/rades/latest/rades/cades/fn.co_sign.html) adds a signer to a finished signature in the same two phases.
 
 ## Platforms
 

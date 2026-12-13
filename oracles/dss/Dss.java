@@ -23,9 +23,11 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
@@ -43,10 +45,14 @@ public class Dss {
             Path dir = Path.of(args[i]);
             List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
             Map<String, String> commitments = new HashMap<>();
+            Map<String, int[]> signers = new HashMap<>();
             for (String line : lines) {
                 if (line.startsWith("#dss-commitment ")) {
                     String[] entry = line.trim().split("\\s+");
                     commitments.put(entry[1], entry[2]);
+                } else if (line.startsWith("#dss-signatures ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    signers.put(entry[1], new int[] {Integer.parseInt(entry[2]), Integer.parseInt(entry[3])});
                 }
             }
             for (String line : lines) {
@@ -60,7 +66,12 @@ public class Dss {
                 Path signature = dir.resolve(entry[0]);
                 DSSDocument content = entry.length == 4 ? detachedContent(dir, entry[3]) : null;
                 Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
-                String expected = entry[1] + " " + entry[2];
+                int[] counts = signers.get(entry[0]);
+                String expected = counts == null
+                        ? entry[1] + " " + entry[2]
+                        : outcome(Stream.concat(
+                                Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
+                                Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()));
                 checked++;
                 String commitment = commitments.get(entry[0]);
                 if (commitment != null) {
@@ -124,14 +135,18 @@ public class Dss {
         Reports reports = validator.validateDocument(policy);
         SimpleReport report = reports.getSimpleReport();
         List<String> ids = report.getSignatureIdList();
-        if (ids.size() != 1) {
-            return new Verdict(ids.size() + " signatures", "the manifest expects exactly one per file", List.of());
-        }
-        String id = ids.get(0);
+        List<String> details = ids.stream().map(id -> report.getSubIndication(id) + ": "
+                + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList()).toList();
+        List<String> commitments = ids.stream()
+                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
+                .map(c -> c.getIdentifier()).toList();
         return new Verdict(
-                report.getIndication(id) + " " + report.getSignatureFormat(id),
-                report.getSubIndication(id) + ": " + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList(),
-                reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream()
-                        .map(c -> c.getIdentifier()).toList());
+                outcome(ids.stream().map(id -> report.getIndication(id) + " " + report.getSignatureFormat(id))),
+                String.join("; ", details), commitments);
+    }
+
+    /** The verdicts of every signature of a file, in an order of their own since its signers have none. */
+    private static String outcome(Stream<String> verdicts) {
+        return String.join(", ", verdicts.sorted().toList());
     }
 }

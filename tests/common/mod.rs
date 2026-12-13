@@ -1,6 +1,8 @@
 //! Test PKI, test keys and golden vectors shared by the integration tests.
 #![allow(dead_code)]
 
+pub mod cms;
+
 use std::path::PathBuf;
 
 use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
