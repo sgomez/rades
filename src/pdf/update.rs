@@ -80,7 +80,8 @@ impl<'p> Update<'p> {
     }
 
     /// Adds `item` to the array in an entry such as `/Annots` of `dict`, which the caller puts back:
-    /// the array may be in it, an object of its own or missing.
+    /// the array may be in it, an object of its own or missing. `/Fields` and `/Annots` may share
+    /// one, which gets the item once.
     pub(crate) fn append(
         &mut self,
         dict: &mut Dict,
@@ -97,7 +98,9 @@ impl<'p> Update<'p> {
             Object::Array(items) => items,
             _ => return Err(PdfError::InvalidEntry(entry)),
         };
-        items.push(item);
+        if !items.contains(&item) {
+            items.push(item);
+        }
         match id {
             Some(id) => self.put(id, Object::Array(items)),
             None => dict.set(key, Object::Array(items)),

@@ -54,4 +54,5 @@ test-one filter:
 oracles:
     jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades
     jbang oracles/dss/Compare.java tests/pki tests/dss
+    jbang oracles/dss/ComparePades.java tests/pki tests/pades
     jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades

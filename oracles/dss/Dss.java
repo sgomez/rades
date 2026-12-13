@@ -32,10 +32,22 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
+    /** The messages of what later revisions do to a signature, by the name of their constraint in `policy.xml`. */
+    private static final Map<String, String> PDF_WARNINGS = Map.of(
+            "BBB_FC_ISVADMDPD_ANS", "DocMDP",
+            "BBB_FC_ISVAFMDPD_ANS", "FieldMDP",
+            "BBB_FC_ISVASFLD_ANS", "SigFieldLock",
+            "BBB_FC_DSCNUOM_ANS", "UndefinedChanges",
+            "BBB_FC_DBTOOST_ANS", "ByteRangeCollision",
+            "BBB_FC_IAOD_ANS", "PdfAnnotationOverlap",
+            "BBB_FC_IVDBSFR_ANS", "PdfVisualDifference");
+
     public static void main(String[] args) throws Exception {
         if (args.length < 4) {
             System.err.println("usage: Dss <policy> <trusted root> <intermediate CA> <signature directory>...");
@@ -53,8 +65,12 @@ public class Dss {
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
             Map<String, String> contentTimeStamps = new HashMap<>();
+            Map<String, Map<String, String>> warnings = new HashMap<>();
             for (String line : lines) {
-                if (line.startsWith("#dss-commitment ")) {
+                if (line.startsWith("#dss-warnings ")) {
+                    String[] entry = line.trim().split("\\s+", 4);
+                    warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], sorted(Stream.of(entry[2].split(","))));
+                } else if (line.startsWith("#dss-commitment ")) {
                     String[] entry = line.trim().split("\\s+");
                     commitments.put(entry[1], entry[2]);
                 } else if (line.startsWith("#dss-content-time-stamp ")) {
@@ -101,6 +117,11 @@ public class Dss {
                         mismatches.add(signature.toString());
                     }
                 }
+                Map<String, String> warned = warnings.getOrDefault(entry[0], Map.of());
+                if (!verdict.warnings().equals(warned)) {
+                    System.out.println("MISMATCH " + signature + ": DSS warns of " + verdict.warnings() + ", expected " + warned);
+                    mismatches.add(signature.toString());
+                }
                 if (verdict.outcome().equals(expected)) {
                     System.out.println("ok       " + signature + ": " + verdict.outcome());
                 } else {
@@ -144,7 +165,8 @@ public class Dss {
         return new DigestDocument(algorithm, file.getDigestValue(algorithm));
     }
 
-    private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp) {}
+    private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp,
+            Map<String, String> warnings) {}
 
     private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
@@ -167,7 +189,24 @@ public class Dss {
         String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
         return new Verdict(
                 outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
-                String.join("; ", details), commitments, contentTimeStamp);
+                String.join("; ", details), commitments, contentTimeStamp, warnings(reports));
+    }
+
+    /** The `PDF_WARNINGS` of each signature that has any, by the name of its field. */
+    private static Map<String, String> warnings(Reports reports) {
+        Map<String, String> warnings = new TreeMap<>();
+        for (String id : reports.getSimpleReport().getSignatureIdList()) {
+            String names = sorted(reports.getSimpleReport().getAdESValidationWarnings(id).stream()
+                    .map(message -> PDF_WARNINGS.get(message.getKey())).filter(Objects::nonNull));
+            if (!names.isEmpty()) {
+                warnings.put(reports.getDiagnosticData().getSignatureById(id).getFirstFieldName(), names);
+            }
+        }
+        return warnings;
+    }
+
+    private static String sorted(Stream<String> names) {
+        return String.join(",", names.distinct().sorted().toList());
     }
 
     /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */

@@ -1,0 +1,165 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 17+
+//DEPS eu.europa.ec.joinup.sd-dss:dss-pades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-pades-pdfbox:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
+//DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES Fields.java
+//SOURCES PdfFields.java
+
+import eu.europa.esig.dss.enumerations.DigestAlgorithm;
+import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
+import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.model.DSSDocument;
+import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.ToBeSigned;
+import eu.europa.esig.dss.model.x509.CertificateToken;
+import eu.europa.esig.dss.pades.PAdESSignatureParameters;
+import eu.europa.esig.dss.pades.SignatureFieldParameters;
+import eu.europa.esig.dss.pades.signature.PAdESService;
+import eu.europa.esig.dss.spi.DSSUtils;
+import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
+import eu.europa.esig.dss.token.Pkcs12SignatureToken;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore.PasswordProtection;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import org.bouncycastle.asn1.cms.CMSAttributes;
+
+/** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
+public class ComparePades {
+    private static final long SIGNING_TIME = 1_792_584_000L;
+
+    /** A difference accepted in a field, of any case: what each side has, as a regular expression, and why. */
+    private record Expected(String dss, String rades, String reason) {}
+
+    private static final Map<String, Expected> EXPECTED = Map.of(
+            "dictionary /M", new Expected("\\(D:20261021120000\\+00'00'\\)", "\\(D:20261021120000Z\\)",
+                    "two ways to write UTC in ISO 32000-1, section 7.9.4"),
+            "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
+                    "an empty appearance, which an invisible field does not need"),
+            "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
+                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"));
+
+    /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
+    private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
+            String newField) {
+        Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options) {
+            this(name, algorithm, signer, options, null);
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 2 && args.length != 3) {
+            System.err.println("usage: ComparePades <test PKI directory> <rades PDFs> [directory for DSS' PDFs]");
+            System.exit(2);
+        }
+        Path pki = Path.of(args[0]);
+        int unexpected = 0;
+        List<Case> cases = cases(pki);
+        for (Case c : cases) {
+            byte[] signed = Files.readAllBytes(Path.of(args[1]).resolve(c.name() + ".pdf"));
+            byte[] theirs = sign(pki, c, withoutLastRevision(signed));
+            if (args.length == 3) {
+                Files.write(Path.of(args[2]).resolve(c.name() + ".pdf"), theirs);
+            }
+            Map<String, String> dss = PdfFields.of(theirs);
+            Map<String, String> ours = PdfFields.of(signed);
+            TreeSet<String> names = new TreeSet<>(dss.keySet());
+            names.addAll(ours.keySet());
+            int before = unexpected;
+            for (String field : names) {
+                String a = dss.getOrDefault(field, "absent");
+                String b = ours.getOrDefault(field, "absent");
+                Expected expected = EXPECTED.get(field.split(" @")[0]);
+                if (!a.equals(b) && (expected == null || !a.matches(expected.dss()) || !b.matches(expected.rades()))) {
+                    unexpected++;
+                    System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+                }
+            }
+            if (before == unexpected) {
+                System.out.println("ok       " + c.name() + ": " + names.size() + " fields");
+            }
+        }
+        if (unexpected > 0) {
+            System.err.println(unexpected + " unexpected differences with DSS");
+            System.exit(1);
+        }
+        System.out.println("rades signs PDFs like DSS on " + cases.size() + " cases");
+    }
+
+    private static List<Case> cases(Path pki) {
+        CertificateToken intermediate = DSSUtils.loadCertificate(pki.resolve("intermediate.crt").toFile());
+        CertificateToken root = DSSUtils.loadCertificate(pki.resolve("root.crt").toFile());
+        Consumer<PAdESSignatureParameters> none = p -> {};
+        List<Case> cases = new ArrayList<>(List.of(
+                rsa("bb-form-direct", none),
+                rsa("bb-form-referenced", none),
+                rsa("bb-form-no-fields", none),
+                rsa("bb-chain", p -> p.setCertificateChain(p.getSigningCertificate(), intermediate, root)),
+                new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1")));
+        Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
+        for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
+            DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
+            String signer = curves.get(digest.substring(digest.length() - 3));
+            String curve = signer.equals("signer-ecdsa") ? "p256" : signer.substring("signer-ecdsa-".length());
+            cases.add(new Case("bb-rsa-" + digest,
+                    SignatureAlgorithm.getAlgorithm(EncryptionAlgorithm.RSA, algorithm), "signer-rsa", none));
+            cases.add(new Case("bb-rsapss-" + digest,
+                    SignatureAlgorithm.getAlgorithm(EncryptionAlgorithm.RSASSA_PSS, algorithm), "signer-rsa", none));
+            cases.add(new Case("bb-ecdsa-" + curve + "-" + digest,
+                    SignatureAlgorithm.getAlgorithm(EncryptionAlgorithm.ECDSA, algorithm), signer, none));
+        }
+        return cases;
+    }
+
+    private static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {
+        return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", options);
+    }
+
+    private static byte[] withoutLastRevision(byte[] pdf) {
+        // One byte is one character, so the offsets hold.
+        String text = new String(pdf, StandardCharsets.ISO_8859_1);
+        int end = text.lastIndexOf("%%EOF", text.lastIndexOf("%%EOF") - 1) + "%%EOF\n".length();
+        return Arrays.copyOf(pdf, end);
+    }
+
+    private static byte[] sign(Path pki, Case c, byte[] pdf) throws Exception {
+        try (Pkcs12SignatureToken token = new Pkcs12SignatureToken(pki.resolve(c.signer() + ".p12").toFile(),
+                new PasswordProtection("rades".toCharArray()))) {
+            DSSPrivateKeyEntry key = token.getKeys().get(0);
+            PAdESSignatureParameters parameters = new PAdESSignatureParameters();
+            parameters.setSignatureLevel(SignatureLevel.PAdES_BASELINE_B);
+            parameters.setSigningCertificate(key.getCertificate());
+            parameters.setDigestAlgorithm(c.algorithm().getDigestAlgorithm());
+            parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
+            parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            parameters.setSigningTimeZone(TimeZone.getTimeZone("UTC"));
+            c.options().accept(parameters);
+            PAdESService service = new PAdESService(new CommonCertificateVerifier());
+            DSSDocument document = new InMemoryDocument(pdf);
+            if (c.newField() != null) {
+                // DSS only names a field it adds in a revision of its own, before the signature.
+                SignatureFieldParameters field = new SignatureFieldParameters();
+                field.setFieldId(c.newField());
+                document = service.addNewSignatureField(document, field);
+                parameters.getImageParameters().setFieldParameters(field);
+            }
+            ToBeSigned data = service.getDataToSign(document, parameters);
+            return DSSUtils.toByteArray(service.signDocument(document, parameters, token.sign(data, c.algorithm(), key)));
+        }
+    }
+}
