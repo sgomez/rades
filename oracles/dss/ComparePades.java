@@ -9,6 +9,7 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES Fields.java
 //SOURCES PadesDifferences.java
+//SOURCES PadesStamps.java
 //SOURCES PdfFields.java
 
 import eu.europa.esig.dss.enumerations.CertificationPermission;
@@ -17,7 +18,6 @@ import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
-import eu.europa.esig.dss.enumerations.VisualSignatureRotation;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
@@ -71,6 +71,7 @@ public class ComparePades {
             System.exit(2);
         }
         Path pki = Path.of(args[0]);
+        PadesStamps.jpegs = Path.of(args[1]).resolveSibling("jpeg");
         int unexpected = 0;
         List<Case> cases = cases(pki);
         for (Case c : cases) {
@@ -204,15 +205,21 @@ public class ComparePades {
                 })));
         // The box of `tests/pades_stamp.rs`, from the upper left corner of the page once turned.
         cases.addAll(List.of(
-                rsa("bb-stamp-0", p -> stamp(p, 20, 190, 160, 80)),
-                rsa("bb-stamp-90", p -> stamp(p, 30, 20, 80, 160)),
-                rsa("bb-stamp-180", p -> stamp(p, 20, 30, 160, 80)),
-                rsa("bb-stamp-270", p -> stamp(p, 190, 20, 80, 160)),
+                rsa("bb-stamp-0", PadesStamps.rubric(null, true, 0)),
+                rsa("bb-stamp-90", PadesStamps.rubric(null, true, 1)),
+                rsa("bb-stamp-180", PadesStamps.rubric(null, true, 2)),
+                rsa("bb-stamp-270", PadesStamps.rubric(null, true, 3)),
                 existingStamp("bb-stamp-field-0"),
                 existingStamp("bb-stamp-field-90"),
                 existingStamp("bb-stamp-field-180"),
                 existingStamp("bb-stamp-field-270"),
                 existingStamp("bb-stamp-field-kid")));
+        // The rubric alone is `gray.jpg` and the one with a text, `rgb.jpg`.
+        for (int i = 0; i < 4; i++) {
+            int rotate = 90 * i;
+            cases.add(rsa("bb-rubric-" + rotate, PadesStamps.rubric("gray", false, i)));
+            cases.add(rsa("bb-rubric-text-" + rotate, PadesStamps.rubric("rgb", true, i)));
+        }
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -239,19 +246,6 @@ public class ComparePades {
             text.setText("Ana");
             p.getImageParameters().setTextParameters(text);
         }, null, "Approval");
-    }
-
-    private static void stamp(PAdESSignatureParameters parameters, float x, float y, float width, float height) {
-        SignatureImageTextParameters text = new SignatureImageTextParameters();
-        text.setText("Firmado por: Iñigo Núñez Ávila\nFecha: 21/10/2026\n“Visto bueno” – 100 €");
-        parameters.getImageParameters().setTextParameters(text);
-        SignatureFieldParameters field = parameters.getImageParameters().getFieldParameters();
-        field.setPage(2);
-        field.setOriginX(x);
-        field.setOriginY(y);
-        field.setWidth(width);
-        field.setHeight(height);
-        field.setRotation(VisualSignatureRotation.AUTOMATIC);
     }
 
     private static Policy agePolicy() {

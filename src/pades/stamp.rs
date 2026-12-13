@@ -1,6 +1,7 @@
 //! Visible signatures: what is seen of one on the page (ISO 32000-1, section 12.5.5).
 
 mod draw;
+mod jpeg;
 mod layout;
 mod win_ansi;
 
@@ -35,6 +36,16 @@ impl Place {
     }
 }
 
+/// The bytes of a JPEG, which `Debug` leaves out.
+#[derive(Clone, PartialEq)]
+struct Rubric(Vec<u8>);
+
+impl std::fmt::Debug for Rubric {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Rubric({} bytes)", self.0.len())
+    }
+}
+
 /// What a visible signature shows, and where.
 ///
 /// It reads upright on a page turned by its `/Rotate`.
@@ -42,6 +53,7 @@ impl Place {
 pub struct Stamp {
     places: Vec<Place>,
     text: String,
+    rubric: Option<Rubric>,
     font: Font,
     size: Option<f64>,
 }
@@ -57,6 +69,7 @@ impl Stamp {
         Self {
             places: places.into(),
             text: String::new(),
+            rubric: None,
             font: Font::default(),
             size: None,
         }
@@ -70,6 +83,18 @@ impl Stamp {
     #[must_use]
     pub fn text(mut self, text: impl Into<String>) -> Self {
         self.text = text.into();
+        self
+    }
+
+    /// Draws this JPEG behind the text, centred and as large as the box allows with its
+    /// proportions kept.
+    ///
+    /// The file is embedded as it comes, so its EXIF orientation is not applied: the pixels are
+    /// drawn as stored. Only 8-bit gray and three-component JPEGs, baseline or progressive, are
+    /// accepted; CMYK is an error.
+    #[must_use]
+    pub fn rubric(mut self, jpeg: impl Into<Vec<u8>>) -> Self {
+        self.rubric = Some(Rubric(jpeg.into()));
         self
     }
 

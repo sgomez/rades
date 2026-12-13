@@ -11,6 +11,10 @@ class PadesDifferences {
                     "\\[/N ref \\[/BBox .+, /Resources \\[/Font \\[/F ref \\[/BaseFont /Courier, /Encoding /WinAnsiEncoding, /Subtype /Type1, "
                             + "/Type /Font\\]\\]\\], /Subtype /Form, /Type /XObject\\]\\]",
                     "DSS embeds a font and draws with one of its own; rades uses Courier, which every reader has"),
+            new Expected("field /AP", "\\[/N ref \\[/BBox .+\\]\\]",
+                    "\\[/N ref \\[/BBox .+, /Resources \\[(/Font \\[.+\\], )?/XObject \\[/Im ref \\[/BitsPerComponent 8, .+"
+                            + "/Subtype /Form, /Type /XObject\\]\\]",
+                    "DSS draws the rubric with a form and a scaling of its own; rades draws the JPEG as it comes"),
             new Expected("dictionary /V", "absent", "1\\.0",
                     "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification or the lock"),
             new Expected("dictionary /Reference", "\\[\\[/Data ref catalog, /TransformMethod /FieldMDP, .+\\], /Type /SigRef\\]\\]",

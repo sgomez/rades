@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `pades::Options::stamp` makes a signature visible: a `Stamp` shows a text in a box of one page, in a new signature field, upright on a turned page.
+- `pades::Stamp::rubric` draws a JPEG behind the text, or alone, centred and as large as the box allows. The EXIF orientation is not applied.
 
 ### Changed
 
