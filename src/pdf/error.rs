@@ -107,6 +107,8 @@ pub enum PdfError {
     UnknownCertificationLevel(i64),
     /// The PDF to certify already has a signature or a document time stamp.
     CertificationNotFirst,
+    /// The PDF to time-stamp has no signature.
+    NoSignature,
     /// What goes in the reserved space is longer than it.
     NotEnoughSpace {
         /// The bytes needed.
@@ -194,6 +196,7 @@ impl fmt::Display for PdfError {
             Self::CertificationNotFirst => f.write_str(
                 "pdf already has a signature or a document time stamp, so it cannot be certified",
             ),
+            Self::NoSignature => f.write_str("pdf has no signature to time-stamp"),
             Self::NotEnoughSpace { needed, reserved } => {
                 write!(f, "{needed} bytes do not fit in the {reserved} reserved")
             }

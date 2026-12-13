@@ -404,7 +404,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-18 XAdES-E-BES / E-EPES / E-T / E-A and E-C / E-X / E-X-Long / E-X-L — EN 319 132-2
 - [ ] F-19 PAdES-B-B (`ETSI.CAdES.detached`, `/M`, no `signing-time`) — EN 319 142-1 §6.3
 - [x] F-20 PAdES-B-T via signature TST — EN 319 142-1 §6.3 (n)
-- [ ] F-21 PAdES-B-T via document time stamp — EN 319 142-1 §5.4.3, (n)
+- [x] F-21 PAdES-B-T via document time stamp — EN 319 142-1 §5.4.3, (n)
 - [ ] F-22 PAdES-B-LT (DSS; optional VRI) — EN 319 142-1 §5.4.2, §6.3
 - [ ] F-23 PAdES-B-LTA (DocTimeStamp `ETSI.RFC3161`) — EN 319 142-1 §5.4.3, §6.3
 - [ ] F-24 PAdES on PDF 2.0 (ISO 32000-2) — draft EN 319 142-1 V1.3.0 §4.1, §5.6.2–5.6.3
@@ -503,7 +503,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
 - [x] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
 - [ ] B-25 PDF DSS and VRI dictionaries — EN 319 142-1 §5.4.2
-- [ ] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3
+- [x] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3
 - [ ] B-27 PDF hash and curve extensions (SHA-3, EdDSA, Brainpool) — ISO/TS 32001, ISO/TS 32002
 - [ ] B-28 PDF/A awareness when signing — EN 319 142-2 A.6–A.7
 - [ ] B-29 JWS compact and JSON serializations — RFC 7515
