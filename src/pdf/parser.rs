@@ -63,6 +63,13 @@ impl<'a> Parser<'a> {
         found
     }
 
+    /// The next `length` bytes, or `None` if there are fewer.
+    pub(super) fn take(&mut self, length: usize) -> Option<&'a [u8]> {
+        let taken = self.rest().get(..length)?;
+        self.pos += length;
+        Some(taken)
+    }
+
     pub(super) fn keyword(&mut self, word: &'static str) -> Result<(), PdfError> {
         if self.eat(word) {
             Ok(())

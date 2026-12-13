@@ -13,6 +13,7 @@ categories = ["cryptography"]
 
 [dependencies]
 der = { version = "0.8", features = ["derive", "oid", "alloc", "pem"] }
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 rand_core = "0.10"
 sha2 = "0.11"
 sha3 = "0.12.0"

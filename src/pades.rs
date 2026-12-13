@@ -29,7 +29,7 @@ impl<'a> Document<'a> {
     /// A damaged file is refused, never repaired.
     ///
     /// # Errors
-    /// [`Error::Pdf`] if the file is damaged, encrypted, hostile or needs cross-reference streams.
+    /// [`Error::Pdf`] if the file is damaged, encrypted or hostile.
     pub fn open(bytes: &'a [u8]) -> Result<Self, Error> {
         let pdf = Pdf::open(bytes)?;
         let form = fields::read(&pdf)?;

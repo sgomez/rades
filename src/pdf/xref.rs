@@ -1,22 +1,34 @@
-//! Cross-reference tables and trailers (ISO 32000-1, sections 7.5.4 and 7.5.5).
+//! Cross-reference tables, streams and trailers (ISO 32000-1, sections 7.5.4, 7.5.5 and 7.5.8).
 
 use std::collections::{BTreeMap, HashSet};
+use std::ops::Range;
 
-use super::PdfError;
 use super::budget::Budget;
 use super::object::{Dict, Object};
 use super::parser::{Parser, is_blank};
+use super::{PdfError, stream};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Entry {
     Free,
-    At { offset: usize, generation: u16 },
+    At {
+        offset: usize,
+        generation: u16,
+    },
+    /// In an object stream.
+    In {
+        stream: u32,
+        index: usize,
+    },
 }
 
 pub(super) type Entries = BTreeMap<u32, Entry>;
 
 /// The highest object number (ISO 32000-1, annex C).
 const MAX_OBJECT: u64 = 8_388_607;
+
+/// What an entry takes in a table. One in a stream costs the same, however well it compresses.
+const ENTRY_LENGTH: usize = 20;
 
 /// The newest entry of each object and the newest trailer.
 pub(super) fn read(bytes: &[u8]) -> Result<(Entries, Dict), PdfError> {
@@ -40,12 +52,16 @@ pub(super) fn read(bytes: &[u8]) -> Result<(Entries, Dict), PdfError> {
 }
 
 fn previous(trailer: &Dict) -> Result<Option<u64>, PdfError> {
-    let offset = match trailer.get("Prev")? {
+    offset(trailer, "/Prev")
+}
+
+fn offset(trailer: &Dict, entry: &'static str) -> Result<Option<u64>, PdfError> {
+    let offset = match trailer.get(&entry[1..])? {
         None => return Ok(None),
         Some(Object::Int(offset)) => u64::try_from(*offset).ok(),
         Some(_) => None,
     };
-    offset.map(Some).ok_or(PdfError::InvalidEntry("/Prev"))
+    offset.map(Some).ok_or(PdfError::InvalidEntry(entry))
 }
 
 /// An object that `/Size` leaves out is still read, as other readers do, so that it is not lost.
@@ -77,12 +93,11 @@ fn trim(bytes: &[u8]) -> &[u8] {
 }
 
 fn read_section(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, Dict), PdfError> {
-    let missing = PdfError::NoXrefSection { offset };
-    let at = usize::try_from(offset).map_err(|_| missing.clone())?;
+    let at = usize::try_from(offset).map_err(|_| PdfError::NoXrefSection { offset })?;
     let mut parser = Parser::new(bytes, at);
     parser.skip_blanks();
     if !parser.eat("xref") {
-        return Err(stream_error(&mut parser).unwrap_or(missing));
+        return read_stream(bytes, offset, budget);
     }
     let mut entries = Entries::new();
     loop {
@@ -100,39 +115,134 @@ fn read_section(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, 
     if trailer.get("Encrypt")?.is_some() {
         return Err(PdfError::Encrypted);
     }
-    if trailer.get("XRefStm")?.is_some() {
-        return Err(PdfError::UnsupportedXrefStream);
+    if let Some(offset) = self::offset(&trailer, "/XRefStm")? {
+        let (hidden, _) = read_stream(bytes, offset, budget)?;
+        for (number, entry) in hidden {
+            // The table says that the objects of the stream are free, for readers without streams.
+            let known = entries.entry(number).or_insert(entry);
+            if *known == Entry::Free {
+                *known = entry;
+            }
+        }
     }
     Ok((entries, trailer))
 }
 
-/// Why a cross-reference stream cannot be read, if there is one.
-fn stream_error(parser: &mut Parser<'_>) -> Option<PdfError> {
-    parser.header().ok()?;
+/// The entries and the dictionary of a cross-reference stream.
+fn read_stream(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, Dict), PdfError> {
+    let missing = PdfError::NoXrefSection { offset };
+    let start = usize::try_from(offset).map_err(|_| missing.clone())?;
+    let mut parser = Parser::new(bytes, start);
+    parser.skip_blanks();
+    parser.header().map_err(|_| missing.clone())?;
     let Ok(Object::Dict(dict)) = parser.object() else {
-        return None;
+        return Err(missing);
     };
-    match dict.get("Type") {
-        Ok(Some(Object::Name(kind))) if kind == b"XRef" => {}
-        _ => return None,
+    if dict.get("Type")? != Some(&Object::Name(b"XRef".to_vec())) {
+        return Err(missing);
     }
-    Some(match dict.get("Encrypt") {
-        Ok(None) => PdfError::UnsupportedXrefStream,
-        Ok(Some(_)) => PdfError::Encrypted,
-        Err(repeated) => repeated,
-    })
+    if dict.get("Encrypt")?.is_some() {
+        return Err(PdfError::Encrypted);
+    }
+    let data = stream::read(&mut parser, dict.get("Length")?)?;
+    budget.spend(parser.pos - start)?;
+    let plain = stream::decode(&dict, data, budget)?;
+    let entries = read_rows(&dict, &plain, budget)?;
+    Ok((entries, dict))
+}
+
+fn read_rows(dict: &Dict, plain: &[u8], budget: &Budget) -> Result<Entries, PdfError> {
+    let widths = integers(dict, "/W")?.ok_or(PdfError::MissingEntry("/W"))?;
+    let widths = match *widths.as_slice() {
+        [kind @ 0..=8, second @ 0..=8, third @ 0..=8] => [kind, second, third],
+        _ => return Err(PdfError::InvalidEntry("/W")),
+    };
+    let length = usize::try_from(widths.iter().sum::<u64>()).unwrap_or_default();
+    if length == 0 {
+        return Err(PdfError::InvalidEntry("/W"));
+    }
+    let index = match integers(dict, "/Index")? {
+        Some(index) => index,
+        None => vec![
+            0,
+            offset(dict, "/Size")?.ok_or(PdfError::MissingEntry("/Size"))?,
+        ],
+    };
+    let mut rows = plain.chunks(length);
+    budget.spend(rows.len().saturating_mul(ENTRY_LENGTH))?;
+    let mut entries = Entries::new();
+    for subsection in index.chunks(2) {
+        let &[first, count] = subsection else {
+            return Err(PdfError::InvalidEntry("/Index"));
+        };
+        for number in numbers(first, count)? {
+            let row = rows.next().filter(|row| row.len() == length);
+            let row = row.ok_or(PdfError::InvalidEntry("cross-reference stream"))?;
+            if entries.insert(number, read_row(row, widths)?).is_some() {
+                return Err(PdfError::InvalidEntry("cross-reference stream"));
+            }
+        }
+    }
+    if rows.next().is_some() {
+        return Err(PdfError::InvalidEntry("cross-reference stream"));
+    }
+    Ok(entries)
+}
+
+fn integers(dict: &Dict, entry: &'static str) -> Result<Option<Vec<u64>>, PdfError> {
+    let items = match dict.get(&entry[1..])? {
+        None => return Ok(None),
+        Some(Object::Array(items)) => items,
+        Some(_) => return Err(PdfError::InvalidEntry(entry)),
+    };
+    let items = items.iter().map(|item| match item {
+        Object::Int(value) => u64::try_from(*value).ok(),
+        _ => None,
+    });
+    let items = items.collect::<Option<Vec<_>>>();
+    items.map(Some).ok_or(PdfError::InvalidEntry(entry))
+}
+
+fn read_row(mut row: &[u8], widths: [u64; 3]) -> Result<Entry, PdfError> {
+    let [kind, second, third] = widths.map(|width| {
+        let width = usize::try_from(width).unwrap_or_default();
+        let (field, rest) = row.split_at(width);
+        row = rest;
+        field.iter().fold(0, |value, b| value << 8 | u64::from(*b))
+    });
+    let kind = if widths[0] == 0 { 1 } else { kind };
+    let entry = match kind {
+        1 => at(second, third),
+        2 => match (u32::try_from(second), usize::try_from(third)) {
+            (Ok(stream), Ok(index)) => Some(Entry::In { stream, index }),
+            _ => None,
+        },
+        // The standard makes the entries of the types it does not define name nothing.
+        _ => Some(Entry::Free),
+    };
+    entry.ok_or(PdfError::InvalidEntry("cross-reference stream"))
+}
+
+fn at(offset: u64, generation: u64) -> Option<Entry> {
+    let offset = usize::try_from(offset).ok()?;
+    let generation = u16::try_from(generation).ok()?;
+    Some(Entry::At { offset, generation })
+}
+
+/// The object numbers of a subsection.
+fn numbers(first: u64, count: u64) -> Result<Range<u32>, PdfError> {
+    let end = first.saturating_add(count);
+    match (u32::try_from(first), u32::try_from(end)) {
+        (Ok(first), Ok(last)) if end <= MAX_OBJECT + 1 => Ok(first..last),
+        _ => Err(PdfError::Limit("the number of objects")),
+    }
 }
 
 fn read_subsection(parser: &mut Parser<'_>, entries: &mut Entries) -> Result<(), PdfError> {
     let first = parser.unsigned()?;
     parser.skip_blanks();
     let count = parser.unsigned()?;
-    let end = first.saturating_add(count);
-    if end > MAX_OBJECT + 1 {
-        return Err(PdfError::Limit("the number of objects"));
-    }
-    for number in first..end {
-        let number = u32::try_from(number).map_err(|_| PdfError::Limit("the number of objects"))?;
+    for number in numbers(first, count)? {
         parser.skip_blanks();
         if entries.insert(number, read_entry(parser)?).is_some() {
             return Err(PdfError::InvalidEntry("cross-reference table"));
@@ -151,8 +261,5 @@ fn read_entry(parser: &mut Parser<'_>) -> Result<Entry, PdfError> {
         return Ok(Entry::Free);
     }
     parser.keyword("n")?;
-    match (usize::try_from(offset), u16::try_from(generation)) {
-        (Ok(offset), Ok(generation)) => Ok(Entry::At { offset, generation }),
-        _ => Err(error),
-    }
+    at(offset, generation).ok_or(error)
 }
