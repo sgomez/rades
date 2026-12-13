@@ -91,3 +91,5 @@ autofirma-rsa-ecdsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-signatures autofirma-rsa-then-rades-tampered-content.pdf 1 1
 #dss-warnings autofirma-rsa-then-rades-tampered-content.pdf PdfVisualDifference,UndefinedChanges Signature1
+#autofirma-skip bb-existing-field-nested.pdf its reader finds no signature in a field under a parent
+#autofirma-skip bb-existing-field-widget.pdf its reader finds no signature in a field whose widget is a separate object
