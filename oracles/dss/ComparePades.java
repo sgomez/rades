@@ -51,7 +51,7 @@ public class ComparePades {
 
     private static final Map<String, Expected> EXPECTED = Map.of(
             "dictionary /V", new Expected("absent", "1\\.0",
-                    "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification"),
+                    "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification or the lock"),
             "dictionary /M", new Expected("\\(D:20261021120000\\+00'00'\\)", "\\(D:20261021120000Z\\)",
                     "two ways to write UTC in ISO 32000-1, section 7.9.4"),
             "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
@@ -187,6 +187,18 @@ public class ComparePades {
                         null, "Approval"));
             }
         }
+        for (String action : List.of("all", "include", "exclude")) {
+            cases.add(existing("lock-" + action, "Approval"));
+            if (!action.equals("all")) {
+                cases.add(new Case("lock-" + action + "-then-existing-field", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa",
+                        none, null, "Review"));
+                // DSS cannot tell that an `Exclude` names the field it would choose, so it is told the name.
+                cases.add(new Case("lock-" + action + "-then-new-field", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none,
+                        action.equals("exclude") ? "Signature1" : null));
+            }
+        }
+        cases.add(new Case("lock-certified", SignatureAlgorithm.RSA_SHA256, "signer-rsa",
+                p -> p.setPermission(CertificationPermission.MINIMAL_CHANGES_PERMITTED), null, "Approval"));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));

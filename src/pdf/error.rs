@@ -77,8 +77,11 @@ pub enum PdfError {
     FieldAlreadySigned(String),
     /// The field to sign is not an object of its own, so a new revision cannot replace it.
     DirectField(String),
-    /// The field to sign has a `/Lock`, which rades does not yet apply.
-    FieldLockUnsupported(String),
+    /// An earlier signature locks the field to sign or to create.
+    FieldLocked(String),
+    /// The `/Lock` of this signed field has a `/P` of 1, so nothing may change after it, another
+    /// signature included.
+    LockedAgainstChanges(String),
     /// The field requires a seed value that the signature does not meet.
     SeedValueNotMet(String),
     /// The field requires a seed value that rades does not know how to check.
@@ -150,9 +153,13 @@ impl fmt::Display for PdfError {
             Self::DirectField(name) => {
                 write!(f, "field {name:?} is a direct object, which cannot be replaced")
             }
-            Self::FieldLockUnsupported(name) => {
-                write!(f, "signing field {name:?} with a /Lock is not supported yet")
+            Self::FieldLocked(name) => {
+                write!(f, "field {name:?} is locked by an earlier signature")
             }
+            Self::LockedAgainstChanges(name) => write!(
+                f,
+                "signed field {name:?} locks the pdf against any change, so it cannot be signed"
+            ),
             Self::SeedValueNotMet(value) => write!(f, "required seed value {value} is not met"),
             Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(

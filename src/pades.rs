@@ -5,8 +5,10 @@ mod content;
 mod existing_field;
 mod extensions;
 mod fields;
+mod lock;
 mod new_field;
 mod options;
+mod reference;
 mod seed;
 mod sign;
 

@@ -121,17 +121,6 @@ fn a_field_that_cannot_be_signed_is_refused_before_any_data_to_sign() {
     }
 }
 
-#[test]
-fn a_field_with_a_lock_is_refused_by_name() {
-    let pdf = with_fields(
-        "<< /Fields [4 0 R] >>",
-        &["<< /FT /Sig /T (Sign) /Lock << /Type /SigFieldLock /Action /All >> >>"],
-    );
-
-    let expected = PdfError::FieldLockUnsupported("Sign".into());
-    assert_eq!(error(&pdf, &Options::default().field("Sign")), expected);
-}
-
 fn seeded(seed: &str) -> Vec<u8> {
     with_fields(
         "<< /Fields [4 0 R] >>",

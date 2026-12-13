@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use super::certification::{self, CertificationLevel};
 use super::content::{self, SignatureContent};
+use super::lock::{self, Locks};
 use crate::SigningTime;
 use crate::pdf::{Dict, Id, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text, unix_seconds};
 
@@ -16,9 +17,15 @@ pub struct SignatureField {
     signature: Option<FieldSignature>,
     /// The object of the terminal field; none if it is a direct object.
     object: Option<Id>,
+    /// What its signature locks, or what is wrong with it: that does not stop the PDF from opening.
+    locks: Result<Locks, PdfError>,
 }
 
 impl SignatureField {
+    pub(super) fn locks(&self) -> Result<&Locks, PdfError> {
+        self.locks.as_ref().map_err(Clone::clone)
+    }
+
     pub(super) fn object(&self) -> Option<Id> {
         self.object
     }
@@ -308,15 +315,19 @@ impl Walk<'_> {
             None | Some(Object::Name(_)) => return Ok(()),
             Some(_) => return Err(PdfError::InvalidEntry("/FT")),
         }
-        let signature = match self.inherited(&node, "V")?.as_deref() {
-            None => None,
-            Some(Object::Dict(dict)) => Some(self.signature(dict)?),
+        let (signature, locks) = match self.inherited(&node, "V")?.as_deref() {
+            None => (None, Ok(Locks::default())),
+            Some(Object::Dict(dict)) => (
+                Some(self.signature(dict)?),
+                lock::of_signed(&self.reader, node.dict, dict),
+            ),
             Some(_) => return Err(PdfError::InvalidEntry("/V")),
         };
         self.found.push(SignatureField {
             name: node.name,
             object: node.id,
             signature,
+            locks,
         });
         Ok(())
     }
