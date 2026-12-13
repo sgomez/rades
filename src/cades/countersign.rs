@@ -3,7 +3,9 @@
 use der::Encode;
 
 use super::rewrite::Rewrite;
-use super::{Options, PendingSignature, PendingSigner, Signer, decode, pending, signed_attributes};
+use super::{
+    Options, PendingSignature, PendingSigner, Profile, Signer, decode, pending, signed_attributes,
+};
 use crate::ber;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
@@ -110,6 +112,7 @@ pub fn countersign(
         }
         let value = target.find(decoded.signers())?.signature_value();
         let signed_attrs = signed_attributes(
+            Profile::Cades,
             algorithm.digest_algorithm().digest(value),
             None,
             certificate,
