@@ -90,8 +90,8 @@ pub enum Error {
     },
     /// A `signer-attributes-v2` claims no role.
     NoClaimedRoles,
-    /// A `signer-attributes-v2` holds certified attributes, signed assertions or roles that
-    /// rades cannot create.
+    /// A `signer-attributes-v2` holds certified attributes, signed assertions or claimed
+    /// attributes that rades cannot create.
     UnsupportedSignerAttributes,
     /// The signature, or a level of its signer tree, has no signer at that position.
     SignerNotFound {

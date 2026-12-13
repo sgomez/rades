@@ -178,6 +178,7 @@ impl SignerLocation {
 pub struct SignerAttributesV2 {
     roles: Vec<String>,
     unreadable_roles: Vec<Vec<u8>>,
+    other_claimed_attributes: bool,
     certified_attributes: Option<Vec<u8>>,
     signed_assertions: Option<Vec<u8>>,
 }
@@ -192,7 +193,8 @@ impl SignerAttributesV2 {
         }
     }
 
-    /// The claimed roles, in encoding order; other claimed attributes are not listed.
+    /// The claimed roles, in encoding order; other claimed attributes are not listed, and signing
+    /// with them is an error.
     #[must_use]
     pub fn roles(&self) -> &[String] {
         &self.roles
@@ -221,6 +223,7 @@ impl SignerAttributesV2 {
         if self.certified_attributes.is_some()
             || self.signed_assertions.is_some()
             || !self.unreadable_roles.is_empty()
+            || self.other_claimed_attributes
         {
             return Err(Error::UnsupportedSignerAttributes);
         }
@@ -247,12 +250,14 @@ impl SignerAttributesV2 {
         let mut fields = Element::from_ber(der)?.children(SEQUENCE)?;
         let mut roles = Vec::new();
         let mut unreadable_roles = Vec::new();
+        let mut other_claimed_attributes = false;
         if let Some(claimed) = optional(&mut fields, CONTEXT_0)? {
             for attribute in claimed.children(SEQUENCE)? {
                 let mut attribute = attribute?.children(SEQUENCE)?;
                 let oid: ObjectIdentifier = attribute.read()?.decode()?;
                 let values = attribute.read()?.children(SET)?;
                 attribute.finish()?;
+                other_claimed_attributes |= oid != ID_AT_ROLE;
                 for value in values {
                     let value = value?;
                     if oid == ID_AT_ROLE {
@@ -268,6 +273,7 @@ impl SignerAttributesV2 {
         let attributes = Self {
             roles,
             unreadable_roles,
+            other_claimed_attributes,
             certified_attributes: raw(CONTEXT_1)?,
             signed_assertions: raw(CONTEXT_2)?,
         };

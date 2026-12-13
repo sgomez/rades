@@ -424,13 +424,16 @@ fn lossy_attributes() -> Vec<SignerAttributesV2> {
     let certified = tlv(0xa1, &tlv(0x30, &tlv(0x04, b"abcdefg")));
     let assertions = tlv(0xa2, &tlv(0x30, &tlv(0x04, b"wxyz")));
     let unreadable = role(&role_syntax(false));
+    let other = encoded_attribute(b"\x06\x03\x2a\x03\x04", &tlv(0x0c, b"claim"));
     vec![
         with_attributes(&readable, &certified),
         with_attributes(&[], &certified),
         with_attributes(&readable, &assertions),
         with_attributes(&[], &assertions),
         with_attributes(&unreadable, &[]),
-        with_attributes(&[readable, unreadable].concat(), &[]),
+        with_attributes(&[readable.clone(), unreadable].concat(), &[]),
+        with_attributes(&other, &[]),
+        with_attributes(&[readable, other].concat(), &[]),
     ]
 }
 
