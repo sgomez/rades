@@ -8,6 +8,8 @@ The PDFs have a blank page. Where the name says nothing else, they start with no
 * `bb-form-direct`: the form, `/Fields` and `/Annots` are direct.
 * `bb-form-referenced`: the three are references.
 
+`-extensions-other`, `-extensions-esic` and `-extensions-referenced` are PDF 1.7 files that already have an `/Extensions` of another developer, an `/ESIC` and an `/Extensions` that is an object of its own. `-version-1-4` and `-version-2-0` are signed with no extension added.
+
 The next ones start with other structures than a cross-reference table:
 
 * `bb-xref-stream`: a cross-reference stream, and no object in an object stream.
@@ -21,7 +23,7 @@ The next ones start with other structures than a cross-reference table:
 
 `field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
 
-Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the trailer or the cross-reference stream (`section`) of the new revision.
+Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions`, the trailer or the cross-reference stream (`section`) of the new revision.
 
 `bb-options-*` set the texts of the signature dictionary (`texts`, with `-utf16` for text outside `PDFDocEncoding`) or one attribute of the CMS (`roles`, `commitment`, `policy`); `all` combines them without a reason, which cannot go with a policy or a commitment type.
 

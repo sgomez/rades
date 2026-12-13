@@ -66,25 +66,25 @@ fn the_form_may_be_missing_direct_or_referenced() {
         (
             "",
             1,
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R] /SigFlags 3 >> >>",
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>",
             &["Signature1"][..],
         ),
         (
             "/AcroForm null",
             1,
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R] /SigFlags 3 >> >>",
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [11 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>",
             &["Signature1"],
         ),
         (
             "/AcroForm << /X true >>",
             1,
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /X true /Fields [11 0 R] /SigFlags 3 >> >>",
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /X true /Fields [11 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>",
             &["Signature1"],
         ),
         (
             "/AcroForm << /Fields [5 0 R] /SigFlags 1 >>",
             1,
-            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 11 0 R] /SigFlags 3 >> >>",
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 11 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>",
             &["Empty", "Signature1"],
         ),
         (

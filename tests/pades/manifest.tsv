@@ -12,6 +12,11 @@ bb-existing-field-simple.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-existing-field-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-existing-field-tampered-form.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-existing-field-widget.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-extensions-esic.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-extensions-other.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-extensions-referenced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-version-1-4.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-version-2-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-direct.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-no-fields.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-referenced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -25,6 +30,7 @@ bb-options-texts-utf16.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-options-texts.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-dictionary.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-extensions.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-trailer.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256.pdf	TOTAL_PASSED	PAdES-BASELINE-B

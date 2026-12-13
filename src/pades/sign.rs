@@ -2,7 +2,7 @@
 
 use super::options::FieldChoice;
 use super::seed::Signature;
-use super::{Document, Options, new_field};
+use super::{Document, Options, extensions, new_field};
 use crate::cades::{self, Content, Profile};
 use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
@@ -24,6 +24,10 @@ impl Document<'_> {
     /// The signature goes in a revision of its own, after the bytes of the PDF, which stay as they
     /// are. The pending signature owns a copy of the whole file, which becomes the signed PDF, so
     /// signing takes about twice the size of the PDF in memory.
+    ///
+    /// A PDF 1.7 file gets Adobe's extension level 8 in its catalog, unless it declares `/ADBE` or
+    /// `/ESIC`; the version is never raised. A PDF 2.0 file is signed under the 1.7 rules, and no
+    /// level is claimed for it.
     ///
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
@@ -97,6 +101,7 @@ impl Document<'_> {
                 new_field::add(&mut update, &name, signature)?;
             }
         }
+        extensions::declare(&mut update, self.pdf.version)?;
         let date = signing_time.to_pdf_date().into_bytes();
         let mut dict = Dict::default()
             .with("Type", Object::name("Sig"))

@@ -63,7 +63,9 @@ public class ComparePades {
                             + "/Rect \\[10\\.0, 20\\.0, 110\\.0, 70\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
                     "DSS gives the widget of the field an empty appearance and a zero rectangle; rades keeps the widget as it was"),
             "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
-                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"));
+                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"),
+            "catalog /Extensions", new Expected("\\[/ADBE \\[/BaseVersion /1.7, /ExtensionLevel 8.0\\], /ESIC .*",
+                    "\\[/ESIC .*", "rades leaves a file that declares /ESIC alone; DSS adds /ADBE level 8 next to it"));
 
     /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
     private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
@@ -125,6 +127,11 @@ public class ComparePades {
                 rsa("bb-form-direct", none),
                 rsa("bb-form-referenced", none),
                 rsa("bb-form-no-fields", none),
+                rsa("bb-extensions-other", none),
+                rsa("bb-extensions-esic", none),
+                rsa("bb-extensions-referenced", none),
+                rsa("bb-version-1-4", none),
+                rsa("bb-version-2-0", none),
                 rsa("bb-chain", p -> p.setCertificateChain(p.getSigningCertificate(), intermediate, root)),
                 rsa("bb-xref-stream", none),
                 rsa("bb-xref-stream-predictor", none),
