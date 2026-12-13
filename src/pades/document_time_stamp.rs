@@ -2,6 +2,7 @@
 
 use rand_core::CryptoRng;
 
+use super::new_field::Look;
 use super::{
     Document, FieldSignature, SignatureContent, SignatureField, SignatureKind, extensions,
     new_field,
@@ -47,7 +48,8 @@ impl Document<'_> {
         let mut update = crate::pdf::Update::new(&self.pdf)?;
         let stamp = update.new_id()?;
         let name = new_field::name(self, None)?;
-        new_field::add(&mut update, &name, stamp)?;
+        let look = Look::invisible(&update)?;
+        new_field::add(&mut update, &name, stamp, look)?;
         extensions::declare(&mut update, self.pdf.version)?;
         let dict = Dict::default()
             .with("Type", Object::name("DocTimeStamp"))

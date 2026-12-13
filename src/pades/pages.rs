@@ -5,20 +5,26 @@ use crate::pdf::{self, Dict, Id, Object, PdfError, Reader};
 /// A rectangle in the user space of a page, with its corners in order.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
-    left: f64,
-    bottom: f64,
-    right: f64,
-    top: f64,
+    pub(super) left: f64,
+    pub(super) bottom: f64,
+    pub(super) right: f64,
+    pub(super) top: f64,
 }
 
 impl Rect {
-    fn new([left, bottom, right, top]: pdf::Bounds) -> Self {
+    /// The rectangle between two opposite corners, given in any order.
+    #[must_use]
+    pub fn new(x1: f64, y1: f64, x2: f64, y2: f64) -> Self {
         Self {
-            left,
-            bottom,
-            right,
-            top,
+            left: x1.min(x2),
+            bottom: y1.min(y2),
+            right: x1.max(x2),
+            top: y1.max(y2),
         }
+    }
+
+    fn of([left, bottom, right, top]: pdf::Bounds) -> Self {
+        Self::new(left, bottom, right, top)
     }
 
     /// The smallest x.
@@ -96,7 +102,7 @@ pub(super) fn read(reader: &Reader<'_>, catalog: &Dict) -> Pages {
 
 pub(super) fn public(pages: &Pages) -> Result<Vec<Page>, PdfError> {
     let page = |page: &pdf::Page| Page {
-        visible: Rect::new(page.visible),
+        visible: Rect::of(page.visible),
         rotate: page.rotate,
     };
     pages
@@ -144,6 +150,6 @@ pub(super) fn position(
     };
     Ok(index.map(|page| FieldPosition {
         page,
-        rect: Rect::new(rect),
+        rect: Rect::of(rect),
     }))
 }

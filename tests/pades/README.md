@@ -62,3 +62,11 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
 
 `bb-content`, `bb-content-sha512` carry a `content-time-stamp` over the bytes of the `/ByteRange`, in SHA-256 and in SHA-512 (another digest than the signature's); `bt-content` and `bt-content-all` (roles, policy and commitment type) add a signature time stamp. `bb-content-tampered-content` changes the page and `-tampered-token` the token's signature value.
+
+`bb-stamp-*` have a visible signature with a text, in two pages of 200 by 300:
+
+* `bb-stamp-0`, `-90`, `-180` and `-270`: on the second page, which turns by that `/Rotate`, inherited from the tree. The text reads upright, and has accents, `€` and typographic quotes.
+* `bb-stamp-word`: a size under 12 points keeps its only word whole.
+* `bb-stamp-cut` and `bb-stamp-fixed`: a small box cuts the text, at 5 points and at a fixed size.
+
+`bb-stamp-tampered-appearance` has a letter of the text changed.
