@@ -211,7 +211,10 @@ impl ExplicitPolicy {
     }
 }
 
-/// The signature policy a signature claims.
+/// The signature policy a signature claims, as decoding reports it.
+///
+/// Only [`Explicit`](Self::Explicit) can be signed with: EN 319 122-1 V1.3.1 section 5.2.9.1
+/// says the implied choice shall not be used, so it is read and never created.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SignaturePolicy {
@@ -221,7 +224,7 @@ pub enum SignaturePolicy {
     Implied,
 }
 
-impl SignaturePolicy {
+impl ExplicitPolicy {
     /// The AGE signature policy, version 1.9, as `AutoFirma` signs it.
     #[must_use]
     pub fn age_v1_9() -> Self {
@@ -231,13 +234,10 @@ impl SignaturePolicy {
             AGE_V1_9_SHA1.to_vec(),
         )
         .qualifier(PolicyQualifier::Spuri(AGE_V1_9_URL.to_owned()))
-        .into()
     }
 
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
-        let Self::Explicit(policy) = self else {
-            return Ok(Null.to_der()?);
-        };
+        let policy = self;
         let expected = policy.hash_algorithm.output_len();
         if policy.hash.len() != expected {
             return Err(Error::PolicyHashLength {
