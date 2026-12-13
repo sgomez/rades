@@ -5,6 +5,7 @@ mod ber;
 pub mod cades;
 mod certificate;
 mod cms;
+mod commitment;
 mod ecdsa;
 mod error;
 pub mod pkcs1;
@@ -16,6 +17,7 @@ pub use der::asn1::ObjectIdentifier;
 
 pub use algorithm::{DigestAlgorithm, SignatureAlgorithm};
 pub use certificate::Certificate;
+pub use commitment::{CommitmentQualifier, CommitmentType, CommitmentTypeIndication};
 pub use error::Error;
 pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm,

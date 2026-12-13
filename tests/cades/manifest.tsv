@@ -43,5 +43,10 @@ bb-detached-ecdsa-p256-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p384-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p521-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p384-sha3-384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-commitment.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-commitment-qualified.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-commitment-qualified-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+#dss-commitment bb-detached-rsa-sha256-commitment.p7m 1.2.840.113549.1.9.16.6.5
+#dss-commitment bb-detached-rsa-sha256-commitment-qualified.p7m 1.2.3.4.5
 bb-detached-rsa-sha256-signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-signer-attributes-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt

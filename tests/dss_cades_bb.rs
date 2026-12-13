@@ -5,9 +5,10 @@ mod common;
 use der::asn1::ObjectIdentifier;
 use rades::cades::{self, Certificates, Content, ContentHints, Options};
 use rades::{
-    DataToSign, DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignatureValue, SignerAttributesV2,
-    SignerLocation, SigningTime, UserNotice,
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, DisplayText,
+    DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm, PolicyQualifier,
+    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
+    UserNotice,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -85,7 +86,7 @@ fn check_policy(name: &str, policy: ExplicitPolicy) {
     );
 }
 
-/// `CAdESLevelBTest`, without the attributes of M2.
+/// `CAdESLevelBTest`, without the other attributes of M2.
 #[test]
 fn content_hints_and_identifier() {
     let options = Options::default()
@@ -247,4 +248,24 @@ fn signer_location_and_claimed_role() {
         RSA_SHA512,
         &options,
     );
+}
+
+/// `CAdESLevelBWithCommitmentTypeIndicationTest`.
+#[test]
+fn commitment_types() {
+    for (name, commitment) in [
+        ("origin", CommitmentType::ProofOfOrigin),
+        ("receipt", CommitmentType::ProofOfReceipt),
+        ("delivery", CommitmentType::ProofOfDelivery),
+        ("sender", CommitmentType::ProofOfSender),
+        ("approval", CommitmentType::ProofOfApproval),
+        ("creation", CommitmentType::ProofOfCreation),
+    ] {
+        check(
+            &format!("commitment-{name}"),
+            Content::Attached(&hello()),
+            RSA_SHA512,
+            &options().commitment_type(CommitmentTypeIndication::new(commitment)),
+        );
+    }
 }

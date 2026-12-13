@@ -8,4 +8,5 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `cms-*` is AutoFirma's bare CMS (no ETSI attributes): DSS reports `CMS-NOT-ETSI`.
 
+`-commitment` carries a `commitment-type-indication`; `-qualified` adds two qualifiers, one with a value.
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

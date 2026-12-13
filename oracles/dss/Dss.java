@@ -18,11 +18,14 @@ import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
 import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
+import eu.europa.esig.dss.validation.reports.Reports;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
@@ -35,9 +38,18 @@ public class Dss {
         CommonCertificateVerifier verifier = offlineVerifier(Path.of(args[1]), Path.of(args[2]));
         List<String> mismatches = new ArrayList<>();
         int checked = 0;
+        int read = 0;
         for (int i = 3; i < args.length; i++) {
             Path dir = Path.of(args[i]);
-            for (String line : Files.readAllLines(dir.resolve("manifest.tsv"))) {
+            List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
+            Map<String, String> commitments = new HashMap<>();
+            for (String line : lines) {
+                if (line.startsWith("#dss-commitment ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    commitments.put(entry[1], entry[2]);
+                }
+            }
+            for (String line : lines) {
                 if (line.isBlank() || line.startsWith("#")) {
                     continue;
                 }
@@ -50,6 +62,15 @@ public class Dss {
                 Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
                 String expected = entry[1] + " " + entry[2];
                 checked++;
+                String commitment = commitments.get(entry[0]);
+                if (commitment != null) {
+                    read++;
+                    if (!verdict.commitments().contains(commitment)) {
+                        System.out.println("MISMATCH " + signature + ": DSS reads the commitment types "
+                                + verdict.commitments() + ", expected " + commitment);
+                        mismatches.add(signature.toString());
+                    }
+                }
                 if (verdict.outcome().equals(expected)) {
                     System.out.println("ok       " + signature + ": " + verdict.outcome());
                 } else {
@@ -63,7 +84,7 @@ public class Dss {
             System.err.println("DSS disagrees with the manifest on: " + String.join(", ", mismatches));
             System.exit(1);
         }
-        System.out.println("DSS agrees with the manifest on " + checked + " signatures");
+        System.out.println("DSS agrees with the manifest on " + checked + " signatures, and on the commitment type of " + read);
     }
 
     private static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
@@ -92,7 +113,7 @@ public class Dss {
         return new DigestDocument(algorithm, file.getDigestValue(algorithm));
     }
 
-    private record Verdict(String outcome, String detail) {}
+    private record Verdict(String outcome, String detail, List<String> commitments) {}
 
     private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
@@ -100,14 +121,17 @@ public class Dss {
         if (content != null) {
             validator.setDetachedContents(List.of(content));
         }
-        SimpleReport report = validator.validateDocument(policy).getSimpleReport();
+        Reports reports = validator.validateDocument(policy);
+        SimpleReport report = reports.getSimpleReport();
         List<String> ids = report.getSignatureIdList();
         if (ids.size() != 1) {
-            return new Verdict(ids.size() + " signatures", "the manifest expects exactly one per file");
+            return new Verdict(ids.size() + " signatures", "the manifest expects exactly one per file", List.of());
         }
         String id = ids.get(0);
         return new Verdict(
                 report.getIndication(id) + " " + report.getSignatureFormat(id),
-                report.getSubIndication(id) + ": " + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList());
+                report.getSubIndication(id) + ": " + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList(),
+                reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream()
+                        .map(c -> c.getIdentifier()).toList());
     }
 }

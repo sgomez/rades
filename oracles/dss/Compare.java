@@ -11,6 +11,7 @@
 
 import eu.europa.esig.dss.cades.CAdESSignatureParameters;
 import eu.europa.esig.dss.cades.signature.CAdESService;
+import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
@@ -159,6 +160,14 @@ public class Compare {
                     policy.setSpDocSpecification(specification);
                     p.bLevel().setSignaturePolicy(policy);
                 })));
+        Map<String, CommitmentTypeEnum> commitments = Map.of(
+                "origin", CommitmentTypeEnum.ProofOfOrigin, "receipt", CommitmentTypeEnum.ProofOfReceipt,
+                "delivery", CommitmentTypeEnum.ProofOfDelivery, "sender", CommitmentTypeEnum.ProofOfSender,
+                "approval", CommitmentTypeEnum.ProofOfApproval, "creation", CommitmentTypeEnum.ProofOfCreation);
+        for (String name : new TreeSet<>(commitments.keySet())) {
+            cases.add(new Case("commitment-" + name, hello, false, rsa,
+                    p -> p.bLevel().setCommitmentTypeIndications(List.of(commitments.get(name)))));
+        }
         Map<String, EncryptionAlgorithm> schemes = Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA);
         for (String scheme : new TreeSet<>(schemes.keySet())) {
