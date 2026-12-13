@@ -80,7 +80,7 @@ fn a_digest_of_another_length_is_rejected() {
 /// `tests/pki/generate.sh` has OpenSSL's TSA answer these requests.
 #[test]
 fn requests_match_those_openssl_answered() {
-    for name in ["content", "policy", "refused"] {
+    for name in ["content", "policy", "other", "refused"] {
         common::assert_golden(
             &format!("tsa/{name}.tsq"),
             common::time_stamp_request(name).as_bytes(),

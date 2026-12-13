@@ -152,10 +152,11 @@ impl TimeStampToken {
         check_content_type(content_info.content_type, ID_SIGNED_DATA)?;
         let signed_data =
             cms::read::SignedData::from_element(content_info.content).map_err(|e| malformed(&e))?;
-        let decoded = cades::decode(element.raw()).map_err(|error| match error {
-            Error::MalformedSignature(reason) => TimeStampError::Malformed(reason).into(),
-            error => error,
-        })?;
+        let decoded =
+            cades::decode_without_time_stamps(element.raw()).map_err(|error| match error {
+                Error::MalformedSignature(reason) => TimeStampError::Malformed(reason).into(),
+                error => error,
+            })?;
         check_content_type(decoded.content_type(), ID_TST_INFO)?;
         let [signer] = decoded.signers() else {
             return Err(TimeStampError::SignerCount {
@@ -194,6 +195,12 @@ impl TimeStampToken {
             certificate: certificate.clone(),
         };
         Ok((token, info.nonce))
+    }
+
+    /// Reads a token found in a signature, which no request says anything about.
+    pub(crate) fn read_attribute(bytes: &[u8]) -> Result<Self, Error> {
+        let element = Element::from_ber(bytes).map_err(|e| malformed(&e))?;
+        Self::read(element).map(|(token, _)| token)
     }
 
     /// The `ContentInfo` byte for byte as the TSA returned it.

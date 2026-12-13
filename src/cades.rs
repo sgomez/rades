@@ -14,23 +14,26 @@ pub use decode::{
 };
 pub use policy_store::add_signature_policy_store;
 
-pub(crate) use decode::MD5;
+pub(crate) use decode::{MD5, decode_without_time_stamps};
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
 use der::{Decode, Encode};
 use x509_cert::attr::Attribute as DerAttribute;
 use x509_cert::ext::pkix::name::GeneralName;
 
 use self::rewrite::Rewrite;
+use crate::ber;
 use crate::certificate::PublicKey;
 use crate::cms::{
     self, CmsAlgorithmProtection, EssCertIdV2, ID_CMS_ALGORITHM_PROTECTION,
     ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_HINTS, ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE,
-    ID_CONTENT_TYPE, ID_MESSAGE_DIGEST, ID_MIME_TYPE, ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME,
-    IssuerAndSerialNumber, IssuerSerial, SignerInfo, SigningCertificateV2,
+    ID_CONTENT_TIME_STAMP, ID_CONTENT_TYPE, ID_MESSAGE_DIGEST, ID_MIME_TYPE,
+    ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME, IssuerAndSerialNumber, IssuerSerial, SignerInfo,
+    SigningCertificateV2,
 };
 use crate::ecdsa;
 use crate::signature_policy::ID_SIGNATURE_POLICY;
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
+use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ExplicitPolicy,
     SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
@@ -107,6 +110,7 @@ pub struct Options {
     commitment_type: Option<CommitmentTypeIndication>,
     signer_location: Option<SignerLocation>,
     signer_attributes: Option<SignerAttributesV2>,
+    content_time_stamp: Option<TimeStampToken>,
     certificates: Certificates,
 }
 
@@ -164,6 +168,15 @@ impl Options {
     #[must_use]
     pub fn signer_attributes(mut self, attributes: SignerAttributesV2) -> Self {
         self.signer_attributes = Some(attributes);
+        self
+    }
+
+    /// Adds the `content-time-stamp` signed attribute, a time stamp of the content taken before
+    /// signing. Phase 1 refuses a token whose imprint is not that of the content: with a digest
+    /// of another algorithm than the token's, the content itself is needed.
+    #[must_use]
+    pub fn content_time_stamp(mut self, token: TimeStampToken) -> Self {
+        self.content_time_stamp = Some(token);
         self
     }
 
@@ -281,6 +294,9 @@ fn build(
     options: Option<&Options>,
 ) -> Result<PendingSignature, Error> {
     value_shape(certificate, algorithm)?;
+    if let Some(token) = options.and_then(|options| options.content_time_stamp.as_ref()) {
+        check_content_time_stamp(token, content)?;
+    }
     let signed_attrs = signed_attributes(
         content_digest(content, algorithm.digest_algorithm())?,
         Some(signed_data.content_type()),
@@ -456,7 +472,41 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
             &signer_attributes.to_der()?,
         )?);
     }
+    if let Some(token) = &options.content_time_stamp {
+        let der = ber::Element::from_ber(token.as_bytes())
+            .and_then(ber::Element::to_der)
+            .map_err(|e| decode::malformed(&e))?;
+        attributes.push(raw_attribute(ID_CONTENT_TIME_STAMP, &der)?);
+    }
     Ok(attributes)
+}
+
+fn check_content_time_stamp(token: &TimeStampToken, content: Content<'_>) -> Result<(), Error> {
+    let imprint = token.imprint();
+    let algorithm = DigestAlgorithm::ALL
+        .into_iter()
+        .find(|algorithm| algorithm.oid() == imprint.algorithm())
+        .ok_or(Error::ContentTimeStampMismatch)?;
+    let expected = match content {
+        Content::Detached(bytes) | Content::Attached(bytes) => algorithm.digest(bytes),
+        Content::Digest {
+            algorithm: given,
+            digest,
+        } if given == algorithm => digest.to_vec(),
+        Content::Digest {
+            algorithm: given, ..
+        } => {
+            return Err(Error::ContentTimeStampNeedsContent {
+                stamp: algorithm.to_string(),
+                given,
+            });
+        }
+    };
+    if expected == imprint.digest() {
+        Ok(())
+    } else {
+        Err(Error::ContentTimeStampMismatch)
+    }
 }
 
 fn raw_attribute(oid: ObjectIdentifier, value: &[u8]) -> Result<DerAttribute, Error> {

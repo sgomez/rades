@@ -43,6 +43,8 @@ detached.p7m	TOTAL_FAILED	CAdES-BASELINE-B	bye.txt
 detached-empty.p7m	TOTAL_PASSED	CAdES-BASELINE-B	empty.txt
 nested-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	rsa-sha512.p7m
 signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-content-time-stamp content-time-stamp.p7m intact
 co-signed-attached.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 co-signed-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	hello.txt
 #dss-signatures co-signed-attached.p7m 2 0

@@ -69,7 +69,8 @@ impl SignerPath {
 /// The signature values it signs are not verified.
 ///
 /// # Errors
-/// - [`Error::NotInCountersignature`] if `options` has a `content-hints` or a `mime-type`.
+/// - [`Error::NotInCountersignature`] if `options` has a `content-hints`, a `mime-type` or a
+///   `content-time-stamp`.
 /// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
 ///   not [decode](super::decode()).
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
@@ -89,6 +90,7 @@ pub fn countersign(
     for (attribute, is_set) in [
         ("content-hints", options.content_hints.is_some()),
         ("mime-type", options.mime_type.is_some()),
+        ("content-time-stamp", options.content_time_stamp.is_some()),
     ] {
         if is_set {
             return Err(Error::NotInCountersignature { attribute });
