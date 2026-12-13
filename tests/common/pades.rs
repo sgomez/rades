@@ -30,7 +30,14 @@ pub fn sign_with(
     algorithm: SignatureAlgorithm,
     options: &Options,
 ) -> Vec<u8> {
-    let pending = pending(pdf, signer, algorithm, options).unwrap();
+    complete(
+        pending(pdf, signer, algorithm, options).unwrap(),
+        signer,
+        algorithm,
+    )
+}
+
+pub fn complete(pending: PendingSignature, signer: &str, algorithm: SignatureAlgorithm) -> Vec<u8> {
     let data = &pending.data_to_sign()[0];
     let value = match algorithm {
         SignatureAlgorithm::RsaPkcs1v15(_) => super::sign_rsa_pkcs1(signer, data),

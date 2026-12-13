@@ -71,14 +71,18 @@ impl Document<'_> {
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
-    /// `rng` is the source of the randomness that the signature may need. A PDF that is not
-    /// encrypted draws nothing from it, but it is always asked for, so that the call does not
-    /// change when one is.
+    /// An encrypted PDF keeps its encryption, and the revision is encrypted with it, all but the
+    /// `/Contents` of the signature. Only who opened it with its owner's password signs it.
+    ///
+    /// `rng` is the source of the randomness that AES needs for each string and stream of the
+    /// revision. The same state of it and the same inputs give the same PDF. A PDF that is not
+    /// encrypted draws nothing from it.
     ///
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
-    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
+    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted and was
+    ///   not opened with the password of its owner.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
     ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
     ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
@@ -102,12 +106,12 @@ impl Document<'_> {
         algorithm: SignatureAlgorithm,
         signing_time: SigningTime,
         options: &Options,
-        _rng: &mut impl CryptoRng,
+        rng: &mut impl CryptoRng,
     ) -> Result<PendingSignature, Error> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
-        self.check_not_encrypted()?;
+        self.check_owner()?;
         self.check_certification(options.certification)?;
         self.check_lock_permissions()?;
         let digest_algorithm = algorithm.digest_algorithm();
@@ -122,7 +126,7 @@ impl Document<'_> {
             .cms(&vec![0; digest_algorithm.output_len()])?
             .max_len()?;
         let reserved = reserved.saturating_add(options.time_stamp_allowance);
-        let revision = self.reserve(signing_time, reserved, digest_algorithm, options)?;
+        let revision = self.reserve(signing_time, reserved, digest_algorithm, options, rng)?;
         let cms = rebuild.cms(&revision.digest(digest_algorithm))?;
         Ok(PendingSignature {
             revision,
@@ -137,6 +141,7 @@ impl Document<'_> {
         reserved: usize,
         digest: DigestAlgorithm,
         options: &Options,
+        rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
@@ -193,7 +198,7 @@ impl Document<'_> {
             references.push(lock.into_reference(update.catalog_id()?));
         }
         reference::add(&mut dict, references);
-        update.reserve(signature, &dict, reserved)
+        update.reserve(signature, dict, reserved, rng)
     }
 }
 

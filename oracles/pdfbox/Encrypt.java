@@ -51,6 +51,8 @@ public class Encrypt {
     private static final byte[] CONTENTS = HexFormat.of().parseHex("30030201010000");
 
     private static Path out;
+    /** Whether the PDFs have only the empty field, and no signature. */
+    private static boolean unsigned;
 
     private record Cipher(int bits, boolean aes, boolean revision3) {}
 
@@ -62,41 +64,50 @@ public class Encrypt {
         out = Path.of(args[0]);
         Files.createDirectories(out);
         for (boolean streams : new boolean[] {false, true}) {
-            String end = streams ? "-streams.pdf" : ".pdf";
-            write("plain" + end, plain(streams));
-
-            Cipher rc4 = new Cipher(128, false, true);
-            Cipher aes = new Cipher(128, true, true);
-            pdfBox("rc4-40" + end, streams, new Handler(new Cipher(40, false, false), "user"));
-            pdfBox("rc4-40-r3" + end, streams, new Handler(new Cipher(40, false, true), "user"));
-            pdfBox("rc4-64" + end, streams, new Handler(new Cipher(64, false, true), "user"));
-            pdfBox("rc4-128" + end, streams, new Handler(rc4, "user"));
-            // PDFBox writes Latin-1, where 0xA0 is no euro sign as in PDFDocEncoding.
-            pdfBox("rc4-128-accents" + end, streams, new Handler(rc4, "año \u00a0"));
-            pdfBox("aes-128" + end, streams, new Handler(aes, "user"));
-            pdfBox("aes-128-empty" + end, streams, new Handler(aes, ""));
-
-            Handler filter = new Handler(new Cipher(64, false, true), "user");
-            filter.asFilter = true;
-            pdfBox("v4-rc4-64" + end, streams, filter);
-            Handler clearStrings = new Handler(aes, "user");
-            clearStrings.strings = false;
-            pdfBox("aes-128-clear-strings" + end, streams, clearStrings);
-            Handler clearStreams = new Handler(aes, "user");
-            clearStreams.streams = false;
-            pdfBox("aes-128-clear-streams" + end, streams, clearStreams);
-
-            Handler attachments = new Handler(aes, "user");
-            attachments.strings = false;
-            attachments.streams = false;
-            pdfBox("aes-128-attachments" + end, streams, attachments);
-            Handler clearMetadata = new Handler(aes, "user");
-            clearMetadata.metadata = false;
-            pdfBox("aes-128-clear-metadata" + end, streams, clearMetadata);
-            // With AES, OpenPDF takes this option for the one that encrypts only the attachments.
-            openPdf("v4-rc4-128-clear-metadata" + end, streams, PdfWriter.STANDARD_ENCRYPTION_128 | PdfWriter.DO_NOT_ENCRYPT_METADATA);
-            aes256(end, streams);
+            unsigned = false;
+            make(streams);
+            unsigned = true;
+            make(streams);
         }
+    }
+
+    private static void make(boolean streams) throws IOException {
+        String end = streams ? "-streams.pdf" : ".pdf";
+        if (!unsigned) {
+            write("plain" + end, plain(streams));
+        }
+
+        Cipher rc4 = new Cipher(128, false, true);
+        Cipher aes = new Cipher(128, true, true);
+        pdfBox("rc4-40" + end, streams, new Handler(new Cipher(40, false, false), "user"));
+        pdfBox("rc4-40-r3" + end, streams, new Handler(new Cipher(40, false, true), "user"));
+        pdfBox("rc4-64" + end, streams, new Handler(new Cipher(64, false, true), "user"));
+        pdfBox("rc4-128" + end, streams, new Handler(rc4, "user"));
+        // PDFBox writes Latin-1, where 0xA0 is no euro sign as in PDFDocEncoding.
+        pdfBox("rc4-128-accents" + end, streams, new Handler(rc4, "año \u00a0"));
+        pdfBox("aes-128" + end, streams, new Handler(aes, "user"));
+        pdfBox("aes-128-empty" + end, streams, new Handler(aes, ""));
+
+        Handler filter = new Handler(new Cipher(64, false, true), "user");
+        filter.asFilter = true;
+        pdfBox("v4-rc4-64" + end, streams, filter);
+        Handler clearStrings = new Handler(aes, "user");
+        clearStrings.strings = false;
+        pdfBox("aes-128-clear-strings" + end, streams, clearStrings);
+        Handler clearStreams = new Handler(aes, "user");
+        clearStreams.streams = false;
+        pdfBox("aes-128-clear-streams" + end, streams, clearStreams);
+
+        Handler attachments = new Handler(aes, "user");
+        attachments.strings = false;
+        attachments.streams = false;
+        pdfBox("aes-128-attachments" + end, streams, attachments);
+        Handler clearMetadata = new Handler(aes, "user");
+        clearMetadata.metadata = false;
+        pdfBox("aes-128-clear-metadata" + end, streams, clearMetadata);
+        // With AES, OpenPDF takes this option for the one that encrypts only the attachments.
+        openPdf("v4-rc4-128-clear-metadata" + end, streams, PdfWriter.STANDARD_ENCRYPTION_128 | PdfWriter.DO_NOT_ENCRYPT_METADATA);
+        aes256(end, streams);
     }
 
     private static void aes256(String end, boolean streams) throws IOException {
@@ -126,6 +137,7 @@ public class Encrypt {
     /** PDFBox's handler, which by itself encrypts all strings and streams with keys of 40, 128 or 256 bits. */
     private static class Handler extends SecurityHandler<ProtectionPolicy> {
         private final StandardSecurityHandler standard;
+        private final String user;
         boolean strings = true;
         boolean streams = true;
         boolean metadata = true;
@@ -134,6 +146,7 @@ public class Encrypt {
 
         Handler(Cipher cipher, String user) {
             super(policy(cipher, user));
+            this.user = user;
             standard = new StandardSecurityHandler((StandardProtectionPolicy) getProtectionPolicy());
             standard.setKeyLength(cipher.bits());
         }
@@ -232,6 +245,9 @@ public class Encrypt {
     }
 
     private static void pdfBox(String file, boolean streams, Handler handler) throws IOException {
+        if (unsigned && !handler.user.equals("user")) {
+            return;
+        }
         try (PDDocument document = Loader.loadPDF(plain(streams))) {
             PDEncryption encryption = new PDEncryption();
             encryption.setSecurityHandler(handler);
@@ -264,8 +280,9 @@ public class Encrypt {
     }
 
     private static void write(String file, byte[] pdf) throws IOException {
-        Files.write(out.resolve(file), pdf);
-        System.out.println("wrote " + out.resolve(file));
+        Path path = out.resolve(unsigned ? "unsigned-" + file : file);
+        Files.write(path, pdf);
+        System.out.println("wrote " + path);
     }
 
     private static byte[] plain(boolean streams) throws IOException {
@@ -276,14 +293,17 @@ public class Encrypt {
             PDAnnotationText note = new PDAnnotationText();
             note.setRectangle(new PDRectangle(10, 10, 20, 20));
             note.setContents("An ordinary note");
-            page.getAnnotations().add(note);
+            if (!unsigned) {
+                // DSS warns of a note without an appearance, which PDFBox moves when it draws it.
+                page.getAnnotations().add(note);
+            }
             PDMetadata metadata = new PDMetadata(document);
             metadata.importXMPMetadata("<x:xmpmeta xmlns:x='adobe:ns:meta/'/>".getBytes(StandardCharsets.UTF_8));
             document.getDocumentCatalog().setMetadata(metadata);
 
             PDAcroForm form = new PDAcroForm(document);
             document.getDocumentCatalog().setAcroForm(form);
-            for (String name : new String[] {"Approval", "Compañía Ж"}) {
+            for (String name : unsigned ? List.of("Approval") : List.of("Approval", "Compañía Ж")) {
                 PDSignatureField field = new PDSignatureField(form);
                 field.setPartialName(name);
                 form.getFields().add(field);

@@ -109,10 +109,17 @@ impl<'a> Document<'a> {
         self.pdf.version
     }
 
-    /// Writing to an encrypted PDF would need to encrypt what is added.
+    /// Time stamps follow the permissions of an encrypted PDF, which rades does not read yet.
     fn check_not_encrypted(&self) -> Result<(), PdfError> {
         if self.is_encrypted() {
-            return Err(PdfError::UnsupportedEncryption("signing".to_owned()));
+            return Err(PdfError::UnsupportedEncryption("time stamps".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn check_owner(&self) -> Result<(), PdfError> {
+        if self.pdf.is_restricted() {
+            return Err(PdfError::OperationNotPermitted);
         }
         Ok(())
     }

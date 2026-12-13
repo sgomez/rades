@@ -9,6 +9,7 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES Fields.java
 //SOURCES PadesDifferences.java
+//SOURCES PadesEncrypted.java
 //SOURCES PadesStamps.java
 //SOURCES PdfFields.java
 
@@ -72,16 +73,20 @@ public class ComparePades {
         }
         Path pki = Path.of(args[0]);
         PadesStamps.jpegs = Path.of(args[1]).resolveSibling("jpeg");
+        Map<String, String> passwords = PadesEncrypted.passwords(Path.of(args[1]));
         int unexpected = 0;
         List<Case> cases = cases(pki);
+        cases.addAll(encrypted(passwords.keySet()));
         for (Case c : cases) {
             byte[] signed = Files.readAllBytes(Path.of(args[1]).resolve(c.name() + ".pdf"));
-            byte[] theirs = sign(pki, c, withoutLastRevision(signed));
+            // PDFBox takes the empty password for none.
+            String password = passwords.getOrDefault(c.name() + ".pdf", "");
+            byte[] theirs = sign(pki, c, withoutLastRevision(signed), password);
             if (args.length == 3) {
                 Files.write(Path.of(args[2]).resolve(c.name() + ".pdf"), theirs);
             }
-            Map<String, String> dss = PdfFields.of(theirs);
-            Map<String, String> ours = PdfFields.of(signed);
+            Map<String, String> dss = PdfFields.of(theirs, password);
+            Map<String, String> ours = PdfFields.of(signed, password);
             TreeSet<String> names = new TreeSet<>(dss.keySet());
             names.addAll(ours.keySet());
             int before = unexpected;
@@ -102,6 +107,23 @@ public class ComparePades {
             System.exit(1);
         }
         System.out.println("rades signs PDFs like DSS on " + cases.size() + " cases");
+    }
+
+    /** Those of `tests/pades_encrypted_sign.rs`, but the tampered ones and those whose strings DSS encrypts against `/StrF`. */
+    private static List<Case> encrypted(Iterable<String> files) {
+        List<Case> cases = new ArrayList<>();
+        for (String file : files) {
+            String name = file.replace(".pdf", "");
+            if (name.startsWith("certified-") && name.endsWith("-then-new-field")) {
+                cases.add(new Case(name, SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", PadesEncrypted.TEXTS));
+            } else if (name.startsWith("certified-")) {
+                cases.add(new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa",
+                        p -> p.setPermission(CertificationPermission.MINIMAL_CHANGES_PERMITTED), null, "Approval"));
+            } else if (!name.matches(".*-(tampered-reason|clear-strings|attachments)")) {
+                cases.add(rsa(name, PadesEncrypted.TEXTS));
+            }
+        }
+        return cases;
     }
 
     private static List<Case> cases(Path pki) {
@@ -288,7 +310,7 @@ public class ComparePades {
         return DSSUtils.toByteArray(service.timestamp(new InMemoryDocument(pdf), parameters));
     }
 
-    private static byte[] sign(Path pki, Case c, byte[] pdf) throws Exception {
+    private static byte[] sign(Path pki, Case c, byte[] pdf, String password) throws Exception {
         if (c.name().startsWith("bt-doc-")) {
             return timeStamp(pki, c, pdf);
         }
@@ -302,6 +324,9 @@ public class ComparePades {
             parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             parameters.setSigningTimeZone(TimeZone.getTimeZone("UTC"));
+            if (!password.isEmpty()) {
+                parameters.setPasswordProtection(password.toCharArray());
+            }
             c.options().accept(parameters);
             PAdESService service = new PAdESService(new CommonCertificateVerifier());
             DSSDocument document = new InMemoryDocument(pdf);

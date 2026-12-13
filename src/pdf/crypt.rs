@@ -1,4 +1,4 @@
-//! Reading what the standard security handler encrypts (ISO 32000-1 and 32000-2, section 7.6).
+//! What the standard security handler encrypts (ISO 32000-1 and 32000-2, section 7.6).
 
 mod key;
 mod legacy;
@@ -9,13 +9,14 @@ mod tests;
 use std::borrow::Cow;
 
 use aes::cipher::block_padding::Pkcs7;
-use aes::cipher::{BlockModeDecrypt, KeyIvInit};
+use aes::cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyIvInit};
+use rand_core::CryptoRng;
 
 use super::PdfError;
 use super::budget::Budget;
 use super::object::{Dict, Id, Object};
 use super::reader::Reader;
-use key::Handler;
+use key::{FileKey, Handler};
 
 const IV_LEN: usize = 16;
 
@@ -30,9 +31,10 @@ enum Method {
     Aes256,
 }
 
-/// How an encrypted PDF is read. It holds the key, so it has no `Debug`.
+/// How an encrypted PDF is read and written. It holds the key, so it has no `Debug`.
 pub(super) struct Crypt {
     key: Vec<u8>,
+    pub(super) by_owner: bool,
     strings: Method,
     streams: Method,
     /// The number of the `/Encrypt` dictionary, whose strings are in clear.
@@ -60,12 +62,13 @@ impl Crypt {
         };
         let (handler, [strings, streams]) = Handler::read(reader, &dict, trailer)?;
         let key = handler.key(password.unwrap_or_default())?;
-        let key = key.ok_or(match password {
+        let FileKey { key, by_owner } = key.ok_or(match password {
             None => PdfError::PasswordNeeded,
             Some(_) => PdfError::WrongPassword,
         })?;
         Ok(Some(Self {
             key,
+            by_owner,
             strings,
             streams,
             dictionary: match trailer.get("Encrypt")? {
@@ -104,6 +107,27 @@ impl Crypt {
         let plain = Cipher::new(self.streams, &self.key, id).decrypt(data);
         plain.map(Cow::Owned).ok_or(damaged(id))
     }
+
+    /// [`Crypt::decrypt`] the other way, with the data of a stream too.
+    pub(super) fn encrypt(
+        &self,
+        object: Object,
+        id: Id,
+        rng: &mut impl CryptoRng,
+    ) -> Result<Object, PdfError> {
+        if self.dictionary == Some(id.0) {
+            return Err(PdfError::InvalidEntry("/Encrypt"));
+        }
+        let cipher = Cipher::new(self.strings, &self.key, id);
+        match object {
+            Object::Stream(dict, data) => {
+                let dict = map_dict(dict, &mut |text| Ok(cipher.encrypt(&text, rng)))?;
+                let cipher = Cipher::new(self.streams, &self.key, id);
+                Ok(Object::Stream(dict, cipher.encrypt(&data, rng)))
+            }
+            object => map_strings(object, &mut |text| Ok(cipher.encrypt(&text, rng))),
+        }
+    }
 }
 
 fn damaged(id: Id) -> PdfError {
@@ -137,6 +161,27 @@ impl Cipher {
         let cipher = C::new_from_slices(&self.key, iv).ok()?;
         cipher.decrypt_padded_vec::<Pkcs7>(data).ok()
     }
+
+    fn encrypt(&self, data: &[u8], rng: &mut impl CryptoRng) -> Vec<u8> {
+        match self.method {
+            Method::Identity => data.to_vec(),
+            Method::Rc4 => legacy::rc4(&self.key, data),
+            Method::Aes128 => self.encrypt_cbc::<cbc::Encryptor<aes::Aes128>>(data, rng),
+            Method::Aes256 => self.encrypt_cbc::<cbc::Encryptor<aes::Aes256>>(data, rng),
+        }
+    }
+
+    fn encrypt_cbc<C: KeyIvInit + BlockModeEncrypt>(
+        &self,
+        data: &[u8],
+        rng: &mut impl CryptoRng,
+    ) -> Vec<u8> {
+        let mut iv = [0; IV_LEN];
+        rng.fill_bytes(&mut iv);
+        let cipher = C::new_from_slices(&self.key, &iv).expect("a key of the cipher's length");
+        let encrypted = cipher.encrypt_padded_vec::<Pkcs7>(data);
+        [iv.as_slice(), &encrypted].concat()
+    }
 }
 
 /// `object` with `change` applied to its strings, but the `/Contents` of a signature: the
@@ -151,19 +196,24 @@ fn map_strings(
             let items = items.into_iter().map(|item| map_strings(item, change));
             Object::Array(items.collect::<Result<_, _>>()?)
         }
-        Object::Dict(dict) => {
-            let signature = dict.entries().any(|(key, _)| key == b"ByteRange");
-            let entries = dict.into_entries().map(|(key, value)| {
-                let clear = signature && key == b"Contents";
-                let value = if clear {
-                    value
-                } else {
-                    map_strings(value, change)?
-                };
-                Ok((key, value))
-            });
-            Object::Dict(Dict::new(entries.collect::<Result<_, PdfError>>()?))
-        }
+        Object::Dict(dict) => Object::Dict(map_dict(dict, change)?),
         object => object,
     })
+}
+
+fn map_dict(
+    dict: Dict,
+    change: &mut impl FnMut(Vec<u8>) -> Result<Vec<u8>, PdfError>,
+) -> Result<Dict, PdfError> {
+    let signature = dict.entries().any(|(key, _)| key == b"ByteRange");
+    let entries = dict.into_entries().map(|(key, value)| {
+        let clear = signature && key == b"Contents";
+        let value = if clear {
+            value
+        } else {
+            map_strings(value, change)?
+        };
+        Ok((key, value))
+    });
+    Ok(Dict::new(entries.collect::<Result<_, PdfError>>()?))
 }

@@ -57,7 +57,7 @@ impl Document<'_> {
             .with("Type", Object::name("DocTimeStamp"))
             .with("Filter", Object::name("Adobe.PPKLite"))
             .with("SubFilter", Object::name("ETSI.RFC3161"));
-        let revision = update.reserve(stamp, &dict, reserved)?;
+        let revision = update.reserve(stamp, dict, reserved, rng)?;
         let digest = revision.digest(algorithm);
         let request = TimeStampRequest::new(algorithm, &digest, None, rng)?;
         Ok(PendingDocumentTimeStamp {
