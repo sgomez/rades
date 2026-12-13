@@ -10,10 +10,12 @@ mod fields;
 mod lock;
 mod new_field;
 mod options;
+mod pages;
 mod reference;
 mod seed;
 mod sign;
 mod signature_time_stamp;
+mod stamp;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
@@ -21,7 +23,9 @@ pub use content::SignatureContent;
 pub use document_time_stamp::PendingDocumentTimeStamp;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
+pub use pages::{FieldPosition, Page, Rect};
 pub use sign::PendingSignature;
+pub use stamp::{Font, Place, Stamp};
 
 use std::collections::HashSet;
 
@@ -40,6 +44,7 @@ pub struct Document<'a> {
     certifications: Vec<CertificationLevel>,
     xfa: bool,
     validation_data: bool,
+    pages: Result<Vec<Page>, PdfError>,
 }
 
 impl<'a> Document<'a> {
@@ -75,9 +80,16 @@ impl<'a> Document<'a> {
         let in_signatures = signatures.filter_map(FieldSignature::certification);
         let certifications = in_perms.into_iter().chain(in_signatures).collect();
         let validation_data = reader.lookup(&pdf.catalog, "DSS")?.is_some();
+        let tree = pages::read(&reader, &pdf.catalog);
+        let mut fields = form.fields;
+        for field in &mut fields {
+            field.place(&tree);
+        }
+        let pages = pages::public(&tree);
         Ok(Self {
             pdf,
-            fields: form.fields,
+            fields,
+            pages,
             names: form.names,
             certifications,
             xfa: form.xfa,
@@ -109,6 +121,15 @@ impl<'a> Document<'a> {
     #[must_use]
     pub fn signature_fields(&self) -> &[SignatureField] {
         &self.fields
+    }
+
+    /// The pages in order, each with what is seen of it and its rotation.
+    ///
+    /// # Errors
+    /// [`PdfError`] if a box, a `/Rotate` or the page tree is damaged: that does not stop the PDF
+    /// from opening.
+    pub fn pages(&self) -> Result<&[Page], &PdfError> {
+        self.pages.as_deref()
     }
 
     /// What the certification of the PDF allows after it, from `/Perms` or the `/Reference` of a

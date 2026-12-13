@@ -1,4 +1,4 @@
-//! Adding an invisible signature field to a PDF (ISO 32000-1, sections 12.5.6.19 and 12.7.4.5).
+//! Adding a signature field to a PDF (ISO 32000-1, sections 12.5.6.19 and 12.7.4.5).
 
 use super::Document;
 use crate::pdf::{Dict, Id, Object, PdfError, Update, encode_text};
@@ -23,23 +23,51 @@ pub(super) fn name(document: &Document<'_>, given: Option<&str>) -> Result<Strin
     Ok(name.to_owned())
 }
 
-/// Adds to the form and to the first page a field that holds `signature`.
-pub(super) fn add(update: &mut Update<'_>, name: &str, signature: Id) -> Result<(), PdfError> {
-    let (page_id, mut page) = update.first_page()?;
+/// Where the widget of a field is and what is seen of it.
+pub(super) struct Look {
+    pub(super) page: Id,
+    pub(super) rect: Object,
+    pub(super) appearance: Option<Id>,
+}
+
+impl Look {
+    pub(super) fn invisible(update: &Update<'_>) -> Result<Self, PdfError> {
+        Ok(Self {
+            page: update.first_page()?.0,
+            rect: Object::Array(vec![Object::Int(0); 4]),
+            appearance: None,
+        })
+    }
+}
+
+/// Adds to the form and to a page a field that holds `signature`.
+pub(super) fn add(
+    update: &mut Update<'_>,
+    name: &str,
+    signature: Id,
+    look: Look,
+) -> Result<(), PdfError> {
+    let (_, Object::Dict(mut page)) = update.locate(&Object::Ref(look.page))? else {
+        return Err(PdfError::InvalidEntry("/Kids"));
+    };
     let field_id = update.new_id()?;
-    let field = Dict::default()
+    let mut field = Dict::default()
         .with("Type", Object::name("Annot"))
         .with("Subtype", Object::name("Widget"))
         .with("FT", Object::name("Sig"))
         .with("T", Object::Str(encode_text(name)))
         .with("F", Object::Int(PRINT_AND_LOCKED))
-        .with("Rect", Object::Array(vec![Object::Int(0); 4]))
-        .with("P", Object::Ref(page_id))
+        .with("Rect", look.rect)
+        .with("P", Object::Ref(look.page))
         .with("V", Object::Ref(signature));
+    if let Some(appearance) = look.appearance {
+        let normal = Dict::default().with("N", Object::Ref(appearance));
+        field.set("AP", Object::Dict(normal));
+    }
     update.put(field_id, Object::Dict(field));
 
     update.append(&mut page, "/Annots", Object::Ref(field_id))?;
-    update.put(page_id, Object::Dict(page));
+    update.put(look.page, Object::Dict(page));
     mark_signed(update, Some(field_id))
 }
 

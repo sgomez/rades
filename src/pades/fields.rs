@@ -7,11 +7,12 @@ use std::ops::Range;
 use super::certification::{self, CertificationLevel};
 use super::content::{self, SignatureContent};
 use super::lock::{self, Locks};
+use super::pages::{self, FieldPosition, Pages};
 use crate::SigningTime;
 use crate::pdf::{Dict, Id, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text, unix_seconds};
 
 /// A signature field.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SignatureField {
     name: String,
     signature: Option<FieldSignature>,
@@ -19,11 +20,34 @@ pub struct SignatureField {
     object: Option<Id>,
     /// What its signature locks, or what is wrong with it: that does not stop the PDF from opening.
     locks: Result<Locks, PdfError>,
+    widget: Result<pages::Widget, PdfError>,
+    position: Result<Option<FieldPosition>, PdfError>,
 }
 
 impl SignatureField {
     pub(super) fn locks(&self) -> Result<&Locks, PdfError> {
         self.locks.as_ref().map_err(Clone::clone)
+    }
+
+    pub(super) fn place(&mut self, pages: &Pages) {
+        self.position = pages::position(pages, &self.widget);
+    }
+
+    /// The page and the box of its widget, or `None` if it has none.
+    ///
+    /// # Errors
+    /// [`PdfError`] if the page tree, the `/Rect` or the `/P` is damaged: that does not stop the
+    /// PDF from opening.
+    pub fn position(&self) -> Result<Option<&FieldPosition>, &PdfError> {
+        self.position.as_ref().map(Option::as_ref)
+    }
+
+    /// The object of the widget, which is the field itself if it is merged with it.
+    pub(super) fn widget(&self) -> Result<Id, PdfError> {
+        let widget = self.widget.as_ref().map_err(Clone::clone)?;
+        widget
+            .id()
+            .ok_or_else(|| PdfError::DirectField(self.name.clone()))
     }
 
     pub(super) fn object(&self) -> Option<Id> {
@@ -288,15 +312,18 @@ impl Walk<'_> {
             parent,
         };
         let mut terminal = true;
+        let mut widgets = Vec::new();
         for (kid_id, kid) in self.children(dict, "Kids", "/Kids")? {
             // A kid with no partial name is a widget of this field.
             if self.partial_name(&kid)?.is_some() {
                 terminal = false;
                 self.field(&kid, kid_id, Some(&node), depth + 1)?;
+            } else {
+                widgets.push((kid_id, kid));
             }
         }
         if terminal {
-            self.terminal(node)?;
+            self.terminal(node, widgets.first())?;
         }
         Ok(())
     }
@@ -309,7 +336,11 @@ impl Walk<'_> {
         }
     }
 
-    fn terminal(&mut self, node: Node<'_>) -> Result<(), PdfError> {
+    fn terminal(
+        &mut self,
+        node: Node<'_>,
+        widget: Option<&(Option<Id>, Dict)>,
+    ) -> Result<(), PdfError> {
         match self.inherited(&node, "FT")?.as_deref() {
             Some(Object::Name(kind)) if kind == b"Sig" => {}
             None | Some(Object::Name(_)) => return Ok(()),
@@ -323,7 +354,11 @@ impl Walk<'_> {
             ),
             Some(_) => return Err(PdfError::InvalidEntry("/V")),
         };
+        let (id, dict) = widget.map_or((node.id, node.dict), |(id, dict)| (*id, dict));
+        let widget = pages::Widget::read(&self.reader, id, dict);
         self.found.push(SignatureField {
+            widget,
+            position: Ok(None),
             name: node.name,
             object: node.id,
             signature,

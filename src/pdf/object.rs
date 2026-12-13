@@ -18,6 +18,8 @@ pub(crate) enum Object {
     Array(Vec<Object>),
     Dict(Dict),
     Ref(Id),
+    /// Only written: reading one gives its dictionary.
+    Stream(Dict, Vec<u8>),
 }
 
 /// A dictionary without its null entries, which mean the same as no entry.
@@ -74,7 +76,18 @@ impl Dict {
     }
 }
 
+/// `number` to four decimals, about what readers keep of one.
+pub(crate) fn round(number: f64) -> f64 {
+    // Adding zero turns -0 into 0.
+    (number * 1e4).round() / 1e4 + 0.0
+}
+
 impl Object {
+    pub(crate) fn numbers<const N: usize>(numbers: [f64; N]) -> Self {
+        let written = |number: f64| Self::Real(round(number).to_string().into_bytes());
+        Self::Array(numbers.into_iter().map(written).collect())
+    }
+
     pub(crate) fn name(name: &str) -> Self {
         Self::Name(name.as_bytes().to_vec())
     }
@@ -85,6 +98,7 @@ impl Object {
             Self::Real(bytes) | Self::Str(bytes) | Self::Name(bytes) => bytes.len(),
             Self::Array(items) => items.iter().map(Self::size).sum(),
             Self::Dict(dict) => dict.size(),
+            Self::Stream(dict, data) => dict.size() + data.len(),
         };
         size_of::<Self>() + held
     }

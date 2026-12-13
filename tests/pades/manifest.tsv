@@ -155,3 +155,27 @@ lock-include-tampered-lock.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-signatures lock-include-then-new-field.pdf 2 0
 #dss-signatures lock-exclude-then-existing-field.pdf 2 0
 #dss-signatures lock-exclude-then-new-field.pdf 2 0
+bb-stamp-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-cut.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-fixed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-word.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-rubric-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-text-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-text-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-text-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-text-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-progressive.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-rubric-tampered-image.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-stamp-field-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-kid.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-stamp-field-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B

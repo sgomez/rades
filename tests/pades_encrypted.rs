@@ -19,10 +19,11 @@ fn open<'a>(bytes: &'a [u8], password: Option<&str>) -> Result<Document<'a>, Err
 fn facts(document: &Document<'_>) -> String {
     let fields = document.signature_fields().iter();
     let fields: Vec<_> = fields
-        .map(|field| (field.name(), field.signature()))
+        .map(|field| (field.name(), field.signature(), field.position()))
         .collect();
     format!(
-        "{fields:?} {:?} {:?} {} {}",
+        "{fields:?} {:?} {:?} {:?} {} {}",
+        document.pages(),
         document.version(),
         document.certification(),
         document.has_xfa(),
