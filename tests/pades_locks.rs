@@ -227,6 +227,19 @@ fn the_first_free_name_is_one_that_no_lock_reaches() {
             "/Action /Exclude /Fields [(Other) (Signature2)]",
             "Signature2",
         ),
+        ("/Action /Exclude /Fields [(Signature500)]", "Signature500"),
+        (
+            "/Action /Exclude /Fields [(Signature10) (Signature9)]",
+            "Signature9",
+        ),
+        (
+            "/Action /Exclude /Fields [(Signature2) (Signature3) (Signature4)]",
+            "Signature2",
+        ),
+        (
+            "/Action /Exclude /Fields [(Signature0) (Signature007) (Signature+5) (Signature12)]",
+            "Signature12",
+        ),
     ] {
         for pdf in [in_field(lock), in_signature(lock)] {
             let signed = sign(&pdf, &Options::default());
@@ -238,6 +251,96 @@ fn the_first_free_name_is_one_that_no_lock_reaches() {
     let exclude = in_field("/Action /Exclude /Fields [(Other)]");
     let expected = PdfError::FieldLocked("Signature1".into());
     assert_eq!(error(&exclude, &Options::default()), expected);
+}
+
+#[test]
+fn a_name_in_use_is_skipped_when_an_exclude_lists_it() {
+    let lock = "/Action /Exclude /Fields [(Signature500) (Signature600)]";
+    let pdf = one_page(
+        "/AcroForm << /Fields [4 0 R 6 0 R] >>",
+        &[
+            (
+                4,
+                &format!(
+                    "<< /FT /Sig /T (Signed) /V 5 0 R /Lock << /Type /SigFieldLock {lock} >> >>"
+                ),
+            ),
+            (5, "<< /Type /Sig >>"),
+            (6, "<< /FT /Sig /T (Signature500) >>"),
+        ],
+    )
+    .build();
+    let signed = sign(&pdf, &Options::default());
+    let document = Document::open(&signed).unwrap();
+    let last = document.signature_fields().last().unwrap();
+    assert_eq!(last.name(), "Signature600");
+}
+
+#[test]
+fn the_name_is_one_that_every_lock_allows() {
+    let lock = |fields: &str| field_mdp(&format!("/Action /Exclude /Fields [{fields}]"));
+    let include = field_mdp("/Action /Include /Fields [(Signature5)]");
+    for (references, name) in [
+        (
+            format!(
+                "{} {}",
+                lock("(Signature3) (Signature7)"),
+                lock("(Signature7) (Signature9)")
+            ),
+            Some("Signature7"),
+        ),
+        (
+            format!("{} {include}", lock("(Signature5) (Signature8)")),
+            Some("Signature8"),
+        ),
+        (
+            format!("{} {}", lock("(Signature3)"), lock("(Signature4)")),
+            None,
+        ),
+    ] {
+        let pdf = signed_before("", &format!("/Reference [{references}]"));
+        if let Some(name) = name {
+            let signed = sign(&pdf, &Options::default());
+            let document = Document::open(&signed).unwrap();
+            assert_eq!(document.signature_fields().last().unwrap().name(), name);
+        } else {
+            let expected = PdfError::FieldLocked("Signature1".into());
+            assert_eq!(error(&pdf, &Options::default()), expected);
+        }
+    }
+}
+
+#[test]
+fn many_repeated_locks_do_not_make_the_search_quadratic() {
+    let lock = |name: &str| field_mdp(&format!("/Action /Exclude /Fields [({name})]"));
+    let references = format!("{}{}", lock("Signature1").repeat(20_000), lock("Other"));
+    let pdf = signed_before("", &format!("/Reference [{references}]"));
+    let expected = PdfError::FieldLocked("Signature1".into());
+    assert_eq!(error(&pdf, &Options::default()), expected);
+}
+
+#[test]
+fn an_exclude_that_lists_no_signature_n_refuses_the_signature() {
+    for fields in [
+        "(Signature)",
+        "(Signature0)",
+        "(Signature007)",
+        "(Signature+5)",
+        "(Approval)",
+    ] {
+        let pdf = in_field(&format!("/Action /Exclude /Fields [{fields}]"));
+        let expected = PdfError::FieldLocked("Signature1".into());
+        assert_eq!(error(&pdf, &Options::default()), expected, "{fields}");
+    }
+}
+
+#[test]
+fn a_very_large_number_is_a_name_like_any_other() {
+    let name = "Signature18446744073709551616000";
+    let pdf = in_field(&format!("/Action /Exclude /Fields [({name})]"));
+    let signed = sign(&pdf, &Options::default());
+    let document = Document::open(&signed).unwrap();
+    assert_eq!(document.signature_fields().last().unwrap().name(), name);
 }
 
 #[test]

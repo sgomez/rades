@@ -152,10 +152,34 @@ impl Document<'_> {
             let names = (1_u64..).map(|n| format!("Signature{n}"));
             names.filter(|name| !self.names.contains(name))
         };
-        let listed = locked.len() + exempt.iter().map(HashSet::len).sum::<usize>();
-        let free = unused().take(listed + 1).find(is_free);
+        let free = if exempt.is_empty() {
+            let listed = locked.len();
+            unused().take(listed + 1).find(is_free)
+        } else {
+            // The only valid names are the listed ones: compare them as numbers, never parse them.
+            // A valid name is in every list, so the first one holds the candidates.
+            let mut listed: Vec<&str> = exempt[0]
+                .iter()
+                .map(String::as_str)
+                .filter(|name| signature_number(name).is_some())
+                .collect();
+            listed.sort_by_key(|name| (name.len(), *name));
+            listed
+                .into_iter()
+                .map(str::to_owned)
+                .find(|name| !self.names.contains(name) && is_free(name))
+        };
         free.or_else(|| unused().next())
     }
+}
+
+/// The digits of a `SignatureN` that rades would generate: from 1, decimal, no leading zero.
+fn signature_number(name: &str) -> Option<&str> {
+    let digits = name.strip_prefix("Signature")?;
+    let canonical = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && !digits.starts_with('0');
+    canonical.then_some(digits)
 }
 
 fn names(reader: &Reader<'_>, dict: &Dict) -> Result<Vec<Vec<u8>>, PdfError> {
