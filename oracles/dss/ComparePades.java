@@ -110,6 +110,13 @@ public class ComparePades {
                 rsa("bb-form-referenced", none),
                 rsa("bb-form-no-fields", none),
                 rsa("bb-chain", p -> p.setCertificateChain(p.getSigningCertificate(), intermediate, root)),
+                rsa("bb-xref-stream", none),
+                rsa("bb-xref-stream-predictor", none),
+                rsa("bb-object-stream", none),
+                rsa("bb-object-stream-predictor", none),
+                rsa("bb-hybrid", none),
+                rsa("bb-linearized", none),
+                rsa("bb-linearized-xref-stream", none),
                 new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1")));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {

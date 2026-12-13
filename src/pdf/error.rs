@@ -65,9 +65,6 @@ pub enum PdfError {
     ByteRangePastEnd,
     /// A dictionary gives two values to a key that rades reads.
     RepeatedKey(String),
-    /// The newest cross-reference section is a stream or a hybrid, after which rades cannot append a
-    /// revision yet.
-    UnsignableXrefStream,
     /// The form already has a field with the name for the new one.
     FieldNameInUse(String),
     /// The name for the new field is empty or has a period, which only joins names.
@@ -122,9 +119,6 @@ impl fmt::Display for PdfError {
             Self::InvalidEntry(entry) => write!(f, "pdf has an invalid {entry}"),
             Self::ByteRangePastEnd => f.write_str("/ByteRange reaches past the end of the file"),
             Self::RepeatedKey(key) => write!(f, "a dictionary has {key} twice"),
-            Self::UnsignableXrefStream => {
-                f.write_str("signing a pdf with cross-reference streams is not supported yet")
-            }
             Self::FieldNameInUse(name) => write!(f, "form already has a field named {name:?}"),
             Self::InvalidFieldName(name) => write!(f, "{name:?} cannot name a new field"),
             Self::NotEnoughSpace { needed, reserved } => {

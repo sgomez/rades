@@ -156,6 +156,44 @@ impl PdfBuilder {
     }
 }
 
+/// A linearized PDF: the first section, at the front, has the catalog, which is the first of
+/// `objects`, and the object stream with the others, which the section at the end lists.
+pub fn linearized_streams(coding: Coding, objects: &[(u32, &str)]) -> Vec<u8> {
+    let (catalog, rest) = objects.split_first().unwrap();
+    let container = objects.last().unwrap().0 + 1;
+    let (front, main) = (container + 1, container + 2);
+    let start = PdfBuilder::new("1.7");
+    let first = start.len();
+    let build = |[at, packed, end]: [usize; 3]| {
+        let index = format!("{} 1 {container} 1", catalog.0);
+        let size = main + 1;
+        let dict = format!(
+            "/Type /XRef /Size {size} /W [1 4 2] /Index [{index}] /Root {} 0 R /Prev {end:06}",
+            catalog.0
+        );
+        let rows = [row(1, at, 0), row(1, packed, 0)].concat();
+        let pdf = start.clone().stream(front, &dict, &rows);
+        let pdf = pdf.raw("startxref\n0\n%%EOF\n");
+        let at = pdf.len();
+        let pdf = pdf.object(catalog.0, catalog.1);
+        let packed = pdf.len();
+        let pdf = pdf.pack(container, coding, rest);
+        let offsets = [at, packed, pdf.len()];
+        (offsets, pdf)
+    };
+    let (offsets, _) = build([0; 3]);
+    let (_, pdf) = build(offsets);
+    let rows = (0..rest.len()).flat_map(|index| row(2, container as usize, index));
+    let rows: Vec<u8> = rows.collect();
+    let dict = format!(
+        "/Type /XRef /Size {container} /W [1 4 2] /Index [{} {}]",
+        rest[0].0,
+        rest.len()
+    );
+    let pdf = pdf.stream(main, &dict, &rows);
+    pdf.raw(&format!("startxref\n{first}\n%%EOF\n")).build()
+}
+
 fn row(kind: u8, second: usize, third: usize) -> Vec<u8> {
     let second = u32::try_from(second).unwrap().to_be_bytes();
     let third = u16::try_from(third).unwrap().to_be_bytes();

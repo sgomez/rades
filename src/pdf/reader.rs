@@ -9,7 +9,7 @@ use super::budget::Budget;
 use super::object::{Dict, Id, Object};
 use super::object_stream::ObjectStream;
 use super::parser::Parser;
-use super::xref::{self, Entries, Entry};
+use super::xref::{self, Entries, Entry, Section};
 use super::{MAX_NESTING, PdfError, PdfVersion, stream};
 
 pub(crate) struct Pdf<'a> {
@@ -18,6 +18,7 @@ pub(crate) struct Pdf<'a> {
     pub(super) trailer: Dict,
     /// The offset of the newest cross-reference section.
     pub(super) start: u64,
+    pub(super) section: Section,
     pub(crate) catalog: Dict,
     pub(crate) version: PdfVersion,
 }
@@ -29,12 +30,13 @@ impl<'a> Pdf<'a> {
             .and_then(PdfVersion::parse)
             .ok_or(PdfError::NoHeader)?;
         let start = xref::start(bytes)?;
-        let (entries, trailer) = xref::read(bytes, start)?;
+        let (entries, trailer, section) = xref::read(bytes, start)?;
         let mut pdf = Self {
             bytes,
             entries,
             trailer,
             start,
+            section,
             catalog: Dict::default(),
             version,
         };
