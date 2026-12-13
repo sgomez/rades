@@ -10,7 +10,7 @@ use std::ops::Range;
 use super::object::{Dict, Id, Object};
 use super::reader::Reader;
 use super::write::hex;
-use super::xref::MAX_OBJECT;
+use super::xref::{MAX_OBJECT, Section};
 use super::{Pdf, PdfError, pages};
 use crate::DigestAlgorithm;
 
@@ -19,6 +19,21 @@ const BYTE_RANGE_LEN: usize = "[0 9999999999 9999999999 9999999999]".len();
 const MAX_OFFSET: u64 = 9_999_999_999;
 /// The length of the second half of the `/ID`, that of the MD5 the standard suggests.
 const ID_LEN: usize = 16;
+/// The bytes of the type, the offset and the generation in a cross-reference stream.
+const WIDTHS: [usize; 3] = [1, 5, 2];
+/// What tells how the data of another section is written, or where more of it is.
+const NOT_INHERITED: [&str; 7] = [
+    "Filter",
+    "DecodeParms",
+    "DL",
+    "F",
+    "FFilter",
+    "FDecodeParms",
+    "XRefStm",
+];
+
+/// The offset and the generation of each object of the revision.
+type Offsets = BTreeMap<u32, (usize, u16)>;
 
 /// The objects a new revision adds or replaces.
 pub(crate) struct Update<'p> {
@@ -38,10 +53,6 @@ pub(crate) struct Revision {
 
 impl<'p> Update<'p> {
     pub(crate) fn new(pdf: &'p Pdf<'p>) -> Result<Self, PdfError> {
-        let is_stream = pdf.trailer.get("Type")? == Some(&Object::name("XRef"));
-        if is_stream || pdf.trailer.get("XRefStm")?.is_some() {
-            return Err(PdfError::UnsignableXrefStream);
-        }
         let used = pdf.entries.keys().next_back();
         let free = used.map_or(1, |number| u64::from(*number) + 1);
         let size = match pdf.trailer.get("Size")? {
@@ -123,7 +134,7 @@ impl<'p> Update<'p> {
     /// Lays out the revision, with the signature `dict` as the object `id` and `reserved` bytes of
     /// space for its `/Contents`.
     pub(crate) fn reserve(
-        self,
+        mut self,
         id: Id,
         dict: &Dict,
         reserved: usize,
@@ -133,7 +144,7 @@ impl<'p> Update<'p> {
         if !self.pdf.bytes.ends_with(b"\n") {
             added.push(b'\n');
         }
-        let mut offsets = BTreeMap::new();
+        let mut offsets = Offsets::new();
         for (number, (generation, object)) in &self.objects {
             offsets.insert(*number, (start + added.len(), *generation));
             added.extend(format!("{number} {generation} obj\n").bytes());
@@ -153,7 +164,7 @@ impl<'p> Update<'p> {
         added.push(b'>');
         let space = space..start + added.len();
         added.extend(b" >>\nendobj\n");
-        self.write_section(&offsets, &mut added)?;
+        self.write_section(offsets, &mut added)?;
 
         let mut bytes = Vec::with_capacity(start + added.len());
         bytes.extend(self.pdf.bytes);
@@ -180,31 +191,76 @@ impl<'p> Update<'p> {
         Ok(Some(Object::Array(vec![first, Object::Str(second)])))
     }
 
-    fn write_section(
-        &self,
-        offsets: &BTreeMap<u32, (usize, u16)>,
-        added: &mut Vec<u8>,
-    ) -> Result<(), PdfError> {
+    /// Writes a cross-reference section of the same kind as the newest one.
+    fn write_section(&mut self, mut offsets: Offsets, added: &mut Vec<u8>) -> Result<(), PdfError> {
         let at = self.pdf.bytes.len() + added.len();
+        let stream = match self.pdf.section {
+            Section::Table => None,
+            Section::Stream => Some(self.new_id()?),
+        };
         let mut trailer = self.pdf.trailer.clone();
+        for entry in NOT_INHERITED {
+            trailer.remove(entry);
+        }
         trailer.set("Size", integer(self.next)?);
         trailer.set("Prev", integer(self.pdf.start)?);
         if let Some(id) = self.file_id(added)? {
             trailer.set("ID", id);
         }
-        let mut text = "xref\n".to_owned();
-        for (first, entries) in runs(offsets) {
-            let _ = writeln!(text, "{first} {}", entries.len());
-            for (offset, generation) in entries {
-                let _ = writeln!(text, "{offset:010} {generation:05} n ");
-            }
+        if let Some(id) = stream {
+            offsets.insert(id.0, (at, id.1));
+            write_stream(id, trailer, &offsets, added)?;
+        } else {
+            write_table(trailer, &offsets, added);
         }
-        added.extend(text.bytes());
-        added.extend(b"trailer\n");
-        Object::Dict(trailer).write(added);
         added.extend(format!("\nstartxref\n{at}\n%%EOF\n").bytes());
         Ok(())
     }
+}
+
+fn write_table(trailer: Dict, offsets: &Offsets, added: &mut Vec<u8>) {
+    let mut text = "xref\n".to_owned();
+    for (first, entries) in runs(offsets) {
+        let _ = writeln!(text, "{first} {}", entries.len());
+        for (offset, generation) in entries {
+            let _ = writeln!(text, "{offset:010} {generation:05} n ");
+        }
+    }
+    added.extend(text.bytes());
+    added.extend(b"trailer\n");
+    Object::Dict(trailer).write(added);
+}
+
+fn write_stream(
+    id: Id,
+    mut dict: Dict,
+    offsets: &Offsets,
+    added: &mut Vec<u8>,
+) -> Result<(), PdfError> {
+    let mut index = Vec::new();
+    let mut rows = Vec::new();
+    for (first, entries) in runs(offsets) {
+        index.push(Object::Int(first.into()));
+        index.push(integer(entries.len() as u64)?);
+        for (offset, generation) in entries {
+            rows.push(1);
+            rows.extend(&(offset as u64).to_be_bytes()[8 - WIDTHS[1]..]);
+            rows.extend(generation.to_be_bytes());
+        }
+    }
+    let widths = WIDTHS.map(|width| integer(width as u64));
+    dict.set(
+        "W",
+        Object::Array(widths.into_iter().collect::<Result<_, _>>()?),
+    );
+    dict.set("Index", Object::Array(index));
+    dict.set("Length", integer(rows.len() as u64)?);
+    added.extend(format!("{} {} obj\n", id.0, id.1).bytes());
+    Object::Dict(dict).write(added);
+    added.extend(b"\nstream\n");
+    added.extend(rows);
+    added.extend(b"\nendstream\nendobj");
+    Ok(())
 }
 
 fn integer(number: u64) -> Result<Object, PdfError> {
@@ -215,7 +271,7 @@ fn integer(number: u64) -> Result<Object, PdfError> {
 }
 
 /// The entries of consecutive object numbers, after the first of those numbers.
-fn runs(offsets: &BTreeMap<u32, (usize, u16)>) -> Vec<(u32, Vec<(usize, u16)>)> {
+fn runs(offsets: &Offsets) -> Vec<(u32, Vec<(usize, u16)>)> {
     let mut runs: Vec<(u32, Vec<_>)> = Vec::new();
     let mut previous = None;
     for (number, entry) in offsets {

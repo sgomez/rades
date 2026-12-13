@@ -119,6 +119,13 @@ public class ComparePades {
                 rsa("bb-version-1-4", none),
                 rsa("bb-version-2-0", none),
                 rsa("bb-chain", p -> p.setCertificateChain(p.getSigningCertificate(), intermediate, root)),
+                rsa("bb-xref-stream", none),
+                rsa("bb-xref-stream-predictor", none),
+                rsa("bb-object-stream", none),
+                rsa("bb-object-stream-predictor", none),
+                rsa("bb-hybrid", none),
+                rsa("bb-linearized", none),
+                rsa("bb-linearized-xref-stream", none),
                 new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1"),
                 rsa("bb-options-texts", p -> {
                     p.setReason("Approval");

@@ -500,7 +500,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-20 C14N 1.0, C14N 1.1, Exclusive C14N (± comments) — EN 319 132-1 (d)
 - [ ] B-21 Transforms: enveloped-signature, base64, XPath, XPath Filter 2.0, XSLT, OOXML relationship — EN 319 132-1 (g)
 - [ ] B-22 XML algorithm URIs — RFC 6931, RFC 9231; TS 119 312 §10.3
-- [ ] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
+- [x] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
 - [x] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
 - [ ] B-25 PDF DSS and VRI dictionaries — EN 319 142-1 §5.4.2
 - [ ] B-26 PDF DocTimeStamp — EN 319 142-1 §5.4.3

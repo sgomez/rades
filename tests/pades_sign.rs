@@ -3,7 +3,6 @@
 mod common;
 
 use common::pades::{RSA_SHA256, pending, sign};
-use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page, replace};
 use rades::Error;
 use rades::pades::{Document, Options, PdfError, SignatureKind};
@@ -440,27 +439,5 @@ fn the_errors_of_a_field_name_tell_it() {
         ),
     ] {
         assert_eq!(error.to_string(), text);
-    }
-}
-
-#[test]
-fn a_pdf_with_cross_reference_streams_is_not_signed_yet() {
-    let objects = [
-        (1, "<< /Type /Catalog /Pages 2 0 R >>"),
-        (2, "<< /Type /Page >>"),
-    ];
-    let packed = PdfBuilder::new("1.5").pack(3, Coding::Plain, &objects);
-    let root = "/Root 1 0 R";
-    let table = PdfBuilder::new("1.5")
-        .object(1, objects[0].1)
-        .object(2, objects[1].1)
-        .table(root);
-    for pdf in [
-        packed.clone().xref_stream(Coding::Plain, root),
-        packed.hybrid(Coding::Plain, root),
-        table.object(4, "null").xref_stream(Coding::Plain, root),
-    ] {
-        let error = refusal(&pdf.build(), &Options::default());
-        assert_eq!(error, PdfError::UnsignableXrefStream.into());
     }
 }
