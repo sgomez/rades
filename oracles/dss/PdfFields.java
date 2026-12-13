@@ -52,8 +52,13 @@ class PdfFields {
             fields.put("form /Fields", text(form.getItem(COSName.FIELDS), document));
             fields.put("form /SigFlags", text(form.getItem(COSName.SIG_FLAGS), document));
             fields.put("dictionary /ByteRange", byteRange(signature.getByteRange(), pdf));
-            fields.put("dictionary /Contents", "the CMS");
-            cms(fields, signature, pdf);
+            if ("ETSI.RFC3161".equals(signature.getSubFilter())) {
+                // The token differs by its time, serial number and signature; the check that it stamps the range is Dss's.
+                fields.put("dictionary /Contents", "the token");
+            } else {
+                fields.put("dictionary /Contents", "the CMS");
+                cms(fields, signature, pdf);
+            }
             return fields;
         }
     }

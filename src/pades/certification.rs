@@ -82,7 +82,7 @@ impl Document<'_> {
         level.map_or(Ok(()), |level| permission(level).map(|_| ()))
     }
 
-    fn has_signatures(&self) -> bool {
+    pub(super) fn has_signatures(&self) -> bool {
         self.fields.iter().any(|field| field.signature().is_some())
     }
 }

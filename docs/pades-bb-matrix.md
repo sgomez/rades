@@ -49,9 +49,9 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES_BB/CTI/1` | shall | No `commitment-type-indication` next to `/Reason` | `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
 | `PAdES_BB/SA/1` | may | `signer-attributes-v2` | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back` |
 | `PAdES_BB/CTS/1` | may | `content-time-stamp` | #155 |
-| `PAdES_BS/TT/1` | shall at B-T | A signature time stamp or a document time stamp | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`; #154 |
+| `PAdES_BS/TT/1` | shall at B-T | A signature time stamp or a document time stamp | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`, `pades_document_time_stamp::a_document_time_stamp_is_a_new_invisible_field_with_only_its_own_entries` |
 | `PAdES_BB/STS/1` | may | `signature-time-stamp` | `pades_time_stamp::the_request_covers_the_signature_value_of_the_field`, `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::a_signature_takes_a_second_time_stamp`, `pades_time_stamp::a_token_for_another_signature_value_is_refused` |
-| `PAdES_BB/DTS/1` | may | A document time stamp | #154 |
+| `PAdES_BB/DTS/1` | may | A document time stamp | `pades_document_time_stamp::a_document_time_stamp_is_a_new_invisible_field_with_only_its_own_entries`, `pades_document_time_stamp::it_goes_over_a_pdf_with_cross_reference_streams`, `pades_document_time_stamp::one_signature_can_have_both_routes` |
 
 ## EN 319 142-1 and ISO 32000-1: what those documents do not test
 
@@ -70,6 +70,9 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | Files below 1.7 and PDF 2.0 files get no extension; PDF 2.0 is signed under the 1.7 rules with no level claimed (F-24) | shall | `pades_extensions::files_below_1_7_and_pdf_2_0_files_get_no_extension` |
 | A B-B fits in the space reserved whatever its signature value; time stamps need an allowance, and one that does not fit gives both sizes | shall | `pades_time_stamp::a_b_b_fits_without_allowance_whatever_its_signature_value`, `pades_time_stamp::the_allowance_adds_to_the_space_of_a_b_b`, `pades_time_stamp::a_time_stamp_that_does_not_fit_gives_both_sizes` |
 | A time stamp is never added to a signature that a later signature or document time stamp covers | shall | `pades_time_stamp::a_signature_that_a_later_one_covers_is_refused`, `pades_time_stamp::the_last_signature_is_stamped_and_the_ones_it_covers_stay_as_they_were`, `pades_time_stamp::a_later_revision_that_is_not_signed_does_not_matter` |
+| A document time stamp is exempt from the certification and the locks (EN 319 142-1 §5.4.3) | shall | `pades_document_time_stamp::it_goes_through_a_certification_against_any_change_and_a_lock` |
+| A document time stamp is refused on a PDF with no signature (TS 119 142-3 is out of scope), and a token that does not fit gives both sizes | shall | `pades_document_time_stamp::a_pdf_with_no_signature_is_refused`, `pades_document_time_stamp::a_token_that_does_not_fit_gives_both_sizes` |
+| A token for other data is refused; earlier signatures keep their bytes | shall | `pades_document_time_stamp::a_token_for_other_data_is_refused`, `pades_document_time_stamp::a_signature_a_document_time_stamp_and_another_signature_keep_the_earlier_bytes` |
 | A signature of another program takes a time stamp in the space it has left | may | `pades_time_stamp::a_signature_of_another_program_is_stamped_if_it_has_space_left`, `pades_time_stamp::a_byte_range_that_does_not_leave_out_just_the_contents_is_refused` |
 | The first signature may certify the PDF, with `DocMDP` and a `/P` of 1, 2 or 3 in `/Reference` and `/Perms` in the catalog (ISO 32000-1 §12.8.2.2, §12.8.4) | may | `pades_certification::a_certification_is_in_the_signature_and_in_the_catalog_and_reads_back`, `pades_certification::the_other_permissions_of_the_catalog_stay`, `pades_certification::a_level_outside_the_standard_is_not_written`, `pades_certification::every_certification_matches_its_golden_vector` |
 | Only the first signature certifies (ISO 32000-1 §12.8.2.2) | shall | `pades_certification::a_pdf_with_a_signature_or_a_document_time_stamp_is_not_certified` |

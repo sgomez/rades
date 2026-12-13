@@ -23,6 +23,7 @@ import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
+import eu.europa.esig.dss.pades.PAdESTimestampParameters;
 import eu.europa.esig.dss.pades.SignatureFieldParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
@@ -212,6 +213,11 @@ public class ComparePades {
                 new Case("bt-ecdsa", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
                 new Case("bt-multi", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
                 rsa("bt-certified", p -> p.setPermission(CertificationPermission.NO_CHANGE_PERMITTED)),
+                rsa("bt-doc-rsa", none),
+                rsa("bt-doc-xref-stream", none),
+                rsa("bt-doc-certified", none),
+                rsa("bt-doc-locked-all", none),
+                rsa("bt-doc-locked-include", none),
                 rsa("bt-roles", p -> p.bLevel().setClaimedSignerRoles(List.of("supplier"))),
                 rsa("bt-policy", p -> {
                     p.bLevel().setSignaturePolicy(agePolicy());
@@ -251,7 +257,7 @@ public class ComparePades {
 
     /** Answers any request with the token rades added: it stamps rades' signature value, which is not DSS'. */
     private static TSPSource recordedTimeStamp(Path pki, String name) throws Exception {
-        Path response = pki.resolveSibling("tsa").resolve(name.replace("bt-", "bt-pades-") + ".tsr");
+        Path response = pki.resolveSibling("tsa").resolve((name.startsWith("bt-doc-") ? name : name.replace("bt-", "bt-pades-")) + ".tsr");
         byte[] token = new TimeStampResponse(Files.readAllBytes(response)).getTimeStampToken().getEncoded();
         return (algorithm, digest) -> new TimestampBinary(token);
     }
@@ -263,7 +269,19 @@ public class ComparePades {
         return Arrays.copyOf(pdf, end);
     }
 
+    /** DSS adds a document time stamp to `pdf`, answered with the token rades got. */
+    private static byte[] timeStamp(Path pki, Case c, byte[] pdf) throws Exception {
+        PAdESService service = new PAdESService(new CommonCertificateVerifier());
+        service.setTspSource(recordedTimeStamp(pki, c.name()));
+        PAdESTimestampParameters parameters = new PAdESTimestampParameters();
+        parameters.setDigestAlgorithm(DigestAlgorithm.SHA256);
+        return DSSUtils.toByteArray(service.timestamp(new InMemoryDocument(pdf), parameters));
+    }
+
     private static byte[] sign(Path pki, Case c, byte[] pdf) throws Exception {
+        if (c.name().startsWith("bt-doc-")) {
+            return timeStamp(pki, c, pdf);
+        }
         try (Pkcs12SignatureToken token = new Pkcs12SignatureToken(pki.resolve(c.signer() + ".p12").toFile(),
                 new PasswordProtection("rades".toCharArray()))) {
             DSSPrivateKeyEntry key = token.getKeys().get(0);

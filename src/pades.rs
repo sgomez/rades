@@ -2,6 +2,7 @@
 
 mod certification;
 mod content;
+mod document_time_stamp;
 mod existing_field;
 mod extensions;
 mod fields;
@@ -16,6 +17,7 @@ mod signature_time_stamp;
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
 pub use content::SignatureContent;
+pub use document_time_stamp::PendingDocumentTimeStamp;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
 pub use sign::PendingSignature;
