@@ -1,6 +1,6 @@
 //! What a signer may ask for beyond the signature algorithm and time.
 
-use super::CertificationLevel;
+use super::{CertificationLevel, Stamp};
 use crate::Certificate;
 use crate::cades::{self, Certificates};
 use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
@@ -29,6 +29,7 @@ pub struct Options {
     pub(super) has_policy_or_commitment: bool,
     pub(super) time_stamp_allowance: usize,
     pub(super) certification: Option<CertificationLevel>,
+    pub(super) stamp: Option<Stamp>,
 }
 
 impl Options {
@@ -37,7 +38,7 @@ impl Options {
     ///
     /// It replaces [`Options::field`].
     ///
-    /// A new field has no appearance, which PDF/A-1 requires of every form field (ISO 19005-1,
+    /// Without a [`Stamp`], a new field has no appearance, which PDF/A-1 requires of every form field (ISO 19005-1,
     /// 6.9): to keep a PDF/A-1 file conformant, sign a field that has one with [`Options::field`].
     /// PDF/A-2, 3 and 4 do not ask for it.
     #[must_use]
@@ -61,6 +62,15 @@ impl Options {
     #[must_use]
     pub fn certify(mut self, level: CertificationLevel) -> Self {
         self.certification = Some(level);
+        self
+    }
+
+    /// Makes the signature visible: without it, a new field is invisible.
+    ///
+    /// Only a new field takes one for now: phase 1 refuses it next to [`Options::field`].
+    #[must_use]
+    pub fn stamp(mut self, stamp: Stamp) -> Self {
+        self.stamp = Some(stamp);
         self
     }
 

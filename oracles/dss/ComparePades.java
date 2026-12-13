@@ -8,6 +8,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES Fields.java
+//SOURCES PadesDifferences.java
 //SOURCES PdfFields.java
 
 import eu.europa.esig.dss.enumerations.CertificationPermission;
@@ -16,6 +17,7 @@ import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.VisualSignatureRotation;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
@@ -25,6 +27,7 @@ import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
 import eu.europa.esig.dss.pades.PAdESTimestampParameters;
 import eu.europa.esig.dss.pades.SignatureFieldParameters;
+import eu.europa.esig.dss.pades.SignatureImageTextParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -43,41 +46,11 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.function.Consumer;
-import org.bouncycastle.asn1.cms.CMSAttributes;
 import org.bouncycastle.tsp.TimeStampResponse;
 
 /** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
     private static final long SIGNING_TIME = 1_792_584_000L;
-
-    /** A difference accepted in a field, of any case: what each side has, as a regular expression, and why. */
-    private record Expected(String dss, String rades, String reason) {}
-
-    private static final Map<String, Expected> EXPECTED = Map.of(
-            "dictionary /V", new Expected("absent", "1\\.0",
-                    "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification or the lock"),
-            "dictionary /Reference", new Expected("\\[\\[/Data ref catalog, /TransformMethod /FieldMDP, .+\\], /Type /SigRef\\]\\]",
-                    "\\[\\[/TransformMethod /DocMDP, .+\\], /Type /SigRef\\], "
-                            + "\\[/Data ref catalog, /TransformMethod /FieldMDP, .+\\], /Type /SigRef\\]\\]",
-                    "certifying in a field with a /Lock, DSS overwrites its DocMDP with the FieldMDP; "
-                            + "/Perms needs the DocMDP, ISO 32000-1, section 12.8.4"),
-            "dictionary /M", new Expected("\\(D:20261021120000\\+00'00'\\)", "\\(D:20261021120000Z\\)",
-                    "two ways to write UTC in ISO 32000-1, section 7.9.4"),
-            "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
-                    "an empty appearance, which an invisible field does not need"),
-            "field /Rect", new Expected("\\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\]", "\\[[0-9., ]+\\]",
-                    "DSS makes the field invisible; rades keeps the field of the form's author as it was"),
-            "field /Kids", new Expected(
-                    "\\[ref \\[/AP ref \\[/N ref \\[/BBox \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Length 0\\.0, /Subtype /Form, "
-                            + "/Type /XObject\\]\\], /F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
-                            + "/Rect \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
-                    "\\[ref \\[/F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
-                            + "/Rect \\[10\\.0, 20\\.0, 110\\.0, 70\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
-                    "DSS gives the widget of the field an empty appearance and a zero rectangle; rades keeps the widget as it was"),
-            "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
-                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"),
-            "catalog /Extensions", new Expected("\\[/ADBE \\[/BaseVersion /1.7, /ExtensionLevel 8.0\\], /ESIC .*",
-                    "\\[/ESIC .*", "rades leaves a file that declares /ESIC alone; DSS adds /ADBE level 8 next to it"));
 
     /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
     private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
@@ -114,8 +87,7 @@ public class ComparePades {
             for (String field : names) {
                 String a = dss.getOrDefault(field, "absent");
                 String b = ours.getOrDefault(field, "absent");
-                Expected expected = EXPECTED.get(field.split(" @")[0]);
-                if (!a.equals(b) && (expected == null || !a.matches(expected.dss()) || !b.matches(expected.rades()))) {
+                if (!a.equals(b) && !PadesDifferences.accepted(field.split(" @")[0], a, b)) {
                     unexpected++;
                     System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
                 }
@@ -230,6 +202,12 @@ public class ComparePades {
                     p.bLevel().setSignaturePolicy(agePolicy());
                     p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
                 })));
+        // The box of `tests/pades_stamp.rs`, from the upper left corner of the page once turned.
+        cases.addAll(List.of(
+                rsa("bb-stamp-0", p -> stamp(p, 20, 190, 160, 80)),
+                rsa("bb-stamp-90", p -> stamp(p, 30, 20, 80, 160)),
+                rsa("bb-stamp-180", p -> stamp(p, 20, 30, 160, 80)),
+                rsa("bb-stamp-270", p -> stamp(p, 190, 20, 80, 160))));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -247,6 +225,19 @@ public class ComparePades {
 
     private static Case existing(String name, String field) {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {}, null, field);
+    }
+
+    private static void stamp(PAdESSignatureParameters parameters, float x, float y, float width, float height) {
+        SignatureImageTextParameters text = new SignatureImageTextParameters();
+        text.setText("Firmado por: Iñigo Núñez Ávila\nFecha: 21/10/2026\n“Visto bueno” – 100 €");
+        parameters.getImageParameters().setTextParameters(text);
+        SignatureFieldParameters field = parameters.getImageParameters().getFieldParameters();
+        field.setPage(2);
+        field.setOriginX(x);
+        field.setOriginY(y);
+        field.setWidth(width);
+        field.setHeight(height);
+        field.setRotation(VisualSignatureRotation.AUTOMATIC);
     }
 
     private static Policy agePolicy() {

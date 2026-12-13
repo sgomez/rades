@@ -92,6 +92,18 @@ pub enum PdfError {
     SeedValueNotMet(String),
     /// The field requires a seed value that rades does not know how to check.
     SeedValueUnknown(String),
+    /// The stamp has no place for the signature.
+    NoStampPlace,
+    /// The PDF has no page with this index, from 0.
+    PageNotFound(usize),
+    /// The box of the stamp on the page with this index has no area, or a side that is not finite.
+    EmptyStampBox(usize),
+    /// The stamp has nothing to show: no text, or only spaces.
+    EmptyStamp,
+    /// The font size of the stamp is not a positive number that a PDF can hold.
+    InvalidFontSize,
+    /// rades does not draw such a stamp yet.
+    UnsupportedStamp(&'static str),
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
     /// Table 1 forbids.
     ReasonWithPolicyOrCommitment,
@@ -187,6 +199,14 @@ impl fmt::Display for PdfError {
             ),
             Self::SeedValueNotMet(value) => write!(f, "required seed value {value} is not met"),
             Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
+            Self::NoStampPlace => f.write_str("stamp has no place on any page"),
+            Self::PageNotFound(page) => write!(f, "pdf has no page with index {page}"),
+            Self::EmptyStampBox(page) => {
+                write!(f, "box of the stamp on the page with index {page} has no area")
+            }
+            Self::EmptyStamp => f.write_str("stamp has nothing to show"),
+            Self::InvalidFontSize => f.write_str("font size of the stamp is not a positive number"),
+            Self::UnsupportedStamp(what) => write!(f, "a stamp {what} is not supported"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
             ),

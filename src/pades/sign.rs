@@ -2,11 +2,12 @@
 
 use rand_core::CryptoRng;
 
+use super::new_field::Look;
 use super::options::FieldChoice;
 use super::seed::Signature;
 use super::{Document, Options, certification, extensions, new_field, reference};
 use crate::cades::{self, Content, Profile};
-use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
+use crate::pdf::{self, Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
     Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
     SigningTime,
@@ -47,8 +48,10 @@ impl Rebuild {
 }
 
 impl Document<'_> {
-    /// Phase 1 of a PAdES B-B in a new invisible signature field, or in the existing empty one that
+    /// Phase 1 of a PAdES B-B in a new signature field, or in the existing empty one that
     /// [`Options::field`] names.
+    ///
+    /// A new field is invisible unless [`Options::stamp`] says what to show.
     ///
     /// The signature goes in a revision of its own, after the bytes of the PDF, which stay as they
     /// are. The pending signature owns a copy of the whole file, which becomes the signed PDF, so
@@ -89,6 +92,9 @@ impl Document<'_> {
     ///   [`PdfError::SeedValueUnknown`] if it requires a seed value that the signature does not
     ///   meet or rades does not know, and with other errors if the form or the pages of the PDF
     ///   are damaged.
+    /// - [`Error::Pdf`] with [`PdfError::NoStampPlace`], [`PdfError::PageNotFound`],
+    ///   [`PdfError::EmptyStampBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`] or
+    ///   [`PdfError::UnsupportedStamp`] if the stamp cannot be drawn.
     pub fn sign(
         &self,
         certificate: &Certificate,
@@ -133,6 +139,9 @@ impl Document<'_> {
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
         let lock = match &options.field {
+            FieldChoice::Existing(_) if options.stamp.is_some() => {
+                return Err(PdfError::UnsupportedStamp("in an existing field"));
+            }
             FieldChoice::Existing(name) => {
                 let seed = Signature {
                     digest,
@@ -148,7 +157,14 @@ impl Document<'_> {
                 };
                 let name = new_field::name(self, given)?;
                 self.check_locks(&name)?;
-                new_field::add(&mut update, &name, signature)?;
+                let look = match &options.stamp {
+                    None => Look::invisible(&update)?,
+                    Some(stamp) => {
+                        let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
+                        stamp.draw(&mut update, &pages)?
+                    }
+                };
+                new_field::add(&mut update, &name, signature, look)?;
                 None
             }
         };
