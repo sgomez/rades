@@ -3,6 +3,7 @@
 mod draw;
 mod jpeg;
 mod layout;
+mod preview;
 mod win_ansi;
 
 use super::Rect;
@@ -113,6 +114,21 @@ impl Stamp {
     pub fn font_size(mut self, points: f64) -> Self {
         self.size = Some(points);
         self
+    }
+
+    /// The stamp alone as a one-page PDF, to show it while its box is dragged or resized.
+    ///
+    /// The page is as large as the box, `width` by `height` in the user space of the page it will
+    /// be on, and turns by `rotate` degrees as that page does. It is drawn by the code that signs,
+    /// so it is what a signature shows; the places of the stamp are not used. Neither the document
+    /// nor the certificate are needed, and the same stamp gives the same bytes.
+    ///
+    /// # Errors
+    /// [`Error::Pdf`](crate::Error::Pdf) with the errors that signing gives for the stamp, [`PdfError::EmptyStampBox`]
+    /// (page 0) for a box with no area, and [`PdfError::InvalidRotation`] if `rotate` is not a
+    /// multiple of 90.
+    pub fn preview(&self, width: f64, height: f64, rotate: u16) -> Result<Vec<u8>, crate::Error> {
+        Ok(preview::page(self, width, height, rotate)?)
     }
 
     /// Draws the stamp for the widget of a new field.

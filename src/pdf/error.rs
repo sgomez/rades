@@ -115,6 +115,8 @@ pub enum PdfError {
     DamagedRubric(&'static str),
     /// The font size of the stamp is not a positive number that a PDF can hold.
     InvalidFontSize,
+    /// A page turns by a multiple of 90 degrees; this is not.
+    InvalidRotation(u16),
     /// rades does not draw such a stamp yet.
     UnsupportedStamp(&'static str),
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
@@ -170,6 +172,10 @@ impl PdfError {
                 write!(f, "rubric is a jpeg that a pdf cannot hold: it {why}")
             }
             Self::DamagedRubric(why) => write!(f, "rubric is not a valid jpeg: {why}"),
+            Self::InvalidFontSize => f.write_str("font size of the stamp is not a positive number"),
+            Self::InvalidRotation(degrees) => {
+                write!(f, "rotation of {degrees} degrees is not a multiple of 90")
+            }
             _ => f.write_str("rubric is a cmyk jpeg, which is not supported"),
         }
     }
@@ -249,7 +255,7 @@ impl fmt::Display for PdfError {
             Self::CmykRubric | Self::UnsupportedRubric(_) | Self::DamagedRubric(_) => {
                 self.fmt_rubric(f)
             }
-            Self::InvalidFontSize => f.write_str("font size of the stamp is not a positive number"),
+            Self::InvalidFontSize | Self::InvalidRotation(_) => self.fmt_rubric(f),
             Self::UnsupportedStamp(what) => write!(f, "a stamp {what} is not supported"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
