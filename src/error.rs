@@ -90,6 +90,9 @@ pub enum Error {
     },
     /// A `signer-attributes-v2` claims no role.
     NoClaimedRoles,
+    /// A `signer-attributes-v2` holds certified attributes, signed assertions or roles that
+    /// rades cannot create.
+    UnsupportedSignerAttributes,
     /// The signature, or a level of its signer tree, has no signer at that position.
     SignerNotFound {
         /// The position the caller gave.
@@ -204,6 +207,9 @@ impl fmt::Display for Error {
             }
             Self::EmptyText { field } => write!(f, "{field} is empty"),
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
+            Self::UnsupportedSignerAttributes => {
+                f.write_str("signer attributes hold parts that cannot be created")
+            }
             Self::SignerNotFound { signer, signers } => {
                 write!(f, "no signer at position {signer}, there are {signers}")
             }

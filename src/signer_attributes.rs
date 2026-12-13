@@ -177,6 +177,7 @@ impl SignerLocation {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignerAttributesV2 {
     roles: Vec<String>,
+    unreadable_roles: Vec<Vec<u8>>,
     certified_attributes: Option<Vec<u8>>,
     signed_assertions: Option<Vec<u8>>,
 }
@@ -197,6 +198,13 @@ impl SignerAttributesV2 {
         &self.roles
     }
 
+    /// The values of the `role` attribute that are not a readable `DirectoryString`, each as DER,
+    /// in encoding order; a `RoleSyntax` is one of them.
+    #[must_use]
+    pub fn unreadable_roles(&self) -> &[Vec<u8>] {
+        &self.unreadable_roles
+    }
+
     /// The DER `CertifiedAttributesV2`, as found in a decoded signature.
     #[must_use]
     pub fn certified_attributes(&self) -> Option<&[u8]> {
@@ -210,6 +218,12 @@ impl SignerAttributesV2 {
     }
 
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
+        if self.certified_attributes.is_some()
+            || self.signed_assertions.is_some()
+            || !self.unreadable_roles.is_empty()
+        {
+            return Err(Error::UnsupportedSignerAttributes);
+        }
         if self.roles.is_empty() {
             return Err(Error::NoClaimedRoles);
         }
@@ -232,6 +246,7 @@ impl SignerAttributesV2 {
     pub(crate) fn from_der(der: &[u8]) -> ber::Result<Self> {
         let mut fields = Element::from_ber(der)?.children(SEQUENCE)?;
         let mut roles = Vec::new();
+        let mut unreadable_roles = Vec::new();
         if let Some(claimed) = optional(&mut fields, CONTEXT_0)? {
             for attribute in claimed.children(SEQUENCE)? {
                 let mut attribute = attribute?.children(SEQUENCE)?;
@@ -241,7 +256,10 @@ impl SignerAttributesV2 {
                 for value in values {
                     let value = value?;
                     if oid == ID_AT_ROLE {
-                        roles.extend(directory_string(value).ok());
+                        match directory_string(value) {
+                            Ok(role) => roles.push(role),
+                            Err(_) => unreadable_roles.push(value.to_der()?),
+                        }
                     }
                 }
             }
@@ -249,6 +267,7 @@ impl SignerAttributesV2 {
         let mut raw = |tag| optional(&mut fields, tag)?.map(Element::to_der).transpose();
         let attributes = Self {
             roles,
+            unreadable_roles,
             certified_attributes: raw(CONTEXT_1)?,
             signed_assertions: raw(CONTEXT_2)?,
         };
