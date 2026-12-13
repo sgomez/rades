@@ -1,6 +1,8 @@
 //! Round trip: whatever goes into a CAdES B-B through the two phases comes back out of `decode`.
 
 mod common;
+#[path = "cades_roundtrip/countersign.rs"]
+mod countersign;
 #[path = "cades_roundtrip/strategies.rs"]
 mod strategies;
 
@@ -8,6 +10,7 @@ use der::asn1::{Any, ObjectIdentifier, OctetString, Utf8StringRef};
 use der::{Decode, Encode, Reader, SliceReader};
 use ecdsa::signature::hazmat::PrehashVerifier;
 use proptest::prelude::*;
+use proptest::sample::Index;
 use rades::cades::{
     self, Certificates, Content, ContentHints, ContentReference, DecodedSignature, Options,
     PendingSignature, SigningCertificate,
@@ -19,7 +22,7 @@ use rades::{
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
 use sha2::Digest as _;
-use strategies::{Case, case};
+use strategies::{Case, case, countersigner};
 
 pub(crate) const SIGNERS: [&str; 4] = [
     "signer-rsa",
@@ -319,17 +322,26 @@ struct Signed<'a> {
 }
 
 impl<'a> Signed<'a> {
+    fn value(case: &'a Case, data: &DataToSign) -> Self {
+        let signer = SIGNERS[case.signer];
+        let value = match data.algorithm() {
+            SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1(signer, data),
+            SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, data),
+            _ => common::sign_ecdsa(signer, data),
+        };
+        Self {
+            case,
+            data: data.clone(),
+            value,
+        }
+    }
+
     /// The signature of `pending`, with the policy store of the case.
     fn complete(case: &'a Case, pending: PendingSignature) -> (Vec<u8>, Self) {
-        let signer = SIGNERS[case.signer];
-        let data = pending.data_to_sign()[0].clone();
-        let value = match data.algorithm() {
-            SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1(signer, &data),
-            SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, &data),
-            _ => common::sign_ecdsa(signer, &data),
-        };
-        let mut signature = pending.complete(std::slice::from_ref(&value)).unwrap();
-        let entry = Self { case, data, value };
+        let entry = Self::value(case, &pending.data_to_sign()[0]);
+        let mut signature = pending
+            .complete(std::slice::from_ref(&entry.value))
+            .unwrap();
         if let Some(store) = &case.store {
             let position = entry.position(&cades::decode(&signature).unwrap());
             signature = cades::add_signature_policy_store(&signature, position, store).unwrap();
@@ -344,10 +356,12 @@ impl<'a> Signed<'a> {
     }
 }
 
-/// `first` signs its content and each of `others` co-signs it.
-fn round_trip(first: &Case, others: &[Case]) {
+fn time(case: &Case) -> SigningTime {
+    SigningTime::from_unix_seconds(case.signing_time).unwrap()
+}
+
+fn sign(first: &Case) -> (Vec<u8>, Signed<'_>) {
     let content = first.content.as_slice();
-    let time = |case: &Case| SigningTime::from_unix_seconds(case.signing_time).unwrap();
     let pending = cades::sign(
         if first.attached {
             Content::Attached(content)
@@ -360,7 +374,13 @@ fn round_trip(first: &Case, others: &[Case]) {
         &options(first),
     )
     .unwrap();
-    let (mut signature, entry) = Signed::complete(first, pending);
+    Signed::complete(first, pending)
+}
+
+/// `first` signs its content and each of `others` co-signs it.
+fn round_trip(first: &Case, others: &[Case]) {
+    let content = first.content.as_slice();
+    let (mut signature, entry) = sign(first);
     let mut signers = vec![entry];
     for case in others {
         let digest = hash(DIGESTS[case.digest], content);
@@ -390,12 +410,15 @@ fn round_trip(first: &Case, others: &[Case]) {
     assert_eq!(decoded.content(), first.attached.then_some(content));
     assert_eq!(decoded.signers().len(), signers.len());
     for entry in &signers {
-        let embedded = signers
-            .iter()
-            .any(|s| s.case.signer == entry.case.signer && s.case.certificates != 2);
         let info = &decoded.signers()[entry.position(&decoded)];
-        check_signer(entry, info, content, embedded);
+        check_signer(entry, info, content, is_embedded(entry.case, &signers));
     }
+}
+
+fn is_embedded(case: &Case, signers: &[Signed<'_>]) -> bool {
+    signers
+        .iter()
+        .any(|s| s.case.signer == case.signer && s.case.certificates != 2)
 }
 
 fn check_signer(entry: &Signed<'_>, info: &cades::Signer, content: &[u8], embedded: bool) {
@@ -476,5 +499,16 @@ proptest! {
         others in prop::collection::vec(case(), 1..4),
     ) {
         round_trip(&first, &others);
+    }
+
+    #[test]
+    fn what_goes_into_countersignatures_comes_back_out(
+        first in case(),
+        others in prop::collection::vec(
+            (countersigner(), prop::collection::vec(any::<Index>(), 1..4)),
+            1..4,
+        ),
+    ) {
+        countersign::round_trip(&first, &others);
     }
 }

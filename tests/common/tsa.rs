@@ -1,7 +1,8 @@
 //! Time stamps of the test TSA: requests rades built and the responses OpenSSL gave them.
 
+use rades::DigestAlgorithm;
+use rades::cades::{self, SignerPath};
 use rades::time_stamp::{TimeStampRequest, TimeStampToken};
-use rades::{DigestAlgorithm, cades};
 
 use super::{FixedRng, assert_golden, read};
 
@@ -23,14 +24,23 @@ pub fn token(name: &str, request: &TimeStampRequest) -> TimeStampToken {
 
 /// The signature with the value of `signer` stamped by `tests/tsa/<name>.tsr`.
 pub fn stamp(signature: &[u8], signer: &str, algorithm: DigestAlgorithm, name: &str) -> Vec<u8> {
-    let position = position(signature, signer);
-    let request = cades::signature_time_stamp_request(
+    stamp_at(
         signature,
-        position,
+        &SignerPath::signer(position(signature, signer)),
         algorithm,
-        None,
-        &mut FixedRng(0x91),
+        name,
     )
-    .unwrap();
-    cades::add_signature_time_stamp(signature, position, &token(name, &request)).unwrap()
+}
+
+/// The signature with the value of the signer at `path` stamped by `tests/tsa/<name>.tsr`.
+pub fn stamp_at(
+    signature: &[u8],
+    path: &SignerPath,
+    algorithm: DigestAlgorithm,
+    name: &str,
+) -> Vec<u8> {
+    let request =
+        cades::signature_time_stamp_request(signature, path, algorithm, None, &mut FixedRng(0x91))
+            .unwrap();
+    cades::add_signature_time_stamp(signature, path, &token(name, &request)).unwrap()
 }

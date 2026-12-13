@@ -162,6 +162,13 @@ pub(crate) fn tlv(identifier: &[u8], contents: &[u8]) -> Result<Vec<u8>> {
     Ok(der)
 }
 
+/// Whether elements in DER that start `depth` levels deep stay within the nesting allowed.
+pub(crate) fn fits(der: &[u8], depth: usize) -> bool {
+    Elements { rest: der, depth }.all(|element| {
+        element.is_ok_and(|e| e.tag() & CONSTRUCTED == 0 || fits(e.contents, depth + 1))
+    })
+}
+
 /// Consecutive elements at one level.
 pub(crate) struct Elements<'a> {
     rest: &'a [u8],

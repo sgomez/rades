@@ -261,3 +261,13 @@ pub(crate) fn case() -> impl Strategy<Value = Case> {
         },
     )
 }
+
+/// A case without what a countersignature cannot carry, nor a policy store.
+pub(crate) fn countersigner() -> impl Strategy<Value = Case> {
+    case().prop_map(|case| Case {
+        mime_type: None,
+        hints: None,
+        store: None,
+        ..case
+    })
+}

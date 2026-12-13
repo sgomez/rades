@@ -5,6 +5,7 @@ use der::asn1::{ObjectIdentifier, OctetStringRef};
 use der::{Decode, Encode};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
+use super::SignerPath;
 use super::decode::malformed;
 use crate::ber::{self, Element, tlv};
 use crate::cms::read::{self, CONTEXT_0, CONTEXT_1, ID_COUNTERSIGNATURE, SEQUENCE, SET};
@@ -147,6 +148,34 @@ impl Rewrite {
         Ok(())
     }
 
+    /// Adds each encoded `Attribute` to the unsigned ones of the signer at its path.
+    pub(super) fn add_unsigned_attributes(
+        &mut self,
+        added: &[(&SignerPath, Vec<u8>)],
+    ) -> Result<(), Error> {
+        for (position, info) in self.signer_infos.iter_mut().enumerate() {
+            let below: Vec<_> = added
+                .iter()
+                .filter(|(path, _)| path.signer == position)
+                .map(|(path, attribute)| (path.countersignatures.as_slice(), attribute.as_slice()))
+                .collect();
+            encoding(info.add_unsigned_attributes(&below))?;
+        }
+        Ok(())
+    }
+
+    /// Adds each `SignerInfo` as a countersignature of the signer at its path.
+    pub(super) fn add_countersignatures(
+        &mut self,
+        added: &[(SignerPath, cms::SignerInfo)],
+    ) -> Result<(), Error> {
+        let mut attributes = Vec::with_capacity(added.len());
+        for (path, info) in added {
+            attributes.push((path, encoding(countersignature(vec![info.to_der()?]))?));
+        }
+        self.add_unsigned_attributes(&attributes)
+    }
+
     /// The signature with what was added.
     pub(super) fn finish(self) -> Result<Vec<u8>, Error> {
         encoding(self.encode())
@@ -222,6 +251,44 @@ impl SignerInfo {
         })
     }
 
+    /// Adds encoded attributes, each with the path below this signer of the one that takes it.
+    ///
+    /// Those on the way to a path are written again; the rest keep the encoding received.
+    fn add_unsigned_attributes(&mut self, added: &[(&[usize], &[u8])]) -> ber::Result<()> {
+        let mut positions = 0..;
+        for attribute in &mut self.unsigned_attributes {
+            let received = read::UnsignedAttribute::from_element(Element::from_ber(attribute)?)?;
+            if received.oid != ID_COUNTERSIGNATURE {
+                continue;
+            }
+            let mut changed = false;
+            let mut values = Vec::with_capacity(received.values.len());
+            for (value, position) in received.values.iter().zip(&mut positions) {
+                let below: Vec<_> = added
+                    .iter()
+                    .filter_map(|(path, new)| Some((path.strip_prefix(&[position])?, *new)))
+                    .collect();
+                values.push(if below.is_empty() {
+                    value.raw().to_vec()
+                } else {
+                    changed = true;
+                    let mut info = Self::parse(*value)?;
+                    info.add_unsigned_attributes(&below)?;
+                    info.encode()?
+                });
+            }
+            if changed {
+                *attribute = countersignature(values)?;
+            }
+        }
+        for (path, new) in added {
+            if path.is_empty() {
+                self.unsigned_attributes.push(new.to_vec());
+            }
+        }
+        Ok(())
+    }
+
     fn encode(self) -> ber::Result<Vec<u8>> {
         let mut fields = self.signed;
         if !self.unsigned_attributes.is_empty() {
@@ -249,6 +316,13 @@ fn has_archive_time_stamp(info: &read::SignerInfo<'_>) -> ber::Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// A `countersignature` attribute with these `SignerInfo`.
+fn countersignature(infos: Vec<Vec<u8>>) -> ber::Result<Vec<u8>> {
+    let mut attribute = ID_COUNTERSIGNATURE.to_der()?;
+    attribute.extend(set_of(SET, infos)?);
+    tlv(&[SEQUENCE], &attribute)
 }
 
 /// The DER of each element of a set.

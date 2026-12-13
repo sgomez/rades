@@ -1,10 +1,10 @@
-# CAdES B-B requirements matrix
+# CAdES B-B and B-T requirements matrix
 
-The creation side of CAdES B-B, from ETSI TS 119 124-2 (`CAdES/BB`) and TS 119 124-4 (clause 5 assertions), as ADR-0001 asks. Each row names the test that covers it, or the milestone that will (`docs/roadmap.md`). Tests are `file::test` under `tests/`.
+The creation side of CAdES B-B and B-T, from ETSI TS 119 124-2 (`CAdES/BB` and `CAdES/BT`) and TS 119 124-4 (assertions of clauses 5 and 6), as ADR-0001 asks. Each row names the test that covers it, or the milestone that will (`docs/roadmap.md`). Tests are `file::test` under `tests/`.
 
-Obligation is that of a generator at B-B, from EN 319 122-1 §6.3 Table 1 and the CMS structure.
+Obligation is that of a generator at the level of the row, from EN 319 122-1 §6.3 Table 1 and the CMS structure.
 
-Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign signature: M13.
+Rows of the negative cases `CAdES/BBN/1..11` and `CAdES/BTN/1..7` are about validating a foreign signature: M13.
 
 ## TS 119 124-2: interoperability cases
 
@@ -14,11 +14,14 @@ Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign sign
 | `CAdES/BB/2` | may | `signer-attributes-v2` with a certified attribute | Excluded: it needs attribute certificates, and no consumer asks for it (spec #90). Decoding returns it as raw bytes: `cades_signer_attributes::certified_attributes_and_signed_assertions_come_back_as_raw_bytes` |
 | `CAdES/BB/3` | may | `signer-attributes-v2` with a claimed attribute | `cades_signer_attributes::claimed_roles_are_encoded_as_x509_role_attributes`, `cades_signer_attributes::several_roles_are_several_attributes_in_the_order_given`, `cades_signer_attributes::an_empty_list_of_roles_is_rejected`, `cades_signer_attributes::decoding_returns_the_location_and_the_roles`, `cades_signer_attributes::they_work_with_every_content_mode_and_the_other_options`, `cades_signer_attributes::a_signature_with_both_matches_the_golden_vector`; DSS validates and compares the same signature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies it |
 | `CAdES/BB/4` | may | Several independent signers | `cades_co_sign::the_second_signer_signs_the_embedded_content_with_its_own_choices`, `cades_co_sign::detached_content_is_given_as_bytes_or_as_a_digest`, `cades_co_sign::content_the_first_signer_did_not_sign_is_refused`, `cades_co_sign::earlier_signers_keep_their_bytes`, `cades_co_sign::co_signatures_match_the_golden_vectors`, `cades_co_sign::autofirma_signatures_are_co_signed`, `cades_co_sign::a_signature_streamed_by_openssl_is_co_signed_in_der`; DSS validates every signer and compares two co-signatures (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies them |
-| `CAdES/BB/5` | may | A countersignature | M4 |
+| `CAdES/BB/5` | may | A countersignature | `cades_countersign::a_countersigner_signs_the_signature_value_with_its_own_choices`, `cades_countersign::several_targets_are_signed_in_one_operation_and_matched_by_position`, `cades_countersign::a_wrong_number_of_values_is_refused`, `cades_countersign::what_was_there_keeps_its_bytes`, `cades_countersign::countersignatures_match_the_golden_vectors`, `cades_countersign::autofirma_signatures_are_countersigned`, `cades_countersign::a_signature_streamed_by_openssl_is_countersigned_in_der`; DSS validates every signer and countersigner and compares a countersignature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`); AutoFirma verifies the signers of the same files, not their countersignatures |
 | `CAdES/BB/6` | may | `signer-location` and `commitment-type-indication` | `CAdES_BB/SL/1` and `CAdES_BB/CTI/1` below |
 | `CAdES/BB/7` | may | `content-time-stamp` | M3 |
 | `CAdES/BB/8` | may | An explicit `signature-policy-identifier`; the implied choice is read and never created (§5.2.9.1: "shall not be used") | `cades_policy::the_age_policy_matches_the_golden_vector`, `cades_policy::the_age_policy_is_encoded_as_in_en_319_122_1`, `cades_policy::a_user_notice_is_encoded_as_in_en_319_122_1`, `cades_policy::a_document_specification_is_encoded_as_in_en_319_122_1`, `cades_policy::an_implied_policy_is_still_decoded`, `cades_policy::the_age_policy_signs_attached_content`, `cades_policy::the_age_policy_signs_a_precomputed_digest`, `cades_policy::the_age_policy_signs_with_ecdsa`, `cades_policy::the_policy_composes_with_the_optional_attributes_and_the_chain`; DSS and AutoFirma judge the same files (`tests/cades/manifest.tsv`) |
 | `CAdES/BB/9` | shall if SHA-1 | SHA-1 and `signing-certificate` v1 | M13 (SHA-1 and creating v1 are out of scope) |
+| `CAdES/BT/1` | shall | The mandatory attributes and one `signature-time-stamp` | `cades_bt::the_request_covers_the_signature_value_of_the_signer_chosen`, `cades_bt::the_token_is_added_as_in_en_319_122_1`, `cades_bt::a_token_for_another_signature_value_is_refused`, `cades_bt::a_time_stamped_signature_matches_the_golden_vector`, `cades_bt::autofirma_signatures_are_time_stamped`, `cades_bt::a_signature_streamed_by_openssl_is_time_stamped_in_der`; DSS validates them at B-T and does not with the time stamp of another signature (`a_time_stamp_taken_from_another_signature_matches_the_golden_vector`), and adds the same token with the same fields (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`); AutoFirma verifies them |
+| `CAdES/BT/2` | shall | A B-T co-signature of a B-T | `cades_bt::a_time_stamped_co_signature_of_a_b_t_matches_the_golden_vector`; DSS validates both signers at B-T, AutoFirma verifies it |
+| `CAdES/BT/3` | shall | A B-T co-signature of a B-B | `cades_bt::a_time_stamped_co_signature_of_a_b_b_matches_the_golden_vector`; DSS validates one signer at B-B and the other at B-T, AutoFirma verifies it |
 
 ## TS 119 124-4: assertions on a generator
 
@@ -42,7 +45,7 @@ Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign sign
 | `CAdES_BB/ESS/2` | shall if SHA-1 | `signing-certificate` v1 | M13 |
 | `CAdES_BB/ESS/4` | should | No `issuerSerial` in `signing-certificate-v2` | Not followed on purpose: `issuerSerial` is included (spec #23); `cades_decode::signing_certificate_v2_is_read` pins it |
 | `CAdES_BS/ESS/1` | shall | `signing-certificate-v2` in every `SignerInfo` | `cades_bb::signing_certificate_v2_identifies_the_signer_certificate` |
-| `CAdES_BB/CS/1` | may | `countersignature` | M4 |
+| `CAdES_BB/CS/1` | may | `countersignature`, without `content-type`, `content-hints` or `mime-type` | `cades_countersign::a_countersigner_signs_the_signature_value_with_its_own_choices`, `cades_countersign::content_hints_and_mime_type_are_refused`, `cades_countersign::a_chain_of_countersignatures_stops_before_it_cannot_be_decoded`, `cades_decode_fixtures::an_autofirma_countersignature_hangs_from_the_signer_it_covers`, `cades_ber::a_chain_of_countersignatures_is_bounded` |
 | `CAdES_BB/CR/1` | may | `content-reference` | `cades_bb::optional_attributes_are_encoded_as_in_en_319_122_1`, `cades_bb::optional_attributes_appear_only_when_set` |
 | `CAdES_BB/CI/1` | may | `content-identifier` | `cades_bb::optional_attributes_are_encoded_as_in_en_319_122_1`, `cades_bb::optional_attributes_appear_only_when_set` |
 | `CAdES_BB/CH/1` | should | `content-hints` | `cades_bb::optional_attributes_are_encoded_as_in_en_319_122_1`, `cades_bb::content_hints_without_description_is_the_content_type_alone` |
@@ -53,3 +56,5 @@ Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign sign
 | `CAdES_BB/CTS/1` | may | `content-time-stamp` | M3 |
 | `CAdES_BB/SPID/1` | may | `signature-policy-identifier` | `cades_policy::the_age_policy_is_encoded_as_in_en_319_122_1`, `cades_policy::decode_returns_the_age_policy`, `cades_policy::decode_returns_each_shape_as_it_was_signed`, `cades_policy::an_autofirma_signature_with_exp_policy_firma_age_decodes_to_the_age_policy`, `cades_policy::a_malformed_policy_attribute_is_an_error_not_a_panic` |
 | `CAdES_BB/SPS/1` | may | `signature-policy-store`, only with a `sigPolicyHash` | `cades_policy_store::the_document_is_added_as_in_en_319_122_1`, `cades_policy_store::a_local_uri_is_added_as_in_en_319_122_1`, `cades_policy_store::decoding_returns_the_store_and_its_specification`, `cades_policy_store::a_signer_without_a_known_policy_hash_is_refused`, `cades_policy_store::a_document_that_does_not_match_the_policy_hash_is_refused`, `cades_policy_store::a_signer_takes_one_store_only`, `cades_policy_store::a_signature_with_a_policy_store_matches_the_golden_vectors`; DSS validates and compares the same signature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies it |
+| `CAdES_BB/STS/1` | shall at B-T | `signature-time-stamp` present | `cades_bt::the_token_is_added_as_in_en_319_122_1`, `cades_bt::a_second_time_stamp_of_the_same_signer_matches_the_golden_vector` |
+| `CAdES_ASN/STS/1`, `/2` | shall at B-T | Its object identifier, and one `TimeStampToken` as its value | `cades_bt::the_token_is_added_as_in_en_319_122_1`, `cades_bt::a_token_in_ber_is_added_in_der`, `cades_bt::a_value_that_is_not_one_time_stamp_token_is_malformed` |

@@ -9,6 +9,9 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
+import eu.europa.esig.dss.enumerations.Indication;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.FileDocument;
@@ -68,7 +71,7 @@ public class Dss {
                 Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
                 String expected = counts == null
-                        ? entry[1] + " " + entry[2]
+                        ? outcome(Stream.of(entry[2].split(",")).map(level -> entry[1] + " " + level))
                         : outcome(Stream.concat(
                                 Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
                                 Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()));
@@ -141,8 +144,17 @@ public class Dss {
                 .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
                 .map(c -> c.getIdentifier()).toList();
         return new Verdict(
-                outcome(ids.stream().map(id -> report.getIndication(id) + " " + report.getSignatureFormat(id))),
+                outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
                 String.join("; ", details), commitments);
+    }
+
+    /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */
+    private static String level(Reports reports, String id) {
+        SignatureLevel level = reports.getSimpleReport().getSignatureFormat(id);
+        boolean stamped = reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream()
+                .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)
+                .allMatch(t -> reports.getSimpleReport().getIndication(t.getId()) == Indication.PASSED);
+        return (level == SignatureLevel.CAdES_BASELINE_T && !stamped ? SignatureLevel.CAdES_BASELINE_B : level).toString();
     }
 
     /** The verdicts of every signature of a file, in an order of their own since its signers have none. */

@@ -289,9 +289,15 @@ fn countersigned(depth: usize) -> Vec<u8> {
 
 #[test]
 fn a_chain_of_countersignatures_is_bounded() {
-    assert_eq!(
-        cades::decode(&countersigned(10)).unwrap().signers().len(),
-        1
-    );
+    let decoded = cades::decode(&countersigned(10)).unwrap();
+    let mut level = decoded.signers();
+    for _ in 0..10 {
+        let [signer] = level else {
+            panic!("one signer expected")
+        };
+        level = signer.countersignatures();
+    }
+    assert_eq!(level.len(), 1);
+    assert_eq!(level[0].countersignatures(), []);
     assert_eq!(error(&countersigned(1_000)), TOO_DEEP);
 }

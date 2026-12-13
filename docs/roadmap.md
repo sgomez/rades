@@ -45,13 +45,13 @@ The RFC 3161 client, shared by every format from here on.
 
 B-11, B-12, B-13, F-04, O-11
 
-B-12 is done: `rades::time_stamp` builds the request and checks the response.
+B-12 is done: `rades::time_stamp` builds the request and checks the response. O-11 is done for CAdES; F-04 only lacks the run of the conformance checker.
 
 ### M4. CAdES co-signatures and countersignatures
 
 O-02, O-07
 
-O-02 is done.
+Both are done.
 
 ### M5. ASiC with CAdES
 

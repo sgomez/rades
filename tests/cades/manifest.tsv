@@ -5,6 +5,9 @@
 #autofirma-skip bb-detached-rsapss-sha3-256.p7m AutoFirma 1.8.2 has no SHA-3 support
 #autofirma-skip bb-detached-rsapss-sha3-384.p7m AutoFirma 1.8.2 has no SHA-3 support
 #autofirma-skip bb-detached-rsapss-sha3-512.p7m AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip bb-attached-rsa-countersign-ecdsa-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
+#autofirma-skip bb-attached-rsa-countersign-nested-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
+#autofirma-skip bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
 # Signatures the tests produce with rades: file, indication, level, detached content.
 bb-detached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
@@ -82,9 +85,39 @@ autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures autofirma-detached-ecdsa-cosign.p7m 2 0
 #dss-signatures autofirma-cosign-ecdsa-rsa-cosign.p7m 3 0
 #dss-signatures autofirma-countersign-ecdsa-by-rsa-cosign.p7m 3 0
+bb-attached-rsa-countersign-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-countersign-ecdsa-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-countersign-nested.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-countersign-nested-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+openssl-ber-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-rsa-age-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-ecdsa-age-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-detached-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/content.txt
+autofirma-detached-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/content.txt
+autofirma-cosign-ecdsa-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-countersign-ecdsa-by-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures bb-attached-rsa-countersign-ecdsa.p7m 2 0
+#dss-signatures bb-attached-rsa-countersign-ecdsa-tampered.p7m 1 1
+#dss-signatures bb-attached-rsa-countersign-nested.p7m 3 0
+#dss-signatures bb-attached-rsa-countersign-nested-tampered.p7m 2 1
+#dss-signatures bb-attached-rsa-cosign-ecdsa-countersign.p7m 4 0
+#dss-signatures bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m 3 1
+#dss-signatures openssl-ber-countersign.p7m 2 0
+#dss-signatures autofirma-attached-rsa-countersign.p7m 2 0
+#dss-signatures autofirma-attached-ecdsa-countersign.p7m 2 0
+#dss-signatures autofirma-attached-rsa-age-countersign.p7m 2 0
+#dss-signatures autofirma-attached-ecdsa-age-countersign.p7m 2 0
+#dss-signatures autofirma-detached-rsa-countersign.p7m 2 0
+#dss-signatures autofirma-detached-ecdsa-countersign.p7m 2 0
+#dss-signatures autofirma-cosign-ecdsa-rsa-countersign.p7m 4 0
+#dss-signatures autofirma-countersign-ecdsa-by-rsa-countersign.p7m 4 0
 bt-detached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 bt-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-T	content.txt
-bt-detached-rsa-sha256-foreign.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+bt-detached-rsa-sha256-foreign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bt-detached-rsa-sha256-twice.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 bt-cosign-of-bt.p7m	TOTAL_PASSED	CAdES-BASELINE-T,CAdES-BASELINE-T	content.txt
 bt-cosign-of-bb.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T	content.txt
@@ -97,3 +130,4 @@ bt-autofirma-detached-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T	../pki/content.txt
 bt-autofirma-detached-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T	../pki/content.txt
 bt-autofirma-cosign-ecdsa-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T
 bt-autofirma-countersign-ecdsa-by-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T
+bt-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T

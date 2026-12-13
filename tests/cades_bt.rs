@@ -7,8 +7,8 @@ use common::cms::{
     assert_der, attribute, children, signed_data, signer_infos, tlv, with_signer_infos,
     with_unsigned,
 };
-use common::tsa::{position, stamp};
-use rades::cades::{self, Content, Options};
+use common::tsa::{position, stamp, stamp_at};
+use rades::cades::{self, Content, Options, SignerPath};
 use rades::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use rades::{DigestAlgorithm, Error, ObjectIdentifier, SignatureAlgorithm, SigningTime};
 use sha2::Digest;
@@ -47,8 +47,13 @@ fn the_request_covers_the_signature_value_of_the_signer_chosen() {
         for policy in [None, Some(POLICY)] {
             let algorithm = DigestAlgorithm::Sha512;
             let rng = &mut FixedRng(7);
-            let request =
-                cades::signature_time_stamp_request(&signature, position, algorithm, policy, rng);
+            let request = cades::signature_time_stamp_request(
+                &signature,
+                &SignerPath::signer(position),
+                algorithm,
+                policy,
+                rng,
+            );
             let expected = TimeStampRequest::new(algorithm, &digest, policy, &mut FixedRng(7));
             assert_eq!(request, expected);
         }
@@ -57,7 +62,8 @@ fn the_request_covers_the_signature_value_of_the_signer_chosen() {
 
 fn request(signature: &[u8], signer: usize) -> Result<TimeStampRequest, Error> {
     let algorithm = DigestAlgorithm::Sha256;
-    cades::signature_time_stamp_request(signature, signer, algorithm, None, &mut FixedRng(0x91))
+    let path = SignerPath::signer(signer);
+    cades::signature_time_stamp_request(signature, &path, algorithm, None, &mut FixedRng(0x91))
 }
 
 #[test]
@@ -67,7 +73,7 @@ fn a_signer_that_is_not_there_is_an_error() {
         signers: 1,
     };
     assert_eq!(request(&detached(), 1), Err(missing.clone()));
-    let added = cades::add_signature_time_stamp(&detached(), 1, &token());
+    let added = add(&detached(), 1, &token());
     assert_eq!(added, Err(missing));
 }
 
@@ -88,6 +94,10 @@ fn a_signature_with_an_archive_time_stamp_is_refused_before_asking_the_tsa() {
     }
 }
 
+fn add(signature: &[u8], signer: usize, token: &TimeStampToken) -> Result<Vec<u8>, Error> {
+    cades::add_signature_time_stamp(signature, &SignerPath::signer(signer), token)
+}
+
 /// The response of the test TSA to [`request`] over `bb-detached-rsa-sha256.p7m`.
 fn response() -> Vec<u8> {
     common::read("tsa/bt-detached-rsa.tsr")
@@ -100,7 +110,7 @@ fn token() -> TimeStampToken {
 #[test]
 fn the_token_is_added_as_in_en_319_122_1() {
     let before = detached();
-    let after = cades::add_signature_time_stamp(&before, 0, &token()).unwrap();
+    let after = add(&before, 0, &token()).unwrap();
     let token = &children(&response())[1];
     let info = with_unsigned(
         &signer_infos(&before)[0],
@@ -115,10 +125,7 @@ fn a_token_in_ber_is_added_in_der() {
     let ber = common::indefinite(&response(), &common::certificates());
     let ber = request(&before, 0).unwrap().check(&ber).unwrap();
     assert_ne!(ber.as_bytes(), token().as_bytes());
-    assert_eq!(
-        cades::add_signature_time_stamp(&before, 0, &ber),
-        cades::add_signature_time_stamp(&before, 0, &token())
-    );
+    assert_eq!(add(&before, 0, &ber), add(&before, 0, &token()));
 }
 
 #[test]
@@ -133,7 +140,7 @@ fn the_rest_of_the_signature_keeps_its_bytes() {
         })
         .collect();
     before = with_signer_infos(&before, &infos);
-    let after = cades::add_signature_time_stamp(&before, stamped, &token()).unwrap();
+    let after = add(&before, stamped, &token()).unwrap();
     let (fields, earlier) = (signed_data(&after), signed_data(&before));
     assert_eq!(fields[..fields.len() - 1], earlier[..earlier.len() - 1]);
     let after = signer_infos(&after);
@@ -151,7 +158,7 @@ fn a_token_for_another_signature_value_is_refused() {
     let signature = co_sign(&detached());
     let other = position(&signature, "signer-ecdsa");
     assert_eq!(
-        cades::add_signature_time_stamp(&signature, other, &token()),
+        add(&signature, other, &token()),
         Err(TimeStampError::ImprintMismatch.into())
     );
 }
@@ -159,10 +166,7 @@ fn a_token_for_another_signature_value_is_refused() {
 #[test]
 fn a_signature_with_an_archive_time_stamp_takes_no_token() {
     for signature in archived() {
-        assert_eq!(
-            cades::add_signature_time_stamp(&signature, 0, &token()),
-            Err(Error::ArchiveTimeStamp)
-        );
+        assert_eq!(add(&signature, 0, &token()), Err(Error::ArchiveTimeStamp));
     }
 }
 
@@ -225,10 +229,15 @@ fn a_second_time_stamp_of_the_same_signer_matches_the_golden_vector() {
     assert_golden("bt-detached-rsa-sha256-twice", &signature);
 }
 
-/// `CAdES/BT/2` and `CAdES/BT/3`.
+/// `CAdES/BT/2`.
 #[test]
-fn a_time_stamped_co_signature_of_a_b_t_and_of_a_b_b_match_the_golden_vectors() {
+fn a_time_stamped_co_signature_of_a_b_t_matches_the_golden_vector() {
     assert_golden("bt-cosign-of-bt", &co_signed_at_bt(&time_stamped()));
+}
+
+/// `CAdES/BT/3`.
+#[test]
+fn a_time_stamped_co_signature_of_a_b_b_matches_the_golden_vector() {
     assert_golden("bt-cosign-of-bb", &co_signed_at_bt(&detached()));
 }
 
@@ -371,8 +380,14 @@ fn md5_is_rejected_anywhere_in_a_time_stamp() {
 #[test]
 fn time_stamps_within_time_stamps_are_bounded() {
     let token = token().as_bytes().to_vec();
-    let wraps: [fn(&[u8]) -> Vec<u8>; 2] = [<[u8]>::to_vec, |token| tlv(0x04, token)];
-    for wrap in wraps {
+    for wrapped in [false, true] {
+        let wrap = |token: &[u8]| {
+            if wrapped {
+                tlv(0x04, token)
+            } else {
+                token.to_vec()
+            }
+        };
         let mut nested = wrap(&token);
         for _ in 0..15 {
             let stamp = attribute(SIGNATURE_TIME_STAMP_TLV, &nested);
@@ -389,4 +404,67 @@ fn time_stamps_within_time_stamps_are_bounded() {
             result => panic!("{result:?}"),
         }
     }
+}
+
+/// The countersigner of `bb-attached-rsa-countersign-ecdsa.p7m` reaches B-T, the signer does not.
+#[test]
+fn a_countersignature_is_time_stamped_on_its_own() {
+    let before = common::read("cades/bb-attached-rsa-countersign-ecdsa.p7m");
+    let path = SignerPath::signer(0).countersignature(0);
+    let name = "bt-countersign";
+    let after = stamp_at(&before, &path, DigestAlgorithm::Sha256, name);
+    let (earlier, decoded) = (
+        cades::decode(&before).unwrap(),
+        cades::decode(&after).unwrap(),
+    );
+    let (earlier, signer) = (&earlier.signers()[0], &decoded.signers()[0]);
+    assert_eq!(signer.signature_value(), earlier.signature_value());
+    assert_eq!(signer.signature_time_stamps(), []);
+    let (earlier, countersigner) = (
+        &earlier.countersignatures()[0],
+        &signer.countersignatures()[0],
+    );
+    assert_eq!(
+        countersigner.signed_attributes(),
+        earlier.signed_attributes()
+    );
+    let stamps = countersigner.signature_time_stamps();
+    assert_eq!(stamps.len(), 1);
+    assert_eq!(
+        stamps[0].imprint().digest(),
+        sha2::Sha256::digest(earlier.signature_value()).as_slice()
+    );
+    assert_golden(name, &after);
+}
+
+/// Each countersignature takes four levels of the 64 a signature may have.
+#[test]
+fn a_time_stamp_too_deep_to_decode_is_refused() {
+    let signature = common::read("cades/bb-attached-rsa-countersign-ecdsa.p7m");
+    let info = &signer_infos(&signature)[0];
+    let countersignatures = children(&children(&children(info)[6])[0])[1].clone();
+    // Without its signed attributes, which nest deeper than the rest.
+    let mut fields = children(&children(&countersignatures)[0]);
+    fields.remove(3);
+    let countersigner = tlv(0x30, &fields.concat());
+    let nested = |levels: usize| {
+        let mut info = countersigner.clone();
+        for _ in 0..levels {
+            info = with_unsigned(&countersigner, &attribute(COUNTERSIGNATURE_TLV, &info));
+        }
+        with_signer_infos(&signature, &[info])
+    };
+    let token = common::read("tsa/bt-countersign.tsr");
+    let stamp = |levels: usize| {
+        let signature = nested(levels);
+        let path = (0..levels).fold(SignerPath::signer(0), |path, _| path.countersignature(0));
+        let (algorithm, rng) = (DigestAlgorithm::Sha256, &mut FixedRng(0x91));
+        let request = cades::signature_time_stamp_request(&signature, &path, algorithm, None, rng)?;
+        let token = request.check(&token)?;
+        let stamped = cades::add_signature_time_stamp(&signature, &path, &token)?;
+        cades::decode(&stamped)
+    };
+    let deepest = (0..16).take_while(|&levels| stamp(levels).is_ok()).count();
+    assert!((5..16).contains(&deepest), "{deepest}");
+    assert_eq!(stamp(deepest), Err(Error::TimeStampTooDeep));
 }

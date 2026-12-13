@@ -9,4 +9,6 @@ RFC 3161 requests rades built (`.tsq`) over `../cades/content.txt`, and the resp
 | `policy.tsr` | `policy.tsq` | SHA-512, under the policy asked for, with milliseconds and the chain |
 | `refused.tsr` | `refused.tsq` | A refusal: the TSA does not know the policy |
 
-To add one: describe the request in `time_stamp_request` (`../common/mod.rs`), write it with `RADES_BLESS=1 just test-one requests_match`, add a `stamp` line to `../pki/generate.sh` and run it.
+`bt-*` are requests over signature values, made by `../cades_bt.rs` and `../dss_cades_bt.rs`. They follow the signatures: if one changes, delete its `.tsr`. To add one, use `stamp` (`../common/tsa.rs`) in a test, run it with `RADES_BLESS=1` to write the request, run `../pki/generate.sh` to answer it, and run the test again with `RADES_BLESS=1`.
+
+To add one of the others: describe the request in `time_stamp_request` (`../common/mod.rs`), write it with `RADES_BLESS=1 just test-one requests_match`, add a `stamp` line to `../pki/generate.sh` and run it.

@@ -387,7 +387,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] F-01 CAdES-B-B (attached) — EN 319 122-1 §6.3
 - [x] F-02 CAdES-B-B (detached) — EN 319 122-1 §4.5, §6.3
 - [x] F-03 CAdES-B-B over a precomputed digest — EN 319 122-1 §5.1.2
-- [ ] F-04 CAdES-B-T — EN 319 122-1 §6.3
+- [ ] F-04 CAdES-B-T (signs; the conformance checker is missing) — EN 319 122-1 §6.3
 - [ ] F-05 CAdES-B-LT — EN 319 122-1 §6.3
 - [ ] F-06 CAdES-B-LTA (`archive-time-stamp-v3` + `ats-hash-index-v3`) — EN 319 122-1 §5.5, §6.3
 - [ ] F-07 CAdES-E-BES / E-EPES / E-T / E-A — EN 319 122-2 §4.3
@@ -457,11 +457,11 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] O-04 JAdES co-sign (general JSON) — RFC 7515 §7.2
 - [ ] O-05 PAdES additional signature (new field, incremental update) — EN 319 142-1 §4.1(a)
 - [ ] O-06 ASiC co-sign (more signatures in -S, more signature files in -E) — EN 319 162-1 §4.3–4.4
-- [ ] O-07 CAdES countersignature (recursive; of any signatures the caller picks from the signer tree) — EN 319 122-1 §5.2.7
+- [x] O-07 CAdES countersignature (recursive; of any signatures the caller picks from the signer tree) — EN 319 122-1 §5.2.7
 - [ ] O-08 XAdES enveloped countersignature (`CounterSignature`) — EN 319 132-1 §5.2.7.2
 - [ ] O-09 XAdES detached countersignature (`ds:Reference/@Type`) — EN 319 132-1 §5.2.7.1
 - [ ] O-10 JAdES `cSig` — TS 119 182-1 §5.3.2
-- [ ] O-11 Augment B-B→B-T (all formats) — EN 319 102-1 §4.3.3
+- [ ] O-11 Augment B-B→B-T (all formats; CAdES done) — EN 319 102-1 §4.3.3
 - [ ] O-12 Augment →B-LT (all formats) — EN 319 102-1 §4.3.4
 - [ ] O-13 Augment →B-LTA (all formats) — EN 319 102-1 §4.3.5
 - [ ] O-14 Archive time stamp renewal (repeatable) — EN 319 122-1 (s); 132-1 (aa); 182-1 (m); 142-1 §5.4.1
