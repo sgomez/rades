@@ -157,9 +157,9 @@ impl Document<'_> {
             unused().take(listed + 1).find(is_free)
         } else {
             // The only valid names are the listed ones: compare them as numbers, never parse them.
-            let mut listed: Vec<&str> = exempt
+            // A valid name is in every list, so the first one holds the candidates.
+            let mut listed: Vec<&str> = exempt[0]
                 .iter()
-                .flatten()
                 .map(String::as_str)
                 .filter(|name| signature_number(name).is_some())
                 .collect();

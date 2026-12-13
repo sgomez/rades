@@ -53,7 +53,7 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 
 * `bt-doc-rsa` and `bt-doc-xref-stream`: over a cross-reference table and a cross-reference stream.
 * `bt-doc-certified`: the signature certifies the PDF against any change.
-* `bt-doc-locked-all`, `-include` and `-first-name`: the signature locks all fields, the text field `Notes`, or `Signature1`, which the time stamp then does not take as its name.
+* `bt-doc-locked-all`, `-include`, `-exclude` and `-first-name`: the signature locks all fields, the text field `Notes`, all but `Signature500`, or `Signature1`, which the time stamp then does not take as its name.
 * `bt-doc-between`: another signature follows the time stamp.
 * `bt-doc-both`: the signature also has a signature time stamp.
 

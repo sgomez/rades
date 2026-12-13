@@ -311,6 +311,15 @@ fn the_name_is_one_that_every_lock_allows() {
 }
 
 #[test]
+fn many_repeated_locks_do_not_make_the_search_quadratic() {
+    let lock = |name: &str| field_mdp(&format!("/Action /Exclude /Fields [({name})]"));
+    let references = format!("{}{}", lock("Signature1").repeat(20_000), lock("Other"));
+    let pdf = signed_before("", &format!("/Reference [{references}]"));
+    let expected = PdfError::FieldLocked("Signature1".into());
+    assert_eq!(error(&pdf, &Options::default()), expected);
+}
+
+#[test]
 fn an_exclude_that_lists_no_signature_n_refuses_the_signature() {
     for fields in [
         "(Signature)",
