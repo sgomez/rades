@@ -14,12 +14,14 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 | Format | B-B | B-T | B-LT | B-LTA |
 | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — |
-| PAdES | 🟡 [in progress](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | 🟡 [in progress](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
+| PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
 | XAdES | — | — | — | — |
 | JAdES | — | — | — | — |
 | ASiC | — | — | — | — |
 
 Each cell links to its requirements matrix, which names what is covered and the milestone of the rest.
+
+PAdES B-B and B-T are for invisible signatures. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature. Visible signatures and encrypted PDFs are the next step.
 
 | Mark | Meaning |
 | --- | --- |

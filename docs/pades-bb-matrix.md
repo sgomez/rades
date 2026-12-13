@@ -1,8 +1,10 @@
 # PAdES B-B and B-T requirements matrix
 
-The creation side of PAdES B-B and B-T, from ETSI TS 119 144-2 (`PAdES/BB` and `PAdES/BT`) and TS 119 144-4 (assertions of clauses 5 and 6), as ADR-0001 asks. Each row names the test that covers it, the issue that will, or the reason it is excluded. Tests are `file::test` under `tests/`.
+The creation side of PAdES B-B and B-T, from ETSI TS 119 144-2 (`PAdES/BB` and `PAdES/BT`) and TS 119 144-4 (assertions of clauses 5 and 6), as ADR-0001 asks. Each row names the test that covers it or the reason it is excluded. Tests are `file::test` under `tests/`.
 
 Obligation is that of a generator at the level of the row, from EN 319 142-1 §6.3 Table 1.
+
+Both levels are complete: no row is open, and the exclusions are `PAdES/BB/5`, `/6` and `/7`, with the PAdES-E profiles, `adbe.*` signatures, visible signatures and encrypted PDFs left out by the spec (#139). The ETSI conformance checker reports no error on any signature: see [the oracles](../oracles/README.md#etsi-signatures-conformance-checker).
 
 Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about validating a foreign signature: M13 (`docs/roadmap.md`).
 
