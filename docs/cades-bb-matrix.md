@@ -11,11 +11,11 @@ Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign sign
 | Case | Obligation | What it signs | Covered by |
 | --- | --- | --- | --- |
 | `CAdES/BB/1` | shall | The mandatory attributes only, the signer certificate embedded | `cades_bb::detached_rsa_sha256_matches_the_golden_vector`, `cades_bb::attached_rsa_sha256_matches_the_golden_vector`, `cades_bb::signed_attributes_are_those_of_cades_bb`, `cades_bb::the_signer_certificate_is_embedded_by_default`; DSS and AutoFirma judge the same files (`tests/cades/manifest.tsv`) |
-| `CAdES/BB/2` | may | `signer-attributes-v2` with a certified attribute | M2 |
-| `CAdES/BB/3` | may | `signer-attributes-v2` with a claimed attribute | M2 |
+| `CAdES/BB/2` | may | `signer-attributes-v2` with a certified attribute | Excluded: it needs attribute certificates, and no consumer asks for it (spec #90). Decoding returns it as raw bytes: `cades_signer_attributes::certified_attributes_and_signed_assertions_come_back_as_raw_bytes` |
+| `CAdES/BB/3` | may | `signer-attributes-v2` with a claimed attribute | `cades_signer_attributes::claimed_roles_are_encoded_as_x509_role_attributes`, `cades_signer_attributes::several_roles_are_several_attributes_in_the_order_given`, `cades_signer_attributes::an_empty_list_of_roles_is_rejected`, `cades_signer_attributes::decoding_returns_the_location_and_the_roles`, `cades_signer_attributes::they_work_with_every_content_mode_and_the_other_options`, `cades_signer_attributes::a_signature_with_both_matches_the_golden_vector`; DSS validates and compares the same signature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies it |
 | `CAdES/BB/4` | may | Several independent signers | M4 |
 | `CAdES/BB/5` | may | A countersignature | M4 |
-| `CAdES/BB/6` | may | `signer-location` and `commitment-type-indication` | M2 |
+| `CAdES/BB/6` | may | `signer-location` and `commitment-type-indication` | `signer-location` is covered by `CAdES_BB/SL/1`; `commitment-type-indication`: M2 |
 | `CAdES/BB/7` | may | `content-time-stamp` | M3 |
 | `CAdES/BB/8` | may | An explicit `signature-policy-identifier` | `cades_policy::the_age_policy_matches_the_golden_vector`, `cades_policy::the_age_policy_is_encoded_as_in_en_319_122_1`, `cades_policy::a_user_notice_is_encoded_as_in_en_319_122_1`, `cades_policy::a_document_specification_is_encoded_as_in_en_319_122_1`, `cades_policy::an_implied_policy_is_a_null`, `cades_policy::the_age_policy_signs_attached_content`, `cades_policy::the_age_policy_signs_a_precomputed_digest`, `cades_policy::the_age_policy_signs_with_ecdsa`, `cades_policy::the_policy_composes_with_the_optional_attributes_and_the_chain`; DSS and AutoFirma judge the same files (`tests/cades/manifest.tsv`) |
 | `CAdES/BB/9` | shall if SHA-1 | SHA-1 and `signing-certificate` v1 | M13 (SHA-1 and creating v1 are out of scope) |
@@ -48,8 +48,8 @@ Rows of the negative cases `CAdES/BBN/1..11` are about validating a foreign sign
 | `CAdES_BB/CH/1` | should | `content-hints` | `cades_bb::optional_attributes_are_encoded_as_in_en_319_122_1`, `cades_bb::content_hints_without_description_is_the_content_type_alone` |
 | `CAdES_BB/MT/1` | should | `mime-type` | `cades_bb::optional_attributes_are_encoded_as_in_en_319_122_1`, `cades_bb::optional_attributes_appear_only_when_set` |
 | `CAdES_BB/CTI/1` | may | `commitment-type-indication` | M2 |
-| `CAdES_BB/SL/1` | may | `signer-location` | M2 |
-| `CAdES_BB/SA/1` | may | `signer-attributes-v2` | M2 |
+| `CAdES_BB/SL/1` | may | `signer-location` | `cades_signer_attributes::a_signer_location_is_encoded_as_in_en_319_122_1`, `cades_signer_attributes::each_field_of_a_signer_location_is_optional_but_not_all`, `cades_signer_attributes::a_postal_address_has_one_to_six_lines`, `cades_signer_attributes::a_signature_with_both_matches_the_golden_vector`; DSS validates and compares the same signature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies it |
+| `CAdES_BB/SA/1` | may | `signer-attributes-v2` | `cades_signer_attributes::claimed_roles_are_encoded_as_x509_role_attributes`, `cades_signer_attributes::several_roles_are_several_attributes_in_the_order_given`, `cades_signer_attributes::an_empty_list_of_roles_is_rejected`, `cades_signer_attributes::decoding_returns_the_location_and_the_roles`, `cades_signer_attributes::they_work_with_every_content_mode_and_the_other_options`, `cades_signer_attributes::a_signature_with_both_matches_the_golden_vector`; DSS validates and compares the same signature (`tests/cades/manifest.tsv`, `tests/dss/manifest.tsv`), AutoFirma verifies it |
 | `CAdES_BB/CTS/1` | may | `content-time-stamp` | M3 |
 | `CAdES_BB/SPID/1` | may | `signature-policy-identifier` | `cades_policy::the_age_policy_is_encoded_as_in_en_319_122_1`, `cades_policy::decode_returns_the_age_policy`, `cades_policy::decode_returns_each_shape_as_it_was_signed`, `cades_policy::an_autofirma_signature_with_exp_policy_firma_age_decodes_to_the_age_policy`, `cades_policy::a_malformed_policy_attribute_is_an_error_not_a_panic` |
 | `CAdES_BB/SPS/1` | may | `signature-policy-store`, only with a `sigPolicyHash` | M2 |

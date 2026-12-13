@@ -14,7 +14,8 @@ use crate::cms::{
     ContentInfo, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME, IssuerAndSerialNumber,
 };
 use crate::signature_policy::ID_SIGNATURE_POLICY;
-use crate::{Certificate, Error, SignaturePolicy, SigningTime};
+use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
+use crate::{Certificate, Error, SignaturePolicy, SignerAttributesV2, SignerLocation, SigningTime};
 
 /// `md5` and `md5WithRSAEncryption`.
 const MD5: [ObjectIdentifier; 2] = [
@@ -65,6 +66,8 @@ pub struct Signer {
     signing_time: Option<SigningTime>,
     signing_certificate: Option<SigningCertificate>,
     signature_policy: Option<SignaturePolicy>,
+    location: Option<SignerLocation>,
+    attributes: Option<SignerAttributesV2>,
 }
 
 impl Signer {
@@ -132,6 +135,18 @@ impl Signer {
     #[must_use]
     pub fn signature_policy(&self) -> Option<&SignaturePolicy> {
         self.signature_policy.as_ref()
+    }
+
+    /// The `signer-location` signed attribute.
+    #[must_use]
+    pub fn signer_location(&self) -> Option<&SignerLocation> {
+        self.location.as_ref()
+    }
+
+    /// The `signer-attributes-v2` signed attribute.
+    #[must_use]
+    pub fn signer_attributes(&self) -> Option<&SignerAttributesV2> {
+        self.attributes.as_ref()
     }
 
     /// The `signing-certificate-v2` signed attribute, or else the `signing-certificate`.
@@ -295,6 +310,8 @@ fn signer(
             .map(SigningTime::from_time),
         signing_certificate: signing_certificate::decode(&signed_attrs)?,
         signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
+        location: single_value(&signed_attrs, ID_SIGNER_LOCATION)?,
+        attributes: single_value(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?,
         signed_attributes: attributes(signed_attrs)?,
         unsigned_attributes: attributes(unsigned_attrs)?,
     };

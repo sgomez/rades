@@ -7,7 +7,7 @@ use rades::cades::{self, Certificates, Content, ContentHints, Options};
 use rades::{
     DataToSign, DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
     PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SignatureValue,
-    SigningTime, UserNotice,
+    SignerAttributesV2, SignerLocation, SigningTime, UserNotice,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -228,4 +228,23 @@ fn policy_with_every_qualifier() {
             POLICY_OID,
         )));
     check_policy("policy-qualifiers", policy.into());
+}
+
+/// `CAdESLevelBTest`: the signer location and the claimed role it signs.
+#[test]
+fn signer_location_and_claimed_role() {
+    let options = options()
+        .signer_location(
+            SignerLocation::new()
+                .country("LU")
+                .locality("Kehlen")
+                .postal_address(["Line1", "Line2"]),
+        )
+        .signer_attributes(SignerAttributesV2::claimed_roles(["supplier"]));
+    check(
+        "signer-attributes",
+        Content::Attached(&hello()),
+        RSA_SHA512,
+        &options,
+    );
 }

@@ -8,6 +8,7 @@ mod ecdsa;
 mod error;
 pub mod pkcs1;
 mod signature_policy;
+mod signer_attributes;
 mod signing;
 
 pub use der::asn1::ObjectIdentifier;
@@ -19,4 +20,5 @@ pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm,
     PolicyQualifier, SignaturePolicy, UserNotice,
 };
+pub use signer_attributes::{SignerAttributesV2, SignerLocation};
 pub use signing::{DataToSign, SignatureValue, SigningTime};

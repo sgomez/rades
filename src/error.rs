@@ -75,6 +75,15 @@ pub enum Error {
         /// Text length in characters.
         actual: usize,
     },
+    /// A `signer-location` has no country, locality or postal address.
+    EmptySignerLocation,
+    /// A postal address does not have one to six lines.
+    PostalAddressLines {
+        /// Lines given.
+        actual: usize,
+    },
+    /// A `signer-attributes-v2` claims no role.
+    NoClaimedRoles,
     /// The bytes to decode are not a CMS signature.
     MalformedSignature(String),
     /// A decoded signature uses a broken digest algorithm.
@@ -138,6 +147,13 @@ impl fmt::Display for Error {
                 f,
                 "policy notice text is {actual} characters long, expected 1 to 200"
             ),
+            Self::EmptySignerLocation => {
+                f.write_str("signer location needs a country, a locality or a postal address")
+            }
+            Self::PostalAddressLines { actual } => {
+                write!(f, "postal address has {actual} lines, expected 1 to 6")
+            }
+            Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
