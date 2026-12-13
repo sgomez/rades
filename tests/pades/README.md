@@ -70,3 +70,11 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `bb-stamp-cut` and `bb-stamp-fixed`: a small box cuts the text, at 5 points and at a fixed size.
 
 `bb-stamp-tampered-appearance` has a letter of the text changed.
+
+`bb-rubric-*` have a visible signature with a JPEG, in the same pages as `bb-stamp-*`, with the pictures of `../jpeg` (generated gradients, gray and three-component):
+
+* `bb-rubric-0`, `-90`, `-180` and `-270`: the rubric alone, on the second page, as large as the box allows and upright.
+* `bb-rubric-text-0`, `-90`, `-180` and `-270`: the same with a text in front of the rubric.
+* `bb-rubric-progressive`: a progressive JPEG, in the first page.
+
+`bb-rubric-tampered-image` has the width of the image changed.

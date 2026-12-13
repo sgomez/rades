@@ -27,6 +27,7 @@ import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
 import eu.europa.esig.dss.pades.PAdESTimestampParameters;
 import eu.europa.esig.dss.pades.SignatureFieldParameters;
+import eu.europa.esig.dss.pades.SignatureImageParameters;
 import eu.europa.esig.dss.pades.SignatureImageTextParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
@@ -50,6 +51,8 @@ import org.bouncycastle.tsp.TimeStampResponse;
 
 /** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
+    /** The directory of the JPEG rubrics, set by `main` before any case signs. */
+    private static Path jpegs;
     private static final long SIGNING_TIME = 1_792_584_000L;
 
     /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
@@ -71,6 +74,7 @@ public class ComparePades {
             System.exit(2);
         }
         Path pki = Path.of(args[0]);
+        jpegs = Path.of(args[1]).resolveSibling("jpeg");
         int unexpected = 0;
         List<Case> cases = cases(pki);
         for (Case c : cases) {
@@ -208,6 +212,16 @@ public class ComparePades {
                 rsa("bb-stamp-90", p -> stamp(p, 30, 20, 80, 160)),
                 rsa("bb-stamp-180", p -> stamp(p, 20, 30, 160, 80)),
                 rsa("bb-stamp-270", p -> stamp(p, 190, 20, 80, 160))));
+        // The rubric alone is `gray.jpg` and the one with a text, `rgb.jpg`.
+        cases.addAll(List.of(
+                rsa("bb-rubric-0", p -> rubric(p, "gray", false, 20, 190, 160, 80)),
+                rsa("bb-rubric-90", p -> rubric(p, "gray", false, 30, 20, 80, 160)),
+                rsa("bb-rubric-180", p -> rubric(p, "gray", false, 20, 30, 160, 80)),
+                rsa("bb-rubric-270", p -> rubric(p, "gray", false, 190, 20, 80, 160)),
+                rsa("bb-rubric-text-0", p -> rubric(p, "rgb", true, 20, 190, 160, 80)),
+                rsa("bb-rubric-text-90", p -> rubric(p, "rgb", true, 30, 20, 80, 160)),
+                rsa("bb-rubric-text-180", p -> rubric(p, "rgb", true, 20, 30, 160, 80)),
+                rsa("bb-rubric-text-270", p -> rubric(p, "rgb", true, 190, 20, 80, 160))));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -227,10 +241,28 @@ public class ComparePades {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {}, null, field);
     }
 
+    private static void rubric(PAdESSignatureParameters parameters, String image, boolean text, float x, float y, float width,
+            float height) {
+        if (text) {
+            stamp(parameters, x, y, width, height);
+        } else {
+            place(parameters, x, y, width, height);
+        }
+        try {
+            parameters.getImageParameters().setImage(new InMemoryDocument(Files.readAllBytes(jpegs.resolve(image + ".jpg"))));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     private static void stamp(PAdESSignatureParameters parameters, float x, float y, float width, float height) {
         SignatureImageTextParameters text = new SignatureImageTextParameters();
         text.setText("Firmado por: Iñigo Núñez Ávila\nFecha: 21/10/2026\n“Visto bueno” – 100 €");
         parameters.getImageParameters().setTextParameters(text);
+        place(parameters, x, y, width, height);
+    }
+
+    private static void place(PAdESSignatureParameters parameters, float x, float y, float width, float height) {
         SignatureFieldParameters field = parameters.getImageParameters().getFieldParameters();
         field.setPage(2);
         field.setOriginX(x);

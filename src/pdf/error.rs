@@ -100,6 +100,12 @@ pub enum PdfError {
     EmptyStampBox(usize),
     /// The stamp has nothing to show: no text, or only spaces.
     EmptyStamp,
+    /// The rubric of the stamp is a CMYK JPEG, whose colours may be inverted and no reader says.
+    CmykRubric,
+    /// The rubric of the stamp is a JPEG that a PDF cannot hold, for this reason.
+    UnsupportedRubric(&'static str),
+    /// The rubric of the stamp is not a valid JPEG, for this reason.
+    DamagedRubric(&'static str),
     /// The font size of the stamp is not a positive number that a PDF can hold.
     InvalidFontSize,
     /// rades does not draw such a stamp yet.
@@ -205,6 +211,11 @@ impl fmt::Display for PdfError {
                 write!(f, "box of the stamp on the page with index {page} has no area")
             }
             Self::EmptyStamp => f.write_str("stamp has nothing to show"),
+            Self::CmykRubric => f.write_str("rubric is a cmyk jpeg, which is not supported"),
+            Self::UnsupportedRubric(why) => {
+                write!(f, "rubric is a jpeg that a pdf cannot hold: it {why}")
+            }
+            Self::DamagedRubric(why) => write!(f, "rubric is not a valid jpeg: {why}"),
             Self::InvalidFontSize => f.write_str("font size of the stamp is not a positive number"),
             Self::UnsupportedStamp(what) => write!(f, "a stamp {what} is not supported"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
