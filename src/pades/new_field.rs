@@ -42,7 +42,11 @@ pub(super) fn add(update: &mut Update<'_>, name: &str, signature: Id) -> Result<
 
     update.append(&mut page, "/Annots", Object::Ref(field_id))?;
     update.put(page_id, Object::Dict(page));
+    mark_signed(update, Some(field_id))
+}
 
+/// Sets `/SigFlags` in the form, which gets `field` in its `/Fields` if there is one.
+pub(super) fn mark_signed(update: &mut Update<'_>, field: Option<Id>) -> Result<(), PdfError> {
     let (catalog_id, mut catalog) = update.catalog()?;
     let (form_id, form) = match catalog.get("AcroForm")? {
         Some(form) => update.locate(form)?,
@@ -53,7 +57,9 @@ pub(super) fn add(update: &mut Update<'_>, name: &str, signature: Id) -> Result<
         Object::Dict(form) => form,
         _ => return Err(PdfError::InvalidEntry("/AcroForm")),
     };
-    update.append(&mut form, "/Fields", Object::Ref(field_id))?;
+    if let Some(field) = field {
+        update.append(&mut form, "/Fields", Object::Ref(field))?;
+    }
     form.set("SigFlags", Object::Int(SIGNED));
     if let Some(form_id) = form_id {
         update.put(form_id, Object::Dict(form));
