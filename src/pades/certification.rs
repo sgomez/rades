@@ -1,8 +1,8 @@
-//! The certification (DocMDP) of a PDF.
+//! The certification (`DocMDP`) of a PDF.
 
 use crate::pdf::{Dict, Object, PdfError, Reader};
 
-/// What changes a certified PDF allows after it (the `/P` of DocMDP).
+/// What changes a certified PDF allows after it (the `/P` of `DocMDP`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CertificationLevel {
@@ -16,7 +16,7 @@ pub enum CertificationLevel {
     Unknown(i64),
 }
 
-/// The level a signature dictionary certifies at, if its `/Reference` has a DocMDP.
+/// The level a signature dictionary certifies at, if its `/Reference` has a `DocMDP`.
 pub(super) fn of_signature(
     reader: &Reader<'_>,
     signature: &Dict,
@@ -47,9 +47,8 @@ pub(super) fn of_signature(
 
 fn level(reader: &Reader<'_>, params: &Dict) -> Result<CertificationLevel, PdfError> {
     Ok(match reader.lookup(params, "P")?.as_deref() {
-        None => CertificationLevel::FormFilling,
         Some(Object::Int(1)) => CertificationLevel::NoChanges,
-        Some(Object::Int(2)) => CertificationLevel::FormFilling,
+        None | Some(Object::Int(2)) => CertificationLevel::FormFilling,
         Some(Object::Int(3)) => CertificationLevel::Annotations,
         Some(Object::Int(other)) => CertificationLevel::Unknown(*other),
         Some(_) => return Err(PdfError::InvalidEntry("/P")),

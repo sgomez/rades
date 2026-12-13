@@ -8,7 +8,11 @@ use rades::cades;
 use rades::pades::{CertificationLevel, Document, SignatureContent};
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    })
 }
 
 /// A PDF with one signature field whose dictionary has `entries` and these `/Contents`.
@@ -81,7 +85,7 @@ fn a_token_is_decoded_whatever_the_type_says() {
 
         assert_eq!(
             content_of(&bytes),
-            SignatureContent::TimeStamp(token.clone()),
+            SignatureContent::TimeStamp(Box::new(token.clone())),
             "{entries}"
         );
     }

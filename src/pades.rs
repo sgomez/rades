@@ -39,8 +39,7 @@ impl<'a> Document<'a> {
             None => form
                 .fields
                 .iter()
-                .filter_map(|field| field.signature()?.certification())
-                .next(),
+                .find_map(|field| field.signature()?.certification()),
         };
         let validation_data = reader.lookup(&pdf.catalog, "DSS")?.is_some();
         Ok(Self {

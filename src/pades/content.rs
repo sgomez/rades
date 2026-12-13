@@ -11,7 +11,7 @@ pub enum SignatureContent {
     /// The CMS of an `ETSI.CAdES.detached`, `adbe.pkcs7.detached` or `adbe.pkcs7.sha1` signature.
     Cms(DecodedSignature),
     /// The token of an `ETSI.RFC3161` document time stamp.
-    TimeStamp(TimeStampToken),
+    TimeStamp(Box<TimeStampToken>),
     /// The space is reserved but holds only zeros.
     Unfilled,
     /// Left as written: the `/SubFilter` is unknown or the bytes cannot be decoded.
@@ -35,7 +35,7 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
         }
         Some("ETSI.RFC3161") => unpadded(contents).and_then(|der| {
             TimeStampToken::read_attribute(der)
-                .map(SignatureContent::TimeStamp)
+                .map(|token| SignatureContent::TimeStamp(Box::new(token)))
                 .map_err(|error| error.to_string())
         }),
         Some(other) => Err(format!("the /SubFilter /{other} is not one rades reads")),
