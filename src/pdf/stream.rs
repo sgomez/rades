@@ -67,13 +67,20 @@ fn one_or_more(value: Option<&Object>) -> &[Object] {
 
 fn inflate(data: &[u8], budget: &Budget) -> Result<Vec<u8>, PdfError> {
     let (limit, exceeded) = budget.decompression();
-    let plain = decompress_to_vec_zlib_with_limit(data, limit);
-    let plain = plain.map_err(|error| match error.status {
-        TINFLStatus::HasMoreOutput => exceeded,
-        _ => PdfError::DamagedStream("its compressed data"),
-    })?;
-    budget.decompressed(plain.len());
-    Ok(plain)
+    match decompress_to_vec_zlib_with_limit(data, limit) {
+        Ok(plain) => {
+            budget.decompressed(plain.len());
+            Ok(plain)
+        }
+        Err(error) => {
+            // Spent as read, so that a lock that hides the error cannot repeat it without end.
+            budget.spend(error.output.len())?;
+            Err(match error.status {
+                TINFLStatus::HasMoreOutput => exceeded,
+                _ => PdfError::DamagedStream("its compressed data"),
+            })
+        }
+    }
 }
 
 fn undo_predictor(data: Vec<u8>, parms: &Dict) -> Result<Vec<u8>, PdfError> {

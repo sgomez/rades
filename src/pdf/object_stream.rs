@@ -42,16 +42,17 @@ impl ObjectStream {
         })
     }
 
-    /// The object `number`, which must be the one at `index`, and the bytes it takes.
-    pub(super) fn object(&self, number: u32, index: usize) -> Result<(Object, usize), PdfError> {
+    /// The object `number`, which must be the one at `index`, and the bytes read for it, also on
+    /// an error.
+    pub(super) fn object(&self, number: u32, index: usize) -> (Result<Object, PdfError>, usize) {
         let start = match self.objects.get(index) {
             Some(&(found, start)) if found == number => start,
-            _ => return Err(PdfError::MisplacedObject { object: number }),
+            _ => return (Err(PdfError::MisplacedObject { object: number }), 0),
         };
         let mut parser = Parser::new(&self.plain, start);
         let object = parser.object();
-        let object = object.map_err(|error| inside(self.number, error))?;
-        Ok((object, parser.pos - start))
+        let object = object.map_err(|error| inside(self.number, error));
+        (object, parser.scanned(start))
     }
 }
 

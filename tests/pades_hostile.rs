@@ -334,6 +334,40 @@ fn an_object_of_a_stream_shared_by_many_fields_is_not_read_without_limit() {
 }
 
 #[test]
+fn what_fails_in_an_object_stream_is_not_read_without_limit() {
+    let blanks = " ".repeat(MIB);
+    let dict = "/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode";
+    let mut damaged = zlib(&vec![b' '; 15 * MIB]);
+    *damaged.last_mut().unwrap() ^= 1;
+    let packed = |object: &str| PdfBuilder::new("1.7").pack(6, Coding::Flate, &[(5, object)]);
+    let stream = |dict: &str, data: &[u8]| {
+        let pdf = PdfBuilder::new("1.7").stream(6, dict, data);
+        pdf.packed(6, &[5])
+    };
+    let kids: Vec<_> = (100..300).map(|n| format!("{n} 0 R")).collect();
+    let parent = format!("<< /FT /Sig /V << >> /Kids [{}] >>", kids.join(" "));
+    for (name, pdf) in [
+        ("object", packed(&format!("{blanks}!"))),
+        ("after a number", packed(&format!("1 {blanks}"))),
+        ("after two numbers", packed(&format!("1 2 {blanks}"))),
+        ("dictionary", stream(&format!("{blanks}!"), b"")),
+        ("too large", stream(dict, &zlib(&vec![b' '; 17 * MIB]))),
+        ("checksum", stream(dict, &damaged)),
+    ] {
+        let mut pdf = pdf
+            .object(1, &format!("<< /Type /Catalog {FORM} >>"))
+            .object(4, &parent);
+        for kid in 100..300 {
+            pdf = pdf.object(kid, "<< /T (B) /Lock 5 0 R >>");
+        }
+        let bytes = pdf.xref_stream(Coding::Flate, "/Root 1 0 R").build();
+        let expected = PdfError::Limit("the bytes read from objects");
+        let opened = Document::open(&bytes).err();
+        assert_eq!(opened, Some(Error::Pdf(expected)), "{name}");
+    }
+}
+
+#[test]
 fn object_streams_inside_object_streams_are_not_read_without_limit() {
     let nested = |streams: u32| {
         let kids: Vec<_> = (100..100 + streams).map(|n| format!("{n} 0 R")).collect();

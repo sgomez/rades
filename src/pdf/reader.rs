@@ -84,9 +84,9 @@ impl Reader<'_> {
         match self.pdf.entries.get(&id.0) {
             Some(&Entry::At { offset, generation }) => self.written(id, offset, generation),
             Some(&Entry::In { stream, index }) if id.1 == 0 => {
-                let (object, length) = self.object_stream(stream)?.object(id.0, index)?;
-                self.budget.spend(length)?;
-                Ok(object)
+                let (object, scanned) = self.object_stream(stream)?.object(id.0, index);
+                self.budget.spend(scanned)?;
+                object
             }
             _ => Ok(Object::Null),
         }
@@ -97,7 +97,7 @@ impl Reader<'_> {
         let mut parser = Parser::new(self.pdf.bytes, offset);
         let object = parse(&mut parser, id, generation);
         // An error costs too: that of a lock does not stop the PDF from opening.
-        self.budget.spend(parser.pos - offset)?;
+        self.budget.spend(parser.scanned(offset))?;
         object
     }
 
@@ -109,15 +109,9 @@ impl Reader<'_> {
             return Err(PdfError::MisplacedObject { object: number });
         };
         let mut parser = Parser::new(self.pdf.bytes, offset);
-        header(&mut parser, (number, generation))?;
-        let Object::Dict(dict) = parser.object()? else {
-            return Err(PdfError::InvalidEntry("object stream"));
-        };
-        if dict.get("Type")? != Some(&Object::Name(b"ObjStm".to_vec())) {
-            return Err(PdfError::InvalidEntry("object stream"));
-        }
-        let data = stream::read(&mut parser, self.outside(&dict, "/Length")?.as_ref())?;
-        self.budget.spend(parser.pos - offset)?;
+        let encoded = self.encoded(&mut parser, (number, generation));
+        self.budget.spend(parser.scanned(offset))?;
+        let (dict, data) = encoded?;
         let int = |entry| match self.outside(&dict, entry)? {
             None => Err(PdfError::MissingEntry(entry)),
             Some(Object::Int(value)) => {
@@ -130,6 +124,19 @@ impl Reader<'_> {
         let stream = Rc::new(ObjectStream::new(number, plain, count, first)?);
         self.streams.borrow_mut().insert(number, Rc::clone(&stream));
         Ok(stream)
+    }
+
+    /// The dictionary and the data of the object stream `id`, at the start of `parser`.
+    fn encoded<'b>(&self, parser: &mut Parser<'b>, id: Id) -> Result<(Dict, &'b [u8]), PdfError> {
+        header(parser, id)?;
+        let Object::Dict(dict) = parser.object()? else {
+            return Err(PdfError::InvalidEntry("object stream"));
+        };
+        if dict.get("Type")? != Some(&Object::Name(b"ObjStm".to_vec())) {
+            return Err(PdfError::InvalidEntry("object stream"));
+        }
+        let data = stream::read(parser, self.outside(&dict, "/Length")?.as_ref())?;
+        Ok((dict, data))
     }
 
     /// The value of an entry of an object stream. A referenced one may not be in an object stream

@@ -18,11 +18,22 @@ pub(super) fn is_regular(b: u8) -> bool {
 pub(super) struct Parser<'a> {
     bytes: &'a [u8],
     pub(super) pos: usize,
+    /// The furthest position it went back from.
+    furthest: usize,
 }
 
 impl<'a> Parser<'a> {
     pub(super) fn new(bytes: &'a [u8], pos: usize) -> Self {
-        Self { bytes, pos }
+        Self {
+            bytes,
+            pos,
+            furthest: pos,
+        }
+    }
+
+    /// How many bytes it has read from `start`, with those it went back from.
+    pub(super) fn scanned(&self, start: usize) -> usize {
+        self.pos.max(self.furthest) - start
     }
 
     fn rest(&self) -> &'a [u8] {
@@ -212,6 +223,7 @@ impl<'a> Parser<'a> {
         if let Some(id) = u32::try_from(number).ok().and_then(|n| self.reference(n)) {
             return Ok(Object::Ref(id));
         }
+        self.furthest = self.furthest.max(self.pos);
         self.pos = after;
         Ok(Object::Int(number))
     }
