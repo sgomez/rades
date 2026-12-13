@@ -7,3 +7,5 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 `-nocert` embeds no certificate: DSS finds no signing certificate in the test PKI's trusted source and reports `INDETERMINATE` `CAdES-BES`.
 
 `cms-*` is AutoFirma's bare CMS (no ETSI attributes): DSS reports `CMS-NOT-ETSI`.
+
+`-commitment` carries a `commitment-type-indication`; `-qualified` adds two qualifiers, one with a value.

@@ -10,9 +10,9 @@ use rades::cades::{
     self, Certificates, Content, ContentHints, ContentReference, Options, SigningCertificate,
 };
 use rades::{
-    DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SigningTime,
-    UserNotice,
+    CommitmentQualifier, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, DisplayText,
+    DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm, PolicyQualifier,
+    SignatureAlgorithm, SignaturePolicy, SigningTime, UserNotice,
 };
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
@@ -115,6 +115,33 @@ fn object_identifier() -> impl Strategy<Value = ObjectIdentifier> {
         })
 }
 
+fn commitment() -> impl Strategy<Value = CommitmentTypeIndication> {
+    let qualifier = (object_identifier(), prop::option::of(text())).prop_map(|(oid, value)| {
+        let qualifier = CommitmentQualifier::new(oid);
+        match value {
+            Some(text) => qualifier.value(Utf8StringRef::new(&text).unwrap().to_der().unwrap()),
+            None => qualifier,
+        }
+    });
+    (
+        prop_oneof![
+            (0..6usize).prop_map(|n| CommitmentType::from_oid(oid(&format!(
+                "1.2.840.113549.1.9.16.6.{}",
+                n + 1
+            )))),
+            object_identifier().prop_map(CommitmentType::from_oid),
+        ],
+        prop::collection::vec(qualifier, 0..4),
+    )
+        .prop_map(|(commitment_type, qualifiers)| {
+            qualifiers
+                .into_iter()
+                .fold(CommitmentTypeIndication::new(commitment_type), |i, q| {
+                    i.qualifier(q)
+                })
+        })
+}
+
 fn bytes() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(any::<u8>(), 0..40)
 }
@@ -192,6 +219,7 @@ struct Case {
     identifier: Option<Vec<u8>>,
     reference: Option<(ObjectIdentifier, Vec<u8>, Vec<u8>)>,
     policy: Option<SignaturePolicy>,
+    commitment: Option<CommitmentTypeIndication>,
     /// 0 signer only, 1 with its chain, 2 none.
     certificates: u8,
 }
@@ -211,12 +239,13 @@ fn case() -> impl Strategy<Value = Case> {
         prop::option::of(bytes()),
         prop::option::of((object_identifier(), bytes(), bytes())),
         prop::option::of(signature_policy()),
+        prop::option::of(commitment()),
         0..3u8,
     );
     (basics, attributes).prop_map(
         |(
             (attached, content, signing_time, signer, pss, digest),
-            (mime_type, hints, identifier, reference, policy, certificates),
+            (mime_type, hints, identifier, reference, policy, commitment, certificates),
         )| Case {
             attached,
             content,
@@ -233,6 +262,7 @@ fn case() -> impl Strategy<Value = Case> {
             identifier,
             reference,
             policy,
+            commitment,
             certificates,
         },
     )
@@ -375,6 +405,9 @@ fn options(case: &Case) -> Options {
     }
     if let Some(policy) = &case.policy {
         options = options.signature_policy(policy.clone());
+    }
+    if let Some(commitment) = &case.commitment {
+        options = options.commitment_type(commitment.clone());
     }
     options.certificates(match case.certificates {
         0 => Certificates::Signer,
@@ -519,6 +552,7 @@ fn round_trip(case: &Case) {
     check_reference(case.reference.as_ref(), single(CONTENT_REFERENCE));
 
     assert_eq!(info.signature_policy(), case.policy.as_ref());
+    assert_eq!(info.commitment_type(), case.commitment.as_ref());
 
     verify(
         signer,
