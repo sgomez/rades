@@ -14,7 +14,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 | Format | B-B | B-T | B-LT | B-LTA |
 | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — |
-| PAdES | 🟡 [in progress](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | — |
+| PAdES | 🟡 [in progress](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | 🟡 [in progress](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
 | XAdES | — | — | — | — |
 | JAdES | — | — | — | — |
 | ASiC | — | — | — | — |

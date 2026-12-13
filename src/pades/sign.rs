@@ -70,6 +70,7 @@ impl Document<'_> {
         };
         // Its length does not depend on the digest, which needs the space already laid out.
         let reserved = cms(&vec![0; digest_algorithm.output_len()])?.max_len()?;
+        let reserved = reserved.saturating_add(options.time_stamp_allowance);
         let revision = self.reserve(signing_time, reserved, digest_algorithm, options)?;
         let cms = cms(&revision.digest(digest_algorithm))?;
         Ok(PendingSignature { revision, cms })

@@ -18,6 +18,7 @@ import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
+import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
@@ -25,6 +26,7 @@ import eu.europa.esig.dss.pades.SignatureFieldParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.spi.x509.tsp.TSPSource;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +42,7 @@ import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.bouncycastle.asn1.cms.CMSAttributes;
+import org.bouncycastle.tsp.TimeStampResponse;
 
 /** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
@@ -174,7 +177,16 @@ public class ComparePades {
                 rsa("foreign-unknown", none),
                 rsa("foreign-undecodable", none),
                 rsa("autofirma-rsa-then-rades", none),
-                rsa("autofirma-rsa-ecdsa-then-rades", none)));
+                rsa("autofirma-rsa-ecdsa-then-rades", none),
+                rsa("bt-rsa", none),
+                new Case("bt-ecdsa", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none)));
+        cases.addAll(List.of(
+                new Case("bt-multi", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
+                rsa("bt-roles", p -> p.bLevel().setClaimedSignerRoles(List.of("supplier"))),
+                rsa("bt-policy", p -> {
+                    p.bLevel().setSignaturePolicy(agePolicy());
+                    p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
+                })));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -207,6 +219,13 @@ public class ComparePades {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", options);
     }
 
+    /** Answers any request with the token rades added: it stamps rades' signature value, which is not DSS'. */
+    private static TSPSource recordedTimeStamp(Path pki, String name) throws Exception {
+        Path response = pki.resolveSibling("tsa").resolve(name.replace("bt-", "bt-pades-") + ".tsr");
+        byte[] token = new TimeStampResponse(Files.readAllBytes(response)).getTimeStampToken().getEncoded();
+        return (algorithm, digest) -> new TimestampBinary(token);
+    }
+
     private static byte[] withoutLastRevision(byte[] pdf) {
         // One byte is one character, so the offsets hold.
         String text = new String(pdf, StandardCharsets.ISO_8859_1);
@@ -227,6 +246,10 @@ public class ComparePades {
             parameters.setSigningTimeZone(TimeZone.getTimeZone("UTC"));
             c.options().accept(parameters);
             PAdESService service = new PAdESService(new CommonCertificateVerifier());
+            if (c.name().startsWith("bt-")) {
+                parameters.setSignatureLevel(SignatureLevel.PAdES_BASELINE_T);
+                service.setTspSource(recordedTimeStamp(pki, c.name()));
+            }
             DSSDocument document = new InMemoryDocument(pdf);
             if (c.newField() != null) {
                 // DSS only names a field it adds in a revision of its own, before the signature.

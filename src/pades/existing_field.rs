@@ -31,15 +31,23 @@ impl Document<'_> {
     }
 
     fn empty_field(&self, name: &str) -> Result<&SignatureField, PdfError> {
-        let owned = || name.to_owned();
-        let found = self.fields.iter().find(|field| field.name() == name);
-        match found {
-            Some(field) if field.signature().is_some() => {
-                Err(PdfError::FieldAlreadySigned(owned()))
-            }
-            Some(field) => Ok(field),
-            None if self.names.contains(name) => Err(PdfError::NotASignatureField(owned())),
-            None => Err(PdfError::FieldNotFound(owned())),
+        let field = self.named_field(name)?;
+        if field.signature().is_some() {
+            return Err(PdfError::FieldAlreadySigned(name.to_owned()));
         }
+        Ok(field)
+    }
+
+    /// The signature field with this full name, signed or empty.
+    pub(super) fn named_field(&self, name: &str) -> Result<&SignatureField, PdfError> {
+        let found = self.fields.iter().find(|field| field.name() == name);
+        found.ok_or_else(|| {
+            let error = if self.names.contains(name) {
+                PdfError::NotASignatureField
+            } else {
+                PdfError::FieldNotFound
+            };
+            error(name.to_owned())
+        })
     }
 }

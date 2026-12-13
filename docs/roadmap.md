@@ -69,6 +69,8 @@ Built with M7, from one spec.
 
 F-20, F-21, B-26, O-11
 
+Done so far: a signature time stamp in the space a signature reserved (F-20).
+
 ### M8. Visible PAdES and encrypted PDFs
 
 The stamp and the standard security handler. rFirma can move PAdES signing here.

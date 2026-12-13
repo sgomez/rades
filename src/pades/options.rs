@@ -26,6 +26,7 @@ pub struct Options {
     pub(super) contact_info: Option<String>,
     pub(super) name: Option<String>,
     pub(super) has_policy_or_commitment: bool,
+    pub(super) time_stamp_allowance: usize,
 }
 
 impl Options {
@@ -105,6 +106,18 @@ impl Options {
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
         self.cades = self.cades.commitment_type(indication);
         self.has_policy_or_commitment = true;
+        self
+    }
+
+    /// Reserves this many bytes for time stamps, on top of the largest B-B that can come out; zero
+    /// by default, which leaves no room for any.
+    ///
+    /// As a guide, a token of the test TSA, with its RSA-3072 certificate and no chain, takes about
+    /// 1800 bytes. Tokens of real TSAs were not measured: ask yours for one, and leave room for a
+    /// chain and a larger key.
+    #[must_use]
+    pub fn time_stamp_allowance(mut self, bytes: usize) -> Self {
+        self.time_stamp_allowance = bytes;
         self
     }
 }

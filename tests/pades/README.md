@@ -36,3 +36,12 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 `autofirma-rsa-then-rades-tampered-content` changes the page that rades' revision rewrites, so only its signature fails.
 
 `bb-existing-field-*` sign a field that the PDF already has, by its full name: `simple` is a widget that is the field, `nested` sits under a parent (`Form.Sign`) and `widget` has a widget that is an object of its own. `-tampered-field` has one byte changed in the field of the new revision and `-tampered-form` the `/SigFlags`.
+
+`bt-*` have a signature time stamp of the test TSA (`../tsa/bt-pades-*`) in the space the signature reserved, and the same revisions as before it:
+
+* `bt-rsa` and `bt-ecdsa`, with `-twice` for a second token on the same signature.
+* `bt-roles` and `bt-policy`: with a claimed role, and with a policy and a commitment type.
+* `bt-multi`: two signatures, the last one time-stamped.
+* `bt-autofirma` and `bt-adbe`: signatures rades did not make, of AutoFirma and laid out by hand (`adbe.pkcs7.detached`).
+
+`bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.

@@ -17,9 +17,9 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES/BB/5` | may | `signer-attributes-v2` with a certified attribute | Excluded: CAdES does not create them either (spec #139) |
 | `PAdES/BB/6` | shall not | A policy together with `/Reason` | Excluded: EN 319 142-1 Table 1 (m) forbids it; the error is `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
 | `PAdES/BB/7` | may | SHA-1 | Excluded: never created, as in CAdES (spec #139) |
-| `PAdES/BT/1` | shall | The mandatory attributes and one `signature-time-stamp` | #153 |
-| `PAdES/BT/2` | may | The same with a claimed attribute | #153 |
-| `PAdES/BT/3` | may | The same with a policy and a commitment type | #153 |
+| `PAdES/BT/1` | shall | The mandatory attributes and one `signature-time-stamp` | `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`; DSS signs the same inputs with the same tokens (`ComparePades`) |
+| `PAdES/BT/2` | may | The same with a claimed attribute | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-roles`) |
+| `PAdES/BT/3` | may | The same with a policy and a commitment type | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-policy`) |
 | `PAdES/BT/4` | may | The same with a `content-time-stamp` | #155 |
 
 ## TS 119 144-4: assertions on a generator
@@ -49,8 +49,8 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES_BB/CTI/1` | shall | No `commitment-type-indication` next to `/Reason` | `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
 | `PAdES_BB/SA/1` | may | `signer-attributes-v2` | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back` |
 | `PAdES_BB/CTS/1` | may | `content-time-stamp` | #155 |
-| `PAdES_BS/TT/1` | shall at B-T | A signature time stamp or a document time stamp | #153, #154 |
-| `PAdES_BB/STS/1` | may | `signature-time-stamp` | #153 |
+| `PAdES_BS/TT/1` | shall at B-T | A signature time stamp or a document time stamp | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`; #154 |
+| `PAdES_BB/STS/1` | may | `signature-time-stamp` | `pades_time_stamp::the_request_covers_the_signature_value_of_the_field`, `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::a_signature_takes_a_second_time_stamp`, `pades_time_stamp::a_token_for_another_signature_value_is_refused` |
 | `PAdES_BB/DTS/1` | may | A document time stamp | #154 |
 
 ## EN 319 142-1 and ISO 32000-1: what those documents do not test
@@ -68,3 +68,6 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | Nothing is declared when `/ADBE` or `/ESIC` is there | shall | `pades_extensions::an_adbe_or_an_esic_already_there_is_left_alone` |
 | The version is the later of the header and the catalog, and is never raised | shall | `pades_extensions::the_later_of_the_header_and_the_catalog_decides`, `pades_extensions::the_version_is_never_raised` |
 | Files below 1.7 and PDF 2.0 files get no extension; PDF 2.0 is signed under the 1.7 rules with no level claimed (F-24) | shall | `pades_extensions::files_below_1_7_and_pdf_2_0_files_get_no_extension` |
+| A B-B fits in the space reserved whatever its signature value; time stamps need an allowance, and one that does not fit gives both sizes | shall | `pades_time_stamp::a_b_b_fits_without_allowance_whatever_its_signature_value`, `pades_time_stamp::the_allowance_adds_to_the_space_of_a_b_b`, `pades_time_stamp::a_time_stamp_that_does_not_fit_gives_both_sizes` |
+| A time stamp is never added to a signature that a later signature or document time stamp covers | shall | `pades_time_stamp::a_signature_that_a_later_one_covers_is_refused`, `pades_time_stamp::the_last_signature_is_stamped_and_the_ones_it_covers_stay_as_they_were`, `pades_time_stamp::a_later_revision_that_is_not_signed_does_not_matter` |
+| A signature of another program takes a time stamp in the space it has left | may | `pades_time_stamp::a_signature_of_another_program_is_stamped_if_it_has_space_left`, `pades_time_stamp::a_byte_range_that_does_not_leave_out_just_the_contents_is_refused` |
