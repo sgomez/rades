@@ -1,6 +1,7 @@
 //! The least of PDF (ISO 32000-1) that signing needs: read a whole file, append to it (ADR-0003).
 
 mod budget;
+mod date;
 mod error;
 mod object;
 mod object_stream;
@@ -11,6 +12,7 @@ mod text;
 mod version;
 mod xref;
 
+pub(crate) use date::unix_seconds;
 pub use error::PdfError;
 pub(crate) use object::{Dict, Object};
 pub(crate) use reader::{Pdf, Reader};
