@@ -14,7 +14,7 @@ impl PendingSignature {
     /// [`PendingSignature::content_time_stamp`].
     ///
     /// # Errors
-    /// [`Error::InvalidTimeStampRequest`] if the request cannot be built.
+    /// [`Error::DigestLength`] if the request cannot be built.
     pub fn content_time_stamp_request(
         &self,
         algorithm: DigestAlgorithm,
