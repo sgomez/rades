@@ -150,6 +150,20 @@ pub enum PdfError {
 }
 
 impl PdfError {
+    fn fmt_encryption(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PasswordNeeded => f.write_str("pdf needs a password"),
+            Self::WrongPassword => f.write_str("password does not open the pdf"),
+            Self::UnsupportedEncryption(what) => {
+                write!(f, "pdf encryption is not supported: {what}")
+            }
+            Self::DamagedEncryption { object } => {
+                write!(f, "encrypted data of object {object} is damaged")
+            }
+            _ => f.write_str("pdf permissions do not allow the operation"),
+        }
+    }
+
     fn fmt_rubric(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedRubric(why) => {
@@ -178,17 +192,11 @@ impl fmt::Display for PdfError {
                 f,
                 "cross-reference sections come back to the one at offset {offset}"
             ),
-            Self::PasswordNeeded => f.write_str("pdf needs a password"),
-            Self::WrongPassword => f.write_str("password does not open the pdf"),
-            Self::OperationNotPermitted => {
-                f.write_str("pdf permissions do not allow the operation")
-            }
-            Self::UnsupportedEncryption(what) => {
-                write!(f, "pdf encryption is not supported: {what}")
-            }
-            Self::DamagedEncryption { object } => {
-                write!(f, "what object {object} encrypts is damaged")
-            }
+            Self::PasswordNeeded
+            | Self::WrongPassword
+            | Self::OperationNotPermitted
+            | Self::UnsupportedEncryption(_)
+            | Self::DamagedEncryption { .. } => self.fmt_encryption(f),
             Self::Syntax { offset, expected } => {
                 write!(f, "expected {expected} at offset {offset}")
             }
