@@ -51,3 +51,6 @@ co-signed-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	hello.txt
 #dss-signatures co-signed-detached.p7m 2 0
 counter-signed.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures counter-signed.p7m 2 0
+time-stamped.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+time-stamped-twice.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+time-stamped-co-signed.p7m	TOTAL_PASSED	CAdES-BASELINE-T,CAdES-BASELINE-T

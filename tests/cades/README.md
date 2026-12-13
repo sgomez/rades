@@ -17,4 +17,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `*-countersign*` are countersignatures: of one signer, of a countersignature (`-nested`) and of several signers at once; the `autofirma-*` and `openssl-ber-*` ones countersign every signer of the file. A `-tampered` copy changes one countersignature.
 
+`bt-*` are finished signatures with a `signature-time-stamp` of `../tsa`: `bt-cosign-of-*` stamp the co-signer of a B-T and of a B-B, `bt-countersign` a countersigner, `bt-autofirma-*` start from `../autofirma` and `bt-openssl-ber` from `../pki/cades-bb-ber.p7m`. `-twice` has two time stamps of the same signer; `-foreign` has that of another signature, so DSS does not give it B-T.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

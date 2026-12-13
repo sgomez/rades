@@ -8,6 +8,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES Fields.java
 
 import eu.europa.esig.dss.cades.CAdESSignatureParameters;
 import eu.europa.esig.dss.cades.signature.CAdESCounterSignatureParameters;
@@ -28,39 +29,35 @@ import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.SignerLocation;
 import eu.europa.esig.dss.model.SignaturePolicyStore;
 import eu.europa.esig.dss.model.SpDocSpecification;
+import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.UserNotice;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.spi.x509.tsp.TSPSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore.PasswordProtection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
-import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1Primitive;
-import org.bouncycastle.asn1.ASN1Set;
-import org.bouncycastle.asn1.cms.Attribute;
-import org.bouncycastle.asn1.cms.CMSAttributes;
-import org.bouncycastle.asn1.cms.ContentInfo;
-import org.bouncycastle.asn1.cms.IssuerAndSerialNumber;
-import org.bouncycastle.asn1.cms.SignedData;
-import org.bouncycastle.asn1.cms.SignerInfo;
 import org.bouncycastle.tsp.TimeStampResponse;
+import org.bouncycastle.tsp.TimeStampToken;
 import org.bouncycastle.util.encoders.Hex;
 
-/** Signs the cases of `tests/dss_cades_bb.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
+/** Signs the cases of `tests/dss_cades_bb.rs` and `tests/dss_cades_bt.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class Compare {
     private static final long SIGNING_TIME = 1_792_584_000L;
     private static final long YEAR_2050 = 2_524_608_000L;
@@ -96,9 +93,9 @@ public class Compare {
             if (args.length == 3) {
                 Files.write(Path.of(args[2]).resolve(c.name() + ".p7m"), theirs);
             }
-            Map<String, String> dss = fields(theirs);
+            Map<String, String> dss = Fields.of(theirs);
             byte[] signature = Files.readAllBytes(rades.resolve(c.name() + ".p7m"));
-            Map<String, String> ours = fields(signature);
+            Map<String, String> ours = Fields.of(signature);
             TreeSet<String> names = new TreeSet<>(dss.keySet());
             names.addAll(ours.keySet());
             int before = unexpected;
@@ -161,6 +158,11 @@ public class Compare {
                 new Case("co-signed-detached", Files.readAllBytes(dir.resolve("detached.p7m")), true,
                         SignatureAlgorithm.ECDSA_SHA256, p -> p.setDetachedContents(List.of(new InMemoryDocument(hello)))),
                 new Case("counter-signed", inner, false, SignatureAlgorithm.ECDSA_SHA256, COUNTERSIGN),
+                new Case("time-stamped", inner, false, rsa, p -> timeStamp(p, DigestAlgorithm.SHA256)),
+                new Case("time-stamped-twice", Files.readAllBytes(dir.resolve("time-stamped.p7m")), false, rsa,
+                        p -> timeStamp(p, DigestAlgorithm.SHA512)),
+                new Case("time-stamped-co-signed", Files.readAllBytes(dir.resolve("co-signed-attached.p7m")), false, rsa,
+                        p -> timeStamp(p, DigestAlgorithm.SHA256)),
                 new Case("signer-attributes", hello, false, rsa, p -> {
                     SignerLocation location = new SignerLocation();
                     location.setCountry("LU");
@@ -206,6 +208,24 @@ public class Compare {
             }
         }
         return cases;
+    }
+
+    /** Makes DSS time-stamp every signer of the content instead of signing it. */
+    private static void timeStamp(CAdESSignatureParameters parameters, DigestAlgorithm algorithm) {
+        parameters.setSignatureLevel(SignatureLevel.CAdES_BASELINE_T);
+        parameters.getSignatureTimestampParameters().setDigestAlgorithm(algorithm);
+    }
+
+    /** Answers each request with the token of `tests/tsa` over the same digest. */
+    private static TSPSource recordedTimeStamps(Path responses) throws Exception {
+        Map<String, byte[]> tokens = new HashMap<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(responses, "bt-dss-*.tsr")) {
+            for (Path file : files) {
+                TimeStampToken token = new TimeStampResponse(Files.readAllBytes(file)).getTimeStampToken();
+                tokens.put(Hex.toHexString(token.getTimeStampInfo().getMessageImprintDigest()), token.getEncoded());
+            }
+        }
+        return (algorithm, digest) -> new TimestampBinary(tokens.get(Hex.toHexString(digest)));
     }
 
     private static Policy policy(DigestAlgorithm algorithm, int length) {
@@ -261,6 +281,10 @@ public class Compare {
                 return DSSUtils.toByteArray(
                         service.counterSignSignature(document, counter, token.sign(data, c.algorithm(), key)));
             }
+            if (parameters.getSignatureLevel() == SignatureLevel.CAdES_BASELINE_T) {
+                service.setTspSource(recordedTimeStamps(pki.resolveSibling("tsa")));
+                return DSSUtils.toByteArray(service.extendDocument(document, parameters));
+            }
             ToBeSigned data = service.getDataToSign(document, parameters);
             DSSDocument signed = service.signDocument(document, parameters, token.sign(data, c.algorithm(), key));
             if (c.store() != null) {
@@ -282,72 +306,5 @@ public class Compare {
         String location = signature.getCountryName() + "|" + signature.getCity() + "|" + signature.getStreetAddress();
         List<String> roles = signature.getClaimedRoles().stream().map(role -> role.getRole()).toList();
         return location + " roles=" + roles;
-    }
-
-    /** Every field of the signature but the value itself, which covers the attributes that differ. */
-    private static Map<String, String> fields(byte[] cms) throws Exception {
-        Map<String, String> fields = new TreeMap<>();
-        ContentInfo info = ContentInfo.getInstance(cms);
-        SignedData data = SignedData.getInstance(info.getContent());
-        fields.put("contentType", info.getContentType().getId());
-        fields.put("version", data.getVersion().toString());
-        fields.put("digestAlgorithms", hex(data.getDigestAlgorithms()));
-        fields.put("eContentType", data.getEncapContentInfo().getContentType().getId());
-        put(fields, "eContent", data.getEncapContentInfo().getContent());
-        members(fields, "certificate", data.getCertificates());
-        members(fields, "crl", data.getCRLs());
-        fields.put("signerInfos", String.valueOf(data.getSignerInfos().size()));
-        for (ASN1Encodable element : data.getSignerInfos()) {
-            signer(fields, SignerInfo.getInstance(element), "");
-        }
-        return fields;
-    }
-
-    /** The fields of one signer, each ending in `@` and the serial number of its certificate, then the signer it covers. */
-    private static void signer(Map<String, String> fields, SignerInfo signer, String covered) throws Exception {
-        String of = " @" + IssuerAndSerialNumber.getInstance(signer.getSID().getId()).getSerialNumber() + covered;
-        fields.put("signer version" + of, signer.getVersion().toString());
-        fields.put("signer sid" + of, hex(signer.getSID()));
-        fields.put("signer digestAlgorithm" + of, hex(signer.getDigestAlgorithm()));
-        fields.put("signer signatureAlgorithm" + of, hex(signer.getDigestEncryptionAlgorithm()));
-        for (ASN1Encodable element : signer.getAuthenticatedAttributes()) {
-            Attribute attribute = Attribute.getInstance(element);
-            String previous = fields.put("signedAttrs " + attribute.getAttrType().getId() + of, hex(attribute.getAttrValues()));
-            if (previous != null) {
-                throw new IllegalStateException("repeated attribute " + attribute.getAttrType());
-            }
-        }
-        if (signer.getUnauthenticatedAttributes() == null) {
-            return;
-        }
-        for (ASN1Encodable element : signer.getUnauthenticatedAttributes()) {
-            Attribute attribute = Attribute.getInstance(element);
-            if (attribute.getAttrType().equals(CMSAttributes.counterSignature)) {
-                for (ASN1Encodable value : attribute.getAttrValues()) {
-                    signer(fields, SignerInfo.getInstance(value), of);
-                }
-            } else {
-                fields.put("unsignedAttrs " + attribute.getAttrType().getId() + of, hex(attribute.getAttrValues()));
-            }
-        }
-    }
-
-    private static void members(Map<String, String> fields, String name, ASN1Set set) throws Exception {
-        if (set != null) {
-            for (ASN1Encodable element : set) {
-                fields.put(name + " " + Hex.toHexString(DSSUtils.digest(DigestAlgorithm.SHA256,
-                        element.toASN1Primitive().getEncoded(ASN1Encoding.DER))), "present");
-            }
-        }
-    }
-
-    private static void put(Map<String, String> fields, String name, ASN1Encodable value) throws Exception {
-        if (value != null) {
-            fields.put(name, hex(value));
-        }
-    }
-
-    private static String hex(ASN1Encodable value) throws Exception {
-        return Hex.toHexString(value.toASN1Primitive().getEncoded(ASN1Encoding.DER));
     }
 }

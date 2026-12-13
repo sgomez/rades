@@ -105,10 +105,11 @@ impl TimeStampRequest {
             }
             .into());
         }
-        let token = response
+        let received = response
             .token
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
-        let (token, nonce) = TimeStampToken::read(token)?;
+        let (token, nonce, signer) = TimeStampToken::read(received)?;
+        check_signing_certificate(&signer, received)?;
         if token.imprint.algorithm != self.algorithm.oid() {
             return Err(TimeStampError::DigestAlgorithmMismatch {
                 expected: self.algorithm,
@@ -141,17 +142,15 @@ pub struct TimeStampToken {
     policy: ObjectIdentifier,
     serial_number: Vec<u8>,
     imprint: Imprint,
-    certificate: Certificate,
+    certificate: Option<Certificate>,
 }
 
 impl TimeStampToken {
-    /// Reads the token and its nonce, and checks that it identifies the certificate it embeds.
-    fn read(element: Element<'_>) -> Result<(Self, Option<Int>), Error> {
+    /// Reads the token, its nonce and its signer.
+    fn read(element: Element<'_>) -> Result<(Self, Option<Int>, Signer), Error> {
         let content_info =
             cms::read::ContentInfo::from_ber(element.raw()).map_err(|e| malformed(&e))?;
         check_content_type(content_info.content_type, ID_SIGNED_DATA)?;
-        let signed_data =
-            cms::read::SignedData::from_element(content_info.content).map_err(|e| malformed(&e))?;
         let decoded =
             cades::decode_without_time_stamps(element.raw()).map_err(|error| match error {
                 Error::MalformedSignature(reason) => TimeStampError::Malformed(reason).into(),
@@ -164,17 +163,6 @@ impl TimeStampToken {
             }
             .into());
         };
-        let certificate = signer
-            .certificate()
-            .ok_or(TimeStampError::MissingCertificate)?;
-        // Encoding it again could change the bytes the attribute hashes.
-        let received = signed_data
-            .certificates
-            .iter()
-            .map(Element::raw)
-            .find(|der| Certificate::from_der(der).is_ok_and(|c| c == *certificate))
-            .ok_or(TimeStampError::MissingCertificate)?;
-        check_signing_certificate(signer, received)?;
         let content = decoded
             .content()
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
@@ -192,21 +180,29 @@ impl TimeStampToken {
                 algorithm,
                 digest: info.message_imprint.hashed_message.into_bytes().into_vec(),
             },
-            certificate: certificate.clone(),
+            certificate: signer.certificate().cloned(),
         };
-        Ok((token, info.nonce))
+        Ok((token, info.nonce, signer.clone()))
     }
 
-    /// Reads a token found in a signature, which no request says anything about.
+    /// Reads a token found in a signature, which no request says anything about; it may lack
+    /// what [`TimeStampRequest::check`] asks of the certificate.
     pub(crate) fn read_attribute(bytes: &[u8]) -> Result<Self, Error> {
         let element = Element::from_ber(bytes).map_err(|e| malformed(&e))?;
-        Self::read(element).map(|(token, _)| token)
+        Self::read(element).map(|(token, ..)| token)
     }
 
     /// The `ContentInfo` byte for byte as the TSA returned it.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// The `ContentInfo` in DER, with every value the TSA signed unchanged.
+    pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
+        Element::from_ber(&self.bytes)
+            .and_then(Element::to_der)
+            .map_err(|e| Error::Encoding(e.to_string()))
     }
 
     /// When the TSA stamped, as the time since the Unix epoch.
@@ -233,10 +229,11 @@ impl TimeStampToken {
         &self.imprint
     }
 
-    /// The certificate the TSA says it signed with, unverified.
+    /// The certificate the TSA says it signed with, unverified; `None` if the token does not
+    /// embed it, which [`TimeStampRequest::check`] rejects.
     #[must_use]
-    pub fn certificate(&self) -> &Certificate {
-        &self.certificate
+    pub fn certificate(&self) -> Option<&Certificate> {
+        self.certificate.as_ref()
     }
 }
 
@@ -259,6 +256,14 @@ impl Imprint {
     pub fn digest(&self) -> &[u8] {
         &self.digest
     }
+
+    /// Whether it is the digest of `data`; false if rades does not compute the algorithm.
+    pub(crate) fn covers(&self, data: &[u8]) -> bool {
+        DigestAlgorithm::ALL
+            .into_iter()
+            .find(|algorithm| algorithm.oid() == self.algorithm)
+            .is_some_and(|algorithm| algorithm.digest(data) == self.digest)
+    }
 }
 
 fn check_content_type(
@@ -274,8 +279,22 @@ fn check_content_type(
     }
 }
 
-/// Checks that the signer's signing-certificate attribute names its certificate, `der`.
-fn check_signing_certificate(signer: &Signer, der: &[u8]) -> Result<(), TimeStampError> {
+/// Checks that the token embeds its signer's certificate and that the signing-certificate
+/// attribute names it.
+fn check_signing_certificate(signer: &Signer, token: Element<'_>) -> Result<(), TimeStampError> {
+    let certificate = signer
+        .certificate()
+        .ok_or(TimeStampError::MissingCertificate)?;
+    let certificates = cms::read::ContentInfo::from_ber(token.raw())
+        .and_then(|info| cms::read::SignedData::from_element(info.content))
+        .map_err(|e| malformed(&e))?
+        .certificates;
+    // Encoding it again could change the bytes the attribute hashes.
+    let der = certificates
+        .iter()
+        .map(Element::raw)
+        .find(|der| Certificate::from_der(der).is_ok_and(|c| c == *certificate))
+        .ok_or(TimeStampError::MissingCertificate)?;
     let Some(SigningCertificate::V1(ids) | SigningCertificate::V2(ids)) =
         signer.signing_certificate()
     else {
@@ -289,14 +308,11 @@ fn check_signing_certificate(signer: &Signer, der: &[u8]) -> Result<(), TimeStam
         .into_iter()
         .find(|algorithm| algorithm.oid() == hash_algorithm)
         .map(|algorithm| algorithm.digest(der) == id.hash());
-    let same_issuer_and_serial =
-        id.issuer_serial()
-            .zip(signer.certificate())
-            .map(|(id, certificate)| {
-                let tbs = certificate.inner().tbs_certificate();
-                id.issuer() == tbs.issuer().to_string()
-                    && id.serial_number() == tbs.serial_number().as_bytes()
-            });
+    let same_issuer_and_serial = id.issuer_serial().map(|id| {
+        let tbs = certificate.inner().tbs_certificate();
+        id.issuer() == tbs.issuer().to_string()
+            && id.serial_number() == tbs.serial_number().as_bytes()
+    });
     match (same_hash, same_issuer_and_serial) {
         (Some(false), _) | (_, Some(false)) => Err(TimeStampError::SigningCertificateMismatch),
         (None, None) => Err(TimeStampError::UnsupportedCertificateHash {

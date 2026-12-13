@@ -12,8 +12,8 @@ use x509_cert::time::Time;
 use crate::ber::{self, Element};
 use crate::cms::read::{self, ID_COUNTERSIGNATURE};
 use crate::cms::{
-    ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_TIME_STAMP, ID_MESSAGE_DIGEST, ID_SIGNED_DATA,
-    ID_SIGNING_TIME, IssuerAndSerialNumber,
+    ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_TIME_STAMP, ID_MESSAGE_DIGEST,
+    ID_SIGNATURE_TIME_STAMP, ID_SIGNED_DATA, ID_SIGNING_TIME, IssuerAndSerialNumber,
 };
 use crate::signature_policy::{ID_SIGNATURE_POLICY, ID_SIGNATURE_POLICY_STORE};
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
@@ -76,6 +76,7 @@ pub struct Signer {
     signature_policy: Option<SignaturePolicy>,
     commitment_type: Option<CommitmentTypeIndication>,
     policy_store: Option<SignaturePolicyStore>,
+    signature_time_stamps: Vec<TimeStampToken>,
     location: Option<SignerLocation>,
     attributes: Option<SignerAttributesV2>,
     content_time_stamp: Option<TimeStampToken>,
@@ -153,6 +154,13 @@ impl Signer {
     #[must_use]
     pub fn signature_policy_store(&self) -> Option<&SignaturePolicyStore> {
         self.policy_store.as_ref()
+    }
+
+    /// The `signature-time-stamp` unsigned attributes, in encoding order, not compared with the
+    /// signature value.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> &[TimeStampToken] {
+        &self.signature_time_stamps
     }
 
     /// The `commitment-type-indication` signed attribute.
@@ -255,15 +263,22 @@ impl Attribute {
 /// Certificates must be in DER, and excessive nesting is an error.
 ///
 /// # Errors
-/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`, or a content time stamp
-/// is not a token with its signer's certificate (a [`TimeStampError`](crate::time_stamp::TimeStampError)),
+/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
+/// [`Error::TimeStamp`] if a content or signature time stamp is not a time-stamp token,
 /// [`Error::RejectedDigestAlgorithm`] if it uses MD5 anywhere.
 pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
     let mut decoded = decode_without_time_stamps(ber)?;
-    for signer in &mut decoded.signers {
-        signer.content_time_stamp = content_time_stamp(signer)?;
-    }
+    read_time_stamps(&mut decoded.signers)?;
     Ok(decoded)
+}
+
+fn read_time_stamps(signers: &mut [Signer]) -> Result<(), Error> {
+    for signer in signers {
+        signer.content_time_stamp = content_time_stamp(signer)?;
+        signer.signature_time_stamps = signature_time_stamps(signer)?;
+        read_time_stamps(&mut signer.countersignatures)?;
+    }
+    Ok(())
 }
 
 /// The time stamps of a token are not read, so reading one never reads another inside it.
@@ -328,6 +343,27 @@ fn content_time_stamp(signer: &Signer) -> Result<Option<TimeStampToken>, Error> 
     }
 }
 
+fn signature_time_stamps(signer: &Signer) -> Result<Vec<TimeStampToken>, Error> {
+    signer
+        .unsigned_attributes
+        .iter()
+        .filter(|a| a.oid == ID_SIGNATURE_TIME_STAMP)
+        .map(|attribute| match attribute.values() {
+            [value] => {
+                let element = Element::from_ber(value).map_err(|e| malformed(&e))?;
+                // Some programs wrap the token in an `OCTET STRING`.
+                match element.octets() {
+                    Ok(token) => TimeStampToken::read_attribute(&token),
+                    Err(_) => TimeStampToken::read_attribute(value),
+                }
+            }
+            _ => Err(Error::MalformedSignature(
+                "signature-time-stamp does not have exactly one value".to_owned(),
+            )),
+        })
+        .collect()
+}
+
 fn signer(
     info: read::SignerInfo<'_>,
     certificates: &[x509_cert::Certificate],
@@ -377,6 +413,7 @@ fn signer(
         location: single_value(&signed_attrs, ID_SIGNER_LOCATION)?,
         attributes: single_value(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?,
         content_time_stamp: None,
+        signature_time_stamps: Vec::new(),
         signed_attributes: signed_attributes(signed_attrs)?,
         unsigned_attributes: unsigned_attributes(&info.unsigned_attrs),
         countersignatures,

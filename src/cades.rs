@@ -5,6 +5,7 @@ mod countersign;
 mod decode;
 mod policy_store;
 mod rewrite;
+mod signature_time_stamp;
 
 pub use co_sign::co_sign;
 pub use countersign::{SignerPath, countersign};
@@ -13,6 +14,7 @@ pub use decode::{
     SignerIdentifier, SigningCertificate, decode,
 };
 pub use policy_store::add_signature_policy_store;
+pub use signature_time_stamp::{add_signature_time_stamp, signature_time_stamp_request};
 
 pub(crate) use decode::{MD5, decode_without_time_stamps};
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
@@ -21,7 +23,6 @@ use x509_cert::attr::Attribute as DerAttribute;
 use x509_cert::ext::pkix::name::GeneralName;
 
 use self::rewrite::Rewrite;
-use crate::ber;
 use crate::certificate::PublicKey;
 use crate::cms::{
     self, CmsAlgorithmProtection, EssCertIdV2, ID_CMS_ALGORITHM_PROTECTION,
@@ -473,10 +474,7 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
         )?);
     }
     if let Some(token) = &options.content_time_stamp {
-        let der = ber::Element::from_ber(token.as_bytes())
-            .and_then(ber::Element::to_der)
-            .map_err(|e| decode::malformed(&e))?;
-        attributes.push(raw_attribute(ID_CONTENT_TIME_STAMP, &der)?);
+        attributes.push(raw_attribute(ID_CONTENT_TIME_STAMP, &token.to_der()?)?);
     }
     Ok(attributes)
 }

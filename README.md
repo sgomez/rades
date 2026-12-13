@@ -65,6 +65,8 @@ fn sign_document(document: &[u8], certificate_pem: &str, now: u64) -> Result<Vec
 
 `DataToSign` also gives its `digest` and `digest_info`, for keys that sign a precomputed hash. The signing time is a value, so the same inputs give the same signature. [`cades::co_sign`](https://docs.rs/rades/latest/rades/cades/fn.co_sign.html) adds a signer to a finished signature in the same two phases, and [`cades::countersign`](https://docs.rs/rades/latest/rades/cades/fn.countersign.html) signs over the signers you pick from its signer tree, with one data to sign for each.
 
+To raise a signer to B-T, send the request of [`cades::signature_time_stamp_request`](https://docs.rs/rades/latest/rades/cades/fn.signature_time_stamp_request.html) to your TSA, check its response, and give the token to [`cades::add_signature_time_stamp`](https://docs.rs/rades/latest/rades/cades/fn.add_signature_time_stamp.html).
+
 ## Platforms
 
 Pure Rust, with no system libraries: the CI runs the tests on Linux, macOS and Windows.

@@ -37,7 +37,7 @@ impl SignerPath {
         self
     }
 
-    fn find<'a>(&self, signers: &'a [Signer]) -> Result<&'a Signer, Error> {
+    pub(super) fn find<'a>(&self, signers: &'a [Signer]) -> Result<&'a Signer, Error> {
         let at = |level: &'a [Signer], signer: usize| {
             level.get(signer).ok_or(Error::SignerNotFound {
                 signer,

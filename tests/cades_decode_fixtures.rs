@@ -93,8 +93,8 @@ fn every_golden_vector_decodes_to_its_inputs() {
         }
         let co_signed = columns[0].contains("cosign");
         assert_eq!(decoded.signers().len() > 1, co_signed, "{}", columns[0]);
-        if co_signed || columns[0].contains("countersign") {
-            // `cades_co_sign` and `cades_countersign` check what each signer carries
+        if co_signed || columns[0].contains("countersign") || columns[0].starts_with("bt-") {
+            // `cades_co_sign`, `cades_countersign` and `cades_bt` check what each signer carries
             continue;
         }
         let [signer] = decoded.signers() else {

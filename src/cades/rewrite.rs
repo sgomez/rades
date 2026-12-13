@@ -148,24 +148,32 @@ impl Rewrite {
         Ok(())
     }
 
+    /// Adds each encoded `Attribute` to the unsigned ones of the signer at its path.
+    pub(super) fn add_unsigned_attributes(
+        &mut self,
+        added: &[(&SignerPath, Vec<u8>)],
+    ) -> Result<(), Error> {
+        for (position, info) in self.signer_infos.iter_mut().enumerate() {
+            let below: Vec<_> = added
+                .iter()
+                .filter(|(path, _)| path.signer == position)
+                .map(|(path, attribute)| (path.countersignatures.as_slice(), attribute.as_slice()))
+                .collect();
+            encoding(info.add_unsigned_attributes(&below))?;
+        }
+        Ok(())
+    }
+
     /// Adds each `SignerInfo` as a countersignature of the signer at its path.
     pub(super) fn add_countersignatures(
         &mut self,
         added: &[(SignerPath, cms::SignerInfo)],
     ) -> Result<(), Error> {
-        let mut encoded = Vec::with_capacity(added.len());
+        let mut attributes = Vec::with_capacity(added.len());
         for (path, info) in added {
-            encoded.push((path, info.to_der()?));
+            attributes.push((path, encoding(countersignature(vec![info.to_der()?]))?));
         }
-        for (position, info) in self.signer_infos.iter_mut().enumerate() {
-            let below: Vec<_> = encoded
-                .iter()
-                .filter(|(path, _)| path.signer == position)
-                .map(|(path, info)| (path.countersignatures.as_slice(), info.as_slice()))
-                .collect();
-            encoding(info.add_countersignatures(&below))?;
-        }
-        Ok(())
+        self.add_unsigned_attributes(&attributes)
     }
 
     /// The signature with what was added.
@@ -243,10 +251,10 @@ impl SignerInfo {
         })
     }
 
-    /// Adds encoded countersignatures, each with its path below this signer.
+    /// Adds encoded attributes, each with the path below this signer of the one that takes it.
     ///
     /// Those on the way to a path are written again; the rest keep the encoding received.
-    fn add_countersignatures(&mut self, added: &[(&[usize], &[u8])]) -> ber::Result<()> {
+    fn add_unsigned_attributes(&mut self, added: &[(&[usize], &[u8])]) -> ber::Result<()> {
         let mut positions = 0..;
         for attribute in &mut self.unsigned_attributes {
             let received = read::UnsignedAttribute::from_element(Element::from_ber(attribute)?)?;
@@ -258,14 +266,14 @@ impl SignerInfo {
             for (value, position) in received.values.iter().zip(&mut positions) {
                 let below: Vec<_> = added
                     .iter()
-                    .filter_map(|(path, info)| Some((path.strip_prefix(&[position])?, *info)))
+                    .filter_map(|(path, new)| Some((path.strip_prefix(&[position])?, *new)))
                     .collect();
                 values.push(if below.is_empty() {
                     value.raw().to_vec()
                 } else {
                     changed = true;
                     let mut info = Self::parse(*value)?;
-                    info.add_countersignatures(&below)?;
+                    info.add_unsigned_attributes(&below)?;
                     info.encode()?
                 });
             }
@@ -273,10 +281,9 @@ impl SignerInfo {
                 *attribute = countersignature(values)?;
             }
         }
-        for (path, info) in added {
+        for (path, new) in added {
             if path.is_empty() {
-                self.unsigned_attributes
-                    .push(countersignature(vec![info.to_vec()])?);
+                self.unsigned_attributes.push(new.to_vec());
             }
         }
         Ok(())

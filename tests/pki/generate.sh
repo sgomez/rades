@@ -153,7 +153,14 @@ stamp policy policy sha512 3 -chain "$work/chain.pem"
 stamp other other sha256 0
 stamp refused refused sha256 0
 
-for response in content:content content:content-v1 policy:policy other:other; do
+responses=(content:content content:content-v1 policy:policy other:other)
+for request in ../tsa/bt-*.tsq; do
+  name=$(basename "$request" .tsq)
+  stamp "$name" "$name" sha256 0
+  responses+=("$name:$name")
+done
+
+for response in "${responses[@]}"; do
   openssl ts -verify -queryfile "../tsa/${response%:*}.tsq" -in "../tsa/${response#*:}.tsr" \
     -CAfile root.crt -untrusted intermediate.crt >/dev/null 2>&1 ||
     { echo "time stamp ${response#*:}.tsr does not verify" >&2; exit 1; }
