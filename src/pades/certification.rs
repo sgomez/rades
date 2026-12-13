@@ -1,10 +1,7 @@
 //! The certification (`DocMDP`) of a PDF.
 
-use super::Document;
+use super::{Document, reference};
 use crate::pdf::{Dict, Id, Object, PdfError, Reader, Update};
-
-/// The `/V` of a signature dictionary whose `/Reference` a validator must not ignore.
-const REFERENCE_IS_CRITICAL: i64 = 1;
 
 /// What changes a certified PDF allows after it (the `/P` of `DocMDP`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,28 +22,14 @@ pub(super) fn of_signature(
     reader: &Reader<'_>,
     signature: &Dict,
 ) -> Result<Option<CertificationLevel>, PdfError> {
-    let Some(references) = reader.lookup(signature, "Reference")? else {
+    let found = reference::params(reader, signature, "DocMDP")?;
+    let Some(params) = found.first() else {
         return Ok(None);
     };
-    let Object::Array(references) = &*references else {
-        return Err(PdfError::InvalidEntry("/Reference"));
-    };
-    for reference in references {
-        let Object::Dict(reference) = &*reader.follow(reference)? else {
-            continue;
-        };
-        let method = reader.lookup(reference, "TransformMethod")?;
-        if !matches!(method.as_deref(), Some(Object::Name(name)) if name == b"DocMDP") {
-            continue;
-        }
-        let params = reader.lookup(reference, "TransformParams")?;
-        let level = match params.as_deref() {
-            Some(Object::Dict(params)) => level(reader, params)?,
-            _ => CertificationLevel::FormFilling,
-        };
-        return Ok(Some(level));
+    match params {
+        Some(Object::Dict(params)) => level(reader, params).map(Some),
+        _ => Ok(Some(CertificationLevel::FormFilling)),
     }
-    Ok(None)
 }
 
 fn level(reader: &Reader<'_>, params: &Dict) -> Result<CertificationLevel, PdfError> {
@@ -114,25 +97,16 @@ fn permission(level: CertificationLevel) -> Result<i64, PdfError> {
     }
 }
 
-/// Certifies at `level` with the signature `dict`, which is the object `id`.
+/// Makes the signature that is the object `id` the certification of the PDF at `level`, and gives
+/// the reference for its dictionary.
 pub(super) fn add(
     update: &mut Update<'_>,
     id: Id,
-    dict: &mut Dict,
     level: CertificationLevel,
-) -> Result<(), PdfError> {
-    let params = Dict::default()
-        .with("Type", Object::name("TransformParams"))
-        .with("P", Object::Int(permission(level)?))
-        .with("V", Object::name("1.2"));
-    let reference = Dict::default()
-        .with("Type", Object::name("SigRef"))
-        .with("TransformMethod", Object::name("DocMDP"))
-        .with("TransformParams", Object::Dict(params));
-    dict.set("Reference", Object::Array(vec![Object::Dict(reference)]));
-    dict.set("V", Object::Int(REFERENCE_IS_CRITICAL));
-
+) -> Result<Dict, PdfError> {
+    let reference = reference::new("DocMDP", vec![("P", Object::Int(permission(level)?))]);
     let mut perms = update.catalog_dict("/Perms")?;
     perms.set("DocMDP", Object::Ref(id));
-    update.set_catalog_dict("/Perms", perms)
+    update.set_catalog_dict("/Perms", perms)?;
+    Ok(reference)
 }

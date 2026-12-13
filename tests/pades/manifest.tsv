@@ -124,3 +124,17 @@ certified-1-tampered-perms.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-signatures certified-2-then-existing-field.pdf 2 0
 #dss-signatures certified-3-then-new-field.pdf 2 0
 #dss-signatures certified-3-then-existing-field.pdf 2 0
+lock-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-include.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-exclude.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-include-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-include-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-exclude-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-exclude-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+lock-include-tampered-reference.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+lock-include-tampered-lock.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures lock-include-then-existing-field.pdf 2 0
+#dss-signatures lock-include-then-new-field.pdf 2 0
+#dss-signatures lock-exclude-then-existing-field.pdf 2 0
+#dss-signatures lock-exclude-then-new-field.pdf 2 0
