@@ -30,7 +30,8 @@ pub struct Document<'a> {
     fields: Vec<SignatureField>,
     /// The full names of all the fields of the form, signature fields or not.
     names: HashSet<String>,
-    certification: Option<CertificationLevel>,
+    /// Those of `/Perms` and of each signature, in this order.
+    certifications: Vec<CertificationLevel>,
     xfa: bool,
     validation_data: bool,
 }
@@ -46,19 +47,16 @@ impl<'a> Document<'a> {
         let pdf = Pdf::open(bytes)?;
         let form = fields::read(&pdf)?;
         let reader = pdf.reader();
-        let certification = match certification::of_catalog(&reader, &pdf.catalog)? {
-            Some(level) => Some(level),
-            None => form
-                .fields
-                .iter()
-                .find_map(|field| field.signature()?.certification()),
-        };
+        let in_perms = certification::of_catalog(&reader, &pdf.catalog)?;
+        let signatures = form.fields.iter().filter_map(SignatureField::signature);
+        let in_signatures = signatures.filter_map(FieldSignature::certification);
+        let certifications = in_perms.into_iter().chain(in_signatures).collect();
         let validation_data = reader.lookup(&pdf.catalog, "DSS")?.is_some();
         Ok(Self {
             pdf,
             fields: form.fields,
             names: form.names,
-            certification,
+            certifications,
             xfa: form.xfa,
             validation_data,
         })
@@ -80,7 +78,7 @@ impl<'a> Document<'a> {
     /// signature; `None` if it is not certified.
     #[must_use]
     pub fn certification(&self) -> Option<CertificationLevel> {
-        self.certification
+        self.certifications.first().copied()
     }
 
     /// Whether the form has an `/XFA`, which a viewer may show instead of the page.

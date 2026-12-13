@@ -86,6 +86,12 @@ pub enum PdfError {
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
     /// Table 1 forbids.
     ReasonWithPolicyOrCommitment,
+    /// The PDF is certified against any change, another signature included.
+    CertifiedAgainstChanges,
+    /// A certification has a `/P` outside 1 to 3, so what it allows is not known.
+    UnknownCertificationLevel(i64),
+    /// The PDF to certify already has a signature or a document time stamp.
+    CertificationNotFirst,
     /// What goes in the reserved space is longer than it.
     NotEnoughSpace {
         /// The bytes needed.
@@ -151,6 +157,15 @@ impl fmt::Display for PdfError {
             Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
+            ),
+            Self::CertifiedAgainstChanges => {
+                f.write_str("pdf is certified against any change, so it cannot be signed")
+            }
+            Self::UnknownCertificationLevel(level) => {
+                write!(f, "certification level {level} is not 1, 2 or 3")
+            }
+            Self::CertificationNotFirst => f.write_str(
+                "pdf already has a signature or a document time stamp, so it cannot be certified",
             ),
             Self::NotEnoughSpace { needed, reserved } => {
                 write!(f, "{needed} bytes do not fit in the {reserved} reserved")

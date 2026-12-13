@@ -99,3 +99,16 @@ autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-warnings autofirma-rsa-then-rades-tampered-content.pdf PdfVisualDifference,UndefinedChanges Signature1
 #autofirma-skip bb-existing-field-nested.pdf its reader finds no signature in a field under a parent
 #autofirma-skip bb-existing-field-widget.pdf its reader finds no signature in a field whose widget is a separate object
+certified-1.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-1-tampered-level.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+certified-1-tampered-perms.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures certified-2-then-new-field.pdf 2 0
+#dss-signatures certified-2-then-existing-field.pdf 2 0
+#dss-signatures certified-3-then-new-field.pdf 2 0
+#dss-signatures certified-3-then-existing-field.pdf 2 0
