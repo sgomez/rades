@@ -2,10 +2,12 @@
 
 mod certification;
 mod content;
+mod existing_field;
 mod extensions;
 mod fields;
 mod new_field;
 mod options;
+mod seed;
 mod sign;
 
 pub use crate::pdf::{PdfError, PdfVersion};

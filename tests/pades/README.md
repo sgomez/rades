@@ -26,3 +26,5 @@ The next ones start with other structures than a cross-reference table:
 Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions`, the trailer or the cross-reference stream (`section`) of the new revision.
 
 `bb-options-*` set the texts of the signature dictionary (`texts`, with `-utf16` for text outside `PDFDocEncoding`) or one attribute of the CMS (`roles`, `commitment`, `policy`); `all` combines them without a reason, which cannot go with a policy or a commitment type.
+
+`bb-existing-field-*` sign a field that the PDF already has, by its full name: `simple` is a widget that is the field, `nested` sits under a parent (`Form.Sign`) and `widget` has a widget that is an object of its own. `-tampered-field` has one byte changed in the field of the new revision and `-tampered-form` the `/SigFlags`.

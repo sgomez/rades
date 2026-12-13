@@ -7,6 +7,11 @@ bb-ecdsa-p384-sha384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p521-sha3-512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p521-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-field-name.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-existing-field-nested.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-existing-field-simple.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-existing-field-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-existing-field-tampered-form.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-existing-field-widget.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-extensions-esic.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-extensions-other.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-extensions-referenced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
