@@ -68,6 +68,12 @@ impl<'p> Update<'p> {
         })
     }
 
+    /// The objects put, by number, for a file that is not an update.
+    pub(crate) fn into_objects(self) -> impl Iterator<Item = (Id, Object)> {
+        let objects = self.objects.into_iter();
+        objects.map(|(number, (generation, object))| ((number, generation), object))
+    }
+
     /// The number of a new object.
     pub(crate) fn new_id(&mut self) -> Result<Id, PdfError> {
         let number = u32::try_from(self.next).ok();
