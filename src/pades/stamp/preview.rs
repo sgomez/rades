@@ -44,7 +44,7 @@ pub(super) fn page(
     let rect = Rect::new(0.0, 0.0, width, height);
     let (corners, width, height) = measure(0, rect)?;
     let seed = blank();
-    let pdf = Pdf::open(&seed)?;
+    let pdf = Pdf::open(&seed, None)?;
     let mut update = Update::new(&pdf)?;
     let drawing = Drawing::new(&mut update, stamp)?;
     let form = drawing.appearance(&mut update, width, height, rotate)?;
