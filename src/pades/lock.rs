@@ -30,13 +30,13 @@ impl Lock {
 
     /// The `/Lock` of `field`, if it has one.
     pub(super) fn of_field(reader: &Reader<'_>, field: &Dict) -> Result<Option<Self>, PdfError> {
-        let lock = dict_of_field(reader, field)?;
-        lock.map(|lock| Self::read(reader, &lock)).transpose()
+        let dict = lock_dict(reader, field)?;
+        dict.map(|dict| Self::read(reader, &dict)).transpose()
     }
 
     /// Whether it reaches the field with this full name: a field it names stands for its children too.
     fn reaches(&self, field: &str) -> bool {
-        let named = |names: &[Vec<u8>]| {
+        let lists = |names: &[Vec<u8>]| {
             names.iter().any(|name| {
                 let rest = field.strip_prefix(decode_text(name).as_str());
                 rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
@@ -44,8 +44,8 @@ impl Lock {
         };
         match self {
             Self::All => true,
-            Self::Include(names) => named(names),
-            Self::Exclude(names) => !named(names),
+            Self::Include(names) => lists(names),
+            Self::Exclude(names) => !lists(names),
         }
     }
 
@@ -81,7 +81,7 @@ pub(super) fn of_signed(
     signature: &Dict,
 ) -> Result<Locks, PdfError> {
     let mut locks = Locks::default();
-    if let Some(lock) = dict_of_field(reader, field)? {
+    if let Some(lock) = lock_dict(reader, field)? {
         locks.fields.push(Lock::read(reader, &lock)?);
         locks.no_changes = match reader.lookup(&lock, "P")?.as_deref() {
             None => false,
@@ -99,7 +99,7 @@ pub(super) fn of_signed(
     Ok(locks)
 }
 
-fn dict_of_field(reader: &Reader<'_>, field: &Dict) -> Result<Option<Dict>, PdfError> {
+fn lock_dict(reader: &Reader<'_>, field: &Dict) -> Result<Option<Dict>, PdfError> {
     match reader.lookup(field, "Lock")?.map(Cow::into_owned) {
         None => Ok(None),
         Some(Object::Dict(lock)) => Ok(Some(lock)),
