@@ -74,6 +74,15 @@ impl<'a> Element<'a> {
         Ok(element)
     }
 
+    /// The first element of `input`, whatever follows it.
+    pub(crate) fn first(input: &'a [u8]) -> Result<Self> {
+        Elements {
+            rest: input,
+            depth: 0,
+        }
+        .read()
+    }
+
     /// The first identifier byte.
     pub(crate) fn tag(&self) -> u8 {
         self.identifier[0]
