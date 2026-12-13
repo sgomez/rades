@@ -56,3 +56,9 @@ oracles:
     jbang oracles/dss/Compare.java tests/pki tests/dss
     jbang oracles/dss/ComparePades.java tests/pki tests/pades
     jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades
+    jbang oracles/verapdf/VeraPdf.java tests/pdfa
+
+# Opens and signs the PDFs of a DSS checkout, then has DSS judge them; needs OpenSSL, JBang and Java 17+.
+dss-pdfs checkout out:
+    RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test dss_pdfs -- --ignored --nocapture
+    jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}

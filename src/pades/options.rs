@@ -35,6 +35,10 @@ impl Options {
     /// Names the new signature field; without it, the field is the first free `SignatureN`.
     ///
     /// It replaces [`Options::field`].
+    ///
+    /// A new field has no appearance, which PDF/A-1 requires of every form field (ISO 19005-1,
+    /// 6.9): to keep a PDF/A-1 file conformant, sign a field that has one with [`Options::field`].
+    /// PDF/A-2, 3 and 4 do not ask for it.
     #[must_use]
     pub fn new_field(mut self, name: impl Into<String>) -> Self {
         self.field = FieldChoice::New(name.into());

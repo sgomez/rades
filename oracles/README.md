@@ -18,6 +18,12 @@ The comparison decodes both CMS structures and lists their fields: version, dige
 
 `dss/ComparePades.java` does the same with the PDFs of `tests/pades`. The last revision of each one is rades' signature; DSS signs what comes before it and the program compares every entry of the signature dictionary and of the field, the `/Fields` and `/SigFlags` of the form, the `/Extensions` and `/Perms` of the catalog, and every field of the CMS but the signature value. What has to differ is checked against its own PDF instead: the `/ByteRange` leaves out only `/Contents`, and the `message-digest` is that of the bytes it covers. Each entry of its `EXPECTED` has what DSS and rades write, as regular expressions, and the reason; anything else in that field still fails. To add a case, add the golden vector, its line in `tests/pades/manifest.tsv` and its `Case` in `ComparePades.java`, with the options DSS needs to sign the same.
 
+`dss/Corpus.java` judges what `just dss-pdfs <DSS checkout> <directory>` writes: rades' B-B signature over each PDF of the checkout's `dss-pades/src/test/resources`, and a document time stamp over that. It prints the totals, and every earlier signature whose verdict, level or warnings changed. DSS's PDFs are never committed, so it is not part of `just oracles`. A level that rises, and the time stamp itself, do not count as changes.
+
+## veraPDF
+
+`verapdf/VeraPdf.java` runs veraPDF 1.28.2 over `tests/pdfa`: PDF/A files made by `tests/pdfa.rs`, one for each part of the standard, before and after an invisible signature. A manifest line says `file flavour PASS` or `file flavour FAIL <rule>[,<rule>]`, so both a regression and a fix of conformance are seen.
+
 ## AutoFirma
 
 `autofirma/AutoFirma.java` verifies with AutoFirma 1.8.2 (`es.gob.afirma:afirma-crypto-*`, on Maven Central). Its `verify` checks the signature's cryptography and the certificate's validity dates, not the chain, so DSS stays the validity oracle. It reads the same manifests: `TOTAL_PASSED` expects `OK`, `TOTAL_FAILED` expects `KO`, and the level column is DSS's. Any other indication is skipped, and so is a signature a manifest line `#autofirma-skip <file> <reason>` names: AutoFirma cannot judge it (SHA-3, chunked BER content, a tampered countersignature: it verifies the signers only).
