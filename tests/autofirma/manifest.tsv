@@ -5,3 +5,6 @@ attached-rsa-age.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-ecdsa-age.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 cosign-ecdsa-rsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures cosign-ecdsa-rsa.p7s 2 0
+pdf-rsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+pdf-rsa-ecdsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-signatures pdf-rsa-ecdsa.pdf 2 0

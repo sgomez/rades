@@ -166,6 +166,15 @@ public class ComparePades {
                     p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
                     p.bLevel().setSignaturePolicy(agePolicy());
                 })));
+        cases.addAll(List.of(
+                new Case("multi-two", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
+                rsa("multi-three", none),
+                rsa("foreign-adbe-pkcs7-detached", none),
+                rsa("foreign-adbe-pkcs7-sha1", none),
+                rsa("foreign-unknown", none),
+                rsa("foreign-undecodable", none),
+                rsa("autofirma-rsa-then-rades", none),
+                rsa("autofirma-rsa-ecdsa-then-rades", none)));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));

@@ -7,3 +7,5 @@ CAdES signatures made by AutoFirma 1.8.2 with the test PKI (`../pki`) over `../p
 `oracles/autofirma/Generate.java` regenerates them (each run changes every file; commit only the ones that need it): `jbang oracles/autofirma/Generate.java tests/pki tests/autofirma`. It fails if AutoFirma does not verify its own output.
 
 `manifest.tsv` lists the attached and co-signed signatures. The oracles judge the detached and countersigned ones through the co-signatures and countersignatures rades adds to them (`../cades`).
+
+`pdf-rsa.pdf` and `pdf-rsa-ecdsa.pdf` are PDF signatures made by AutoFirma with its default options, over the first revision of `../pades/bb-rsa-sha256.pdf`: one by the RSA signer, and the same signed again by the ECDSA signer. rades signs after them in `../pades/autofirma-*-then-rades.pdf`. `oracles/autofirma/GeneratePdf.java` regenerates them: `jbang oracles/autofirma/GeneratePdf.java tests/pki tests/autofirma tests/pades/bb-rsa-sha256.pdf`.
