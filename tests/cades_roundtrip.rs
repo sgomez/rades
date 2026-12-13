@@ -9,10 +9,12 @@ use der::{Decode, Encode, Reader, SliceReader};
 use ecdsa::signature::hazmat::PrehashVerifier;
 use proptest::prelude::*;
 use rades::cades::{
-    self, Certificates, Content, ContentHints, ContentReference, Options, SigningCertificate,
+    self, Certificates, Content, ContentHints, ContentReference, DecodedSignature, Options,
+    PendingSignature, SigningCertificate,
 };
 use rades::{
-    DigestAlgorithm, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2, SigningTime,
+    DataToSign, DigestAlgorithm, SignatureAlgorithm, SignaturePolicy, SignatureValue,
+    SignerAttributesV2, SigningTime,
 };
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
@@ -290,11 +292,11 @@ fn check_claims(case: &Case, info: &cades::Signer) {
     );
 }
 
-fn round_trip(case: &Case) {
-    let signer = SIGNERS[case.signer];
+/// The algorithm of a case, with the identifier and parameters that encode it.
+fn algorithm(case: &Case) -> (SignatureAlgorithm, &'static str, Option<Vec<u8>>) {
     let digest = DIGESTS[case.digest];
     let (digest_oid, rsa_oid, ecdsa_oid) = OIDS[case.digest];
-    let (algorithm, signature_oid, signature_parameters) = match (case.signer, case.pss) {
+    match (case.signer, case.pss) {
         (0, false) => (
             SignatureAlgorithm::RsaPkcs1v15(digest),
             rsa_oid,
@@ -306,41 +308,102 @@ fn round_trip(case: &Case) {
             Some(pss_params(digest_oid, hash(digest, &[]).len())),
         ),
         _ => (SignatureAlgorithm::Ecdsa(digest), ecdsa_oid, None),
-    };
-    let input = if case.attached {
-        Content::Attached(&case.content)
-    } else {
-        Content::Detached(&case.content)
-    };
-    let time = SigningTime::from_unix_seconds(case.signing_time).unwrap();
+    }
+}
 
+/// A signer of a signature: what it claimed, and what its key signed and returned.
+struct Signed<'a> {
+    case: &'a Case,
+    data: DataToSign,
+    value: SignatureValue,
+}
+
+impl<'a> Signed<'a> {
+    /// The signature of `pending`, with the policy store of the case.
+    fn complete(case: &'a Case, pending: PendingSignature) -> (Vec<u8>, Self) {
+        let signer = SIGNERS[case.signer];
+        let data = pending.data_to_sign()[0].clone();
+        let value = match data.algorithm() {
+            SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1(signer, &data),
+            SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, &data),
+            _ => common::sign_ecdsa(signer, &data),
+        };
+        let mut signature = pending.complete(std::slice::from_ref(&value)).unwrap();
+        let entry = Self { case, data, value };
+        if let Some(store) = &case.store {
+            let position = entry.position(&cades::decode(&signature).unwrap());
+            signature = cades::add_signature_policy_store(&signature, position, store).unwrap();
+        }
+        (signature, entry)
+    }
+
+    fn position(&self, decoded: &DecodedSignature) -> usize {
+        let is_mine =
+            |s: &cades::Signer| SignatureValue::new(s.signature_value().to_vec()) == self.value;
+        decoded.signers().iter().position(is_mine).unwrap()
+    }
+}
+
+/// `first` signs its content and each of `others` co-signs it.
+fn round_trip(first: &Case, others: &[Case]) {
+    let content = first.content.as_slice();
+    let time = |case: &Case| SigningTime::from_unix_seconds(case.signing_time).unwrap();
     let pending = cades::sign(
-        input,
-        &common::certificate(signer),
-        algorithm,
-        time,
-        &options(case),
+        if first.attached {
+            Content::Attached(content)
+        } else {
+            Content::Detached(content)
+        },
+        &common::certificate(SIGNERS[first.signer]),
+        algorithm(first).0,
+        time(first),
+        &options(first),
     )
     .unwrap();
-    let data = pending.data_to_sign()[0].clone();
-    let value = match algorithm {
-        SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1(signer, &data),
-        SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, &data),
-        _ => common::sign_ecdsa(signer, &data),
-    };
-    let mut signature = pending.complete(&[value]).unwrap();
-    if let Some(store) = &case.store {
-        signature = cades::add_signature_policy_store(&signature, 0, store).unwrap();
+    let (mut signature, entry) = Signed::complete(first, pending);
+    let mut signers = vec![entry];
+    for case in others {
+        let digest = hash(DIGESTS[case.digest], content);
+        let given = match (first.attached, case.attached) {
+            (true, _) => None,
+            (false, true) => Some(Content::Detached(content)),
+            (false, false) => Some(Content::Digest {
+                algorithm: DIGESTS[case.digest],
+                digest: &digest,
+            }),
+        };
+        let pending = cades::co_sign(
+            &signature,
+            given,
+            &common::certificate(SIGNERS[case.signer]),
+            algorithm(case).0,
+            time(case),
+            &options(case),
+        )
+        .unwrap();
+        let entry;
+        (signature, entry) = Signed::complete(case, pending);
+        signers.push(entry);
     }
     let decoded = cades::decode(&signature).unwrap();
 
-    assert_eq!(
-        decoded.content(),
-        case.attached.then_some(case.content.as_slice())
-    );
-    let [info] = decoded.signers() else {
-        panic!("one signer expected")
-    };
+    assert_eq!(decoded.content(), first.attached.then_some(content));
+    assert_eq!(decoded.signers().len(), signers.len());
+    for entry in &signers {
+        let embedded = signers
+            .iter()
+            .any(|s| s.case.signer == entry.case.signer && s.case.certificates != 2);
+        let info = &decoded.signers()[entry.position(&decoded)];
+        check_signer(entry, info, content, embedded);
+    }
+}
+
+fn check_signer(entry: &Signed<'_>, info: &cades::Signer, content: &[u8], embedded: bool) {
+    let case = entry.case;
+    let signer = SIGNERS[case.signer];
+    let digest = DIGESTS[case.digest];
+    let digest_oid = OIDS[case.digest].0;
+    let (algorithm, signature_oid, signature_parameters) = algorithm(case);
     assert_eq!(info.digest_algorithm().oid(), oid(digest_oid));
     assert_eq!(info.signature_algorithm().oid(), oid(signature_oid));
     assert_eq!(
@@ -349,9 +412,12 @@ fn round_trip(case: &Case) {
     );
     assert_eq!(
         info.message_digest(),
-        Some(hash(digest, &case.content).as_slice())
+        Some(hash(digest, content).as_slice())
     );
-    assert_eq!(info.signing_time(), Some(time));
+    assert_eq!(
+        info.signing_time(),
+        Some(SigningTime::from_unix_seconds(case.signing_time).unwrap())
+    );
 
     let Some(SigningCertificate::V2(ids)) = info.signing_certificate() else {
         panic!("signing-certificate-v2 expected")
@@ -361,11 +427,10 @@ fn round_trip(case: &Case) {
     };
     assert_eq!(id.hash(), hash(digest, &common::certificate_der(signer)));
 
-    if case.certificates == 2 {
-        assert_eq!(info.certificate(), None);
-    } else {
-        assert_eq!(info.certificate(), Some(&common::certificate(signer)));
-    }
+    assert_eq!(
+        info.certificate(),
+        embedded.then(|| common::certificate(signer)).as_ref()
+    );
 
     let single = |text: &str| {
         info.signed_attribute(oid(text)).map(|a| {
@@ -392,7 +457,7 @@ fn round_trip(case: &Case) {
         signer,
         algorithm,
         digest_oid,
-        &hash(digest, data.bytes()),
+        &hash(digest, entry.data.bytes()),
         info.signature_value(),
     );
 }
@@ -402,6 +467,14 @@ proptest! {
 
     #[test]
     fn what_goes_into_a_signature_comes_back_out(case in case()) {
-        round_trip(&case);
+        round_trip(&case, &[]);
+    }
+
+    #[test]
+    fn what_goes_into_co_signatures_comes_back_out(
+        first in case(),
+        others in prop::collection::vec(case(), 1..4),
+    ) {
+        round_trip(&first, &others);
     }
 }

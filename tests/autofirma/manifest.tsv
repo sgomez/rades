@@ -1,5 +1,7 @@
-# Signatures made by AutoFirma with the test PKI: file, indication, level. The detached, co-signed and countersigned ones wait for M4 and M13.
+# Signatures made by AutoFirma with the test PKI: file, indication, level. The detached and countersigned ones are judged co-signed, in `../cades`.
 attached-rsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-ecdsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-rsa-age.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-ecdsa-age.p7s	TOTAL_PASSED	CAdES-BASELINE-B
+cosign-ecdsa-rsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures cosign-ecdsa-rsa.p7s 2 0

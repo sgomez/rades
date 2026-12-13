@@ -2,8 +2,8 @@
 
 pub(crate) mod read;
 
-use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
-use der::{Sequence, ValueOrd};
+use der::Sequence;
+use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
 use x509_cert::attr::Attribute;
 use x509_cert::ext::pkix::name::GeneralNames;
 use x509_cert::name::Name;
@@ -49,30 +49,6 @@ pub(crate) struct ContentReference {
 }
 
 #[derive(Sequence)]
-pub(crate) struct ContentInfo {
-    pub(crate) content_type: ObjectIdentifier,
-    #[asn1(context_specific = "0", tag_mode = "EXPLICIT")]
-    pub(crate) content: Any,
-}
-
-#[derive(Sequence)]
-pub(crate) struct SignedData {
-    pub(crate) version: u8,
-    pub(crate) digest_algorithms: SetOfVec<AlgorithmIdentifierOwned>,
-    pub(crate) encap_content_info: EncapsulatedContentInfo,
-    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
-    pub(crate) certificates: Option<SetOfVec<x509_cert::Certificate>>,
-    pub(crate) signer_infos: SetOfVec<SignerInfo>,
-}
-
-#[derive(Sequence)]
-pub(crate) struct EncapsulatedContentInfo {
-    pub(crate) e_content_type: ObjectIdentifier,
-    #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
-    pub(crate) e_content: Option<OctetString>,
-}
-
-#[derive(Clone, Sequence, ValueOrd)]
 pub(crate) struct SignerInfo {
     pub(crate) version: u8,
     pub(crate) sid: IssuerAndSerialNumber,
@@ -83,7 +59,7 @@ pub(crate) struct SignerInfo {
     pub(crate) signature: OctetString,
 }
 
-#[derive(Clone, Sequence, ValueOrd)]
+#[derive(Sequence)]
 pub(crate) struct IssuerAndSerialNumber {
     pub(crate) issuer: Name,
     pub(crate) serial_number: SerialNumber,

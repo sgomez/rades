@@ -56,3 +56,29 @@ bb-detached-rsa-sha256-policy-store-altered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	co
 bb-detached-rsa-sha256-policy-uri-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 autofirma-rsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-ecdsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-detached-rsa-cosign-ecdsa-p384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-cosign-ecdsa-p384-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+openssl-ber-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-ecdsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-rsa-age-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-attached-ecdsa-age-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-detached-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/content.txt
+autofirma-detached-ecdsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/content.txt
+autofirma-cosign-ecdsa-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures bb-attached-rsa-cosign-ecdsa.p7m 2 0
+#dss-signatures bb-attached-rsa-cosign-ecdsa-tampered.p7m 1 1
+#dss-signatures bb-detached-rsa-cosign-ecdsa-p384.p7m 2 0
+#dss-signatures bb-detached-rsa-cosign-ecdsa-p384-tampered.p7m 1 1
+#dss-signatures openssl-ber-cosign.p7m 2 0
+#dss-signatures autofirma-attached-rsa-cosign.p7m 2 0
+#dss-signatures autofirma-attached-ecdsa-cosign.p7m 2 0
+#dss-signatures autofirma-attached-rsa-age-cosign.p7m 2 0
+#dss-signatures autofirma-attached-ecdsa-age-cosign.p7m 2 0
+#dss-signatures autofirma-detached-rsa-cosign.p7m 2 0
+#dss-signatures autofirma-detached-ecdsa-cosign.p7m 2 0
+#dss-signatures autofirma-cosign-ecdsa-rsa-cosign.p7m 3 0
+#dss-signatures autofirma-countersign-ecdsa-by-rsa-cosign.p7m 3 0

@@ -88,12 +88,18 @@ fn every_golden_vector_decodes_to_its_inputs() {
         let columns: Vec<&str> = row.split('\t').collect();
         let decoded = cades::decode(&common::read(&format!("cades/{}", columns[0])))
             .unwrap_or_else(|e| panic!("{}: {e}", columns[0]));
-        let [signer] = decoded.signers() else {
-            panic!("{}: one signer expected", columns[0])
-        };
         if columns[0].contains("-tampered") {
             continue;
         }
+        let co_signed = columns[0].contains("cosign");
+        assert_eq!(decoded.signers().len() > 1, co_signed, "{}", columns[0]);
+        if co_signed {
+            // `cades_co_sign` checks what each signer carries
+            continue;
+        }
+        let [signer] = decoded.signers() else {
+            panic!("{}: one signer expected", columns[0])
+        };
         let (content, signing_time) = if columns[0].starts_with("autofirma-") {
             &autofirma
         } else {

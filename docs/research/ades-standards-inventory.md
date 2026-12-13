@@ -452,7 +452,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 ### Operations
 
 - [x] O-01 Two-phase signing: data-to-sign out, signature value in, for every format — ADR-0001; EN 319 102-1 §4.2.6–4.2.8 (DTBS, DTBSF, DTBSR)
-- [ ] O-02 CAdES co-sign (parallel SignerInfo) — EN 319 122-1 §4.4
+- [x] O-02 CAdES co-sign (parallel SignerInfo) — EN 319 122-1 §4.4
 - [ ] O-03 XAdES co-sign (sibling signatures) — EN 319 162-1 §4.3.3.2
 - [ ] O-04 JAdES co-sign (general JSON) — RFC 7515 §7.2
 - [ ] O-05 PAdES additional signature (new field, incremental update) — EN 319 142-1 §4.1(a)
