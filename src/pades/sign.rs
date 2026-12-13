@@ -36,8 +36,7 @@ impl Document<'_> {
     ///   [`PdfError::NotASignatureField`] or [`PdfError::FieldAlreadySigned`] if the field to sign
     ///   is not an empty signature field, with [`PdfError::SeedValueNotMet`] or
     ///   [`PdfError::SeedValueUnknown`] if it requires a seed value that the signature does not
-    ///   meet or rades does not know, with [`PdfError::UnsignableXrefStream`] if the PDF ends in
-    ///   a cross-reference stream or is a hybrid, and with other errors if the form or the pages of the PDF
+    ///   meet or rades does not know, and with other errors if the form or the pages of the PDF
     ///   are damaged.
     pub fn sign(
         &self,

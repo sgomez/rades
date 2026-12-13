@@ -42,8 +42,12 @@ impl Dict {
 
     /// Gives `key` this value, instead of any it had.
     pub(crate) fn set(&mut self, key: &str, value: Object) {
-        self.0.retain(|(k, _)| k != key.as_bytes());
+        self.remove(key);
         self.0.push((key.as_bytes().to_vec(), value));
+    }
+
+    pub(super) fn remove(&mut self, key: &str) {
+        self.0.retain(|(k, _)| k != key.as_bytes());
     }
 
     pub(crate) fn with(mut self, key: &str, value: Object) -> Self {

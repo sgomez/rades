@@ -22,6 +22,13 @@ pub(super) enum Entry {
     },
 }
 
+/// How a cross-reference section is written; that of a hybrid is a table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Section {
+    Table,
+    Stream,
+}
+
 pub(super) type Entries = BTreeMap<u32, Entry>;
 
 /// The highest object number (ISO 32000-1, annex C).
@@ -30,24 +37,24 @@ pub(super) const MAX_OBJECT: u64 = 8_388_607;
 /// What an entry takes in a table. One in a stream costs the same, however well it compresses.
 const ENTRY_LENGTH: usize = 20;
 
-/// The newest entry of each object and the newest trailer, from the section at `start` back.
-pub(super) fn read(bytes: &[u8], start: u64) -> Result<(Entries, Dict), PdfError> {
+/// The newest entry of each object, and the trailer and the kind of the section at `start`.
+pub(super) fn read(bytes: &[u8], start: u64) -> Result<(Entries, Dict, Section), PdfError> {
     let budget = Budget::default();
     let mut seen = HashSet::from([start]);
-    let (mut entries, newest) = read_section(bytes, start, &budget)?;
+    let (mut entries, newest, kind) = read_section(bytes, start, &budget)?;
     let mut next = previous(&newest)?;
     while let Some(offset) = next {
         if !seen.insert(offset) {
             return Err(PdfError::XrefLoop { offset });
         }
-        let (older, trailer) = read_section(bytes, offset, &budget)?;
+        let (older, trailer, _) = read_section(bytes, offset, &budget)?;
         for (number, entry) in older {
             entries.entry(number).or_insert(entry);
         }
         next = previous(&trailer)?;
     }
     check_size(&newest)?;
-    Ok((entries, newest))
+    Ok((entries, newest, kind))
 }
 
 fn previous(trailer: &Dict) -> Result<Option<u64>, PdfError> {
@@ -91,12 +98,17 @@ fn trim(bytes: &[u8]) -> &[u8] {
     &bytes[..bytes.len() - blanks]
 }
 
-fn read_section(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, Dict), PdfError> {
+fn read_section(
+    bytes: &[u8],
+    offset: u64,
+    budget: &Budget,
+) -> Result<(Entries, Dict, Section), PdfError> {
     let at = usize::try_from(offset).map_err(|_| PdfError::NoXrefSection { offset })?;
     let mut parser = Parser::new(bytes, at);
     parser.skip_blanks();
     if !parser.eat("xref") {
-        return read_stream(bytes, offset, budget);
+        let (entries, dict) = read_stream(bytes, offset, budget)?;
+        return Ok((entries, dict, Section::Stream));
     }
     let mut entries = Entries::new();
     loop {
@@ -124,7 +136,7 @@ fn read_section(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, 
             }
         }
     }
-    Ok((entries, trailer))
+    Ok((entries, trailer, Section::Table))
 }
 
 /// The entries and the dictionary of a cross-reference stream.
