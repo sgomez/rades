@@ -28,6 +28,20 @@ impl SigningTime {
         Self(time.to_date_time())
     }
 
+    /// A PDF date (ISO 32000-1, section 7.9.4).
+    pub(crate) fn to_pdf(self) -> String {
+        let t = self.0;
+        format!(
+            "D:{:04}{:02}{:02}{:02}{:02}{:02}Z",
+            t.year(),
+            t.month(),
+            t.day(),
+            t.hour(),
+            t.minutes(),
+            t.seconds()
+        )
+    }
+
     /// `UTCTime` up to 2049 and `GeneralizedTime` from 2050, as RFC 5652 asks.
     pub(crate) fn to_time(self) -> Time {
         Time::from(self.0)

@@ -4,6 +4,7 @@ mod co_sign;
 mod content_time_stamp;
 mod countersign;
 mod decode;
+mod pdf;
 mod policy_store;
 mod rewrite;
 mod signature_time_stamp;
@@ -20,6 +21,7 @@ pub use signature_time_stamp::{add_signature_time_stamp, signature_time_stamp_re
 pub(crate) use decode::{MD5, decode_without_time_stamps};
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
 use der::{Decode, Encode};
+pub(crate) use pdf::sign_pdf;
 use x509_cert::attr::Attribute as DerAttribute;
 use x509_cert::ext::pkix::name::GeneralName;
 
