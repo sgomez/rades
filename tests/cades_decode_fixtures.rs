@@ -93,8 +93,8 @@ fn every_golden_vector_decodes_to_its_inputs() {
         }
         let co_signed = columns[0].contains("cosign");
         assert_eq!(decoded.signers().len() > 1, co_signed, "{}", columns[0]);
-        if co_signed {
-            // `cades_co_sign` checks what each signer carries
+        if co_signed || columns[0].contains("countersign") {
+            // `cades_co_sign` and `cades_countersign` check what each signer carries
             continue;
         }
         let [signer] = decoded.signers() else {
@@ -206,7 +206,7 @@ fn an_autofirma_co_signature_decodes_to_both_signers_in_order() {
 }
 
 #[test]
-fn an_autofirma_countersignature_stays_an_unsigned_attribute() {
+fn an_autofirma_countersignature_hangs_from_the_signer_it_covers() {
     let decoded = decode_autofirma("countersign-ecdsa-by-rsa.p7s");
     let [signer] = decoded.signers() else {
         panic!("one signer expected")
@@ -217,4 +217,20 @@ fn an_autofirma_countersignature_stays_an_unsigned_attribute() {
     };
     assert_eq!(countersignature.oid(), oid("1.2.840.113549.1.9.6"));
     assert_eq!(countersignature.values().len(), 1);
+
+    let [countersigner] = signer.countersignatures() else {
+        panic!("one countersignature expected")
+    };
+    assert_signer(
+        countersigner,
+        "signer-rsa",
+        signer.signature_value(),
+        AUTOFIRMA_SIGNING_TIME,
+    );
+    assert_signing_certificate_v2(countersigner, "signer-rsa");
+    assert_eq!(
+        countersigner.certificate(),
+        Some(&common::certificate("signer-rsa"))
+    );
+    assert_eq!(countersigner.countersignatures(), []);
 }

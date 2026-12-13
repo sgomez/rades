@@ -49,7 +49,7 @@ B-11, B-12, B-13, F-04, O-11
 
 O-02, O-07
 
-O-02 is done.
+Both are done.
 
 ### M5. ASiC with CAdES
 

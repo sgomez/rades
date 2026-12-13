@@ -3,7 +3,7 @@
 mod common;
 
 use der::asn1::ObjectIdentifier;
-use rades::cades::{self, Certificates, Content, ContentHints, Options};
+use rades::cades::{self, Certificates, Content, ContentHints, Options, SignerPath};
 use rades::{
     CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, DisplayText,
     DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument, PolicyHashAlgorithm,
@@ -329,4 +329,24 @@ fn co_signatures() {
         let signature = pending.complete(&[value]).unwrap();
         common::assert_golden(&format!("dss/{name}.p7m"), &signature);
     }
+}
+
+/// `CAdESLevelBCounterSignatureTest`, with another signer.
+#[test]
+fn countersignature() {
+    let options = Options::default().certificates(Certificates::Chain(vec![common::certificate(
+        "intermediate",
+    )]));
+    let pending = cades::countersign(
+        &common::read("dss/rsa-sha512.p7m"),
+        &[SignerPath::signer(0)],
+        &common::certificate("signer-ecdsa"),
+        ECDSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &options,
+    )
+    .unwrap();
+    let value = value(ECDSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden("dss/counter-signed.p7m", &signature);
 }

@@ -6,4 +6,4 @@ CAdES signatures made by AutoFirma 1.8.2 with the test PKI (`../pki`) over `../p
 
 `oracles/autofirma/Generate.java` regenerates them (each run changes every file; commit only the ones that need it): `jbang oracles/autofirma/Generate.java tests/pki tests/autofirma`. It fails if AutoFirma does not verify its own output.
 
-`manifest.tsv` lists the attached and co-signed signatures. The oracles judge the detached and countersigned ones through the co-signatures rades adds to them (`../cades`).
+`manifest.tsv` lists the attached and co-signed signatures. The oracles judge the detached and countersigned ones through the co-signatures and countersignatures rades adds to them (`../cades`).

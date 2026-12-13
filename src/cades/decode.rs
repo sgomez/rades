@@ -52,7 +52,7 @@ impl DecodedSignature {
         self.content.as_deref()
     }
 
-    /// The signers of the `SignedData`, in encoding order; countersignatures stay attributes.
+    /// The signers of the `SignedData`, in encoding order: the roots of the signer tree.
     #[must_use]
     pub fn signers(&self) -> &[Signer] {
         &self.signers
@@ -77,6 +77,7 @@ pub struct Signer {
     policy_store: Option<SignaturePolicyStore>,
     location: Option<SignerLocation>,
     attributes: Option<SignerAttributesV2>,
+    countersignatures: Vec<Signer>,
 }
 
 impl Signer {
@@ -174,6 +175,13 @@ impl Signer {
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&SigningCertificate> {
         self.signing_certificate.as_ref()
+    }
+
+    /// The signers of its signature value, in encoding order across every `countersignature`
+    /// unsigned attribute, each with its own countersignatures.
+    #[must_use]
+    pub fn countersignatures(&self) -> &[Signer] {
+        &self.countersignatures
     }
 }
 
@@ -296,6 +304,7 @@ fn signer(
     algorithms: &mut Vec<ObjectIdentifier>,
 ) -> ber::Result<Signer> {
     let signed_attrs = info.signed_attrs;
+    let mut countersignatures = Vec::new();
     for countersignature in info
         .unsigned_attrs
         .iter()
@@ -303,7 +312,7 @@ fn signer(
     {
         for value in &countersignature.values {
             let info = read::SignerInfo::from_element(*value)?;
-            signer(info, certificates, algorithms)?;
+            countersignatures.push(signer(info, certificates, algorithms)?);
         }
     }
     let certificate = certificates
@@ -339,6 +348,7 @@ fn signer(
         attributes: single_value(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?,
         signed_attributes: signed_attributes(signed_attrs)?,
         unsigned_attributes: unsigned_attributes(&info.unsigned_attrs),
+        countersignatures,
     };
     algorithms.extend([signer.digest_algorithm.oid, signer.signature_algorithm.oid]);
     if let Some(SigningCertificate::V1(certs) | SigningCertificate::V2(certs)) =
