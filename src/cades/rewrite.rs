@@ -28,7 +28,7 @@ const OTHER_REVOCATION_INFO: u8 = 0xa1;
 /// Certificates, revocation values and unsigned attributes keep the encoding received, even in
 /// BER, since other signatures may cover it. The rest is DER, with the signed attributes in the
 /// order received.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Rewrite {
     digest_algorithms: Vec<Vec<u8>>,
     content_type: ObjectIdentifier,
@@ -38,7 +38,7 @@ pub(super) struct Rewrite {
     signer_infos: Vec<SignerInfo>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct SignerInfo {
     version: u8,
     /// Every field before the unsigned attributes.
