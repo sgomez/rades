@@ -1,0 +1,94 @@
+//! Why a PDF is refused.
+
+use std::fmt;
+
+/// Why rades refused a PDF.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PdfError {
+    /// The file does not start with a `%PDF-` header and a version.
+    NoHeader,
+    /// Something other than blanks follows the last `%%EOF`, or there is none.
+    NoEndOfFile,
+    /// There is no `startxref` and offset right before the last `%%EOF`.
+    NoStartXref,
+    /// There is no cross-reference section where `startxref` or `/Prev` points.
+    NoXrefSection {
+        /// The offset pointed to.
+        offset: u64,
+    },
+    /// The file uses cross-reference streams, which rades does not read yet.
+    UnsupportedXrefStream,
+    /// The `/Prev` entries come back to a section already read.
+    XrefLoop {
+        /// The offset of that section.
+        offset: u64,
+    },
+    /// The file is encrypted.
+    Encrypted,
+    /// The bytes at an offset are not what the syntax asks for.
+    Syntax {
+        /// Where.
+        offset: usize,
+        /// What was expected there.
+        expected: &'static str,
+    },
+    /// An object is not where the cross-reference table says.
+    MisplacedObject {
+        /// The object number.
+        object: u32,
+    },
+    /// Following references reaches the same object twice.
+    ReferenceLoop {
+        /// The object number.
+        object: u32,
+    },
+    /// The file exceeds one of the fixed limits that protect from hostile files.
+    Limit(&'static str),
+    /// A required entry is missing.
+    MissingEntry(&'static str),
+    /// An entry has a value the standard does not allow.
+    InvalidEntry(&'static str),
+    /// The `/ByteRange` of a signature reaches past the end of the file.
+    ByteRangePastEnd,
+    /// A dictionary gives two values to a key that rades reads.
+    RepeatedKey(String),
+}
+
+impl fmt::Display for PdfError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoHeader => f.write_str("file does not start with a pdf header"),
+            Self::NoEndOfFile => f.write_str("file does not end in %%EOF"),
+            Self::NoStartXref => f.write_str("no startxref before the last %%EOF"),
+            Self::NoXrefSection { offset } => {
+                write!(f, "no cross-reference section at offset {offset}")
+            }
+            Self::UnsupportedXrefStream => {
+                f.write_str("cross-reference streams are not supported yet")
+            }
+            Self::XrefLoop { offset } => write!(
+                f,
+                "cross-reference sections come back to the one at offset {offset}"
+            ),
+            Self::Encrypted => f.write_str("pdf is encrypted"),
+            Self::Syntax { offset, expected } => {
+                write!(f, "expected {expected} at offset {offset}")
+            }
+            Self::MisplacedObject { object } => write!(
+                f,
+                "object {object} is not where the cross-reference table says"
+            ),
+            Self::ReferenceLoop { object } => {
+                write!(f, "following references reaches object {object} twice")
+            }
+            Self::Limit(what) => write!(f, "pdf exceeds the limit on {what}"),
+            Self::MissingEntry(entry) => write!(f, "pdf has no {entry}"),
+            Self::InvalidEntry(entry) => write!(f, "pdf has an invalid {entry}"),
+            Self::ByteRangePastEnd => f.write_str("/ByteRange reaches past the end of the file"),
+            Self::RepeatedKey(key) => write!(f, "a dictionary has {key} twice"),
+        }
+    }
+}
+
+impl std::error::Error for PdfError {}

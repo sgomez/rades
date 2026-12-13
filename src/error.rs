@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
 use crate::{DigestAlgorithm, PolicyHashAlgorithm, SignatureAlgorithm};
 
@@ -139,6 +140,8 @@ pub enum Error {
     RejectedDigestAlgorithm(String),
     /// A time stamp cannot be used.
     TimeStamp(TimeStampError),
+    /// A PDF cannot be read.
+    Pdf(PdfError),
     /// A DER structure could not be encoded.
     Encoding(String),
 }
@@ -250,6 +253,7 @@ impl fmt::Display for Error {
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
             Self::TimeStamp(error) => error.fmt(f),
+            Self::Pdf(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
         }
     }
@@ -266,5 +270,11 @@ impl From<der::Error> for Error {
 impl From<TimeStampError> for Error {
     fn from(error: TimeStampError) -> Self {
         Self::TimeStamp(error)
+    }
+}
+
+impl From<PdfError> for Error {
+    fn from(error: PdfError) -> Self {
+        Self::Pdf(error)
     }
 }
