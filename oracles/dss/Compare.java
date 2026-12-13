@@ -65,8 +65,7 @@ public class Compare {
     private static final String POLICY_URL = "http://example.org/policy";
 
     /** Field, of any signer, to the reason rades and DSS may differ in it. */
-    private static final Map<String, String> EXPECTED = Map.of(
-            "signedAttrs 1.2.840.113549.1.9.52", "rades adds cms-algorithm-protection (RFC 6211)");
+    private static final Map<String, String> EXPECTED = Map.of();
 
     /** The options of a case that countersigns the signer of its content; DSS cannot countersign a countersignature. */
     private static final Consumer<CAdESSignatureParameters> COUNTERSIGN = p -> {};
