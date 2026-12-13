@@ -1,0 +1,56 @@
+# The CAdES B-B cases DSS tests itself with, signed by rades: file, indication, level, detached content.
+hints.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+only-signer.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+after-2049.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+nested-attached.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+policy-uri.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+policy-store-uri.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+policy-qualifiers.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-origin.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-receipt.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-delivery.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-sender.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-approval.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+commitment-creation.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-commitment commitment-origin.p7m 1.2.840.113549.1.9.16.6.1
+#dss-commitment commitment-receipt.p7m 1.2.840.113549.1.9.16.6.2
+#dss-commitment commitment-delivery.p7m 1.2.840.113549.1.9.16.6.3
+#dss-commitment commitment-sender.p7m 1.2.840.113549.1.9.16.6.4
+#dss-commitment commitment-approval.p7m 1.2.840.113549.1.9.16.6.5
+#dss-commitment commitment-creation.p7m 1.2.840.113549.1.9.16.6.6
+rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+rsa-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+rsa-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+rsa-sha3-256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+rsa-sha3-384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+rsa-sha3-512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha3-256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha3-384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+pss-sha3-512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha3-256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha3-384.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+ecdsa-sha3-512.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	hello.txt
+detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-512:hello.txt
+detached.p7m	TOTAL_FAILED	CAdES-BASELINE-B	bye.txt
+detached-empty.p7m	TOTAL_PASSED	CAdES-BASELINE-B	empty.txt
+nested-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	rsa-sha512.p7m
+signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-content-time-stamp content-time-stamp.p7m intact
+co-signed-attached.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+co-signed-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	hello.txt
+#dss-signatures co-signed-attached.p7m 2 0
+#dss-signatures co-signed-detached.p7m 2 0
+counter-signed.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures counter-signed.p7m 2 0
+time-stamped.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+time-stamped-twice.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+time-stamped-co-signed.p7m	TOTAL_PASSED	CAdES-BASELINE-T,CAdES-BASELINE-T

@@ -9,6 +9,9 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
+import eu.europa.esig.dss.enumerations.Indication;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.FileDocument;
@@ -18,11 +21,16 @@ import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
 import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
+import eu.europa.esig.dss.validation.reports.Reports;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
@@ -35,9 +43,27 @@ public class Dss {
         CommonCertificateVerifier verifier = offlineVerifier(Path.of(args[1]), Path.of(args[2]));
         List<String> mismatches = new ArrayList<>();
         int checked = 0;
+        int read = 0;
+        int stamped = 0;
         for (int i = 3; i < args.length; i++) {
             Path dir = Path.of(args[i]);
-            for (String line : Files.readAllLines(dir.resolve("manifest.tsv"))) {
+            List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
+            Map<String, String> commitments = new HashMap<>();
+            Map<String, int[]> signers = new HashMap<>();
+            Map<String, String> contentTimeStamps = new HashMap<>();
+            for (String line : lines) {
+                if (line.startsWith("#dss-commitment ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    commitments.put(entry[1], entry[2]);
+                } else if (line.startsWith("#dss-content-time-stamp ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    contentTimeStamps.put(entry[1], entry[2]);
+                } else if (line.startsWith("#dss-signatures ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    signers.put(entry[1], new int[] {Integer.parseInt(entry[2]), Integer.parseInt(entry[3])});
+                }
+            }
+            for (String line : lines) {
                 if (line.isBlank() || line.startsWith("#")) {
                     continue;
                 }
@@ -48,8 +74,31 @@ public class Dss {
                 Path signature = dir.resolve(entry[0]);
                 DSSDocument content = entry.length == 4 ? detachedContent(dir, entry[3]) : null;
                 Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
-                String expected = entry[1] + " " + entry[2];
+                int[] counts = signers.get(entry[0]);
+                String expected = counts == null
+                        ? outcome(Stream.of(entry[2].split(",")).map(level -> entry[1] + " " + level))
+                        : outcome(Stream.concat(
+                                Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
+                                Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()));
                 checked++;
+                String commitment = commitments.get(entry[0]);
+                if (commitment != null) {
+                    read++;
+                    if (!verdict.commitments().containsAll(List.of(commitment.split(",")))) {
+                        System.out.println("MISMATCH " + signature + ": DSS reads the commitment types "
+                                + verdict.commitments() + ", expected " + commitment);
+                        mismatches.add(signature.toString());
+                    }
+                }
+                String contentTimeStamp = contentTimeStamps.get(entry[0]);
+                if (contentTimeStamp != null) {
+                    stamped++;
+                    if (!verdict.contentTimeStamp().equals(contentTimeStamp)) {
+                        System.out.println("MISMATCH " + signature + ": DSS finds the content time stamp "
+                                + verdict.contentTimeStamp() + ", expected " + contentTimeStamp);
+                        mismatches.add(signature.toString());
+                    }
+                }
                 if (verdict.outcome().equals(expected)) {
                     System.out.println("ok       " + signature + ": " + verdict.outcome());
                 } else {
@@ -63,7 +112,8 @@ public class Dss {
             System.err.println("DSS disagrees with the manifest on: " + String.join(", ", mismatches));
             System.exit(1);
         }
-        System.out.println("DSS agrees with the manifest on " + checked + " signatures");
+        System.out.println("DSS agrees with the manifest on " + checked + " signatures, on the commitment type of " + read
+                + " and on the content time stamp of " + stamped);
     }
 
     private static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
@@ -92,7 +142,7 @@ public class Dss {
         return new DigestDocument(algorithm, file.getDigestValue(algorithm));
     }
 
-    private record Verdict(String outcome, String detail) {}
+    private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp) {}
 
     private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
@@ -100,14 +150,35 @@ public class Dss {
         if (content != null) {
             validator.setDetachedContents(List.of(content));
         }
-        SimpleReport report = validator.validateDocument(policy).getSimpleReport();
+        Reports reports = validator.validateDocument(policy);
+        SimpleReport report = reports.getSimpleReport();
         List<String> ids = report.getSignatureIdList();
-        if (ids.size() != 1) {
-            return new Verdict(ids.size() + " signatures", "the manifest expects exactly one per file");
-        }
-        String id = ids.get(0);
+        List<String> details = ids.stream().map(id -> report.getSubIndication(id) + ": "
+                + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList()).toList();
+        List<String> commitments = ids.stream()
+                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
+                .map(c -> c.getIdentifier()).toList();
+        List<Boolean> intact = ids.stream()
+                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream())
+                .filter(t -> t.getType() == TimestampType.CONTENT_TIMESTAMP)
+                .map(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact()).toList();
+        String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
         return new Verdict(
-                report.getIndication(id) + " " + report.getSignatureFormat(id),
-                report.getSubIndication(id) + ": " + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList());
+                outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
+                String.join("; ", details), commitments, contentTimeStamp);
+    }
+
+    /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */
+    private static String level(Reports reports, String id) {
+        SignatureLevel level = reports.getSimpleReport().getSignatureFormat(id);
+        boolean stamped = reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream()
+                .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)
+                .allMatch(t -> reports.getSimpleReport().getIndication(t.getId()) == Indication.PASSED);
+        return (level == SignatureLevel.CAdES_BASELINE_T && !stamped ? SignatureLevel.CAdES_BASELINE_B : level).toString();
+    }
+
+    /** The verdicts of every signature of a file, in an order of their own since its signers have none. */
+    private static String outcome(Stream<String> verdicts) {
+        return String.join(", ", verdicts.sorted().toList());
     }
 }

@@ -13,7 +13,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 | Format | B-B | B-T | B-LT | B-LTA |
 | --- | --- | --- | --- | --- |
-| CAdES | ✅ [conformant](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — | — |
+| CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — |
 | PAdES | — | — | — | — |
 | XAdES | — | — | — | — |
 | JAdES | — | — | — | — |
@@ -28,7 +28,7 @@ Each cell links to its requirements matrix, which names what is covered and the 
 | ✅ | Conformant, as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines it: every *shall* row covered, DSS and the ETSI conformance checker validate it |
 | ⭐ | Complete: every *should* and *may* row is covered too, or left out on purpose |
 
-The signature and digest algorithms are those of [`SignatureAlgorithm`](https://docs.rs/rades/latest/rades/enum.SignatureAlgorithm.html) and [`DigestAlgorithm`](https://docs.rs/rades/latest/rades/enum.DigestAlgorithm.html). [`cades::decode`](https://docs.rs/rades/latest/rades/cades/fn.decode.html) reads the signers and attributes of a CAdES signature, without validating it.
+The signature and digest algorithms are those of [`SignatureAlgorithm`](https://docs.rs/rades/latest/rades/enum.SignatureAlgorithm.html) and [`DigestAlgorithm`](https://docs.rs/rades/latest/rades/enum.DigestAlgorithm.html). [`cades::decode`](https://docs.rs/rades/latest/rades/cades/fn.decode.html) reads the signers and attributes of a CAdES signature, in BER or DER, without validating it: rades does not decide whether a signature is valid, and a signature that decodes may still be invalid. [`time_stamp`](https://docs.rs/rades/latest/rades/time_stamp/index.html) builds RFC 3161 requests and checks their responses, without network access.
 
 ## Usage
 
@@ -40,13 +40,13 @@ rades = "0.1"
 ```rust
 use rades::cades::{self, Content, Options};
 use rades::{
-    Certificate, DigestAlgorithm, SignatureAlgorithm, SignaturePolicy, SignatureValue,
+    Certificate, DigestAlgorithm, SignatureAlgorithm, ExplicitPolicy, SignatureValue,
     SigningTime,
 };
 
 fn sign_document(document: &[u8], certificate_pem: &str, now: u64) -> Result<Vec<u8>, rades::Error> {
     let certificate = Certificate::from_pem(certificate_pem)?;
-    let options = Options::default().signature_policy(SignaturePolicy::age_v1_9());
+    let options = Options::default().signature_policy(ExplicitPolicy::age_v1_9());
     let pending = cades::sign(
         Content::Detached(document),
         &certificate,
@@ -63,7 +63,24 @@ fn sign_document(document: &[u8], certificate_pem: &str, now: u64) -> Result<Vec
 }
 ```
 
-`DataToSign` also gives its `digest` and `digest_info`, for keys that sign a precomputed hash. The signing time is a value, so the same inputs give the same signature.
+`DataToSign` also gives its `digest` and `digest_info`, for keys that sign a precomputed hash. The signing time is a value, so the same inputs give the same signature. [`cades::co_sign`](https://docs.rs/rades/latest/rades/cades/fn.co_sign.html) adds a signer to a finished signature in the same two phases, and [`cades::countersign`](https://docs.rs/rades/latest/rades/cades/fn.countersign.html) signs over the signers you pick from its signer tree, with one data to sign for each.
+
+To raise a signer to B-T, send the request of [`cades::signature_time_stamp_request`](https://docs.rs/rades/latest/rades/cades/fn.signature_time_stamp_request.html) to your TSA, check its response, and give the token to [`cades::add_signature_time_stamp`](https://docs.rs/rades/latest/rades/cades/fn.add_signature_time_stamp.html).
+
+```rust
+use rades::cades::{self, SignerPath};
+use rades::DigestAlgorithm;
+
+fn time_stamp(signature: &[u8], rng: &mut impl rand_core::CryptoRng) -> Result<Vec<u8>, rades::Error> {
+    let signer = SignerPath::signer(0);
+    let request = cades::signature_time_stamp_request(signature, &signer, DigestAlgorithm::Sha256, None, rng)?;
+    let response = post_to_your_tsa(request.as_bytes());
+    let token = request.check(&response)?;
+    cades::add_signature_time_stamp(signature, &signer, &token)
+}
+```
+
+The HTTP call is yours: rades has no network code, and `check` does not verify the token's signature or the TSA's chain.
 
 ## Platforms
 

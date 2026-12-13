@@ -1,69 +1,151 @@
 //! CMS structures as found in a signature to decode, where RFC 5652 allows more than rades writes.
 
 use der::asn1::{Any, ObjectIdentifier, OctetString};
-use der::{
-    Choice, Decode, DecodeValue, Encode, EncodeValue, FixedTag, Header, Length, Reader, Sequence,
-    Tag, Writer,
-};
+use der::{Choice, Sequence};
 use x509_cert::attr::Attribute;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
-use super::{EncapsulatedContentInfo, IssuerAndSerialNumber, IssuerSerial};
+use super::{IssuerAndSerialNumber, IssuerSerial};
+use crate::ber::{self, Element};
 
-/// A `SET OF` kept in encoding order and without DER's ordering check.
-pub(crate) struct Set<T>(pub(crate) Vec<T>);
+pub(crate) const SEQUENCE: u8 = 0x30;
+pub(crate) const SET: u8 = 0x31;
+pub(crate) const CONTEXT_0: u8 = 0xa0;
+pub(crate) const CONTEXT_1: u8 = 0xa1;
+pub(crate) const CONTEXT_2: u8 = 0xa2;
 
-impl<'a, T: Decode<'a, Error = der::Error>> DecodeValue<'a> for Set<T> {
-    type Error = der::Error;
+/// `ContentInfo`, its content not yet read.
+pub(crate) struct ContentInfo<'a> {
+    pub(crate) content_type: ObjectIdentifier,
+    pub(crate) content: Element<'a>,
+}
 
-    fn decode_value<R: Reader<'a>>(reader: &mut R, _header: Header) -> der::Result<Self> {
-        let mut elements = Vec::new();
-        while !reader.is_finished() {
-            elements.push(T::decode(reader)?);
+impl<'a> ContentInfo<'a> {
+    pub(crate) fn from_ber(ber: &'a [u8]) -> ber::Result<Self> {
+        let mut fields = Element::from_ber(ber)?.children(SEQUENCE)?;
+        let content_type = fields.read()?.decode()?;
+        let content = explicit(fields.read()?, CONTEXT_0)?;
+        fields.finish()?;
+        Ok(Self {
+            content_type,
+            content,
+        })
+    }
+}
+
+/// `SignedData` without its CRLs, the certificates as received.
+pub(crate) struct SignedData<'a> {
+    pub(crate) digest_algorithms: Vec<AlgorithmIdentifierOwned>,
+    pub(crate) content_type: ObjectIdentifier,
+    pub(crate) content: Option<Vec<u8>>,
+    pub(crate) certificates: Vec<Element<'a>>,
+    pub(crate) signer_infos: Vec<SignerInfo<'a>>,
+}
+
+impl<'a> SignedData<'a> {
+    pub(crate) fn from_element(element: Element<'a>) -> ber::Result<Self> {
+        let mut fields = element.children(SEQUENCE)?;
+        fields.read()?.decode::<u8>()?;
+        let digest_algorithms = fields
+            .read()?
+            .children(SET)?
+            .map(|algorithm| algorithm?.decode())
+            .collect::<ber::Result<_>>()?;
+        let mut encap_content_info = fields.read()?.children(SEQUENCE)?;
+        let content_type = encap_content_info.read()?.decode()?;
+        let content = encap_content_info
+            .read_if(CONTEXT_0)?
+            .map(|content| explicit(content, CONTEXT_0)?.octets())
+            .transpose()?;
+        encap_content_info.finish()?;
+        let certificates = fields
+            .read_if(CONTEXT_0)?
+            .map_or_else(|| Ok(Vec::new()), |set| set.children(CONTEXT_0)?.collect())?;
+        if let Some(crls) = fields.read_if(CONTEXT_1)? {
+            crls.children(CONTEXT_1)?
+                .try_for_each(|crl| crl.map(drop))?;
         }
-        Ok(Self(elements))
+        let signer_infos = fields
+            .read()?
+            .children(SET)?
+            .map(|info| SignerInfo::from_element(info?))
+            .collect::<ber::Result<_>>()?;
+        fields.finish()?;
+        Ok(Self {
+            digest_algorithms,
+            content_type,
+            content,
+            certificates,
+            signer_infos,
+        })
     }
 }
 
-impl<T: Encode> EncodeValue for Set<T> {
-    fn value_len(&self) -> der::Result<Length> {
-        self.0
-            .iter()
-            .try_fold(Length::ZERO, |len, e| len + e.encoded_len()?)
-    }
-
-    fn encode_value(&self, writer: &mut impl Writer) -> der::Result<()> {
-        self.0.iter().try_for_each(|e| e.encode(writer))
-    }
-}
-
-impl<T> FixedTag for Set<T> {
-    const TAG: Tag = Tag::Set;
-}
-
-#[derive(Sequence)]
-pub(crate) struct SignedData {
-    pub(crate) version: u8,
-    pub(crate) digest_algorithms: Set<AlgorithmIdentifierOwned>,
-    pub(crate) encap_content_info: EncapsulatedContentInfo,
-    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
-    pub(crate) certificates: Option<Set<Any>>,
-    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", optional = "true")]
-    pub(crate) crls: Option<Set<Any>>,
-    pub(crate) signer_infos: Set<SignerInfo>,
-}
-
-#[derive(Sequence)]
-pub(crate) struct SignerInfo {
-    pub(crate) version: u8,
+/// `SignerInfo`, the signed attributes in DER and the unsigned ones as received.
+pub(crate) struct SignerInfo<'a> {
     pub(crate) sid: SignerIdentifier,
     pub(crate) digest_algorithm: AlgorithmIdentifierOwned,
-    #[asn1(context_specific = "0", tag_mode = "IMPLICIT", optional = "true")]
-    pub(crate) signed_attrs: Option<Set<Attribute>>,
+    pub(crate) signed_attrs: Vec<Attribute>,
     pub(crate) signature_algorithm: AlgorithmIdentifierOwned,
-    pub(crate) signature: OctetString,
-    #[asn1(context_specific = "1", tag_mode = "IMPLICIT", optional = "true")]
-    pub(crate) unsigned_attrs: Option<Set<Attribute>>,
+    pub(crate) signature: Vec<u8>,
+    pub(crate) unsigned_attrs: Vec<UnsignedAttribute<'a>>,
+}
+
+impl<'a> SignerInfo<'a> {
+    pub(crate) fn from_element(element: Element<'a>) -> ber::Result<Self> {
+        let mut fields = element.children(SEQUENCE)?;
+        fields.read()?.decode::<u8>()?;
+        let info = Self {
+            sid: fields.read()?.decode()?,
+            digest_algorithm: fields.read()?.decode()?,
+            signed_attrs: fields.read_if(CONTEXT_0)?.map_or_else(
+                || Ok(Vec::new()),
+                |set| {
+                    set.children(CONTEXT_0)?
+                        .map(|attribute| attribute?.decode())
+                        .collect::<ber::Result<_>>()
+                },
+            )?,
+            signature_algorithm: fields.read()?.decode()?,
+            signature: fields.read()?.octets()?,
+            unsigned_attrs: fields.read_if(CONTEXT_1)?.map_or_else(
+                || Ok(Vec::new()),
+                |set| {
+                    set.children(CONTEXT_1)?
+                        .map(|attribute| UnsignedAttribute::from_element(attribute?))
+                        .collect::<ber::Result<_>>()
+                },
+            )?,
+        };
+        fields.finish()?;
+        Ok(info)
+    }
+}
+
+/// An attribute no signature covers; an archive time stamp hashes its values as received.
+pub(crate) struct UnsignedAttribute<'a> {
+    pub(crate) oid: ObjectIdentifier,
+    pub(crate) values: Vec<Element<'a>>,
+}
+
+impl<'a> UnsignedAttribute<'a> {
+    pub(crate) fn from_element(element: Element<'a>) -> ber::Result<Self> {
+        let mut fields = element.children(SEQUENCE)?;
+        let attribute = Self {
+            oid: fields.read()?.decode()?,
+            values: fields.read()?.children(SET)?.collect::<ber::Result<_>>()?,
+        };
+        fields.finish()?;
+        Ok(attribute)
+    }
+}
+
+/// The only element of an `EXPLICIT` tag.
+pub(crate) fn explicit(element: Element<'_>, tag: u8) -> ber::Result<Element<'_>> {
+    let mut contents = element.children(tag)?;
+    let inner = contents.read()?;
+    contents.finish()?;
+    Ok(inner)
 }
 
 #[derive(Choice)]

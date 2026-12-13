@@ -1,22 +1,29 @@
 //! AdES signature formats from the ETSI standards, with the signing key kept outside the crate.
 
 mod algorithm;
+mod ber;
 pub mod cades;
 mod certificate;
 mod cms;
+mod commitment;
 mod ecdsa;
 mod error;
 pub mod pkcs1;
 mod signature_policy;
+mod signer_attributes;
 mod signing;
+pub mod time_stamp;
 
 pub use der::asn1::ObjectIdentifier;
+pub use rand_core;
 
 pub use algorithm::{DigestAlgorithm, SignatureAlgorithm};
 pub use certificate::Certificate;
+pub use commitment::{CommitmentQualifier, CommitmentType, CommitmentTypeIndication};
 pub use error::Error;
 pub use signature_policy::{
-    DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm,
-    PolicyQualifier, SignaturePolicy, UserNotice,
+    DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument,
+    PolicyHashAlgorithm, PolicyQualifier, SignaturePolicy, SignaturePolicyStore, UserNotice,
 };
+pub use signer_attributes::{SignerAttributesV2, SignerLocation};
 pub use signing::{DataToSign, SignatureValue, SigningTime};

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates whatever is missing of the test PKI and the third-party CAdES B-B fixture next to this script,
-# keeping every existing key and certificate; `--fresh` deletes them all first.
+# and the responses of its TSA to the requests in ../tsa, keeping every existing key and certificate; `--fresh` deletes them all first.
 # Everything here is fictitious; no test uses a real certificate.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ SUBJECT_BASE="/O=rades test"
 
 case "${1:-}" in
   "") ;;
-  --fresh) rm -f ./*.crt ./*.key ./*.p12 ./*.p7m ./content.txt ;;
+  --fresh) rm -f ./*.crt ./*.key ./*.p12 ./*.p7m ./content.txt ../tsa/*.tsr ;;
   *) echo "usage: $0 [--fresh]" >&2; exit 2 ;;
 esac
 
@@ -25,6 +25,11 @@ ca_ext() {
 
 signer_ext() {
   printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,nonRepudiation,digitalSignature\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n'
+}
+
+tsa_ext() {
+  signer_ext
+  printf 'extendedKeyUsage=critical,timeStamping\n'
 }
 
 key() { # name genpkey-options...
@@ -70,6 +75,9 @@ issue signer-ecdsa-p521 "rades test signer ECDSA P-521" "$(signer_ext)" intermed
 key signer-ecdsa-brainpool -algorithm EC -pkeyopt ec_paramgen_curve:brainpoolP256r1
 issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer_ext)" intermediate
 
+key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa "rades test TSA" "$(tsa_ext)" intermediate
+
 signers=(signer-rsa signer-ecdsa signer-ecdsa-p384 signer-ecdsa-p521 signer-ecdsa-brainpool)
 
 cat intermediate.crt root.crt >"$work/chain.pem"
@@ -80,7 +88,7 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}"; do
+for signer in "${signers[@]}" tsa; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
@@ -90,8 +98,18 @@ done
   -in content.txt -signer signer-rsa.crt -inkey signer-rsa.key \
   -certfile "$work/chain.pem" -out cades-bb.p7m
 
-openssl cms -verify -binary -inform DER -in cades-bb.p7m -CAfile root.crt -out /dev/null 2>/dev/null ||
-  { echo "the CAdES B-B fixture does not verify" >&2; exit 1; }
+# Streaming writes indefinite lengths and one chunk every 4096 bytes; the content is `content.txt` 500 times.
+if [[ ! -e cades-bb-ber.p7m ]]; then
+  for _ in {1..500}; do cat content.txt; done >"$work/long.txt"
+  openssl cms -sign -binary -cades -md sha256 -nodetach -stream -outform DER \
+    -in "$work/long.txt" -signer signer-rsa.crt -inkey signer-rsa.key \
+    -certfile "$work/chain.pem" -out cades-bb-ber.p7m
+fi
+
+for fixture in cades-bb.p7m cades-bb-ber.p7m; do
+  openssl cms -verify -binary -inform DER -in "$fixture" -CAfile root.crt -out /dev/null 2>/dev/null ||
+    { echo "$fixture does not verify" >&2; exit 1; }
+done
 
 if [[ ! -e cades-bb-tampered.p7m ]]; then
   offset=$(LC_ALL=C grep -obUa 'rades test content' cades-bb.p7m | cut -d: -f1 | head -n1)
@@ -104,4 +122,48 @@ if openssl cms -verify -binary -inform DER -in cades-bb-tampered.p7m -CAfile roo
   exit 1
 fi
 
-echo "test PKI and CAdES B-B fixture complete"
+tsa_config() { # signing-certificate-digest clock-precision-digits
+  cat <<EOF
+[tsa]
+serial = $work/tsa-serial
+signer_digest = sha256
+default_policy = 1.2.3.4.1
+other_policies = 1.2.3.4.2
+digests = sha256, sha384, sha512
+accuracy = secs:1
+ordering = no
+tsa_name = yes
+ess_cert_id_alg = $1
+clock_precision_digits = $2
+EOF
+}
+
+stamp() { # request response signing-certificate-digest clock-precision-digits options...
+  local request=../tsa/$1.tsq response=../tsa/$2.tsr
+  tsa_config "$3" "$4" >"$work/tsa.cnf"
+  shift 4
+  [[ -e "$response" ]] || openssl ts -reply -config "$work/tsa.cnf" -section tsa -queryfile "$request" \
+    -signer tsa.crt -inkey tsa.key "$@" -out "$response" 2>/dev/null
+}
+
+openssl rand -hex 8 | tr a-f A-F >"$work/tsa-serial"
+stamp content content sha256 0
+stamp content content-v1 sha1 0
+stamp policy policy sha512 3 -chain "$work/chain.pem"
+stamp other other sha256 0
+stamp refused refused sha256 0
+
+responses=(content:content content:content-v1 policy:policy other:other)
+for request in ../tsa/bt-*.tsq; do
+  name=$(basename "$request" .tsq)
+  stamp "$name" "$name" sha256 0
+  responses+=("$name:$name")
+done
+
+for response in "${responses[@]}"; do
+  openssl ts -verify -queryfile "../tsa/${response%:*}.tsq" -in "../tsa/${response#*:}.tsr" \
+    -CAfile root.crt -untrusted intermediate.crt >/dev/null 2>&1 ||
+    { echo "time stamp ${response#*:}.tsr does not verify" >&2; exit 1; }
+done
+
+echo "test PKI, CAdES B-B fixture and time stamps complete"

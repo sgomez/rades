@@ -1,11 +1,17 @@
 //! Test PKI, test keys and golden vectors shared by the integration tests.
 #![allow(dead_code)]
 
+pub mod cms;
+pub mod tsa;
+
 use std::path::PathBuf;
 
 use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPrivateKey};
+
+const SHA256_DIGEST_INFO: &[u8] =
+    b"\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20";
 
 pub fn path(relative: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -57,6 +63,16 @@ pub fn sign_rsa_pkcs1(signer: &str, data: &DataToSign) -> SignatureValue {
         .sign(Pkcs1v15Sign::new_unprefixed(), &data.digest_info().unwrap())
         .unwrap();
     SignatureValue::new(value)
+}
+
+/// The RSA PKCS#1 v1.5 signature value of `signer-rsa` over the SHA-256 of any bytes.
+pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
+    use sha2::Digest as _;
+    let pem = std::fs::read_to_string(path("pki/signer-rsa.key")).unwrap();
+    let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
+    let digest_info = [SHA256_DIGEST_INFO, &sha2::Sha256::digest(bytes)].concat();
+    key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info)
+        .unwrap()
 }
 
 /// A DER `ECDSA-Sig-Value` on the curve of the signer's key, with an RFC 6979 nonce.
@@ -112,4 +128,160 @@ pub fn assert_golden(relative: &str, bytes: &[u8]) {
         read(relative) == bytes,
         "{relative} differs from the golden vector; RADES_BLESS=1 rewrites it"
     );
+}
+
+/// Splits the first DER TLV into its header, its value and what follows.
+const END: [u8; 2] = [0, 0];
+
+pub fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    let (header, len) = match der[1] {
+        short if short < 0x80 => (2, usize::from(short)),
+        long => {
+            let end = 2 + usize::from(long & 0x7f);
+            let len = der[2..end]
+                .iter()
+                .fold(0, |len, b| len << 8 | usize::from(*b));
+            (end, len)
+        }
+    };
+    (
+        &der[..header],
+        &der[header..header + len],
+        &der[header + len..],
+    )
+}
+
+/// Re-encodes `der` with indefinite lengths at every level, except within a TLV in `kept`.
+pub fn indefinite(der: &[u8], kept: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = der;
+    while !rest.is_empty() {
+        let (header, value, tail) = split(rest);
+        let whole = &rest[..rest.len() - tail.len()];
+        if header[0] & 0x20 == 0 || kept.iter().any(|k| k == whole) {
+            out.extend(whole);
+        } else {
+            out.extend([header[0], 0x80]);
+            out.extend(indefinite(value, kept));
+            out.extend(END);
+        }
+        rest = tail;
+    }
+    out
+}
+
+pub fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
+        out.extend(&rest[..at]);
+        out.extend(to);
+        rest = &rest[at + from.len()..];
+    }
+    assert!(!out.is_empty(), "nothing to replace");
+    out.extend(rest);
+    out
+}
+
+/// The certificates of the test PKI, in DER.
+pub fn certificates() -> Vec<Vec<u8>> {
+    std::fs::read_dir(path("pki"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter_map(|file| Some(certificate_der(file.strip_suffix(".crt")?)))
+        .collect()
+}
+
+/// A DER element.
+pub fn der_tlv(tag: u8, value: &[u8]) -> Vec<u8> {
+    use der::Encode;
+    let mut out = vec![tag];
+    out.extend(
+        der::Length::try_from(value.len())
+            .unwrap()
+            .to_der()
+            .unwrap(),
+    );
+    out.extend(value);
+    out
+}
+
+/// `der` with each element equal to `from`, of which there is at least one, changed to `to`.
+pub fn substitute(der: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    fn walk(der: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut rest = der;
+        while !rest.is_empty() {
+            let (header, value, tail) = split(rest);
+            let whole = &rest[..rest.len() - tail.len()];
+            if whole == from {
+                out.extend(to);
+            } else if header[0] & 0x20 == 0 {
+                out.extend(whole);
+            } else {
+                out.extend(der_tlv(header[0], &walk(value, from, to)));
+            }
+            rest = tail;
+        }
+        out
+    }
+    let out = walk(der, from, to);
+    assert!(out != der, "nothing to substitute");
+    out
+}
+
+/// A generator that always gives the same byte.
+pub struct FixedRng(pub u8);
+
+impl rades::rand_core::TryRng for FixedRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok(u32::from_ne_bytes([self.0; 4]))
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        Ok(u64::from_ne_bytes([self.0; 8]))
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        dst.fill(self.0);
+        Ok(())
+    }
+}
+
+impl rades::rand_core::TryCryptoRng for FixedRng {}
+
+/// The policy `policy.tsq` asks for; the test TSA's default is `1.2.3.4.1`.
+pub const TSA_POLICY: rades::ObjectIdentifier = rades::ObjectIdentifier::new_unwrap("1.2.3.4.2");
+
+/// The request of `tests/tsa/<name>.tsq`, over `tests/cades/content.txt`, or `tests/dss/hello.txt` for `other`.
+pub fn time_stamp_request(name: &str) -> rades::time_stamp::TimeStampRequest {
+    use sha2::Digest as _;
+    let content = read("cades/content.txt");
+    let (algorithm, digest, policy) = match name {
+        "content" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(&content).to_vec(),
+            None,
+        ),
+        "policy" => (
+            DigestAlgorithm::Sha512,
+            sha2::Sha512::digest(&content).to_vec(),
+            Some(TSA_POLICY),
+        ),
+        "other" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(read("dss/hello.txt")).to_vec(),
+            None,
+        ),
+        "refused" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(&content).to_vec(),
+            Some(rades::ObjectIdentifier::new_unwrap("1.2.3.4.9")),
+        ),
+        _ => panic!("no request {name}"),
+    };
+    rades::time_stamp::TimeStampRequest::new(algorithm, &digest, policy, &mut FixedRng(0x91))
+        .unwrap()
 }

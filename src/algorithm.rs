@@ -56,6 +56,19 @@ impl DigestAlgorithm {
         }
     }
 
+    /// Fails if `digest` is not as long as the algorithm's output.
+    pub(crate) fn check_length(self, digest: &[u8]) -> Result<(), Error> {
+        if digest.len() == self.output_len() {
+            Ok(())
+        } else {
+            Err(Error::DigestLength {
+                algorithm: self,
+                expected: self.output_len(),
+                actual: digest.len(),
+            })
+        }
+    }
+
     pub(crate) fn oid(self) -> ObjectIdentifier {
         ObjectIdentifier::new_unwrap(match self {
             Self::Sha256 => "2.16.840.1.101.3.4.2.1",

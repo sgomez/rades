@@ -11,6 +11,8 @@ use sha2::Digest;
 const GOLDEN_SIGNING_TIME: u64 = 1_792_584_000;
 /// 2026-10-21T11:50:37Z, when AutoFirma made its fixtures.
 const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
+/// 2026-10-21T18:00:31Z, when it made those with the AGE policy.
+const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
 fn oid(text: &str) -> ObjectIdentifier {
     ObjectIdentifier::new_unwrap(text)
@@ -80,27 +82,44 @@ fn assert_signing_certificate_v2(signer: &Signer, name: &str) {
 #[test]
 fn every_golden_vector_decodes_to_its_inputs() {
     let manifest = String::from_utf8(common::read("cades/manifest.tsv")).unwrap();
-    let content = common::read("cades/content.txt");
+    let golden = (common::read("cades/content.txt"), GOLDEN_SIGNING_TIME);
+    let autofirma = (common::read("pki/content.txt"), AUTOFIRMA_AGE_SIGNING_TIME);
     for row in manifest.lines().filter(|l| !l.starts_with('#')) {
         let columns: Vec<&str> = row.split('\t').collect();
         let decoded = cades::decode(&common::read(&format!("cades/{}", columns[0])))
             .unwrap_or_else(|e| panic!("{}: {e}", columns[0]));
-        let [signer] = decoded.signers() else {
-            panic!("{}: one signer expected", columns[0])
-        };
         if columns[0].contains("-tampered") {
             continue;
         }
+        let co_signed = columns[0].contains("cosign");
+        assert_eq!(decoded.signers().len() > 1, co_signed, "{}", columns[0]);
+        if co_signed || columns[0].contains("countersign") || columns[0].starts_with("bt-") {
+            // `cades_co_sign`, `cades_countersign` and `cades_bt` check what each signer carries
+            continue;
+        }
+        let [signer] = decoded.signers() else {
+            panic!("{}: one signer expected", columns[0])
+        };
+        let (content, signing_time) = if columns[0].starts_with("autofirma-") {
+            &autofirma
+        } else {
+            &golden
+        };
         let attached = columns.get(3).is_none();
         assert_eq!(decoded.content(), attached.then_some(content.as_slice()));
         let name = signer_named(signer);
-        assert_signer(signer, &name, &content, GOLDEN_SIGNING_TIME);
+        assert_signer(signer, &name, content, *signing_time);
         if columns[2].starts_with("CAdES") {
             assert_signing_certificate_v2(signer, &name);
         } else {
             assert_eq!(signer.signing_certificate(), None, "{}", columns[0]);
         }
-        assert_eq!(signer.unsigned_attributes(), []);
+        assert_eq!(
+            signer.unsigned_attributes().len(),
+            usize::from(columns[0].contains("-store")),
+            "{}",
+            columns[0]
+        );
     }
 }
 
@@ -187,7 +206,7 @@ fn an_autofirma_co_signature_decodes_to_both_signers_in_order() {
 }
 
 #[test]
-fn an_autofirma_countersignature_stays_an_unsigned_attribute() {
+fn an_autofirma_countersignature_hangs_from_the_signer_it_covers() {
     let decoded = decode_autofirma("countersign-ecdsa-by-rsa.p7s");
     let [signer] = decoded.signers() else {
         panic!("one signer expected")
@@ -198,4 +217,20 @@ fn an_autofirma_countersignature_stays_an_unsigned_attribute() {
     };
     assert_eq!(countersignature.oid(), oid("1.2.840.113549.1.9.6"));
     assert_eq!(countersignature.values().len(), 1);
+
+    let [countersigner] = signer.countersignatures() else {
+        panic!("one countersignature expected")
+    };
+    assert_signer(
+        countersigner,
+        "signer-rsa",
+        signer.signature_value(),
+        AUTOFIRMA_SIGNING_TIME,
+    );
+    assert_signing_certificate_v2(countersigner, "signer-rsa");
+    assert_eq!(
+        countersigner.certificate(),
+        Some(&common::certificate("signer-rsa"))
+    );
+    assert_eq!(countersigner.countersignatures(), []);
 }

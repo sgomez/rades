@@ -35,19 +35,23 @@ A-06 covers P-256, P-384 and P-521 here; brainpool and FRP256v1 come with M13, w
 
 What the Spanish sites ask for: the AGE policy, commitment types, roles and place.
 
-B-05, B-06, B-07, B-08, B-09, F-07, F-52
+B-08, B-09
 
-B-08 and F-52 (CAdES part) are done: rFirma can move CAdES `sign` under the AGE policy, without a time stamp, to rades. The rest of CAdES waits for M3 and M4. F-52 is rechecked for PAdES in M8 and XAdES in M11.
+Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too and wait in M6 for the other formats; F-52 waits in M8.
 
 ### M3. Time stamps and B-T
 
 The RFC 3161 client, shared by every format from here on.
 
-B-11, B-12, B-13, F-04, O-11
+B-12, F-04
+
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 waits in M9 for the other formats, and B-13 in M13.
 
 ### M4. CAdES co-signatures and countersignatures
 
 O-02, O-07
+
+Both are done.
 
 ### M5. ASiC with CAdES
 
@@ -59,9 +63,9 @@ F-40 covers B-B and B-T here; B-LT and B-LTA come with M14 and M15.
 
 ### M6. JAdES
 
-JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248).
+JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
 
-B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
+B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
 
 ### M7. PDF engine and invisible PAdES B-B
 
@@ -73,11 +77,13 @@ B-23, B-24, F-19, F-25, O-05, O-17, O-19, O-20, C-07, C-08
 
 The appearance, DocMDP, encrypted PDFs and the checks before co-signing. rFirma can move PAdES here, once M9 is done for the sites that ask for a time stamp.
 
-O-16, O-18, O-21, O-22, O-24, B-28, F-26
+O-16, O-18, O-21, O-22, O-24, B-28, F-26, F-52
+
+F-52 is done for CAdES; it is rechecked here for PAdES and in M11 for XAdES.
 
 ### M9. PAdES B-T
 
-F-20, F-21, F-28, B-26
+F-20, F-21, F-28, B-26, O-11
 
 ### M10. XML engine
 
@@ -101,7 +107,7 @@ F-50, F-41, F-42
 
 Validating at the current time without long-term material: what rFirma needs to show a document's signatures. **With M13, rFirma no longer needs the Java bridge for signing or reading signatures.**
 
-V-01, V-02, V-05, V-06, V-07, V-08, V-16, V-28, B-17, B-18, A-03
+V-01, V-02, V-05, V-06, V-07, V-08, V-16, V-28, B-13, B-17, B-18, A-03
 
 ### M14. Revocation and B-LT
 
@@ -131,7 +137,7 @@ V-19, V-20, V-21, V-22, V-23, V-24, V-25, V-26, V-27
 
 Validating and augmenting what is already out there: TS 101 733/903, PAdES Basic, TS 103 17x (must validate until 2028-02-23), the extended and deprecated forms, and long-term FacturaE (XAdES-X-L).
 
-L-01, L-02, L-03, L-04, L-05, L-06, L-07, L-08, F-08, F-18, F-37, F-51, A-08, C-02, C-04
+L-01, L-02, L-03, L-04, L-05, L-06, L-07, L-08, F-07, F-08, F-18, F-37, F-51, A-08, C-02, C-04
 
 ### M19. Post-quantum and newer algorithms
 

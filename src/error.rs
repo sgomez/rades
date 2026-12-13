@@ -2,9 +2,10 @@
 
 use std::fmt;
 
+use crate::time_stamp::TimeStampError;
 use crate::{DigestAlgorithm, PolicyHashAlgorithm, SignatureAlgorithm};
 
-/// Why rades could not produce a signature.
+/// Why rades could not produce or read a signature or a time stamp.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -75,15 +76,72 @@ pub enum Error {
         /// Text length in characters.
         actual: usize,
     },
+    /// A `signer-location` has no country, locality or postal address.
+    EmptySignerLocation,
+    /// A postal address does not have one to six lines.
+    PostalAddressLines {
+        /// Lines given.
+        actual: usize,
+    },
+    /// A text of `signer-location` or `signer-attributes-v2` is empty.
+    EmptyText {
+        /// What the text is, such as `country`.
+        field: &'static str,
+    },
+    /// A `signer-attributes-v2` claims no role.
+    NoClaimedRoles,
+    /// The signature, or a level of its signer tree, has no signer at that position.
+    SignerNotFound {
+        /// The position the caller gave.
+        signer: usize,
+        /// Signers at that level.
+        signers: usize,
+    },
+    /// Countersigning needs at least one target.
+    NoCountersignatureTarget,
+    /// The same signer is a target twice.
+    RepeatedCountersignatureTarget,
+    /// The new countersignature would nest deeper than rades decodes.
+    CountersignatureTooDeep,
+    /// The attribute describes the content, which a countersignature does not sign.
+    NotInCountersignature {
+        /// The attribute the options ask for.
+        attribute: &'static str,
+    },
+    /// The signer has no explicit signature policy, or its hash is a zero hash.
+    UnknownPolicyHash,
+    /// The signer already has a `signature-policy-store`.
+    SignaturePolicyStorePresent,
+    /// The digest of a policy document is not the hash the signer's policy carries.
+    PolicyDocumentMismatch,
+    /// The signature is detached and its content was not given.
+    MissingContent,
+    /// The content is not the one an existing signer signed.
+    ContentMismatch,
+    /// The content time stamp is not over the content being signed, or over a digest rades does
+    /// not compute and so cannot compare.
+    ContentTimeStampMismatch,
+    /// The content time stamp is over another algorithm than the digest given as content.
+    ContentTimeStampNeedsContent {
+        /// The algorithm of the time stamp's imprint.
+        stamp: String,
+        /// The algorithm of the digest given.
+        given: DigestAlgorithm,
+    },
+    /// The signature has an archive time stamp, which a change could break.
+    ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.
     MalformedSignature(String),
     /// A decoded signature uses a broken digest algorithm.
     RejectedDigestAlgorithm(String),
+    /// A time stamp cannot be used.
+    TimeStamp(TimeStampError),
     /// A DER structure could not be encoded.
     Encoding(String),
 }
 
 impl fmt::Display for Error {
+    #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidCertificate(reason) => write!(f, "invalid certificate: {reason}"),
@@ -138,8 +196,54 @@ impl fmt::Display for Error {
                 f,
                 "policy notice text is {actual} characters long, expected 1 to 200"
             ),
+            Self::EmptySignerLocation => {
+                f.write_str("signer location needs a country, a locality or a postal address")
+            }
+            Self::PostalAddressLines { actual } => {
+                write!(f, "postal address has {actual} lines, expected 1 to 6")
+            }
+            Self::EmptyText { field } => write!(f, "{field} is empty"),
+            Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
+            Self::SignerNotFound { signer, signers } => {
+                write!(f, "no signer at position {signer}, there are {signers}")
+            }
+            Self::NoCountersignatureTarget => f.write_str("no signer to countersign"),
+            Self::RepeatedCountersignatureTarget => {
+                f.write_str("the same signer is countersigned twice")
+            }
+            Self::CountersignatureTooDeep => {
+                f.write_str("countersignature would be nested too deep to decode")
+            }
+            Self::NotInCountersignature { attribute } => {
+                write!(f, "a countersignature cannot carry {attribute}")
+            }
+            Self::UnknownPolicyHash => {
+                f.write_str("signer has no explicit signature policy with a known hash")
+            }
+            Self::SignaturePolicyStorePresent => {
+                f.write_str("signer already has a signature policy store")
+            }
+            Self::PolicyDocumentMismatch => {
+                f.write_str("policy document does not match the hash of the signer's policy")
+            }
+            Self::MissingContent => {
+                f.write_str("signature is detached, its content or a digest of it is needed")
+            }
+            Self::ContentMismatch => {
+                f.write_str("content does not match the message digest of an existing signer")
+            }
+            Self::ContentTimeStampMismatch => {
+                f.write_str("content time stamp is not over the content")
+            }
+            Self::ContentTimeStampNeedsContent { stamp, given } => write!(
+                f,
+                "the content time stamp is over {stamp}, so the content is needed: a digest of it \
+                 was given with {given}"
+            ),
+            Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
+            Self::TimeStamp(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
         }
     }
@@ -150,5 +254,11 @@ impl std::error::Error for Error {}
 impl From<der::Error> for Error {
     fn from(error: der::Error) -> Self {
         Self::Encoding(error.to_string())
+    }
+}
+
+impl From<TimeStampError> for Error {
+    fn from(error: TimeStampError) -> Self {
+        Self::TimeStamp(error)
     }
 }

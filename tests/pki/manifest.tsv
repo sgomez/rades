@@ -1,3 +1,5 @@
+#autofirma-skip cades-bb-ber.p7m AutoFirma 1.8.2 fails to cast chunked content
 # Signatures DSS validates with `just oracles`: file, indication, level.
 cades-bb.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 cades-bb-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+cades-bb-ber.p7m	TOTAL_PASSED	CAdES-BASELINE-B
