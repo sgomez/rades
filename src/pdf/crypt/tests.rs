@@ -23,7 +23,7 @@ fn note(bytes: &[u8]) -> Object {
 
 #[test]
 fn the_contents_of_an_annotation_are_decrypted() {
-    for name in ["rc4-40", "rc4-128", "aes-128"] {
+    for name in ["rc4-40", "rc4-128", "aes-128", "aes-256"] {
         let expected = Object::Str(b"An ordinary note".to_vec());
         assert_eq!(note(&fixture(name)), expected, "{name}");
     }

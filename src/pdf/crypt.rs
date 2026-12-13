@@ -1,7 +1,8 @@
-//! Reading what the standard security handler encrypts (ISO 32000-1, section 7.6).
+//! Reading what the standard security handler encrypts (ISO 32000-1 and 32000-2, section 7.6).
 
 mod key;
 mod legacy;
+mod revision6;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +27,7 @@ enum Method {
     Identity,
     Rc4,
     Aes128,
+    Aes256,
 }
 
 /// How an encrypted PDF is read. It holds the key, so it has no `Debug`.
@@ -57,7 +59,7 @@ impl Crypt {
             Some(_) => return Err(PdfError::InvalidEntry("/Encrypt")),
         };
         let (handler, [strings, streams]) = Handler::read(reader, &dict, trailer)?;
-        let key = handler.key(password.unwrap_or_default());
+        let key = handler.key(password.unwrap_or_default())?;
         let key = key.ok_or(match password {
             None => PdfError::PasswordNeeded,
             Some(_) => PdfError::WrongPassword,
@@ -110,7 +112,10 @@ fn damaged(id: Id) -> PdfError {
 
 impl Cipher {
     fn new(method: Method, key: &[u8], id: Id) -> Self {
-        let key = legacy::object_key(key, id, method == Method::Aes128);
+        let key = match method {
+            Method::Aes256 => key.to_vec(),
+            _ => legacy::object_key(key, id, method == Method::Aes128),
+        };
         Self { method, key }
     }
 
@@ -122,12 +127,15 @@ impl Cipher {
         match self.method {
             Method::Identity => Some(data.to_vec()),
             Method::Rc4 => Some(legacy::rc4(&self.key, data)),
-            Method::Aes128 => {
-                let (iv, data) = data.split_at_checked(IV_LEN)?;
-                let cipher = cbc::Decryptor::<aes::Aes128>::new_from_slices(&self.key, iv);
-                cipher.ok()?.decrypt_padded_vec::<Pkcs7>(data).ok()
-            }
+            Method::Aes128 => self.decrypt_cbc::<cbc::Decryptor<aes::Aes128>>(data),
+            Method::Aes256 => self.decrypt_cbc::<cbc::Decryptor<aes::Aes256>>(data),
         }
+    }
+
+    fn decrypt_cbc<C: KeyIvInit + BlockModeDecrypt>(&self, data: &[u8]) -> Option<Vec<u8>> {
+        let (iv, data) = data.split_at_checked(IV_LEN)?;
+        let cipher = C::new_from_slices(&self.key, iv).ok()?;
+        cipher.decrypt_padded_vec::<Pkcs7>(data).ok()
     }
 }
 

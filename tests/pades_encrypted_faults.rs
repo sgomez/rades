@@ -35,8 +35,10 @@ fn an_unsupported_encryption_is_refused_by_name() {
         ("rc4-128", "/V 2", "", "/V 0"),
         ("rc4-128", "/V 2", "/V 3", "/V 3"),
         ("rc4-128", "/R 3", "/R 2", "/V 2 with /R 2"),
-        ("aes-128", "/V 4\n/R 4", "/V 5\n/R 5", "/V 5 with /R 5"),
-        ("aes-128", "/V 4\n/R 4", "/V 5\n/R 6", "/V 5 with /R 6"),
+        ("aes-256", "/R 6", "/R 5", "/V 5 with /R 5"),
+        ("aes-256", "/V 5", "/V 4", "/V 4 with /R 6"),
+        ("aes-256", "/AESV3", "/AESV2", "crypt filter method AESV2"),
+        ("aes-256", "/AESV3", "/V2", "crypt filter method V2"),
         ("aes-128", "/AESV2", "/AESV3", "crypt filter method AESV3"),
         ("aes-128", "/AESV2", "/None", "crypt filter method None"),
         ("aes-128", "/CFM /AESV2", "", "crypt filter method None"),
@@ -140,6 +142,53 @@ fn each_fault_of_the_encryption_dictionary_has_its_error() {
 }
 
 #[test]
+fn each_fault_of_revision_6_has_its_error() {
+    let cut = format!("<{}>", "00".repeat(47));
+    for (entry, short) in [
+        ("/O", &*cut),
+        ("/U", &cut),
+        ("/OE", "<00>"),
+        ("/UE", "<00>"),
+        ("/Perms", "<00>"),
+    ] {
+        let encrypted = Encrypted::new("aes-256");
+        let from = format!("{entry} <");
+        let missing = encrypted.with_entry(&from, "/X <");
+        assert_eq!(error(&missing), Some(PdfError::MissingEntry(entry)));
+        let invalid = encrypted.with_entry(&from, &format!("{entry} {short} /X <"));
+        assert_eq!(error(&invalid), Some(PdfError::InvalidEntry(entry)));
+    }
+}
+
+#[test]
+fn permissions_that_perms_does_not_repeat_are_an_error() {
+    let encrypted = Encrypted::new("aes-256");
+    for (from, to) in [
+        ("/P -4", "/P -8"),
+        ("/Perms <", "/Perms <00000000000000000000000000000000> /X <"),
+    ] {
+        let expected = Some(PdfError::InvalidEntry("/Perms"));
+        assert_eq!(error(&encrypted.with_entry(from, to)), expected, "{to}");
+    }
+}
+
+#[test]
+fn hashes_padded_with_zeros_open_with_either_password() {
+    let zeros = "00".repeat(79);
+    let encrypted = Encrypted::new("aes-256");
+    let mut padded = encrypted.dictionary.clone();
+    for next in [">\n/UE", ">\n/OE"] {
+        assert_eq!(padded.matches(next).count(), 1);
+        padded = padded.replace(next, &format!("{zeros}{next}"));
+    }
+    let padded = encrypted.with_objects(&[(23, &padded)]);
+    for password in ["user", "owner"] {
+        let opened = Document::open_with_password(&padded, password);
+        assert_eq!(opened.err(), None, "{password}");
+    }
+}
+
+#[test]
 fn harmless_departures_open() {
     for (file, from, to) in [
         ("rc4-128", "/P -4", "/P 4294967292"),
@@ -147,6 +196,9 @@ fn harmless_departures_open() {
         ("v4-rc4-64", "/Length 8", "/Length 64"),
         ("rc4-40", "/Length 40", "/Length 128"),
         ("aes-128", "/AESV2\n/Length 128", "/AESV2"),
+        ("aes-256", "/AESV3\n/Length 256", "/AESV3\n/Length 32"),
+        ("aes-256", "/R 6\n/Length 256", "/R 6"),
+        ("aes-256", "/P -4", "/P 4294967292"),
     ] {
         let bytes = Encrypted::new(file).with_entry(from, to);
         assert_eq!(error(&bytes), None, "{from} {to}");
@@ -205,27 +257,20 @@ fn damaged_container(file: &str) -> Vec<u8> {
 
 #[test]
 fn what_cannot_be_decrypted_is_an_error() {
-    let encrypted = Encrypted::new("aes-128");
-    for text in [
-        "<00>",
-        &format!("<{}>", "00".repeat(16)),
-        &format!("<{}>", "00".repeat(40)),
-    ] {
-        let field = format!("<< /FT /Sig /T {text} >>");
-        let expected = Some(PdfError::DamagedEncryption { object: 17 });
-        assert_eq!(
-            error(&encrypted.with_objects(&[(17, &field)])),
-            expected,
-            "{text}"
+    for file in ["aes-128", "aes-256"] {
+        let encrypted = Encrypted::new(file);
+        for length in [1, 16, 40] {
+            let field = format!("<< /FT /Sig /T <{}> >>", "00".repeat(length));
+            let expected = Some(PdfError::DamagedEncryption { object: 17 });
+            let bytes = encrypted.with_objects(&[(17, &field)]);
+            assert_eq!(error(&bytes), expected, "{file} {length}");
+        }
+        let damaged = error(&damaged_container(file));
+        assert!(
+            matches!(damaged, Some(PdfError::DamagedEncryption { .. })),
+            "{file} {damaged:?}"
         );
     }
-
-    let bytes = damaged_container("aes-128");
-    let damaged = error(&bytes);
-    assert!(
-        matches!(damaged, Some(PdfError::DamagedEncryption { .. })),
-        "{damaged:?}"
-    );
 }
 
 #[test]

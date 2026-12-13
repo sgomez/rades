@@ -44,6 +44,7 @@ fn change() -> impl Strategy<Value = Change> {
         "/Type /ObjStm",
         "/V 2",
         "/R 3",
+        "/R 6",
         "/Length 5",
         "/Identity",
         "/Crypt",

@@ -23,6 +23,8 @@ Each cell links to its requirements matrix, which names what is covered and the 
 
 PAdES B-B and B-T are for invisible signatures. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature. Visible signatures and encrypted PDFs are the next step.
 
+Encrypted PDFs open with the password of their user or of their owner, except those of revision 5 and those encrypted for certificates. rades does not apply SASLprep to passwords, so one with `ª`, `º` or other characters that it changes may not open a PDF encrypted with AES-256.
+
 | Mark | Meaning |
 | --- | --- |
 | — | Not started |

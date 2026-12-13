@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `pades::Document` opens PDFs encrypted with RC4 or AES-128 (revisions 2 to 4 of the standard security handler): `open` tries the empty password, `open_with_password` takes that of the user or of the owner, and `is_encrypted` tells them apart. Signing them is still refused.
+- `pades::Document` opens PDFs encrypted with RC4, AES-128 or AES-256 (revisions 2, 3, 4 and 6 of the standard security handler): `open` tries the empty password, `open_with_password` takes that of the user or of the owner, and `is_encrypted` tells them apart. A password that SASLprep would change, such as one with `ª` or `º`, may not open a file of revision 6. Signing them is still refused.
 - `pades::Options::stamp` makes a signature visible: a `Stamp` shows a text in a box of one page, in a new signature field, upright on a turned page.
 - `pades::Stamp::rubric` draws a JPEG behind the text, or alone, centred and as large as the box allows. The EXIF orientation is not applied.
 

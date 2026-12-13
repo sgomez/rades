@@ -58,7 +58,9 @@ fn either_password_opens_with_the_facts_of_the_plain_twin() {
 
 #[test]
 fn an_empty_user_password_needs_none() {
-    assert_like_plain("aes-128-empty", &[None, Some(""), Some("owner")]);
+    for name in ["aes-128-empty", "aes-256-empty"] {
+        assert_like_plain(name, &[None, Some(""), Some("owner")]);
+    }
 }
 
 #[test]
@@ -73,6 +75,40 @@ fn a_password_is_read_in_pdf_doc_encoding() {
 }
 
 #[test]
+fn a_password_of_revision_6_is_read_in_utf_8() {
+    assert_like_plain("aes-256-accents", &[Some("contraseña única")]);
+    for bytes in both("aes-256-accents") {
+        for other in ["contrasena unica", "contrasen\u{303}a u\u{301}nica"] {
+            let error = open(&bytes, Some(other)).err();
+            assert_eq!(error, Some(PdfError::WrongPassword.into()), "{other}");
+        }
+    }
+}
+
+#[test]
+fn a_password_of_revision_6_is_cut_to_127_bytes_of_utf_8() {
+    let start = "a".repeat(126);
+    let [whole, other_end, one_less, other_last] =
+        ["ñandú", "ñ", "", "n"].map(|end| format!("{start}{end}"));
+    assert_like_plain("aes-256-long", &[Some(&whole), Some(&other_end)]);
+    for bytes in both("aes-256-long") {
+        for other in [&one_less, &other_last] {
+            let error = open(&bytes, Some(other)).err();
+            assert_eq!(error, Some(PdfError::WrongPassword.into()), "{other}");
+        }
+    }
+}
+
+#[test]
+fn a_password_that_saslprep_changes_does_not_open() {
+    for bytes in both("aes-256-saslprep") {
+        let error = open(&bytes, Some("1ª")).err();
+        assert_eq!(error, Some(PdfError::WrongPassword.into()));
+    }
+    assert_like_plain("aes-256-saslprep", &[Some("1a"), Some("owner")]);
+}
+
+#[test]
 fn no_password_and_a_wrong_one_are_different_errors() {
     for name in FILES {
         for bytes in both(name) {
@@ -84,9 +120,11 @@ fn no_password_and_a_wrong_one_are_different_errors() {
             }
         }
     }
-    for bytes in both("aes-128-empty") {
-        let error = open(&bytes, Some("other")).err();
-        assert_eq!(error, Some(PdfError::WrongPassword.into()));
+    for name in ["aes-128-empty", "aes-256-empty"] {
+        for bytes in both(name) {
+            let error = open(&bytes, Some("other")).err();
+            assert_eq!(error, Some(PdfError::WrongPassword.into()), "{name}");
+        }
     }
 }
 
