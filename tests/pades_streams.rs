@@ -4,7 +4,7 @@ mod common;
 
 use common::pdf::PdfBuilder;
 use common::pdf::streams::Coding;
-use rades::pades::{Document, PdfVersion, SignatureField};
+use rades::pades::{CertificationLevel, Document, PdfVersion, SignatureField};
 
 type Objects<'a> = &'a [(u32, &'a str)];
 
@@ -48,9 +48,24 @@ fn revision(
     }
 }
 
-fn facts(bytes: &[u8]) -> (PdfVersion, Vec<SignatureField>) {
+#[derive(Debug, PartialEq)]
+struct Facts {
+    version: PdfVersion,
+    fields: Vec<SignatureField>,
+    certification: Option<CertificationLevel>,
+    xfa: bool,
+    validation_data: bool,
+}
+
+fn facts(bytes: &[u8]) -> Facts {
     let document = Document::open(bytes).unwrap();
-    (document.version(), document.signature_fields().to_vec())
+    Facts {
+        version: document.version(),
+        fields: document.signature_fields().to_vec(),
+        certification: document.certification(),
+        xfa: document.has_xfa(),
+        validation_data: document.has_validation_data(),
+    }
 }
 
 const SIGNATURE: &str =
@@ -58,7 +73,7 @@ const SIGNATURE: &str =
 
 #[test]
 fn every_kind_of_section_gives_the_same_facts() {
-    let documents: [Objects<'_>; 4] = [
+    let documents: [Objects<'_>; 5] = [
         &[(1, "<< /Type /Catalog /Version /2.0 >>")],
         &[
             (1, "<< /Type /Catalog /AcroForm 4 0 R >>"),
@@ -77,6 +92,19 @@ fn every_kind_of_section_gives_the_same_facts() {
         &[
             (1, "<< /Type /Catalog /AcroForm 4 0 R >>"),
             (4, "<< /SigFlags 3 >>"),
+        ],
+        &[
+            (
+                1,
+                "<< /Type /Catalog /AcroForm 4 0 R /Perms << /DocMDP 5 0 R >> /DSS 7 0 R >>",
+            ),
+            (4, "<< /XFA [] >>"),
+            (5, "<< /Reference [6 0 R] >>"),
+            (
+                6,
+                "<< /TransformMethod /DocMDP /TransformParams << /P 3 >> >>",
+            ),
+            (7, "<< >>"),
         ],
     ];
     for objects in documents {
@@ -126,7 +154,7 @@ fn revisions_of_any_kind_follow_one_another() {
         pdf.build()
     };
     let classic = facts(&build([Kind::Table; 3]));
-    let names: Vec<_> = classic.1.iter().map(SignatureField::name).collect();
+    let names: Vec<_> = classic.fields.iter().map(SignatureField::name).collect();
     assert_eq!(names, ["Kept", "First", "Last"]);
     for first in KINDS {
         for second in KINDS {
@@ -141,8 +169,12 @@ fn revisions_of_any_kind_follow_one_another() {
 const ONE_FIELD: (u32, &str) = (1, "<< /Type /Catalog /AcroForm << /Fields [5 0 R] >> >>");
 
 fn names(pdf: PdfBuilder) -> Vec<String> {
-    let (_, fields) = facts(&pdf.build());
-    fields.iter().map(|field| field.name().to_owned()).collect()
+    let facts = facts(&pdf.build());
+    facts
+        .fields
+        .iter()
+        .map(|field| field.name().to_owned())
+        .collect()
 }
 
 #[test]
