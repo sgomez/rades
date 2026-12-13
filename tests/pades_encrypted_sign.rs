@@ -282,8 +282,8 @@ fn an_earlier_signature_stays_as_it_was() {
             let after = Document::open_with_password(&second, "user").unwrap();
             let signature = |document: &Document<'_>| {
                 let fields = document.signature_fields().iter();
-                let signature = fields.filter(|f| f.name() == "Signature1");
-                let signature = signature.filter_map(|f| f.signature()).next().unwrap();
+                let mut signature = fields.filter(|f| f.name() == "Signature1");
+                let signature = signature.find_map(|f| f.signature()).unwrap();
                 (
                     signature.contents().to_vec(),
                     signature.byte_range().unwrap().to_vec(),
