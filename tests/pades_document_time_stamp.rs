@@ -119,6 +119,11 @@ fn it_goes_through_a_certification_against_any_change_and_a_lock() {
             "Signature1",
         ),
         (
+            "exclude",
+            "/Action /Exclude /Fields [(Signature500)]",
+            "Signature500",
+        ),
+        (
             "first-name",
             "/Action /Include /Fields [(Signature1)]",
             "Signature2",
