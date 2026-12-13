@@ -26,8 +26,7 @@ impl Document<'_> {
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
     /// - [`Error::Pdf`] with [`PdfError::FieldNameInUse`] or [`PdfError::InvalidFieldName`] if the
-    ///   field cannot take the name given, with [`PdfError::UnsignableXrefStream`] if the PDF ends in
-    ///   a cross-reference stream or is a hybrid, and with other errors if the form or the pages of the PDF
+    ///   field cannot take the name given, and with other errors if the form or the pages of the PDF
     ///   are damaged.
     pub fn sign(
         &self,

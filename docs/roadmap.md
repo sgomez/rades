@@ -59,7 +59,7 @@ First wall: a PDF parser and incremental writer that survive real-world files. C
 
 B-23, B-24, F-19, F-52, O-05, O-16, O-17, O-19, O-20, O-22, C-07, C-08
 
-Done so far: opening a PDF with cross-reference tables and signing it at B-B in a new invisible field (B-24, O-19). Its requirements are in [the PAdES matrix](pades-bb-matrix.md).
+Done so far: opening a PDF with any kind of cross-reference section and signing it at B-B in a new invisible field (B-23, B-24, O-19). Its requirements are in [the PAdES matrix](pades-bb-matrix.md).
 
 F-52 is done for CAdES; it is rechecked here for PAdES and in M11 for XAdES.
 

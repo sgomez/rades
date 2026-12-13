@@ -3,7 +3,7 @@
 mod common;
 
 use common::pdf::PdfBuilder;
-use common::pdf::streams::Coding;
+use common::pdf::streams::{Coding, linearized_streams};
 use rades::pades::{CertificationLevel, Document, PdfVersion, SignatureField};
 
 type Objects<'a> = &'a [(u32, &'a str)];
@@ -251,36 +251,10 @@ fn the_entries_of_an_object_stream_may_be_references() {
 #[test]
 fn a_linearized_file_with_cross_reference_streams_opens() {
     let objects = [
-        (1, "<< /Type /Catalog /AcroForm 4 0 R >>"),
-        (4, "<< /Fields [5 0 R] >>"),
+        (1, "<< /Type /Catalog /AcroForm 2 0 R >>"),
+        (2, "<< /Fields [3 0 R] >>"),
+        (3, "<< /FT /Sig /T (First) >>"),
     ];
-    let row = |kind: u8, offset: usize| {
-        let [high, low] = u16::try_from(offset).unwrap().to_be_bytes();
-        [kind, high, low, 0]
-    };
-    let front = |main: usize, rows: &[u8]| {
-        let start = PdfBuilder::new("1.7");
-        let first = start.len();
-        let dict = format!("/Type /XRef /Size 10 /W [1 2 1] /Index [1 1 8 1] /Prev {main:06}");
-        let start = start.stream(9, &format!("{dict} {ROOT}"), rows);
-        start.raw(&format!("startxref\n0\n%%EOF\n% {first:06}\n"))
-    };
-    let body = |start: PdfBuilder| {
-        let field = [(5, "<< /FT /Sig /T (First) >>")];
-        let catalog = start.len();
-        let pdf = start.object(1, objects[0].1);
-        let container = pdf.len();
-        let pdf = pdf.pack(8, Coding::Flate, &[objects[1], field[0]]);
-        (catalog, container, pdf)
-    };
-    let (catalog, container, pdf) = body(front(0, &[0; 8]));
-    let rows = [row(1, catalog), row(1, container)].concat();
-    let (_, _, pdf) = body(front(pdf.len(), &rows));
-    let first = PdfBuilder::new("1.7").len();
-    let dict = "/Type /XRef /Size 6 /W [1 1 1] /Index [4 2]";
-    let pdf = pdf.stream(10, dict, &[2, 8, 0, 2, 8, 1]);
-    assert_eq!(
-        names(pdf.raw(&format!("startxref\n{first}\n%%EOF\n"))),
-        ["First"]
-    );
+    let facts = facts(&linearized_streams(Coding::Flate, &objects));
+    assert_eq!(facts.fields[0].name(), "First");
 }
