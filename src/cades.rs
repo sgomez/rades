@@ -12,6 +12,7 @@ pub use decode::{
 };
 pub use policy_store::add_signature_policy_store;
 
+pub(crate) use decode::MD5;
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
 use der::{Decode, Encode};
 use x509_cert::attr::Attribute as DerAttribute;
@@ -283,13 +284,7 @@ fn build(
                     expected: digest_algorithm,
                 });
             }
-            if digest.len() != given.output_len() {
-                return Err(Error::DigestLength {
-                    algorithm: given,
-                    expected: given.output_len(),
-                    actual: digest.len(),
-                });
-            }
+            given.check_length(digest)?;
             digest.to_vec()
         }
     };

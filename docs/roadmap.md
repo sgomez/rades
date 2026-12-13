@@ -45,6 +45,8 @@ The RFC 3161 client, shared by every format from here on.
 
 B-11, B-12, B-13, F-04, O-11
 
+B-12 is done: `rades::time_stamp` builds the request and checks the response.
+
 ### M4. CAdES co-signatures and countersignatures
 
 O-02, O-07

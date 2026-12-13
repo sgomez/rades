@@ -12,8 +12,10 @@ pub mod pkcs1;
 mod signature_policy;
 mod signer_attributes;
 mod signing;
+pub mod time_stamp;
 
 pub use der::asn1::ObjectIdentifier;
+pub use rand_core;
 
 pub use algorithm::{DigestAlgorithm, SignatureAlgorithm};
 pub use certificate::Certificate;
