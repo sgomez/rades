@@ -1,5 +1,7 @@
 //! Signing a PDF in two phases, each signature in a revision of its own.
 
+use rand_core::CryptoRng;
+
 use super::options::FieldChoice;
 use super::seed::Signature;
 use super::{Document, Options, certification, extensions, new_field, reference};
@@ -66,6 +68,10 @@ impl Document<'_> {
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
+    /// `rng` is the source of the randomness that the signature may need. A PDF that is not
+    /// encrypted draws nothing from it, but it is always asked for, so that the call does not
+    /// change when one is.
+    ///
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
@@ -89,6 +95,7 @@ impl Document<'_> {
         algorithm: SignatureAlgorithm,
         signing_time: SigningTime,
         options: &Options,
+        _rng: &mut impl CryptoRng,
     ) -> Result<PendingSignature, Error> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());

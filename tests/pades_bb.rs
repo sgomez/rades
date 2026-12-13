@@ -4,7 +4,7 @@ mod common;
 
 use common::pades::{RSA_SHA256, SIGNING_TIME, pending, sign, sign_with};
 use common::pdf::{PdfBuilder, one_page, replace};
-use common::{assert_golden, certificate, split};
+use common::{FixedRng, assert_golden, certificate, split};
 use der::Decode;
 use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
 use rades::pades::{Document, Options, SignatureContent};
@@ -319,7 +319,13 @@ fn the_signing_time_is_a_date_in_utc() {
         let pdf = blank();
         let document = Document::open(&pdf).unwrap();
         let options = Options::default();
-        let pending = document.sign(&certificate("signer-rsa"), RSA_SHA256, time, &options);
+        let pending = document.sign(
+            &certificate("signer-rsa"),
+            RSA_SHA256,
+            time,
+            &options,
+            &mut FixedRng(0x91),
+        );
         let value = SignatureValue::new(vec![1; 384]);
         let signed = pending.unwrap().complete(&[value]).unwrap();
         replace(&signed, &format!("/M ({date})"), "");

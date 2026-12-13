@@ -27,8 +27,14 @@ pub enum PdfError {
         /// The offset of that section.
         offset: u64,
     },
-    /// The file is encrypted.
-    Encrypted,
+    /// The file is encrypted and needs a password to be opened.
+    PasswordNeeded,
+    /// The password given opens neither as the user's nor as the owner's.
+    WrongPassword,
+    /// The permissions of the encrypted file do not allow the operation.
+    OperationNotPermitted,
+    /// The file is encrypted in a way rades does not open.
+    UnsupportedEncryption,
     /// The bytes at an offset are not what the syntax asks for.
     Syntax {
         /// Where.
@@ -135,7 +141,12 @@ impl fmt::Display for PdfError {
                 f,
                 "cross-reference sections come back to the one at offset {offset}"
             ),
-            Self::Encrypted => f.write_str("pdf is encrypted"),
+            Self::PasswordNeeded => f.write_str("pdf needs a password"),
+            Self::WrongPassword => f.write_str("password does not open the pdf"),
+            Self::OperationNotPermitted => {
+                f.write_str("pdf permissions do not allow the operation")
+            }
+            Self::UnsupportedEncryption => f.write_str("pdf encryption is not supported"),
             Self::Syntax { offset, expected } => {
                 write!(f, "expected {expected} at offset {offset}")
             }

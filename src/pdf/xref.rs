@@ -124,7 +124,7 @@ fn read_section(
     };
     budget.spend(parser.pos - start)?;
     if trailer.get("Encrypt")?.is_some() {
-        return Err(PdfError::Encrypted);
+        return Err(PdfError::UnsupportedEncryption);
     }
     if let Some(offset) = self::offset(&trailer, "/XRefStm")? {
         let (hidden, _) = read_stream(bytes, offset, budget)?;
@@ -153,7 +153,7 @@ fn read_stream(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, D
         return Err(missing);
     }
     if dict.get("Encrypt")?.is_some() {
-        return Err(PdfError::Encrypted);
+        return Err(PdfError::UnsupportedEncryption);
     }
     let data = stream::read(&mut parser, dict.get("Length")?)?;
     budget.spend(parser.pos - start)?;

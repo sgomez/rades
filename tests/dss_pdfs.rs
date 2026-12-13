@@ -102,7 +102,13 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
             }
         };
         count("opened".into());
-        let pending = match document.sign(&certificate, RSA_SHA256, time, &options) {
+        let pending = match document.sign(
+            &certificate,
+            RSA_SHA256,
+            time,
+            &options,
+            &mut FixedRng(0x91),
+        ) {
             Ok(pending) => pending,
             Err(error) => {
                 println!("not signed {id}: {error}");

@@ -339,11 +339,11 @@ fn an_encrypted_pdf_is_told_before_reading_any_object() {
         encrypted(plain.clone()).object(2, "1").table("/Root 1 0 R"),
         plain.clone().table("/Root 1 0 R /Encrypt << >> /XRefStm 9"),
     ] {
-        assert_eq!(error(&pdf.build()), PdfError::Encrypted);
+        assert_eq!(error(&pdf.build()), PdfError::UnsupportedEncryption);
     }
     let stream =
         "<< /Type /XRef /Size 3 /W [1 2 1] /Encrypt 8 0 R /Length 0 >> stream\n\nendstream";
-    assert_eq!(error(&xref_stream(stream)), PdfError::Encrypted);
+    assert_eq!(error(&xref_stream(stream)), PdfError::UnsupportedEncryption);
 }
 
 /// A PDF whose only cross-reference section is object 2.
