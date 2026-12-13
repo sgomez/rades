@@ -33,8 +33,13 @@ pub enum PdfError {
     WrongPassword,
     /// The permissions of the encrypted file do not allow the operation.
     OperationNotPermitted,
-    /// The file is encrypted in a way rades does not open.
-    UnsupportedEncryption,
+    /// The file is encrypted in a way rades does not support, which the text names.
+    UnsupportedEncryption(String),
+    /// The encrypted strings or data of an object cannot be decrypted.
+    DamagedEncryption {
+        /// The object number.
+        object: u32,
+    },
     /// The bytes at an offset are not what the syntax asks for.
     Syntax {
         /// Where.
@@ -146,7 +151,12 @@ impl fmt::Display for PdfError {
             Self::OperationNotPermitted => {
                 f.write_str("pdf permissions do not allow the operation")
             }
-            Self::UnsupportedEncryption => f.write_str("pdf encryption is not supported"),
+            Self::UnsupportedEncryption(what) => {
+                write!(f, "pdf encryption is not supported: {what}")
+            }
+            Self::DamagedEncryption { object } => {
+                write!(f, "what object {object} encrypts is damaged")
+            }
             Self::Syntax { offset, expected } => {
                 write!(f, "expected {expected} at offset {offset}")
             }

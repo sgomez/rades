@@ -75,6 +75,7 @@ impl Document<'_> {
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
+    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
     ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
     ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
@@ -100,6 +101,7 @@ impl Document<'_> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
+        self.check_not_encrypted()?;
         self.check_certification(options.certification)?;
         self.check_lock_permissions()?;
         let digest_algorithm = algorithm.digest_algorithm();

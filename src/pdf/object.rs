@@ -65,6 +65,10 @@ impl Dict {
         entries.map(|(key, value)| key.len() + value.size()).sum()
     }
 
+    pub(super) fn into_entries(self) -> impl Iterator<Item = (Vec<u8>, Object)> {
+        self.0.into_iter()
+    }
+
     pub(super) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
         self.0.iter()
     }

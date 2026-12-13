@@ -1,0 +1,82 @@
+//! The encrypted PDFs of `tests/encrypted`, as they are or with their encryption dictionary changed.
+
+use std::fmt::Write as _;
+
+use super::pdf::replace;
+use super::read;
+
+/// Those whose passwords are `user` and `owner`.
+pub const FILES: [&str; 11] = [
+    "rc4-40",
+    "rc4-40-r3",
+    "rc4-64",
+    "rc4-128",
+    "v4-rc4-64",
+    "v4-rc4-128-clear-metadata",
+    "aes-128",
+    "aes-128-clear-metadata",
+    "aes-128-clear-strings",
+    "aes-128-clear-streams",
+    "aes-128-attachments",
+];
+
+/// The bytes of a file without object streams, and with them.
+pub fn both(name: &str) -> [Vec<u8>; 2] {
+    ["", "-streams"].map(|end| read(&format!("encrypted/{name}{end}.pdf")))
+}
+
+/// A file without object streams, and what a new revision of it needs.
+pub struct Encrypted {
+    pub bytes: Vec<u8>,
+    trailer: String,
+    /// The body of the encryption dictionary, object 23 in the files of `PDFBox`.
+    pub dictionary: String,
+}
+
+impl Encrypted {
+    pub fn new(name: &str) -> Self {
+        let bytes = read(&format!("encrypted/{name}.pdf"));
+        let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+        let between = |from: &str, to: &str| {
+            let rest = text.rsplit_once(from).unwrap().1;
+            rest.split_once(to).unwrap().0.to_owned()
+        };
+        let trailer = between("trailer\n<<", ">>\nstartxref");
+        let start = between("startxref\n", "\n");
+        Self {
+            trailer: format!("{trailer} /Prev {start}"),
+            dictionary: between("\n23 0 obj\n", "\nendobj"),
+            bytes,
+        }
+    }
+
+    /// The file with a revision that has these objects and this trailer.
+    pub fn with(&self, objects: &[(u32, &str)], trailer: &str) -> Vec<u8> {
+        let mut bytes = self.bytes.clone();
+        let mut table = "xref\n".to_owned();
+        for (number, body) in objects {
+            writeln!(table, "{number} 1\n{:010} 00000 n ", bytes.len()).unwrap();
+            bytes.extend(format!("{number} 0 obj\n{body}\nendobj\n").bytes());
+        }
+        let at = bytes.len();
+        bytes.extend(
+            format!("{table}trailer\n<< {trailer} >>\nstartxref\n{at}\n%%EOF\n").into_bytes(),
+        );
+        bytes
+    }
+
+    pub fn with_objects(&self, objects: &[(u32, &str)]) -> Vec<u8> {
+        self.with(objects, &self.trailer)
+    }
+
+    /// The file with the only `from` of its encryption dictionary changed to `to`.
+    pub fn with_entry(&self, from: &str, to: &str) -> Vec<u8> {
+        let changed = replace(self.dictionary.as_bytes(), from, to);
+        self.with_objects(&[(23, std::str::from_utf8(&changed).unwrap())])
+    }
+
+    pub fn with_trailer(&self, from: &str, to: &str) -> Vec<u8> {
+        let changed = replace(self.trailer.as_bytes(), from, to);
+        self.with(&[], std::str::from_utf8(&changed).unwrap())
+    }
+}

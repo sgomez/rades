@@ -33,6 +33,7 @@ impl Document<'_> {
     /// # Errors
     /// - [`Error::Pdf`] with [`PdfError::NoSignature`] if the PDF has no signature: a document
     ///   time stamp or a field not filled yet is none.
+    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
     /// - [`Error::Pdf`] with other errors if the form or the pages of the PDF are damaged.
     pub fn document_time_stamp(
         &self,
@@ -40,6 +41,7 @@ impl Document<'_> {
         reserved: usize,
         rng: &mut impl CryptoRng,
     ) -> Result<PendingDocumentTimeStamp, Error> {
+        self.check_not_encrypted()?;
         let mut signatures = self.fields.iter().filter_map(SignatureField::signature);
         if !signatures.any(is_filled_signature) {
             return Err(PdfError::NoSignature.into());

@@ -3,7 +3,9 @@
 
 pub mod cms;
 pub mod deflate;
+pub mod encrypted;
 pub mod foreign;
+pub mod mutation;
 pub mod pades;
 pub mod pdf;
 pub mod tsa;
