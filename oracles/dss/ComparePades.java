@@ -53,14 +53,28 @@ public class ComparePades {
                     "two ways to write UTC in ISO 32000-1, section 7.9.4"),
             "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
                     "an empty appearance, which an invisible field does not need"),
+            "field /Rect", new Expected("\\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\]", "\\[[0-9., ]+\\]",
+                    "DSS makes the field invisible; rades keeps the field of the form's author as it was"),
+            "field /Kids", new Expected(
+                    "\\[ref \\[/AP ref \\[/N ref \\[/BBox \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Length 0\\.0, /Subtype /Form, "
+                            + "/Type /XObject\\]\\], /F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
+                            + "/Rect \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
+                    "\\[ref \\[/F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
+                            + "/Rect \\[10\\.0, 20\\.0, 110\\.0, 70\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
+                    "DSS gives the widget of the field an empty appearance and a zero rectangle; rades keeps the widget as it was"),
             "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
                     "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"));
 
     /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
     private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
-            String newField) {
+            String newField, String existingField) {
         Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options) {
-            this(name, algorithm, signer, options, null);
+            this(name, algorithm, signer, options, null, null);
+        }
+
+        Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
+                String newField) {
+            this(name, algorithm, signer, options, newField, null);
         }
     }
 
@@ -120,6 +134,9 @@ public class ComparePades {
                 rsa("bb-linearized", none),
                 rsa("bb-linearized-xref-stream", none),
                 new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1"),
+                existing("bb-existing-field-simple", "Sign"),
+                existing("bb-existing-field-nested", "Form.Sign"),
+                existing("bb-existing-field-widget", "Sign"),
                 rsa("bb-options-texts", p -> {
                     p.setReason("Approval");
                     p.setLocation("Sevilla");
@@ -166,6 +183,10 @@ public class ComparePades {
         return cases;
     }
 
+    private static Case existing(String name, String field) {
+        return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {}, null, field);
+    }
+
     private static Policy agePolicy() {
         Policy policy = new Policy();
         policy.setId("2.16.724.1.3.1.1.2.1.9");
@@ -205,6 +226,11 @@ public class ComparePades {
                 SignatureFieldParameters field = new SignatureFieldParameters();
                 field.setFieldId(c.newField());
                 document = service.addNewSignatureField(document, field);
+                parameters.getImageParameters().setFieldParameters(field);
+            }
+            if (c.existingField() != null) {
+                SignatureFieldParameters field = new SignatureFieldParameters();
+                field.setFieldId(c.existingField());
                 parameters.getImageParameters().setFieldParameters(field);
             }
             ToBeSigned data = service.getDataToSign(document, parameters);

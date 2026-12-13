@@ -4,6 +4,15 @@ use crate::Certificate;
 use crate::cades::{self, Certificates};
 use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
 
+/// Which field takes the signature.
+#[derive(Debug, Clone, Default)]
+pub(super) enum FieldChoice {
+    #[default]
+    FirstFree,
+    New(String),
+    Existing(String),
+}
+
 /// PAdES options beyond the signature algorithm and time.
 ///
 /// What EN 319 142-1 forbids in a PDF signature has no option here.
@@ -11,7 +20,7 @@ use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
 #[non_exhaustive]
 pub struct Options {
     pub(super) cades: cades::Options,
-    pub(super) field: Option<String>,
+    pub(super) field: FieldChoice,
     pub(super) reason: Option<String>,
     pub(super) location: Option<String>,
     pub(super) contact_info: Option<String>,
@@ -21,9 +30,19 @@ pub struct Options {
 
 impl Options {
     /// Names the new signature field; without it, the field is the first free `SignatureN`.
+    ///
+    /// It replaces [`Options::field`].
     #[must_use]
     pub fn new_field(mut self, name: impl Into<String>) -> Self {
-        self.field = Some(name.into());
+        self.field = FieldChoice::New(name.into());
+        self
+    }
+
+    /// Signs the existing empty signature field with this full name, and leaves the rest of it as
+    /// it was; it replaces [`Options::new_field`].
+    #[must_use]
+    pub fn field(mut self, full_name: impl Into<String>) -> Self {
+        self.field = FieldChoice::Existing(full_name.into());
         self
     }
 

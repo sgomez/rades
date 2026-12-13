@@ -32,3 +32,5 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 `autofirma-*-then-rades` are the PDFs of `../autofirma` with a rades signature after AutoFirma's. AutoFirma verifies them in `just oracles`, which skips the files its PDF verifier cannot judge, each with its reason in the manifest.
 
 `autofirma-rsa-then-rades-tampered-content` changes the page that rades' revision rewrites, so only its signature fails.
+
+`bb-existing-field-*` sign a field that the PDF already has, by its full name: `simple` is a widget that is the field, `nested` sits under a parent (`Form.Sign`) and `widget` has a widget that is an object of its own. `-tampered-field` has one byte changed in the field of the new revision and `-tampered-form` the `/SigFlags`.
