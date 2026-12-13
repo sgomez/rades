@@ -2,7 +2,7 @@
 
 use super::options::FieldChoice;
 use super::seed::Signature;
-use super::{Document, Options, certification, extensions, new_field};
+use super::{Document, Options, certification, extensions, new_field, reference};
 use crate::cades::{self, Content, Profile};
 use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
@@ -59,6 +59,10 @@ impl Document<'_> {
     /// [`Options::certify`] makes it the certification of the PDF. One that the PDF already has is
     /// respected, wherever it is: in `/Perms` or in the `/Reference` of any signature.
     ///
+    /// The `/Lock` of the field that is signed goes to a `FieldMDP` reference of the signature. The
+    /// locks of earlier signatures are respected, those of their `FieldMDP` and that of their field:
+    /// a field they name stands for its children too.
+    ///
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
@@ -69,6 +73,9 @@ impl Document<'_> {
     ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
     ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
     ///   a signature or a document time stamp.
+    /// - [`Error::Pdf`] with [`PdfError::LockedAgainstChanges`] if the `/Lock` of a signed field
+    ///   allows no other signature, and with [`PdfError::FieldLocked`] if an earlier signature locks
+    ///   the field to sign or to create.
     /// - [`Error::Pdf`] with [`PdfError::FieldNameInUse`] or [`PdfError::InvalidFieldName`] if the
     ///   field cannot take the name given, with [`PdfError::FieldNotFound`],
     ///   [`PdfError::NotASignatureField`] or [`PdfError::FieldAlreadySigned`] if the field to sign
@@ -87,6 +94,7 @@ impl Document<'_> {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
         self.check_certification(options.certification)?;
+        self.check_lock_permissions()?;
         let digest_algorithm = algorithm.digest_algorithm();
         let rebuild = Rebuild {
             certificate: certificate.clone(),
@@ -117,13 +125,13 @@ impl Document<'_> {
     ) -> Result<Revision, PdfError> {
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
-        match &options.field {
+        let lock = match &options.field {
             FieldChoice::Existing(name) => {
                 let seed = Signature {
                     digest,
                     reason: options.reason.as_deref(),
                 };
-                self.sign_existing(&mut update, name, signature, &seed)?;
+                self.sign_existing(&mut update, name, signature, &seed)?
             }
             choice => {
                 let given = match choice {
@@ -131,9 +139,11 @@ impl Document<'_> {
                     _ => None,
                 };
                 let name = new_field::name(&self.names, given)?;
+                self.check_locks(&name)?;
                 new_field::add(&mut update, &name, signature)?;
+                None
             }
-        }
+        };
         extensions::declare(&mut update, self.pdf.version)?;
         let date = signing_time.to_pdf_date().into_bytes();
         let mut dict = Dict::default()
@@ -152,9 +162,14 @@ impl Document<'_> {
                 dict.set(key, Object::Str(encode_text(text)));
             }
         }
+        let mut references = Vec::new();
         if let Some(level) = options.certification {
-            certification::add(&mut update, signature, &mut dict, level)?;
+            references.push(certification::add(&mut update, signature, level)?);
         }
+        if let Some(lock) = lock {
+            references.push(lock.into_reference(update.catalog_id()?));
+        }
+        reference::add(&mut dict, references);
         update.reserve(signature, &dict, reserved)
     }
 }

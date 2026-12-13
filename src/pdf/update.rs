@@ -120,6 +120,10 @@ impl<'p> Update<'p> {
         Ok(())
     }
 
+    pub(crate) fn catalog_id(&self) -> Result<Id, PdfError> {
+        Ok(self.catalog()?.0)
+    }
+
     fn catalog(&self) -> Result<(Id, Dict), PdfError> {
         let root = self.pdf.trailer.get("Root")?;
         let root = root.ok_or(PdfError::MissingEntry("/Root"))?;
