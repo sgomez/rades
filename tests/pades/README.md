@@ -49,6 +49,16 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 * `bt-multi`: two signatures, the last one time-stamped.
 * `bt-autofirma` and `bt-adbe`: signatures rades did not make, of AutoFirma and laid out by hand (`adbe.pkcs7.detached`).
 
+`bt-doc-*` have a document time stamp of the test TSA (`../tsa/bt-doc-*`) in a revision of its own, after the signature:
+
+* `bt-doc-rsa` and `bt-doc-xref-stream`: over a cross-reference table and a cross-reference stream.
+* `bt-doc-certified`: the signature certifies the PDF against any change.
+* `bt-doc-locked-all`, `-include` and `-first-name`: the signature locks all fields, the text field `Notes`, or `Signature1`, which the time stamp then does not take as its name.
+* `bt-doc-between`: another signature follows the time stamp.
+* `bt-doc-both`: the signature also has a signature time stamp.
+
+DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page.
+
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
 
 `bb-content`, `bb-content-sha512` carry a `content-time-stamp` over the bytes of the `/ByteRange`, in SHA-256 and in SHA-512 (another digest than the signature's); `bt-content` and `bt-content-all` (roles, policy and commitment type) add a signature time stamp. `bb-content-tampered-content` changes the page and `-tampered-token` the token's signature value.

@@ -1,6 +1,7 @@
 //! The fields that a signature locks (ISO 32000-1, table 233 and section 12.8.2.4).
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use super::{Document, reference};
 use crate::pdf::{Dict, Id, Object, PdfError, Reader, decode_text};
@@ -127,6 +128,34 @@ impl Document<'_> {
         }
         Ok(())
     }
+
+    /// The first `SignatureN` that is not in use and that no lock reaches, or else the first that is
+    /// not in use.
+    pub(super) fn free_name(&self) -> Option<String> {
+        let mut locked = HashSet::new();
+        let mut exempt: Vec<HashSet<String>> = Vec::new();
+        let locks = self.fields.iter().filter_map(|field| field.locks().ok());
+        for lock in locks.flat_map(|locks| &locks.fields) {
+            match lock {
+                Lock::All => exempt.push(HashSet::new()),
+                Lock::Include(names) => locked.extend(names.iter().map(|name| decode_text(name))),
+                Lock::Exclude(names) => {
+                    exempt.push(names.iter().map(|name| decode_text(name)).collect());
+                }
+            }
+        }
+        // Without periods, only its own name reaches a field.
+        let is_free = |name: &String| {
+            !locked.contains(name) && exempt.iter().all(|names| names.contains(name))
+        };
+        let unused = || {
+            let names = (1_u64..).map(|n| format!("Signature{n}"));
+            names.filter(|name| !self.names.contains(name))
+        };
+        let listed = locked.len() + exempt.iter().map(HashSet::len).sum::<usize>();
+        let free = unused().take(listed + 1).find(is_free);
+        free.or_else(|| unused().next())
+    }
 }
 
 fn names(reader: &Reader<'_>, dict: &Dict) -> Result<Vec<Vec<u8>>, PdfError> {
@@ -134,6 +163,7 @@ fn names(reader: &Reader<'_>, dict: &Dict) -> Result<Vec<Vec<u8>>, PdfError> {
     let Object::Array(items) = &*fields.ok_or(PdfError::MissingEntry("/Fields"))? else {
         return Err(PdfError::InvalidEntry("/Fields"));
     };
+    reader.budget.spend(size_of_val(items.as_slice()))?;
     let mut names = Vec::with_capacity(items.len());
     for item in items {
         match reader.follow(item)?.into_owned() {

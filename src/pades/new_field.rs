@@ -1,7 +1,6 @@
 //! Adding an invisible signature field to a PDF (ISO 32000-1, sections 12.5.6.19 and 12.7.4.5).
 
-use std::collections::HashSet;
-
+use super::Document;
 use crate::pdf::{Dict, Id, Object, PdfError, Update, encode_text};
 
 /// The Print and Locked flags of an annotation.
@@ -10,16 +9,15 @@ const PRINT_AND_LOCKED: i64 = 4 | 128;
 const SIGNED: i64 = 3;
 
 /// The name for a new field: the one `given`, or the first free `SignatureN`.
-pub(super) fn name(used: &HashSet<String>, given: Option<&str>) -> Result<String, PdfError> {
+pub(super) fn name(document: &Document<'_>, given: Option<&str>) -> Result<String, PdfError> {
     let Some(name) = given else {
-        let names = (1_u64..).map(|n| format!("Signature{n}"));
-        let mut free = names.filter(|name| !used.contains(name));
-        return free.next().ok_or(PdfError::Limit("the number of fields"));
+        let free = document.free_name();
+        return free.ok_or(PdfError::Limit("the number of fields"));
     };
     if name.is_empty() || name.contains('.') {
         return Err(PdfError::InvalidFieldName(name.to_owned()));
     }
-    if used.contains(name) {
+    if document.names.contains(name) {
         return Err(PdfError::FieldNameInUse(name.to_owned()));
     }
     Ok(name.to_owned())

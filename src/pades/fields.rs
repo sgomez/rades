@@ -339,6 +339,7 @@ impl Walk<'_> {
     ) -> Result<Option<Cow<'n, Object>>, PdfError> {
         let mut next = Some(node);
         while let Some(node) = next {
+            self.reader.budget.spend(node.dict.len())?;
             if let Some(value) = self.reader.lookup(node.dict, key)? {
                 return Ok(Some(value));
             }
@@ -348,6 +349,8 @@ impl Walk<'_> {
     }
 
     fn signature(&self, dict: &Dict) -> Result<FieldSignature, PdfError> {
+        // Fields may share it, and each one keeps a copy.
+        self.reader.budget.spend(dict.size())?;
         let sub_filter = match self.reader.lookup(dict, "SubFilter")?.as_deref() {
             None => None,
             Some(Object::Name(name)) => Some(String::from_utf8_lossy(name).into_owned()),
@@ -363,7 +366,6 @@ impl Walk<'_> {
             Some(Object::Str(bytes)) => bytes,
             Some(_) => return Err(PdfError::InvalidEntry("/Contents")),
         };
-        self.reader.budget.spend(contents.len())?;
         let texts = Texts {
             reason: self.text(dict, "Reason")?,
             location: self.text(dict, "Location")?,

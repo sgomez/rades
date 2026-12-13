@@ -6,7 +6,7 @@ use common::assert_golden;
 use common::pades::{RSA_SHA256, pending, sign};
 use common::pdf::{PdfBuilder, replace};
 use rades::Error;
-use rades::pades::{Document, Options, PdfError};
+use rades::pades::{CertificationLevel, Document, Options, PdfError};
 
 /// The form of a PDF with one page and these field objects, which start at number 4 and of which
 /// the first is the only one in `/Fields`.
@@ -174,6 +174,40 @@ fn a_required_seed_value_that_is_not_met_is_refused_with_its_name() {
     ] {
         let expected = PdfError::SeedValueNotMet(name.into());
         assert_eq!(error(&seeded(seed), &options), expected, "{seed}");
+    }
+}
+
+#[test]
+fn the_certification_that_the_seed_values_ask_for_has_to_be_the_one_given() {
+    let levels = [
+        None,
+        Some(CertificationLevel::NoChanges),
+        Some(CertificationLevel::FormFilling),
+        Some(CertificationLevel::Annotations),
+    ];
+    for (given, level) in (0..).zip(levels) {
+        let options = Options::default().field("Sign");
+        let options = match level {
+            Some(level) => options.certify(level),
+            None => options,
+        };
+        for flags in ["", "/Ff 127"] {
+            for wanted in 0..=4 {
+                let pdf = seeded(&format!("{flags} /MDP << /P {wanted} >>"));
+                if wanted == given {
+                    sign(&pdf, &options);
+                } else {
+                    let expected = PdfError::SeedValueNotMet("/MDP".into());
+                    assert_eq!(error(&pdf, &options), expected, "{wanted} {level:?}");
+                }
+            }
+            sign(&seeded(&format!("{flags} /MDP << >>")), &options);
+        }
+    }
+    for (seed, entry) in [("/MDP 2", "/MDP"), ("/MDP << /P /Two >>", "/P")] {
+        let options = Options::default().field("Sign");
+        let expected = PdfError::InvalidEntry(entry);
+        assert_eq!(error(&seeded(seed), &options), expected);
     }
 }
 

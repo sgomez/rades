@@ -130,6 +130,7 @@ impl Document<'_> {
                 let seed = Signature {
                     digest,
                     reason: options.reason.as_deref(),
+                    certification: options.certification,
                 };
                 self.sign_existing(&mut update, name, signature, &seed)?
             }
@@ -138,7 +139,7 @@ impl Document<'_> {
                     FieldChoice::New(name) => Some(name.as_str()),
                     _ => None,
                 };
-                let name = new_field::name(&self.names, given)?;
+                let name = new_field::name(self, given)?;
                 self.check_locks(&name)?;
                 new_field::add(&mut update, &name, signature)?;
                 None

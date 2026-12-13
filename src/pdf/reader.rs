@@ -94,28 +94,11 @@ impl Reader<'_> {
 
     /// The object `id` names, which is at `offset` of the file.
     fn written(&self, id: Id, offset: usize, generation: u16) -> Result<Object, PdfError> {
-        let mut parser = self.at((id.0, generation), offset)?;
-        if generation != id.1 {
-            return Ok(Object::Null);
-        }
-        let object = parser.object()?;
-        parser.skip_blanks_and_comments();
-        let stream = matches!(object, Object::Dict(_)) && parser.eat("stream");
-        if !stream {
-            parser.keyword("endobj")?;
-        }
-        self.budget.spend(parser.pos - offset)?;
-        Ok(object)
-    }
-
-    /// A parser after the header of the object `id`, which must be at `offset`.
-    fn at(&self, id: Id, offset: usize) -> Result<Parser<'_>, PdfError> {
         let mut parser = Parser::new(self.pdf.bytes, offset);
-        parser.skip_blanks();
-        if parser.header() != Ok(id) {
-            return Err(PdfError::MisplacedObject { object: id.0 });
-        }
-        Ok(parser)
+        let object = parse(&mut parser, id, generation);
+        // An error costs too: that of a lock does not stop the PDF from opening.
+        self.budget.spend(parser.pos - offset)?;
+        object
     }
 
     fn object_stream(&self, number: u32) -> Result<Rc<ObjectStream>, PdfError> {
@@ -125,7 +108,8 @@ impl Reader<'_> {
         let Some(&Entry::At { offset, generation }) = self.pdf.entries.get(&number) else {
             return Err(PdfError::MisplacedObject { object: number });
         };
-        let mut parser = self.at((number, generation), offset)?;
+        let mut parser = Parser::new(self.pdf.bytes, offset);
+        header(&mut parser, (number, generation))?;
         let Object::Dict(dict) = parser.object()? else {
             return Err(PdfError::InvalidEntry("object stream"));
         };
@@ -196,4 +180,28 @@ impl Reader<'_> {
         let value = dict.get(key)?.map(|value| self.follow(value)).transpose()?;
         Ok(value.filter(|value| **value != Object::Null))
     }
+}
+
+/// The object `id` at the start of `parser`, which has this `generation`; null if `id` has another.
+fn parse(parser: &mut Parser<'_>, id: Id, generation: u16) -> Result<Object, PdfError> {
+    header(parser, (id.0, generation))?;
+    if generation != id.1 {
+        return Ok(Object::Null);
+    }
+    let object = parser.object()?;
+    parser.skip_blanks_and_comments();
+    let stream = matches!(object, Object::Dict(_)) && parser.eat("stream");
+    if !stream {
+        parser.keyword("endobj")?;
+    }
+    Ok(object)
+}
+
+/// Reads the header of an object, which must be that of `id`.
+fn header(parser: &mut Parser<'_>, id: Id) -> Result<(), PdfError> {
+    parser.skip_blanks();
+    if parser.header() != Ok(id) {
+        return Err(PdfError::MisplacedObject { object: id.0 });
+    }
+    Ok(())
 }

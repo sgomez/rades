@@ -32,7 +32,8 @@ pub struct Options {
 }
 
 impl Options {
-    /// Names the new signature field; without it, the field is the first free `SignatureN`.
+    /// Names the new signature field; without it, the field is the first `SignatureN` that is
+    /// not in use and that no earlier signature locks.
     ///
     /// It replaces [`Options::field`].
     ///

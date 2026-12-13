@@ -111,9 +111,18 @@ fn it_goes_through_a_certification_against_any_change_and_a_lock() {
     assert!(stamped.starts_with(&certified));
     assert_golden("pades/bt-doc-certified.pdf", &stamped);
 
-    for (name, lock) in [
-        ("all", "/Action /All"),
-        ("include", "/Action /Include /Fields [(Notes)]"),
+    for (name, lock, field) in [
+        ("all", "/Action /All", "Signature1"),
+        (
+            "include",
+            "/Action /Include /Fields [(Notes)]",
+            "Signature1",
+        ),
+        (
+            "first-name",
+            "/Action /Include /Fields [(Signature1)]",
+            "Signature2",
+        ),
     ] {
         let form = one_page(
             "/AcroForm << /Fields [4 0 R 6 0 R] >>",
@@ -127,6 +136,8 @@ fn it_goes_through_a_certification_against_any_change_and_a_lock() {
         let locked = sign(&form, &Options::default().field("Approval"));
         let stamped = stamp(&locked, &format!("bt-doc-locked-{name}"));
         assert!(stamped.starts_with(&locked));
+        let document = Document::open(&stamped).unwrap();
+        assert_eq!(document.signature_fields()[1].name(), field);
         assert_golden(&format!("pades/bt-doc-locked-{name}.pdf"), &stamped);
     }
 }
@@ -179,6 +190,19 @@ fn a_pdf_with_no_signature_is_refused() {
         try_pending(&blank()).err(),
         Some(PdfError::NoSignature.into())
     );
+    for (signature, refused) in [
+        (
+            "/Type /DocTimeStamp /SubFilter /ETSI.RFC3161 /Contents <3000>",
+            true,
+        ),
+        ("/SubFilter /ETSI.CAdES.detached /Contents <0000>", true),
+        ("/SubFilter /Other /Contents <3000>", false),
+    ] {
+        let field = format!("<< {WIDGET} /T (Signed) /V << {signature} >> >>");
+        let pdf = one_page("/AcroForm << /Fields [4 0 R] >>", &[(4, &field)]).build();
+        let expected = refused.then(|| PdfError::NoSignature.into());
+        assert_eq!(try_pending(&pdf).err(), expected, "{signature}");
+    }
 }
 
 #[test]

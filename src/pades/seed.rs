@@ -1,5 +1,6 @@
 //! The seed values of a signature field (ISO 32000-1, table 234) that its signer must meet.
 
+use super::certification::{CertificationLevel, permission};
 use crate::DigestAlgorithm;
 use crate::pdf::{Dict, Object, PdfError, Reader, decode_text};
 
@@ -19,6 +20,7 @@ const SEED_VERSION: i64 = 2;
 pub(super) struct Signature<'s> {
     pub(super) digest: DigestAlgorithm,
     pub(super) reason: Option<&'s str>,
+    pub(super) certification: Option<CertificationLevel>,
 }
 
 /// An error naming the first required seed value of `field` that `signature` does not meet.
@@ -61,6 +63,7 @@ pub(super) fn check(
     if wanted(DIGEST_METHOD) {
         digest_method(reader, seed, signature.digest)?;
     }
+    mdp(reader, seed, signature.certification)?;
     subdictionaries(reader, seed)
 }
 
@@ -180,6 +183,27 @@ fn digest_method(
         return Ok(());
     }
     Err(not_met("/DigestMethod"))
+}
+
+/// The `/MDP` has no flag: its `/P` is always required, with 0 for a signature that does not certify.
+fn mdp(
+    reader: &Reader<'_>,
+    seed: &Dict,
+    given: Option<CertificationLevel>,
+) -> Result<(), PdfError> {
+    let Some(dict) = reader.lookup(seed, "MDP")? else {
+        return Ok(());
+    };
+    let Object::Dict(dict) = &*dict else {
+        return Err(PdfError::InvalidEntry("/MDP"));
+    };
+    let given = given.map_or(Ok(0), permission)?;
+    match reader.lookup(dict, "P")?.as_deref() {
+        None => Ok(()),
+        Some(Object::Int(wanted)) if *wanted == given => Ok(()),
+        Some(Object::Int(_)) => Err(not_met("/MDP")),
+        Some(_) => Err(PdfError::InvalidEntry("/P")),
+    }
 }
 
 /// `/Cert` and `/TimeStamp` have flags of their own: rades checks no certificate and asks for no

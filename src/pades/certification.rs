@@ -88,7 +88,7 @@ impl Document<'_> {
 }
 
 /// The `/P` of a level that the standard defines.
-fn permission(level: CertificationLevel) -> Result<i64, PdfError> {
+pub(super) fn permission(level: CertificationLevel) -> Result<i64, PdfError> {
     match level {
         CertificationLevel::NoChanges => Ok(1),
         CertificationLevel::FormFilling => Ok(2),

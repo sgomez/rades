@@ -117,6 +117,7 @@ bt-doc-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-warnings bt-doc-locked-all.pdf FieldMDP,SigFieldLock Approval
 bt-doc-locked-include.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+bt-doc-locked-first-name.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-between.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
 bt-doc-both.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-rsa-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-T

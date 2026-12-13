@@ -216,6 +216,31 @@ fn a_field_that_the_lock_reaches_is_refused_whatever_its_name() {
 }
 
 #[test]
+fn the_first_free_name_is_one_that_no_lock_reaches() {
+    for (lock, name) in [
+        (
+            "/Action /Include /Fields [(Signature1) (Signature2)]",
+            "Signature3",
+        ),
+        ("/Action /Include /Fields [(Signature2)]", "Signature1"),
+        (
+            "/Action /Exclude /Fields [(Other) (Signature2)]",
+            "Signature2",
+        ),
+    ] {
+        for pdf in [in_field(lock), in_signature(lock)] {
+            let signed = sign(&pdf, &Options::default());
+            let document = Document::open(&signed).unwrap();
+            let last = document.signature_fields().last().unwrap();
+            assert_eq!(last.name(), name, "{lock}");
+        }
+    }
+    let exclude = in_field("/Action /Exclude /Fields [(Other)]");
+    let expected = PdfError::FieldLocked("Signature1".into());
+    assert_eq!(error(&exclude, &Options::default()), expected);
+}
+
+#[test]
 fn every_lock_of_a_signed_field_counts() {
     let lock = |name: &str| field_mdp(&format!("/Action /Include /Fields [({name})]"));
     let pdf = signed_before(

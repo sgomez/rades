@@ -32,10 +32,6 @@ pub(crate) fn check(value: &[u8], order_len: usize) -> Result<(), Error> {
 }
 
 /// The longest `ECDSA-Sig-Value` on a curve: `r` and `s` of `order_len` bytes, top bit set.
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "reserving space for a CMS needs it")
-)]
 pub(crate) fn longest(order_len: usize) -> Result<Vec<u8>, Error> {
     let integer = vec![0xff; order_len];
     let integer = UintRef::new(&integer)?;

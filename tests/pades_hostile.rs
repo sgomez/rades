@@ -141,11 +141,47 @@ fn what_many_fields_share_is_not_read_without_limit() {
     let references: Vec<String> = kids.iter().map(|n| format!("{n} 0 R")).collect();
     let references = references.join(" ");
     let signature = format!("<< /SubFilter /X /Contents ({long}) >>");
+    let inherited = |entries: &str| format!("/T (A) /V << {entries} >>");
+    let field_mdp = format!(
+        "/Reference [<< /TransformMethod /FieldMDP \
+         /TransformParams << /Action /Include /Fields [({long})] >> >>]"
+    );
+    let blanks = " ".repeat(1 << 20);
     for (shared, parent, kid) in [
         (format!("({long})"), "/T (A)", "/T 5 0 R"),
         ("1".into(), &format!("/T ({long})"), "/T (B)"),
         (signature.clone(), "/T (A) /V 5 0 R", "/T (B)"),
         ("1".into(), &format!("/T (A) /V {signature}"), "/T (B)"),
+        (
+            "1".into(),
+            &inherited(&format!("/ByteRange [{}]", "1 ".repeat(1 << 19))),
+            "/T (B)",
+        ),
+        (
+            "1".into(),
+            &inherited(&format!("/Reason ({long})")),
+            "/T (B)",
+        ),
+        (
+            "1".into(),
+            &inherited(&format!("/SubFilter /{long}")),
+            "/T (B)",
+        ),
+        ("1".into(), &inherited(&field_mdp), "/T (B)"),
+        ("1".into(), &"/A 1 ".repeat(1 << 19), "/T (B)"),
+        (
+            format!("[{}]", "()".repeat(1 << 19)),
+            &inherited(
+                "/Reference [<< /TransformMethod /FieldMDP \
+                 /TransformParams << /Action /Include /Fields 5 0 R >> >>]",
+            ),
+            "/T (B)",
+        ),
+        (
+            format!("{blanks}!"),
+            "/T (A) /V << >>",
+            "/T (B) /Lock 5 0 R",
+        ),
     ] {
         let parent = format!("<< /FT /Sig {parent} /Kids [{references}] >>");
         let mut pdf = PdfBuilder::new("1.7")
@@ -159,6 +195,31 @@ fn what_many_fields_share_is_not_read_without_limit() {
         let expected = PdfError::Limit("the bytes read from objects");
         assert_eq!(error(&bytes), expected, "{kid}");
     }
+}
+
+#[test]
+fn references_with_another_generation_are_not_followed_without_limit() {
+    let references = "5 1 R ".repeat(100);
+    let pdf = PdfBuilder::new("1.7")
+        .object(1, &format!("<< /Type /Catalog {FORM} >>"))
+        .object(
+            4,
+            &format!("<< /FT /Sig /V << /ByteRange [{references}] >> >>"),
+        );
+    let at = pdf.len();
+    let pdf = pdf.raw(&" ".repeat(1 << 20)).raw("5 0 obj\n1\nendobj\n");
+    let table = pdf.len();
+    let offsets = [b"1 0 obj", b"4 0 obj"].map(|header| {
+        let bytes = pdf.clone().build();
+        bytes.windows(7).position(|w| w == header).unwrap()
+    });
+    let pdf = pdf.raw(&format!(
+        "xref\n1 1\n{:010} 00000 n \n4 2\n{:010} 00000 n \n{at:010} 00000 n \n\
+         trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n",
+        offsets[0], offsets[1]
+    ));
+    let expected = PdfError::Limit("the bytes read from objects");
+    assert_eq!(error(&pdf.build()), expected);
 }
 
 #[test]
