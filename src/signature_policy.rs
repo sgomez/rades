@@ -1,5 +1,10 @@
 //! Signature policy values shared by every format (EN 319 122-1, section 5.2.9).
 
+mod store;
+
+pub(crate) use store::ID_SIGNATURE_POLICY_STORE;
+pub use store::{PolicyDocument, SignaturePolicyStore};
+
 use std::fmt;
 
 use der::asn1::{Any, BmpString, Ia5String, Null, ObjectIdentifier, OctetString};
@@ -154,6 +159,26 @@ pub enum DocSpecification {
     Uri(String),
 }
 
+impl DocSpecification {
+    fn to_any(&self) -> der::Result<Any> {
+        match self {
+            Self::Oid(oid) => Any::encode_from(oid),
+            Self::Uri(uri) => Any::encode_from(&Ia5String::new(uri)?),
+        }
+    }
+
+    fn from_any(any: &Any) -> der::Result<Self> {
+        match any.tag() {
+            Tag::ObjectIdentifier => any.decode_as().map(Self::Oid),
+            Tag::Ia5String => {
+                let uri: Ia5String = any.decode_as()?;
+                Ok(Self::Uri(uri.as_str().to_owned()))
+            }
+            tag => Err(tag.value_error().into()),
+        }
+    }
+}
+
 /// A signature policy an explicit identifier names, with the hash of its document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplicitPolicy {
@@ -202,6 +227,11 @@ impl ExplicitPolicy {
     #[must_use]
     pub fn hash(&self) -> &[u8] {
         &self.hash
+    }
+
+    /// Whether the hash is a zero hash, which says that it is not known.
+    pub(crate) fn has_zero_hash(&self) -> bool {
+        self.hash.iter().all(|byte| *byte == 0)
     }
 
     /// The qualifiers, in the order they are encoded.
@@ -290,13 +320,9 @@ impl PolicyQualifier {
                         .transpose()?,
                 })?,
             ),
-            Self::DocSpecification(DocSpecification::Oid(oid)) => {
-                (ID_SP_DOC_SPECIFICATION, Any::encode_from(oid)?)
+            Self::DocSpecification(specification) => {
+                (ID_SP_DOC_SPECIFICATION, specification.to_any()?)
             }
-            Self::DocSpecification(DocSpecification::Uri(uri)) => (
-                ID_SP_DOC_SPECIFICATION,
-                Any::encode_from(&Ia5String::new(uri)?)?,
-            ),
         };
         Ok(SigPolicyQualifierInfo { id, qualifier })
     }
@@ -337,20 +363,7 @@ impl PolicyQualifier {
             }));
         }
         if info.id == ID_SP_DOC_SPECIFICATION {
-            match qualifier.tag() {
-                Tag::ObjectIdentifier => {
-                    return Ok(Self::DocSpecification(DocSpecification::Oid(
-                        qualifier.decode_as()?,
-                    )));
-                }
-                Tag::Ia5String => {
-                    let uri: Ia5String = qualifier.decode_as()?;
-                    return Ok(Self::DocSpecification(DocSpecification::Uri(
-                        uri.as_str().to_owned(),
-                    )));
-                }
-                _ => {}
-            }
+            return DocSpecification::from_any(qualifier).map(Self::DocSpecification);
         }
         Err(Tag::Sequence.value_error().into())
     }

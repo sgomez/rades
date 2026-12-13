@@ -5,8 +5,8 @@ use der::asn1::{ObjectIdentifier, Utf8StringRef};
 use proptest::prelude::*;
 use rades::{
     CommitmentQualifier, CommitmentType, CommitmentTypeIndication, DisplayText, DocSpecification,
-    ExplicitPolicy, NoticeReference, PolicyHashAlgorithm, PolicyQualifier, SignerLocation,
-    UserNotice,
+    ExplicitPolicy, NoticeReference, PolicyDocument, PolicyHashAlgorithm, PolicyQualifier,
+    SignaturePolicyStore, SignerLocation, UserNotice,
 };
 
 use super::{DIGESTS, P521, SHORT_DIGESTS, SIGNERS, hash, oid};
@@ -135,6 +135,27 @@ pub(crate) fn signature_policy() -> impl Strategy<Value = ExplicitPolicy> {
         })
 }
 
+pub(crate) fn policy_store() -> impl Strategy<Value = SignaturePolicyStore> {
+    (
+        prop_oneof![
+            object_identifier().prop_map(DocSpecification::Oid),
+            text().prop_map(DocSpecification::Uri),
+        ],
+        prop_oneof![
+            bytes().prop_map(PolicyDocument::Encoded),
+            text().prop_map(PolicyDocument::LocalUri),
+        ],
+    )
+        .prop_map(|(specification, document)| SignaturePolicyStore::new(specification, document))
+}
+
+/// Whether the policy hash is known and, being a random one, cannot contradict the document.
+fn admits(policy: &ExplicitPolicy, store: &SignaturePolicyStore) -> bool {
+    policy.hash()[0] != 0
+        && (policy.hash_algorithm() == PolicyHashAlgorithm::Sha1
+            || matches!(store.document(), PolicyDocument::LocalUri(_)))
+}
+
 pub(crate) fn signer_location() -> impl Strategy<Value = SignerLocation> {
     (
         prop::option::of(text()),
@@ -172,6 +193,7 @@ pub(crate) struct Case {
     pub(crate) identifier: Option<Vec<u8>>,
     pub(crate) reference: Option<(ObjectIdentifier, Vec<u8>, Vec<u8>)>,
     pub(crate) policy: Option<ExplicitPolicy>,
+    pub(crate) store: Option<SignaturePolicyStore>,
     pub(crate) commitment: Option<CommitmentTypeIndication>,
     pub(crate) location: Option<SignerLocation>,
     pub(crate) roles: Option<Vec<String>>,
@@ -194,6 +216,7 @@ pub(crate) fn case() -> impl Strategy<Value = Case> {
         prop::option::of(bytes()),
         prop::option::of((object_identifier(), bytes(), bytes())),
         prop::option::of(signature_policy()),
+        prop::option::of(policy_store()),
         prop::option::of(commitment()),
         prop::option::of(signer_location()),
         prop::option::of(prop::collection::vec(text(), 1..4)),
@@ -208,6 +231,7 @@ pub(crate) fn case() -> impl Strategy<Value = Case> {
                 identifier,
                 reference,
                 policy,
+                store,
                 commitment,
                 location,
                 roles,
@@ -228,6 +252,7 @@ pub(crate) fn case() -> impl Strategy<Value = Case> {
             hints,
             identifier,
             reference,
+            store: store.filter(|store| policy.as_ref().is_some_and(|p| admits(p, store))),
             policy,
             commitment,
             location,

@@ -6,9 +6,9 @@ use der::asn1::ObjectIdentifier;
 use rades::cades::{self, Certificates, Content, ContentHints, Options};
 use rades::{
     CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, DisplayText,
-    DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm, PolicyQualifier,
-    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
-    UserNotice,
+    DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument, PolicyHashAlgorithm,
+    PolicyQualifier, SignatureAlgorithm, SignaturePolicyStore, SignatureValue, SignerAttributesV2,
+    SignerLocation, SigningTime, UserNotice,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -201,7 +201,7 @@ fn a_signature_signs_another_signature() {
     );
 }
 
-/// `CAdESLevelBWithSignaturePolicyWithUriTest`, without its policy store (M2).
+/// `CAdESLevelBWithSignaturePolicyWithUriTest`; its policy store is in [`policy_stores`].
 #[test]
 fn policy_with_uri() {
     let policy = ExplicitPolicy::new(
@@ -211,6 +211,39 @@ fn policy_with_uri() {
     )
     .qualifier(PolicyQualifier::Spuri(POLICY_URL.to_owned()));
     check_policy("policy-uri", policy);
+}
+
+/// The policy document, which is `hello.txt`, and a local URI to it, added to a signature.
+#[test]
+fn policy_stores() {
+    use sha2::Digest;
+    let policy = ExplicitPolicy::new(
+        POLICY_OID,
+        PolicyHashAlgorithm::Digest(DigestAlgorithm::Sha256),
+        sha2::Sha256::digest(hello()).to_vec(),
+    )
+    .qualifier(PolicyQualifier::Spuri(POLICY_URL.to_owned()));
+    let pending = cades::sign(
+        Content::Attached(&hello()),
+        &common::certificate("signer-rsa"),
+        RSA_SHA512,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &options().signature_policy(policy),
+    )
+    .unwrap();
+    let value = value(RSA_SHA512, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    for (name, document) in [
+        ("policy-store", PolicyDocument::Encoded(hello())),
+        (
+            "policy-store-uri",
+            PolicyDocument::LocalUri("file:///policy.txt".to_owned()),
+        ),
+    ] {
+        let store = SignaturePolicyStore::new(DocSpecification::Oid(POLICY_OID), document);
+        let signature = cades::add_signature_policy_store(&signature, 0, &store).unwrap();
+        common::assert_golden(&format!("dss/{name}.p7m"), &signature);
+    }
 }
 
 /// `CAdESLevelBWithSPQualifiersTest`.

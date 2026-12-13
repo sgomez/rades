@@ -135,16 +135,21 @@ impl<'a> Element<'a> {
             }
             (self.identifier, contents)
         };
-        let mut der = identifier.to_vec();
-        der::Encode::encode_to_vec(&der::Length::try_from(contents.len())?, &mut der)?;
-        der.extend(contents);
-        Ok(der)
+        tlv(identifier, &contents)
     }
 
     /// Decodes the element as a DER type.
     pub(crate) fn decode<T: for<'d> Decode<'d, Error = der::Error>>(self) -> Result<T> {
         Ok(T::from_der(&self.to_der()?)?)
     }
+}
+
+/// An element with these contents, its length in DER.
+pub(crate) fn tlv(identifier: &[u8], contents: &[u8]) -> Result<Vec<u8>> {
+    let mut der = identifier.to_vec();
+    der::Encode::encode_to_vec(&der::Length::try_from(contents.len())?, &mut der)?;
+    der.extend(contents);
+    Ok(der)
 }
 
 /// Consecutive elements at one level.

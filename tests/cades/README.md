@@ -9,4 +9,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 `cms-*` is AutoFirma's bare CMS (no ETSI attributes): DSS reports `CMS-NOT-ETSI`.
 
 `-commitment` carries a `commitment-type-indication`; `-qualified` adds two qualifiers, one with a value.
+`*-policy-store` and `*-policy-uri-store` carry a `signature-policy-store`, added to a finished signature; `policy.txt` is its policy document, and the `autofirma-*` ones start from `../autofirma`. The `-altered` copy has a byte of the stored document changed: the attribute is unsigned, so the oracles still pass it.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.
