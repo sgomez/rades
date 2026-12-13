@@ -9,6 +9,7 @@ Building on the existing Rust AdES crates (`underskrift`, `bergshamra`, `tsp-ltv
 ## Consequences
 
 - Formats land from easiest to hardest, so the hard pieces (PDF parsing, C14N, revocation) come after the easy ones have shaped the API: CAdES B-B, JAdES, ASiC-S, the RFC 3161 client for B-T, PAdES, XAdES, then B-LT, B-LTA and validation.
+- PAdES moves ahead of JAdES and ASiC-S (2026-12-13): it reuses the finished CAdES and needs nothing from either. The cost is that the API meets its second format later, and that JAdES, which public bodies must accept from 2027-02-23, starts later.
 - DSS validates every format in the CI. It is Java, but only in the tests, never in the crate.
 - DSS proves that what we generate is valid, not that a format is complete. Completeness is a matrix of the ETSI baseline requirements (EN 319 122, 132, 142, 162; TS 119 182-1) and their test specifications, each row pointing at its test.
 - A third-party crate in the format layers needs a new ADR that supersedes this one.

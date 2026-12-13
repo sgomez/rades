@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestones from easiest to hardest (ADR-0001). Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
+Milestones in the order they are built: from easiest to hardest, with PAdES (M7 to M9) moved ahead of ASiC and JAdES (ADR-0001). Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
 
 ## Done means
 
@@ -53,20 +53,6 @@ O-02, O-07
 
 Both are done.
 
-### M5. ASiC with CAdES
-
-The ZIP container and its manifests. rFirma can move CAdES-ASiC-S here.
-
-B-32, B-33, F-40, F-43, F-44, F-45, O-06, C-09, C-10
-
-F-40 covers B-B and B-T here; B-LT and B-LTA come with M14 and M15.
-
-### M6. JAdES
-
-JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
-
-B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
-
 ### M7. PDF engine and invisible PAdES B-B
 
 First wall: a PDF parser and incremental writer that survive real-world files.
@@ -84,6 +70,20 @@ F-52 is done for CAdES; it is rechecked here for PAdES and in M11 for XAdES.
 ### M9. PAdES B-T
 
 F-20, F-21, F-28, B-26, O-11
+
+### M5. ASiC with CAdES
+
+The ZIP container and its manifests. rFirma can move CAdES-ASiC-S here.
+
+B-32, B-33, F-40, F-43, F-44, F-45, O-06, C-09, C-10
+
+F-40 covers B-B and B-T here; B-LT and B-LTA come with M14 and M15.
+
+### M6. JAdES
+
+JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
+
+B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
 
 ### M10. XML engine
 
