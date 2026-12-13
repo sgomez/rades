@@ -1,9 +1,14 @@
 //! Signing a PDF in two phases, each signature in a revision of its own.
 
+use super::options::FieldChoice;
+use super::seed::Signature;
 use super::{Document, Options, new_field};
 use crate::cades::{self, Content, Profile};
 use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
-use crate::{Certificate, DataToSign, Error, SignatureAlgorithm, SignatureValue, SigningTime};
+use crate::{
+    Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
+    SigningTime,
+};
 
 /// Phase 1 done: the PDF with its new revision, waiting for the signature value.
 #[derive(Debug, Clone)]
@@ -13,7 +18,8 @@ pub struct PendingSignature {
 }
 
 impl Document<'_> {
-    /// Phase 1 of a PAdES B-B in a new invisible signature field.
+    /// Phase 1 of a PAdES B-B in a new invisible signature field, or in the existing empty one that
+    /// [`Options::field`] names.
     ///
     /// The signature goes in a revision of its own, after the bytes of the PDF, which stay as they
     /// are. The pending signature owns a copy of the whole file, which becomes the signed PDF, so
@@ -26,7 +32,11 @@ impl Document<'_> {
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
     /// - [`Error::Pdf`] with [`PdfError::FieldNameInUse`] or [`PdfError::InvalidFieldName`] if the
-    ///   field cannot take the name given, with [`PdfError::UnsignableXrefStream`] if the PDF ends in
+    ///   field cannot take the name given, with [`PdfError::FieldNotFound`],
+    ///   [`PdfError::NotASignatureField`] or [`PdfError::FieldAlreadySigned`] if the field to sign
+    ///   is not an empty signature field, with [`PdfError::SeedValueNotMet`] or
+    ///   [`PdfError::SeedValueUnknown`] if it requires a seed value that the signature does not
+    ///   meet or rades does not know, with [`PdfError::UnsignableXrefStream`] if the PDF ends in
     ///   a cross-reference stream or is a hybrid, and with other errors if the form or the pages of the PDF
     ///   are damaged.
     pub fn sign(
@@ -57,7 +67,7 @@ impl Document<'_> {
         };
         // Its length does not depend on the digest, which needs the space already laid out.
         let reserved = cms(&vec![0; digest_algorithm.output_len()])?.max_len()?;
-        let revision = self.reserve(signing_time, reserved, options)?;
+        let revision = self.reserve(signing_time, reserved, digest_algorithm, options)?;
         let cms = cms(&revision.digest(digest_algorithm))?;
         Ok(PendingSignature { revision, cms })
     }
@@ -66,12 +76,28 @@ impl Document<'_> {
         &self,
         signing_time: SigningTime,
         reserved: usize,
+        digest: DigestAlgorithm,
         options: &Options,
     ) -> Result<Revision, PdfError> {
-        let name = new_field::name(&self.names, options.field.as_deref())?;
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
-        new_field::add(&mut update, &name, signature)?;
+        match &options.field {
+            FieldChoice::Existing(name) => {
+                let seed = Signature {
+                    digest,
+                    reason: options.reason.as_deref(),
+                };
+                self.sign_existing(&mut update, name, signature, &seed)?;
+            }
+            choice => {
+                let given = match choice {
+                    FieldChoice::New(name) => Some(name.as_str()),
+                    _ => None,
+                };
+                let name = new_field::name(&self.names, given)?;
+                new_field::add(&mut update, &name, signature)?;
+            }
+        }
         let date = signing_time.to_pdf_date().into_bytes();
         let mut dict = Dict::default()
             .with("Type", Object::name("Sig"))

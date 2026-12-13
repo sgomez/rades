@@ -72,6 +72,20 @@ pub enum PdfError {
     FieldNameInUse(String),
     /// The name for the new field is empty or has a period, which only joins names.
     InvalidFieldName(String),
+    /// The form has no signature field with the full name to sign.
+    FieldNotFound(String),
+    /// The field with the full name to sign is not a signature field.
+    NotASignatureField(String),
+    /// The field with the full name to sign already holds a signature.
+    FieldAlreadySigned(String),
+    /// The field to sign is not an object of its own, so a new revision cannot replace it.
+    DirectField(String),
+    /// The field to sign has a `/Lock`, which rades does not yet apply.
+    FieldLockUnsupported(String),
+    /// The field requires a seed value that the signature does not meet.
+    SeedValueNotMet(String),
+    /// The field requires a seed value that rades does not know how to check.
+    SeedValueUnknown(String),
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
     /// Table 1 forbids.
     ReasonWithPolicyOrCommitment,
@@ -130,6 +144,17 @@ impl fmt::Display for PdfError {
             }
             Self::FieldNameInUse(name) => write!(f, "form already has a field named {name:?}"),
             Self::InvalidFieldName(name) => write!(f, "{name:?} cannot name a new field"),
+            Self::FieldNotFound(name) => write!(f, "form has no field named {name:?}"),
+            Self::NotASignatureField(name) => write!(f, "field {name:?} is not a signature field"),
+            Self::FieldAlreadySigned(name) => write!(f, "field {name:?} is already signed"),
+            Self::DirectField(name) => {
+                write!(f, "field {name:?} is a direct object, which cannot be replaced")
+            }
+            Self::FieldLockUnsupported(name) => {
+                write!(f, "signing field {name:?} with a /Lock is not supported yet")
+            }
+            Self::SeedValueNotMet(value) => write!(f, "required seed value {value} is not met"),
+            Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
             ),

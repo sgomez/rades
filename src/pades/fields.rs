@@ -7,16 +7,22 @@ use std::ops::Range;
 use super::certification::{self, CertificationLevel};
 use super::content::{self, SignatureContent};
 use crate::SigningTime;
-use crate::pdf::{Dict, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text, unix_seconds};
+use crate::pdf::{Dict, Id, MAX_NESTING, Object, Pdf, PdfError, Reader, decode_text, unix_seconds};
 
 /// A signature field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureField {
     name: String,
     signature: Option<FieldSignature>,
+    /// The object of the terminal field; none if it is a direct object.
+    object: Option<Id>,
 }
 
 impl SignatureField {
+    pub(super) fn object(&self) -> Option<Id> {
+        self.object
+    }
+
     /// The full name: the partial names from the root of the form, joined with periods.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -194,6 +200,7 @@ struct Walk<'p> {
 /// A node of the field tree and the way up to the root.
 struct Node<'n> {
     name: String,
+    id: Option<Id>,
     dict: &'n Dict,
     parent: Option<&'n Node<'n>>,
 }
@@ -207,8 +214,8 @@ impl Walk<'_> {
             return Err(PdfError::InvalidEntry("/AcroForm"));
         };
         self.xfa = self.reader.lookup(form, "XFA")?.is_some();
-        for dict in self.children(form, "Fields", "/Fields")? {
-            self.field(&dict, None, 1)?;
+        for (id, dict) in self.children(form, "Fields", "/Fields")? {
+            self.field(&dict, id, None, 1)?;
         }
         Ok(())
     }
@@ -218,7 +225,7 @@ impl Walk<'_> {
         dict: &Dict,
         key: &str,
         entry: &'static str,
-    ) -> Result<Vec<Dict>, PdfError> {
+    ) -> Result<Vec<(Option<Id>, Dict)>, PdfError> {
         let invalid = PdfError::InvalidEntry(entry);
         let Some(items) = self.reader.lookup(dict, key)? else {
             return Ok(Vec::new());
@@ -236,9 +243,13 @@ impl Walk<'_> {
                 Object::Ref(_) => {}
                 _ => return Err(invalid),
             }
+            let id = match *item {
+                Object::Ref(id) => Some(id),
+                _ => None,
+            };
             match self.reader.follow(item)?.into_owned() {
                 Object::Null => {}
-                Object::Dict(dict) => children.push(dict),
+                Object::Dict(dict) => children.push((id, dict)),
                 _ => return Err(invalid),
             }
         }
@@ -248,6 +259,7 @@ impl Walk<'_> {
     fn field(
         &mut self,
         dict: &Dict,
+        id: Option<Id>,
         parent: Option<&Node<'_>>,
         depth: usize,
     ) -> Result<(), PdfError> {
@@ -262,13 +274,18 @@ impl Walk<'_> {
         };
         self.reader.budget.spend(name.len())?;
         self.names.insert(name.clone());
-        let node = Node { name, dict, parent };
+        let node = Node {
+            name,
+            id,
+            dict,
+            parent,
+        };
         let mut terminal = true;
-        for kid in self.children(dict, "Kids", "/Kids")? {
+        for (kid_id, kid) in self.children(dict, "Kids", "/Kids")? {
             // A kid with no partial name is a widget of this field.
             if self.partial_name(&kid)?.is_some() {
                 terminal = false;
-                self.field(&kid, Some(&node), depth + 1)?;
+                self.field(&kid, kid_id, Some(&node), depth + 1)?;
             }
         }
         if terminal {
@@ -298,6 +315,7 @@ impl Walk<'_> {
         };
         self.found.push(SignatureField {
             name: node.name,
+            object: node.id,
             signature,
         });
         Ok(())
