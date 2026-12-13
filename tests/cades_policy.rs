@@ -361,7 +361,7 @@ fn a_malformed_policy_attribute_is_an_error_not_a_panic() {
         .unwrap();
     for (name, at, byte) in [
         ("qualifier id tag", url - 15, 0x04),
-        ("spuri tag", url - 2, 0x0c),
+        ("spuri tag", url - 2, 0x13),
         ("sha-1 algorithm id", sha1 - 2, 0x04),
         ("hash tag", hash - 2, 0x05),
         ("hash length", hash - 1, 0x13),
@@ -518,4 +518,54 @@ fn decode_rejects_a_malformed_user_notice() {
     // UTF8String tag turned into an IA5String tag, not a DisplayText choice
     signature[at - 2] = 0x16;
     assert!(cades::decode(&signature).is_err());
+}
+
+/// The AGE policy signature with its `SignaturePolicyId` swapped for `policy`, in BER so the
+/// enclosing lengths need no fixing.
+fn with_policy_der(policy: &[u8]) -> Vec<u8> {
+    let signature = sign(Some(SignaturePolicy::age_v1_9()));
+    let kept = [common::certificates(), vec![age_der()]].concat();
+    let ber = common::indefinite(&signature, &kept);
+    common::replace(&ber, &age_der(), policy)
+}
+
+fn age_policy_with_hash(hash: &[u8]) -> Vec<u8> {
+    let id = [
+        0x06, 0x0a, 0x60, 0x85, 0x54, 0x01, 0x03, 0x01, 0x01, 0x02, 0x01, 0x09,
+    ];
+    let sha1 = tlv(0x30, &[0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a]);
+    tlv(
+        0x30,
+        &[&id[..], &tlv(0x30, &[sha1, tlv(0x04, hash)].concat())].concat(),
+    )
+}
+
+#[test]
+fn a_policy_uri_as_utf8_string_decodes_as_ia5_string() {
+    let utf8 = age_policy_der(&[pkcs9_qualifier(1, &tlv(0x0c, AGE_URL.as_bytes()))]);
+    let decoded = cades::decode(&with_policy_der(&utf8)).unwrap();
+    assert_eq!(
+        decoded.signers()[0].signature_policy(),
+        Some(&SignaturePolicy::age_v1_9())
+    );
+}
+
+#[test]
+fn a_policy_uri_is_still_written_as_ia5_string() {
+    let attribute = encoded(&[PolicyQualifier::Spuri(AGE_URL.to_owned())]);
+    assert!(attribute.windows(2).any(|w| w == [0x16, 0x40]));
+    assert!(!attribute.windows(2).any(|w| w == [0x0c, 0x40]));
+}
+
+#[test]
+fn a_zero_policy_hash_of_any_length_is_read() {
+    for len in [0, 1, 20, 32] {
+        let hash = vec![0; len];
+        let decoded = cades::decode(&with_policy_der(&age_policy_with_hash(&hash))).unwrap();
+        let Some(SignaturePolicy::Explicit(policy)) = decoded.signers()[0].signature_policy()
+        else {
+            panic!("no explicit policy for length {len}");
+        };
+        assert_eq!(policy.hash(), hash, "length {len}");
+    }
 }

@@ -113,3 +113,65 @@ pub fn assert_golden(relative: &str, bytes: &[u8]) {
         "{relative} differs from the golden vector; RADES_BLESS=1 rewrites it"
     );
 }
+
+/// Splits the first DER TLV into its header, its value and what follows.
+const END: [u8; 2] = [0, 0];
+
+pub fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    let (header, len) = match der[1] {
+        short if short < 0x80 => (2, usize::from(short)),
+        long => {
+            let end = 2 + usize::from(long & 0x7f);
+            let len = der[2..end]
+                .iter()
+                .fold(0, |len, b| len << 8 | usize::from(*b));
+            (end, len)
+        }
+    };
+    (
+        &der[..header],
+        &der[header..header + len],
+        &der[header + len..],
+    )
+}
+
+/// Re-encodes `der` with indefinite lengths at every level, except within a TLV in `kept`.
+pub fn indefinite(der: &[u8], kept: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = der;
+    while !rest.is_empty() {
+        let (header, value, tail) = split(rest);
+        let whole = &rest[..rest.len() - tail.len()];
+        if header[0] & 0x20 == 0 || kept.iter().any(|k| k == whole) {
+            out.extend(whole);
+        } else {
+            out.extend([header[0], 0x80]);
+            out.extend(indefinite(value, kept));
+            out.extend(END);
+        }
+        rest = tail;
+    }
+    out
+}
+
+pub fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
+        out.extend(&rest[..at]);
+        out.extend(to);
+        rest = &rest[at + from.len()..];
+    }
+    assert!(!out.is_empty(), "nothing to replace");
+    out.extend(rest);
+    out
+}
+
+/// The certificates of the test PKI, in DER.
+pub fn certificates() -> Vec<Vec<u8>> {
+    std::fs::read_dir(path("pki"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter_map(|file| Some(certificate_der(file.strip_suffix(".crt")?)))
+        .collect()
+}

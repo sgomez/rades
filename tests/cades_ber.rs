@@ -16,73 +16,13 @@ fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Splits the first DER TLV into its header, its value and what follows.
-fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
-    let (header, len) = match der[1] {
-        short if short < 0x80 => (2, usize::from(short)),
-        long => {
-            let end = 2 + usize::from(long & 0x7f);
-            let len = der[2..end]
-                .iter()
-                .fold(0, |len, b| len << 8 | usize::from(*b));
-            (end, len)
-        }
-    };
-    (
-        &der[..header],
-        &der[header..header + len],
-        &der[header + len..],
-    )
-}
-
-/// The certificates of the test PKI, in DER.
-fn certificates() -> Vec<Vec<u8>> {
-    std::fs::read_dir(common::path("pki"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter_map(|file| Some(common::certificate_der(file.strip_suffix(".crt")?)))
-        .collect()
-}
-
-/// Re-encodes `der` with indefinite lengths at every level, except within a TLV in `kept`.
-fn indefinite(der: &[u8], kept: &[Vec<u8>]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut rest = der;
-    while !rest.is_empty() {
-        let (header, value, tail) = split(rest);
-        let whole = &rest[..rest.len() - tail.len()];
-        if header[0] & 0x20 == 0 || kept.iter().any(|k| k == whole) {
-            out.extend(whole);
-        } else {
-            out.extend([header[0], 0x80]);
-            out.extend(indefinite(value, kept));
-            out.extend(END);
-        }
-        rest = tail;
-    }
-    out
-}
-
-fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut rest = bytes;
-    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
-        out.extend(&rest[..at]);
-        out.extend(to);
-        rest = &rest[at + from.len()..];
-    }
-    assert!(!out.is_empty(), "nothing to replace");
-    out.extend(rest);
-    out
-}
-
 fn error(signature: &[u8]) -> String {
     cades::decode(signature).unwrap_err().to_string()
 }
 
 #[test]
 fn every_signature_decodes_in_ber_as_in_der() {
-    let certificates = certificates();
+    let certificates = common::certificates();
     let mut attached = 0;
     let mut detached = 0;
     for directory in ["pki", "cades", "autofirma", "dss"] {
@@ -98,7 +38,7 @@ fn every_signature_decodes_in_ber_as_in_der() {
             let der = std::fs::read(&path).unwrap();
             let decoded = cades::decode(&der).unwrap();
             assert_eq!(
-                cades::decode(&indefinite(&der, &certificates)).as_ref(),
+                cades::decode(&common::indefinite(&der, &certificates)).as_ref(),
                 Ok(&decoded),
                 "{name}"
             );
@@ -131,10 +71,10 @@ fn with_content(e_content: &[u8]) -> Vec<u8> {
     let content = common::read("cades/content.txt");
     let mut original = vec![0x04, u8::try_from(content.len()).unwrap()];
     original.extend(content);
-    replace(
-        &indefinite(
+    common::replace(
+        &common::indefinite(
             &common::read("cades/bb-attached-rsa-sha256.p7m"),
-            &certificates(),
+            &common::certificates(),
         ),
         &original,
         e_content,
@@ -160,12 +100,12 @@ fn a_chunk_of_another_type_is_rejected() {
 fn an_unsigned_attribute_keeps_its_value_as_received() {
     let der = common::read("autofirma/countersign-ecdsa-by-rsa.p7s");
     let decoded = cades::decode(&der).unwrap();
-    let in_ber = cades::decode(&indefinite(&der, &certificates())).unwrap();
+    let in_ber = cades::decode(&common::indefinite(&der, &common::certificates())).unwrap();
     let [countersignature] = in_ber.signers()[0].unsigned_attributes() else {
         panic!("one unsigned attribute expected")
     };
     let value = &decoded.signers()[0].unsigned_attributes()[0].values()[0];
-    assert_eq!(countersignature.values(), [indefinite(value, &[])]);
+    assert_eq!(countersignature.values(), [common::indefinite(value, &[])]);
     assert_eq!(
         in_ber.signers()[0].signed_attributes(),
         decoded.signers()[0].signed_attributes()
@@ -174,7 +114,7 @@ fn an_unsigned_attribute_keeps_its_value_as_received() {
 
 #[test]
 fn a_certificate_in_ber_is_rejected_rather_than_altered() {
-    let ber = indefinite(&common::read("cades/bb-detached-rsa-sha256.p7m"), &[]);
+    let ber = common::indefinite(&common::read("cades/bb-detached-rsa-sha256.p7m"), &[]);
     assert!(error(&ber).starts_with("malformed signature: "));
 }
 
@@ -188,9 +128,9 @@ fn md5_is_rejected_in_ber() {
             b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x04",
         ),
     ] {
-        let ber = indefinite(&common::read(file), &certificates());
+        let ber = common::indefinite(&common::read(file), &common::certificates());
         assert_eq!(
-            error(&replace(&ber, algorithm, md5)),
+            error(&common::replace(&ber, algorithm, md5)),
             "rejected digest algorithm MD5"
         );
     }
@@ -198,16 +138,16 @@ fn md5_is_rejected_in_ber() {
 
 #[test]
 fn md5_in_a_countersignature_is_rejected_in_ber() {
-    let ber = indefinite(
+    let ber = common::indefinite(
         &common::read("autofirma/countersign-ecdsa-by-rsa.p7s"),
-        &certificates(),
+        &common::certificates(),
     );
     let at = ber
         .windows(COUNTERSIGNATURE_TLV.len())
         .position(|w| w == COUNTERSIGNATURE_TLV)
         .unwrap();
     let mut md5 = ber[..at].to_vec();
-    md5.extend(replace(&ber[at..], SHA256_TLV, MD5_TLV));
+    md5.extend(common::replace(&ber[at..], SHA256_TLV, MD5_TLV));
     assert_eq!(error(&md5), "rejected digest algorithm MD5");
 }
 
