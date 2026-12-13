@@ -2,6 +2,7 @@
 
 mod certification;
 mod content;
+mod content_time_stamp;
 mod existing_field;
 mod extensions;
 mod fields;

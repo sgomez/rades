@@ -346,7 +346,9 @@ fn build(
     options: Option<&Options>,
 ) -> Result<PendingSignature, Error> {
     value_shape(certificate, algorithm)?;
-    if let Some(token) = options.and_then(|options| options.content_time_stamp.as_ref()) {
+    // A PDF's content is out of reach here: `pades` checks the token against its `/ByteRange`.
+    let token = options.and_then(|options| options.content_time_stamp.as_ref());
+    if let Some(token) = token.filter(|_| profile == Profile::Cades) {
         content_time_stamp::check(token, content)?;
     }
     let signed_attrs = signed_attributes(

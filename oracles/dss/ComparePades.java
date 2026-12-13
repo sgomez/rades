@@ -216,6 +216,13 @@ public class ComparePades {
                 rsa("bt-policy", p -> {
                     p.bLevel().setSignaturePolicy(agePolicy());
                     p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
+                }),
+                rsa("bb-content", none),
+                rsa("bt-content", none),
+                rsa("bt-content-all", p -> {
+                    p.bLevel().setClaimedSignerRoles(List.of("supplier"));
+                    p.bLevel().setSignaturePolicy(agePolicy());
+                    p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
                 })));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
@@ -251,7 +258,11 @@ public class ComparePades {
 
     /** Answers any request with the token rades added: it stamps rades' signature value, which is not DSS'. */
     private static TSPSource recordedTimeStamp(Path pki, String name) throws Exception {
-        Path response = pki.resolveSibling("tsa").resolve(name.replace("bt-", "bt-pades-") + ".tsr");
+        return recordedToken(pki, name.replace("bt-", "bt-pades-"));
+    }
+
+    private static TSPSource recordedToken(Path pki, String file) throws Exception {
+        Path response = pki.resolveSibling("tsa").resolve(file + ".tsr");
         byte[] token = new TimeStampResponse(Files.readAllBytes(response)).getTimeStampToken().getEncoded();
         return (algorithm, digest) -> new TimestampBinary(token);
     }
@@ -276,11 +287,16 @@ public class ComparePades {
             parameters.setSigningTimeZone(TimeZone.getTimeZone("UTC"));
             c.options().accept(parameters);
             PAdESService service = new PAdESService(new CommonCertificateVerifier());
+            DSSDocument document = new InMemoryDocument(pdf);
+            if (c.name().contains("-content")) {
+                service.setTspSource(recordedToken(pki, "bt-pades-ct-" + c.name().substring(3)));
+                parameters.getContentTimestampParameters().setDigestAlgorithm(parameters.getDigestAlgorithm());
+                parameters.setContentTimestamps(List.of(service.getContentTimestamp(document, parameters)));
+            }
             if (c.name().startsWith("bt-")) {
                 parameters.setSignatureLevel(SignatureLevel.PAdES_BASELINE_T);
                 service.setTspSource(recordedTimeStamp(pki, c.name()));
             }
-            DSSDocument document = new InMemoryDocument(pdf);
             if (c.newField() != null) {
                 // DSS only names a field it adds in a revision of its own, before the signature.
                 SignatureFieldParameters field = new SignatureFieldParameters();
