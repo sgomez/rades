@@ -152,12 +152,12 @@ fn qualifier() -> impl Strategy<Value = PolicyQualifier> {
     ]
 }
 
-fn signature_policy() -> impl Strategy<Value = SignaturePolicy> {
+fn signature_policy() -> impl Strategy<Value = ExplicitPolicy> {
     let algorithm = prop_oneof![
         Just(PolicyHashAlgorithm::Sha1),
         (0..DIGESTS.len()).prop_map(|i| PolicyHashAlgorithm::Digest(DIGESTS[i])),
     ];
-    let explicit = (
+    (
         object_identifier(),
         algorithm,
         any::<u8>(),
@@ -172,11 +172,7 @@ fn signature_policy() -> impl Strategy<Value = SignaturePolicy> {
                 ExplicitPolicy::new(identifier, algorithm, vec![byte; len]),
                 ExplicitPolicy::qualifier,
             )
-        });
-    prop_oneof![
-        Just(SignaturePolicy::Implied),
-        explicit.prop_map(SignaturePolicy::from),
-    ]
+        })
 }
 
 #[derive(Debug, Clone)]
@@ -191,7 +187,7 @@ struct Case {
     hints: Option<(Option<String>, ObjectIdentifier)>,
     identifier: Option<Vec<u8>>,
     reference: Option<(ObjectIdentifier, Vec<u8>, Vec<u8>)>,
-    policy: Option<SignaturePolicy>,
+    policy: Option<ExplicitPolicy>,
     /// 0 signer only, 1 with its chain, 2 none.
     certificates: u8,
 }
@@ -518,7 +514,10 @@ fn round_trip(case: &Case) {
     );
     check_reference(case.reference.as_ref(), single(CONTENT_REFERENCE));
 
-    assert_eq!(info.signature_policy(), case.policy.as_ref());
+    assert_eq!(
+        info.signature_policy(),
+        case.policy.clone().map(SignaturePolicy::from).as_ref()
+    );
 
     verify(
         signer,

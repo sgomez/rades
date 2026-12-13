@@ -23,7 +23,7 @@ use crate::cms::{
 use crate::ecdsa;
 use crate::signature_policy::ID_SIGNATURE_POLICY;
 use crate::{
-    Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignaturePolicy,
+    Certificate, DataToSign, DigestAlgorithm, Error, ExplicitPolicy, SignatureAlgorithm,
     SignatureValue, SigningTime,
 };
 
@@ -94,7 +94,7 @@ pub struct Options {
     content_hints: Option<ContentHints>,
     content_identifier: Option<Vec<u8>>,
     content_reference: Option<ContentReference>,
-    signature_policy: Option<SignaturePolicy>,
+    signature_policy: Option<ExplicitPolicy>,
     certificates: Certificates,
 }
 
@@ -129,7 +129,7 @@ impl Options {
 
     /// Adds the `signature-policy-identifier` signed attribute.
     #[must_use]
-    pub fn signature_policy(mut self, policy: SignaturePolicy) -> Self {
+    pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
         self.signature_policy = Some(policy);
         self
     }
