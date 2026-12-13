@@ -10,12 +10,14 @@
 //SOURCES Fields.java
 //SOURCES PdfFields.java
 
+import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
@@ -117,7 +119,29 @@ public class ComparePades {
                 rsa("bb-hybrid", none),
                 rsa("bb-linearized", none),
                 rsa("bb-linearized-xref-stream", none),
-                new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1")));
+                new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1"),
+                rsa("bb-options-texts", p -> {
+                    p.setReason("Approval");
+                    p.setLocation("Sevilla");
+                    p.setContactInfo("sign@example.org");
+                    p.setSignerName("Test Signer");
+                }),
+                rsa("bb-options-texts-utf16", p -> {
+                    p.setReason("Aprobación \u4e2d");
+                    p.setSignerName("Ana");
+                }),
+                rsa("bb-options-roles", p -> p.bLevel().setClaimedSignerRoles(List.of("supplier"))),
+                rsa("bb-options-commitment",
+                        p -> p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval))),
+                rsa("bb-options-policy", p -> p.bLevel().setSignaturePolicy(agePolicy())),
+                rsa("bb-options-all", p -> {
+                    p.setLocation("Sevilla");
+                    p.setContactInfo("sign@example.org");
+                    p.setSignerName("Test Signer");
+                    p.bLevel().setClaimedSignerRoles(List.of("supplier", "auditor"));
+                    p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
+                    p.bLevel().setSignaturePolicy(agePolicy());
+                })));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -131,6 +155,15 @@ public class ComparePades {
                     SignatureAlgorithm.getAlgorithm(EncryptionAlgorithm.ECDSA, algorithm), signer, none));
         }
         return cases;
+    }
+
+    private static Policy agePolicy() {
+        Policy policy = new Policy();
+        policy.setId("2.16.724.1.3.1.1.2.1.9");
+        policy.setDigestAlgorithm(DigestAlgorithm.SHA1);
+        policy.setDigestValue(java.util.Base64.getDecoder().decode("G7roucf600+f03r/o0bAOQ6WAs0="));
+        policy.setSpuri("https://sede.administracion.gob.es/politica_de_firma_anexo_1.pdf");
+        return policy;
     }
 
     private static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {

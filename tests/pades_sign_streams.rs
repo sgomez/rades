@@ -186,7 +186,7 @@ fn after_a_cross_reference_stream_the_revision_ends_in_an_uncompressed_one() {
         let end = format!("\nendstream\nendobj\nstartxref\n{section}\n%%EOF\n");
         let expected = [dict.as_bytes(), &rows, end.as_bytes()].concat();
         assert_eq!(text, String::from_utf8_lossy(&expected), "{coding:?}");
-        assert!(signed[section..] == expected);
+        assert_eq!(signed[section..], expected);
     }
 }
 
@@ -303,8 +303,9 @@ fn every_structure_matches_its_golden_vector() {
         let (part, from, to) = match name {
             "xref-stream" => ("section", "/Size 13 ", "/Size 14 "),
             "hybrid" => ("trailer", "/Size 12 ", "/Size 13 "),
-            "object-stream" => ("content", "/Count 1", "/Count 2"),
-            "linearized" | "linearized-xref-stream" => ("content", "/Count 1", "/Count 2"),
+            "object-stream" | "linearized" | "linearized-xref-stream" => {
+                ("content", "/Count 1", "/Count 2")
+            }
             _ => continue,
         };
         let tampered = replace(&signed, from, to);

@@ -69,6 +69,9 @@ pub enum PdfError {
     FieldNameInUse(String),
     /// The name for the new field is empty or has a period, which only joins names.
     InvalidFieldName(String),
+    /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
+    /// Table 1 forbids.
+    ReasonWithPolicyOrCommitment,
     /// What goes in the reserved space is longer than it.
     NotEnoughSpace {
         /// The bytes needed.
@@ -121,6 +124,9 @@ impl fmt::Display for PdfError {
             Self::RepeatedKey(key) => write!(f, "a dictionary has {key} twice"),
             Self::FieldNameInUse(name) => write!(f, "form already has a field named {name:?}"),
             Self::InvalidFieldName(name) => write!(f, "{name:?} cannot name a new field"),
+            Self::ReasonWithPolicyOrCommitment => f.write_str(
+                "a reason cannot go with a signature policy or a commitment type in a pdf signature",
+            ),
             Self::NotEnoughSpace { needed, reserved } => {
                 write!(f, "{needed} bytes do not fit in the {reserved} reserved")
             }

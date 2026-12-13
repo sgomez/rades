@@ -2,6 +2,7 @@
 
 use crate::Certificate;
 use crate::cades::{self, Certificates};
+use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
 
 /// PAdES options beyond the signature algorithm and time.
 ///
@@ -11,6 +12,11 @@ use crate::cades::{self, Certificates};
 pub struct Options {
     pub(super) cades: cades::Options,
     pub(super) field: Option<String>,
+    pub(super) reason: Option<String>,
+    pub(super) location: Option<String>,
+    pub(super) contact_info: Option<String>,
+    pub(super) name: Option<String>,
+    pub(super) has_policy_or_commitment: bool,
 }
 
 impl Options {
@@ -25,6 +31,61 @@ impl Options {
     #[must_use]
     pub fn chain(mut self, chain: Vec<Certificate>) -> Self {
         self.cades = self.cades.certificates(Certificates::Chain(chain));
+        self
+    }
+
+    /// Writes the `/Reason` of the signature dictionary.
+    ///
+    /// EN 319 142-1 forbids it next to a signature policy or a commitment type: phase 1 refuses
+    /// that combination.
+    #[must_use]
+    pub fn reason(mut self, reason: impl Into<String>) -> Self {
+        self.reason = Some(reason.into());
+        self
+    }
+
+    /// Writes the `/Location` of the signature dictionary.
+    #[must_use]
+    pub fn location(mut self, location: impl Into<String>) -> Self {
+        self.location = Some(location.into());
+        self
+    }
+
+    /// Writes the `/ContactInfo` of the signature dictionary.
+    #[must_use]
+    pub fn contact_info(mut self, contact: impl Into<String>) -> Self {
+        self.contact_info = Some(contact.into());
+        self
+    }
+
+    /// Writes the `/Name` of the signer in the signature dictionary.
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// Adds a `signer-attributes-v2` attribute with these claimed roles.
+    #[must_use]
+    pub fn claimed_roles<R: Into<String>>(mut self, roles: impl IntoIterator<Item = R>) -> Self {
+        let attributes = SignerAttributesV2::claimed_roles(roles);
+        self.cades = self.cades.signer_attributes(attributes);
+        self
+    }
+
+    /// Adds a `signature-policy-identifier` attribute.
+    #[must_use]
+    pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
+        self.cades = self.cades.signature_policy(policy);
+        self.has_policy_or_commitment = true;
+        self
+    }
+
+    /// Adds a `commitment-type-indication` attribute.
+    #[must_use]
+    pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
+        self.cades = self.cades.commitment_type(indication);
+        self.has_policy_or_commitment = true;
         self
     }
 }
