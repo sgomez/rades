@@ -281,6 +281,7 @@ fn check_claims(case: &Case, info: &cades::Signer) {
         info.signature_policy(),
         case.policy.clone().map(SignaturePolicy::from).as_ref()
     );
+    assert_eq!(info.signature_policy_store(), case.store.as_ref());
     assert_eq!(info.commitment_type(), case.commitment.as_ref());
     assert_eq!(info.signer_location(), case.location.as_ref());
     assert_eq!(
@@ -327,7 +328,11 @@ fn round_trip(case: &Case) {
         SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, &data),
         _ => common::sign_ecdsa(signer, &data),
     };
-    let decoded = cades::decode(&pending.complete(&[value]).unwrap()).unwrap();
+    let mut signature = pending.complete(&[value]).unwrap();
+    if let Some(store) = &case.store {
+        signature = cades::add_signature_policy_store(&signature, 0, store).unwrap();
+    }
+    let decoded = cades::decode(&signature).unwrap();
 
     assert_eq!(
         decoded.content(),

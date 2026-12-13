@@ -1,11 +1,14 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
 mod decode;
+mod policy_store;
+mod rewrite;
 
 pub use decode::{
     AlgorithmIdentifier, Attribute, CertId, DecodedSignature, IssuerAndSerial, Signer,
     SignerIdentifier, SigningCertificate, decode,
 };
+pub use policy_store::add_signature_policy_store;
 
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
 use der::{Decode, Encode};

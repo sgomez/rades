@@ -2,7 +2,7 @@
 
 mod common;
 
-use rades::cades;
+use rades::cades::{self, Attribute, Signer};
 
 const END: [u8; 2] = [0, 0];
 const SHA256_TLV: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01";
@@ -31,14 +31,20 @@ fn every_signature_decodes_in_ber_as_in_der() {
             let name = path.file_name().unwrap().to_str().unwrap();
             if !path.extension().is_some_and(|e| e == "p7m" || e == "p7s")
                 || name == "cades-bb-ber.p7m"
-                || name.starts_with("countersign")
             {
                 continue;
             }
             let der = std::fs::read(&path).unwrap();
             let decoded = cades::decode(&der).unwrap();
+            // unsigned attributes are read as received, so they stay in DER here
+            let unsigned = decoded
+                .signers()
+                .iter()
+                .flat_map(Signer::unsigned_attributes);
+            let mut kept = certificates.clone();
+            kept.extend(unsigned.flat_map(Attribute::values).cloned());
             assert_eq!(
-                cades::decode(&common::indefinite(&der, &certificates)).as_ref(),
+                cades::decode(&common::indefinite(&der, &kept)).as_ref(),
                 Ok(&decoded),
                 "{name}"
             );
@@ -73,7 +79,7 @@ fn the_commitment_type_is_read_in_ber() {
         .commitment_type()
         .cloned();
     assert!(expected.is_some());
-    let ber = indefinite(&der, &certificates());
+    let ber = common::indefinite(&der, &common::certificates());
     assert_ne!(ber, der);
     assert_eq!(
         cades::decode(&ber).unwrap().signers()[0]

@@ -15,11 +15,11 @@ use crate::cms::{
     ID_COMMITMENT_TYPE_INDICATION, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME,
     IssuerAndSerialNumber,
 };
-use crate::signature_policy::ID_SIGNATURE_POLICY;
+use crate::signature_policy::{ID_SIGNATURE_POLICY, ID_SIGNATURE_POLICY_STORE};
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
 use crate::{
-    Certificate, CommitmentTypeIndication, Error, SignaturePolicy, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, Error, SignaturePolicy, SignaturePolicyStore,
+    SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// `md5` and `md5WithRSAEncryption`.
@@ -74,6 +74,7 @@ pub struct Signer {
     signing_certificate: Option<SigningCertificate>,
     signature_policy: Option<SignaturePolicy>,
     commitment_type: Option<CommitmentTypeIndication>,
+    policy_store: Option<SignaturePolicyStore>,
     location: Option<SignerLocation>,
     attributes: Option<SignerAttributesV2>,
 }
@@ -143,6 +144,12 @@ impl Signer {
     #[must_use]
     pub fn signature_policy(&self) -> Option<&SignaturePolicy> {
         self.signature_policy.as_ref()
+    }
+
+    /// The `signature-policy-store` unsigned attribute, not compared with the policy hash.
+    #[must_use]
+    pub fn signature_policy_store(&self) -> Option<&SignaturePolicyStore> {
+        self.policy_store.as_ref()
     }
 
     /// The `commitment-type-indication` signed attribute.
@@ -250,7 +257,7 @@ pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
     Ok(decoded)
 }
 
-fn malformed(error: &ber::Error) -> Error {
+pub(super) fn malformed(error: &ber::Error) -> Error {
     Error::MalformedSignature(error.to_string())
 }
 
@@ -326,6 +333,7 @@ fn signer(
             .map(SigningTime::from_time),
         signing_certificate: signing_certificate::decode(&signed_attrs)?,
         signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
+        policy_store: policy_store(&info.unsigned_attrs)?,
         commitment_type: single_value(&signed_attrs, ID_COMMITMENT_TYPE_INDICATION)?,
         location: single_value(&signed_attrs, ID_SIGNER_LOCATION)?,
         attributes: single_value(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?,
@@ -368,6 +376,21 @@ fn single_value<T: for<'a> Decode<'a, Error = der::Error>>(
     match attribute.values.as_slice() {
         [value] => T::from_der(&value.to_der()?).map(Some),
         _ => Err(Tag::Set.value_error().into()),
+    }
+}
+
+fn policy_store(
+    attributes: &[read::UnsignedAttribute<'_>],
+) -> ber::Result<Option<SignaturePolicyStore>> {
+    let Some(attribute) = attributes
+        .iter()
+        .find(|a| a.oid == ID_SIGNATURE_POLICY_STORE)
+    else {
+        return Ok(None);
+    };
+    match attribute.values.as_slice() {
+        [value] => value.decode().map(Some),
+        _ => Err(ber::Error::Der(Tag::Set.value_error().into())),
     }
 }
 

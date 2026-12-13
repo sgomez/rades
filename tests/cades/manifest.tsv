@@ -50,3 +50,9 @@ bb-detached-rsa-sha256-commitment-qualified-tampered.p7m	TOTAL_FAILED	CAdES-BASE
 #dss-commitment bb-detached-rsa-sha256-commitment-qualified.p7m 1.2.3.4.5
 bb-detached-rsa-sha256-signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-signer-attributes-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-policy-store-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-policy-store-altered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-policy-uri-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+autofirma-rsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+autofirma-ecdsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B

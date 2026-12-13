@@ -1,0 +1,1 @@
+Signature policy of the rades test PKI.
