@@ -274,3 +274,26 @@ fn a_copy_with_its_rubric_tampered_matches_its_golden_vector() {
     let tampered = replace(&signed, "/Width 40 /Height 20", "/Width 41 /Height 20");
     assert_golden("pades/bb-rubric-tampered-image.pdf", &tampered);
 }
+
+#[test]
+fn a_rubric_in_an_existing_field_takes_the_box_of_the_field() {
+    let field = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
+                 /Rect [10 20 110 70] /P 3 0 R >>";
+    let pdf = PdfBuilder::new("1.7")
+        .object(
+            1,
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+        )
+        .object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .object(
+            3,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Annots [4 0 R] >>",
+        )
+        .object(4, field)
+        .table("/Root 1 0 R")
+        .build();
+    let stamp = Stamp::new([]).rubric(jpeg("gray"));
+    let signed = sign(&pdf, &Options::default().stamp(stamp).field("Approval"));
+    // 100 by 50: the picture of 40 by 20 is drawn at 100 by 50.
+    assert_eq!(appearance(&signed).1, "q 100 0 0 50 0 0 cm\n/Im Do\nQ");
+}

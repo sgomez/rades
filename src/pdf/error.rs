@@ -144,6 +144,18 @@ pub enum PdfError {
     },
 }
 
+impl PdfError {
+    fn fmt_rubric(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedRubric(why) => {
+                write!(f, "rubric is a jpeg that a pdf cannot hold: it {why}")
+            }
+            Self::DamagedRubric(why) => write!(f, "rubric is not a valid jpeg: {why}"),
+            _ => f.write_str("rubric is a cmyk jpeg, which is not supported"),
+        }
+    }
+}
+
 impl fmt::Display for PdfError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -216,11 +228,9 @@ impl fmt::Display for PdfError {
                 write!(f, "signature field {name:?} has no box on a page to draw the stamp in")
             }
             Self::EmptyStamp => f.write_str("stamp has nothing to show"),
-            Self::CmykRubric => f.write_str("rubric is a cmyk jpeg, which is not supported"),
-            Self::UnsupportedRubric(why) => {
-                write!(f, "rubric is a jpeg that a pdf cannot hold: it {why}")
+            Self::CmykRubric | Self::UnsupportedRubric(_) | Self::DamagedRubric(_) => {
+                self.fmt_rubric(f)
             }
-            Self::DamagedRubric(why) => write!(f, "rubric is not a valid jpeg: {why}"),
             Self::InvalidFontSize => f.write_str("font size of the stamp is not a positive number"),
             Self::UnsupportedStamp(what) => write!(f, "a stamp {what} is not supported"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
