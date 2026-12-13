@@ -1,0 +1,11 @@
+# PDF/A files the tests make, before and after an invisible signature: file, flavour, veraPDF's verdict and the rules it fails.
+pdfa-1b.pdf	1b	PASS
+pdfa-1b-signed.pdf	1b	FAIL	6.9-2
+pdfa-1b-field.pdf	1b	PASS
+pdfa-1b-field-signed.pdf	1b	PASS
+pdfa-2b.pdf	2b	PASS
+pdfa-2b-signed.pdf	2b	PASS
+pdfa-3b.pdf	3b	PASS
+pdfa-3b-signed.pdf	3b	PASS
+pdfa-4.pdf	4	PASS
+pdfa-4-signed.pdf	4	PASS
