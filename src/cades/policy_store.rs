@@ -3,16 +3,17 @@
 use der::Encode;
 
 use super::rewrite::Rewrite;
-use super::{decode, raw_attribute};
+use super::{SignerPath, decode, raw_attribute};
 use crate::signature_policy::ID_SIGNATURE_POLICY_STORE;
 use crate::{Error, SignaturePolicy, SignaturePolicyStore};
 
-/// Adds the `signature-policy-store` unsigned attribute to the signer at position `signer` of
-/// [`DecodedSignature::signers`](super::DecodedSignature::signers).
+/// Adds the `signature-policy-store` unsigned attribute to `signer`, a path in the signer tree
+/// [`decode`](super::decode()) returns for `signature`.
 ///
 /// The signature may come from another program and be in BER. The result is DER, so its signers
-/// may come in another order. What was signed and the certificates do not change, and the
-/// unsigned attributes already there keep the encoding received, even if it is BER.
+/// may come in another order: decode it again before naming another. What was signed, the
+/// certificates and the unsigned attributes already there do not change, except that a
+/// countersignature given a policy store carries the new one.
 ///
 /// # What is not checked
 /// An embedded document must have the digest the signer's policy carries, but rades cannot tell
@@ -28,7 +29,7 @@ use crate::{Error, SignaturePolicy, SignaturePolicyStore};
 /// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
 ///   not [decode](super::decode()).
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
-/// - [`Error::SignerNotFound`] if it has no signer at that position.
+/// - [`Error::SignerNotFound`] if the tree has no signer at that path.
 /// - [`Error::UnknownPolicyHash`] if the signer has no explicit policy or its hash is a zero
 ///   hash.
 /// - [`Error::SignaturePolicyStorePresent`] if the signer already has a policy store.
@@ -36,16 +37,12 @@ use crate::{Error, SignaturePolicy, SignaturePolicyStore};
 /// - [`Error::Encoding`] if a URI is not ASCII.
 pub fn add_signature_policy_store(
     signature: &[u8],
-    signer: usize,
+    signer: &SignerPath,
     store: &SignaturePolicyStore,
 ) -> Result<Vec<u8>, Error> {
     let decoded = decode(signature)?;
     let mut rewrite = Rewrite::open(signature)?;
-    let signers = decoded.signers();
-    let target = signers.get(signer).ok_or(Error::SignerNotFound {
-        signer,
-        signers: signers.len(),
-    })?;
+    let target = signer.find(decoded.signers())?;
     let policy = match target.signature_policy() {
         Some(SignaturePolicy::Explicit(policy)) if !policy.has_zero_hash() => policy,
         _ => return Err(Error::UnknownPolicyHash),
@@ -56,7 +53,7 @@ pub fn add_signature_policy_store(
     if !store.fits(policy) {
         return Err(Error::PolicyDocumentMismatch);
     }
-    let attribute = raw_attribute(ID_SIGNATURE_POLICY_STORE, &store.to_der()?)?;
-    rewrite.add_unsigned_attribute(signer, attribute.to_der()?);
+    let attribute = raw_attribute(ID_SIGNATURE_POLICY_STORE, &store.to_der()?)?.to_der()?;
+    rewrite.add_unsigned_attributes(&[(signer, attribute)])?;
     rewrite.finish()
 }

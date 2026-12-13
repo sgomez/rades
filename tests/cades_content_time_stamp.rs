@@ -1,7 +1,9 @@
-//! The `content-time-stamp` attribute (EN 319 122-1, section 5.2.6).
+//! The `content-time-stamp` attribute (EN 319 122-1, section 5.2.8).
 
 mod common;
 
+use common::cms::{children, resigned};
+use der::Encode;
 use der::asn1::ObjectIdentifier;
 use rades::cades::{self, Content, Options};
 use rades::time_stamp::TimeStampToken;
@@ -9,8 +11,6 @@ use rades::{DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 use sha2::Digest;
 
 const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
-const SHA256_DIGEST_INFO: &[u8] =
-    b"\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20";
 const SIGNING_TIME: u64 = 1_792_584_000;
 const ID_CONTENT_TIME_STAMP: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.20");
@@ -55,7 +55,7 @@ fn the_token_is_a_signed_attribute_and_decoding_returns_it() {
     ))
     .unwrap();
     let signer = &decoded.signers()[0];
-    assert_eq!(signer.content_time_stamp(), Some(&token));
+    assert_eq!(signer.content_time_stamps(), std::slice::from_ref(&token));
     let attribute = signer.signed_attribute(ID_CONTENT_TIME_STAMP).unwrap();
     assert_eq!(attribute.values(), [token.as_bytes().to_vec()]);
 }
@@ -65,7 +65,7 @@ fn without_the_option_there_is_no_content_time_stamp() {
     let content = content();
     let decoded =
         cades::decode(&signature(Content::Detached(&content), &Options::default())).unwrap();
-    assert_eq!(decoded.signers()[0].content_time_stamp(), None);
+    assert_eq!(decoded.signers()[0].content_time_stamps(), []);
     assert!(
         decoded.signers()[0]
             .signed_attribute(ID_CONTENT_TIME_STAMP)
@@ -123,9 +123,7 @@ fn the_token_may_use_another_algorithm_than_the_signature() {
     ))
     .unwrap();
     assert_eq!(
-        decoded.signers()[0]
-            .content_time_stamp()
-            .unwrap()
+        decoded.signers()[0].content_time_stamps()[0]
             .imprint()
             .algorithm(),
         ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.3")
@@ -196,28 +194,40 @@ fn it_matches_the_golden_vectors() {
 }
 
 /// A well-signed signature whose content time stamp is of other content, which rades refuses to
-/// make: the token is swapped before the signature value is computed.
+/// make.
 fn signed_with_a_token_for_other_content(content: &[u8]) -> Vec<u8> {
-    use rsa::pkcs8::DecodePrivateKey;
-    let (right, other) = (token("content"), token("other"));
-    let pending = pending(Content::Detached(content), &with(right.clone())).unwrap();
-    let attributes = common::substitute(
-        pending.data_to_sign()[0].bytes(),
-        right.as_bytes(),
-        other.as_bytes(),
-    );
-    let pem = std::fs::read_to_string(common::path("pki/signer-rsa.key")).unwrap();
-    let key = rsa::RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
-    let value = key
-        .sign(
-            rsa::Pkcs1v15Sign::new_unprefixed(),
-            &[SHA256_DIGEST_INFO, &sha2::Sha256::digest(&attributes)].concat(),
-        )
-        .unwrap();
-    let signature = pending
-        .complete(&[rades::SignatureValue::new(value)])
-        .unwrap();
-    common::substitute(&signature, right.as_bytes(), other.as_bytes())
+    let right = token("content");
+    let signature = signature(Content::Detached(content), &with(right.clone()));
+    resigned(&signature, |attributes| {
+        let at = position(attributes);
+        attributes[at] =
+            common::substitute(&attributes[at], right.as_bytes(), token("other").as_bytes());
+    })
+}
+
+/// Where the `content-time-stamp` is among the signed attributes.
+fn position(attributes: &[Vec<u8>]) -> usize {
+    let oid = ID_CONTENT_TIME_STAMP.to_der().unwrap();
+    let is_it = |attribute: &Vec<u8>| children(attribute)[0] == oid;
+    attributes.iter().position(is_it).unwrap()
+}
+
+#[test]
+fn every_content_time_stamp_is_returned() {
+    let (first, second) = (token("content"), token("policy"));
+    let signature = signature(Content::Detached(&content()), &with(first.clone()));
+    let twice = resigned(&signature, |attributes| {
+        let another = &attributes[position(attributes)];
+        attributes.push(common::substitute(
+            another,
+            first.as_bytes(),
+            second.as_bytes(),
+        ));
+    });
+    let decoded = cades::decode(&twice).unwrap();
+    let found = decoded.signers()[0].content_time_stamps();
+    assert_eq!(found.len(), 2);
+    assert!(found.contains(&first) && found.contains(&second));
 }
 
 #[test]
@@ -241,7 +251,7 @@ fn a_co_signer_may_add_one_and_the_same_check_applies() {
         decoded
             .signers()
             .iter()
-            .any(|signer| signer.content_time_stamp().is_some())
+            .any(|signer| !signer.content_time_stamps().is_empty())
     );
     assert!(matches!(
         co_sign("other"),

@@ -83,6 +83,11 @@ pub enum Error {
         /// Lines given.
         actual: usize,
     },
+    /// A text of `signer-location` or `signer-attributes-v2` is empty.
+    EmptyText {
+        /// What the text is, such as `country`.
+        field: &'static str,
+    },
     /// A `signer-attributes-v2` claims no role.
     NoClaimedRoles,
     /// The signature, or a level of its signer tree, has no signer at that position.
@@ -197,6 +202,7 @@ impl fmt::Display for Error {
             Self::PostalAddressLines { actual } => {
                 write!(f, "postal address has {actual} lines, expected 1 to 6")
             }
+            Self::EmptyText { field } => write!(f, "{field} is empty"),
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
             Self::SignerNotFound { signer, signers } => {
                 write!(f, "no signer at position {signer}, there are {signers}")

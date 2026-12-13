@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::cms::{children, resigned, tlv};
 use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
 use rades::cades::{self, Content, Options};
@@ -149,16 +150,19 @@ fn decoding_returns_the_type_and_its_qualifiers() {
     let content = common::read("cades/content.txt");
     let bytes = signature(Content::Detached(&content), &with(indication.clone()));
     let decoded = cades::decode(&bytes).unwrap();
-    assert_eq!(decoded.signers()[0].commitment_type(), Some(&indication));
+    assert_eq!(
+        decoded.signers()[0].commitment_types(),
+        std::slice::from_ref(&indication)
+    );
 }
 
 #[test]
-fn a_signature_without_it_decodes_to_none() {
+fn a_signature_without_it_has_no_commitment() {
     let content = common::read("cades/content.txt");
     let bytes = signature(Content::Detached(&content), &Options::default());
     assert_eq!(
-        cades::decode(&bytes).unwrap().signers()[0].commitment_type(),
-        None
+        cades::decode(&bytes).unwrap().signers()[0].commitment_types(),
+        []
     );
 }
 
@@ -177,8 +181,35 @@ fn it_works_with_every_content_mode() {
     ] {
         let bytes = signature(mode, &with(indication.clone()));
         let decoded = cades::decode(&bytes).unwrap();
-        assert_eq!(decoded.signers()[0].commitment_type(), Some(&indication));
+        assert_eq!(
+            decoded.signers()[0].commitment_types(),
+            std::slice::from_ref(&indication)
+        );
     }
+}
+
+#[test]
+fn every_commitment_of_the_attribute_is_returned() {
+    let commitments = [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfApproval,
+    ]
+    .map(CommitmentTypeIndication::new);
+    let content = common::read("cades/content.txt");
+    let one = signature(Content::Detached(&content), &with(commitments[0].clone()));
+    let second = indication_der(&with(commitments[1].clone())).unwrap();
+    let both = resigned(&one, |attributes| {
+        let oid = ID_COMMITMENT_TYPE.to_der().unwrap();
+        let attribute = attributes
+            .iter_mut()
+            .find(|a| children(a)[0] == oid)
+            .unwrap();
+        let first = children(&children(attribute)[1]).concat();
+        *attribute = tlv(0x30, &[oid, tlv(0x31, &[first, second].concat())].concat());
+    });
+    let decoded = cades::decode(&both).unwrap();
+    assert_eq!(decoded.signers()[0].commitment_types(), commitments);
+    common::assert_golden("cades/bb-detached-rsa-sha256-commitments.p7m", &both);
 }
 
 #[test]

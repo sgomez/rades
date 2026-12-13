@@ -12,6 +12,7 @@ pub(crate) const SEQUENCE: u8 = 0x30;
 pub(crate) const SET: u8 = 0x31;
 pub(crate) const CONTEXT_0: u8 = 0xa0;
 pub(crate) const CONTEXT_1: u8 = 0xa1;
+pub(crate) const CONTEXT_2: u8 = 0xa2;
 
 /// `ContentInfo`, its content not yet read.
 pub(crate) struct ContentInfo<'a> {
@@ -23,7 +24,7 @@ impl<'a> ContentInfo<'a> {
     pub(crate) fn from_ber(ber: &'a [u8]) -> ber::Result<Self> {
         let mut fields = Element::from_ber(ber)?.children(SEQUENCE)?;
         let content_type = fields.read()?.decode()?;
-        let content = explicit(fields.read()?)?;
+        let content = explicit(fields.read()?, CONTEXT_0)?;
         fields.finish()?;
         Ok(Self {
             content_type,
@@ -54,7 +55,7 @@ impl<'a> SignedData<'a> {
         let content_type = encap_content_info.read()?.decode()?;
         let content = encap_content_info
             .read_if(CONTEXT_0)?
-            .map(|content| explicit(content)?.octets())
+            .map(|content| explicit(content, CONTEXT_0)?.octets())
             .transpose()?;
         encap_content_info.finish()?;
         let certificates = fields
@@ -139,9 +140,9 @@ impl<'a> UnsignedAttribute<'a> {
     }
 }
 
-/// The only element of an `EXPLICIT [0]`.
-fn explicit(element: Element<'_>) -> ber::Result<Element<'_>> {
-    let mut contents = element.children(CONTEXT_0)?;
+/// The only element of an `EXPLICIT` tag.
+pub(crate) fn explicit(element: Element<'_>, tag: u8) -> ber::Result<Element<'_>> {
+    let mut contents = element.children(tag)?;
     let inner = contents.read()?;
     contents.finish()?;
     Ok(inner)

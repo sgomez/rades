@@ -111,13 +111,6 @@ impl Rewrite {
         }))
     }
 
-    /// Adds an encoded `Attribute` to the unsigned ones of the signer at this position.
-    pub(super) fn add_unsigned_attribute(&mut self, signer: usize, attribute: Vec<u8>) {
-        self.signer_infos[signer]
-            .unsigned_attributes
-            .push(attribute);
-    }
-
     pub(super) fn content_type(&self) -> ObjectIdentifier {
         self.content_type
     }

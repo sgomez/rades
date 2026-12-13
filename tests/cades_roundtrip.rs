@@ -287,7 +287,7 @@ fn check_claims(case: &Case, info: &cades::Signer) {
         case.policy.clone().map(SignaturePolicy::from).as_ref()
     );
     assert_eq!(info.signature_policy_store(), case.store.as_ref());
-    assert_eq!(info.commitment_type(), case.commitment.as_ref());
+    assert_eq!(info.commitment_types(), case.commitment.as_slice());
     assert_eq!(info.signer_location(), case.location.as_ref());
     assert_eq!(
         info.signer_attributes().map(SignerAttributesV2::roles),
@@ -344,7 +344,8 @@ impl<'a> Signed<'a> {
             .unwrap();
         if let Some(store) = &case.store {
             let position = entry.position(&cades::decode(&signature).unwrap());
-            signature = cades::add_signature_policy_store(&signature, position, store).unwrap();
+            let signer = cades::SignerPath::signer(position);
+            signature = cades::add_signature_policy_store(&signature, &signer, store).unwrap();
         }
         (signature, entry)
     }

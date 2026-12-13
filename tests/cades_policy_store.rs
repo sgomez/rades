@@ -7,7 +7,7 @@ use common::cms::{
     with_signer_infos, with_unsigned,
 };
 use der::asn1::ObjectIdentifier;
-use rades::cades::{self, Content, Options};
+use rades::cades::{self, Content, Options, SignerPath};
 use rades::{
     DigestAlgorithm, DocSpecification, Error, ExplicitPolicy, PolicyDocument, PolicyHashAlgorithm,
     SignatureAlgorithm, SignaturePolicyStore, SigningTime,
@@ -80,7 +80,7 @@ fn signature() -> Vec<u8> {
 }
 
 fn add(signature: &[u8], store: &SignaturePolicyStore) -> Result<Vec<u8>, Error> {
-    cades::add_signature_policy_store(signature, 0, store)
+    cades::add_signature_policy_store(signature, &SignerPath::signer(0), store)
 }
 
 #[test]
@@ -254,7 +254,9 @@ fn the_store_goes_to_the_signer_the_caller_chooses() {
     let before = two_signers();
     let decoded = cades::decode(&before).unwrap();
     for chosen in [0, 1] {
-        let after = cades::add_signature_policy_store(&before, chosen, &local_store()).unwrap();
+        let after =
+            cades::add_signature_policy_store(&before, &SignerPath::signer(chosen), &local_store())
+                .unwrap();
         let rewritten = cades::decode(&after).unwrap();
         assert_eq!(rewritten.signers().len(), 2);
         for (position, signer) in decoded.signers().iter().enumerate() {
@@ -275,12 +277,64 @@ fn the_store_goes_to_the_signer_the_caller_chooses() {
         }
     }
     assert_eq!(
-        cades::add_signature_policy_store(&before, 2, &local_store()),
+        cades::add_signature_policy_store(&before, &SignerPath::signer(2), &local_store()),
         Err(Error::SignerNotFound {
             signer: 2,
             signers: 2
         })
     );
+}
+
+#[test]
+fn a_countersigner_takes_the_store_of_its_own_policy() {
+    let countersign = |signature: &[u8], target, document: &[u8]| {
+        let pending = cades::countersign(
+            signature,
+            &[target],
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            &Options::default().signature_policy(policy_over(document)),
+        )
+        .unwrap();
+        let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
+        pending.complete(&[value]).unwrap()
+    };
+    let root = SignerPath::signer(0);
+    let first = root.clone().countersignature(0);
+    let nested = first.clone().countersignature(0);
+    let before = countersign(
+        &sign(Content::Attached(b"content"), None),
+        root.clone(),
+        b"first",
+    );
+    let before = countersign(&before, first.clone(), b"nested");
+    let add = |path: &SignerPath, document: &[u8]| {
+        cades::add_signature_policy_store(&before, path, &store(document))
+    };
+
+    assert_eq!(add(&root, b"first"), Err(Error::UnknownPolicyHash));
+    assert_eq!(add(&nested, b"first"), Err(Error::PolicyDocumentMismatch));
+    assert_eq!(
+        add(&first.clone().countersignature(1), b"first"),
+        Err(Error::SignerNotFound {
+            signer: 1,
+            signers: 1
+        })
+    );
+    for (path, document) in [(&first, &b"first"[..]), (&nested, b"nested")] {
+        let after = add(path, document).unwrap();
+        assert_der(&after);
+        let decoded = cades::decode(&after).unwrap();
+        let countersigner = &decoded.signers()[0].countersignatures()[0];
+        let found = [countersigner, &countersigner.countersignatures()[0]]
+            .map(cades::Signer::signature_policy_store);
+        let expected = store(document);
+        assert_eq!(
+            found,
+            [&first, &nested].map(|p| (p == path).then_some(&expected))
+        );
+    }
 }
 
 #[test]

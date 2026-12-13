@@ -10,6 +10,9 @@ use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPrivateKey};
 
+const SHA256_DIGEST_INFO: &[u8] =
+    b"\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20";
+
 pub fn path(relative: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -60,6 +63,16 @@ pub fn sign_rsa_pkcs1(signer: &str, data: &DataToSign) -> SignatureValue {
         .sign(Pkcs1v15Sign::new_unprefixed(), &data.digest_info().unwrap())
         .unwrap();
     SignatureValue::new(value)
+}
+
+/// The RSA PKCS#1 v1.5 signature value of `signer-rsa` over the SHA-256 of any bytes.
+pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
+    use sha2::Digest as _;
+    let pem = std::fs::read_to_string(path("pki/signer-rsa.key")).unwrap();
+    let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
+    let digest_info = [SHA256_DIGEST_INFO, &sha2::Sha256::digest(bytes)].concat();
+    key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info)
+        .unwrap()
 }
 
 /// A DER `ECDSA-Sig-Value` on the curve of the signer's key, with an RFC 6979 nonce.

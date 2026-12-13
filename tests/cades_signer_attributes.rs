@@ -1,7 +1,8 @@
-//! The `signer-location` and `signer-attributes-v2` attributes of CAdES B-B (EN 319 122-1, sections 5.11.2 and 5.11.3).
+//! The `signer-location` and `signer-attributes-v2` attributes of CAdES B-B (EN 319 122-1, sections 5.2.5 and 5.2.6).
 
 mod common;
 
+use common::cms::{attribute as encoded_attribute, children, resigned, tlv};
 use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
 use rades::cades::{self, Certificates, Content, Options};
@@ -151,6 +152,93 @@ fn an_empty_list_of_roles_is_rejected() {
         detached(&Options::default().signer_attributes(roles)).unwrap_err(),
         Error::NoClaimedRoles
     );
+}
+
+#[test]
+fn empty_text_is_rejected() {
+    for (location, field) in [
+        (SignerLocation::new().country(""), "country"),
+        (SignerLocation::new().locality(""), "locality"),
+        (
+            SignerLocation::new().postal_address(["Line1", ""]),
+            "postal address line",
+        ),
+    ] {
+        assert_eq!(
+            detached(&Options::default().signer_location(location)).unwrap_err(),
+            Error::EmptyText { field }
+        );
+    }
+    let roles = SignerAttributesV2::claimed_roles(["supplier", ""]);
+    let error = detached(&Options::default().signer_attributes(roles)).unwrap_err();
+    assert_eq!(error, Error::EmptyText { field: "role" });
+    assert_eq!(error.to_string(), "role is empty");
+}
+
+/// A signature with this value in the signed attribute `oid`.
+fn signed_with_value(oid: &str, value: &[u8]) -> Vec<u8> {
+    let oid = ObjectIdentifier::new_unwrap(oid).to_der().unwrap();
+    let signature = sign(Content::Attached(b"hello"), &golden_options());
+    resigned(&signature, |attributes| {
+        attributes.retain(|a| children(a)[0] != oid);
+        attributes.push(encoded_attribute(&oid, value));
+    })
+}
+
+/// "Añ" in each choice of `DirectoryString`, the `PrintableString` without its "ñ".
+fn directory_strings() -> [(Vec<u8>, &'static str); 5] {
+    [
+        (tlv(0x14, b"A\xf1"), "Añ"),
+        (tlv(0x13, b"A"), "A"),
+        (tlv(0x1c, b"\0\0\0A\0\0\0\xf1"), "Añ"),
+        (tlv(0x0c, "Añ".as_bytes()), "Añ"),
+        (tlv(0x1e, b"\0A\0\xf1"), "Añ"),
+    ]
+}
+
+#[test]
+fn a_location_is_read_in_every_directory_string() {
+    for (encoded, text) in directory_strings() {
+        let location = [
+            tlv(0xa0, &encoded),
+            tlv(0xa1, &encoded),
+            tlv(0xa2, &tlv(0x30, &encoded)),
+        ]
+        .concat();
+        let signature = signed_with_value(SIGNER_LOCATION, &tlv(0x30, &location));
+        let decoded = cades::decode(&signature).unwrap();
+        let expected = SignerLocation::new()
+            .country(text)
+            .locality(text)
+            .postal_address([text]);
+        assert_eq!(decoded.signers()[0].signer_location(), Some(&expected));
+    }
+}
+
+#[test]
+fn a_role_is_read_in_every_directory_string() {
+    let role = b"\x06\x03\x55\x04\x48";
+    for (encoded, text) in directory_strings() {
+        let claimed = tlv(0x30, &encoded_attribute(role, &encoded));
+        let value = tlv(0x30, &tlv(0xa0, &claimed));
+        let signature = signed_with_value(SIGNER_ATTRIBUTES_V2, &value);
+        let decoded = cades::decode(&signature).unwrap();
+        let attributes = decoded.signers()[0].signer_attributes().unwrap();
+        assert_eq!(attributes.roles(), [text]);
+    }
+}
+
+#[test]
+fn a_malformed_location_is_an_error() {
+    for value in [
+        tlv(0x30, &tlv(0xa0, &tlv(0x1c, b"\0\0A"))),
+        tlv(0x30, &tlv(0xa0, &tlv(0x1c, b"\0\x11\0\0"))),
+        tlv(0x30, &tlv(0xa0, &tlv(0x02, b"\x01"))),
+        tlv(0x30, &tlv(0xa3, &tlv(0x0c, b"A"))),
+    ] {
+        let error = cades::decode(&signed_with_value(SIGNER_LOCATION, &value)).unwrap_err();
+        assert!(matches!(error, Error::MalformedSignature(_)), "{error}");
+    }
 }
 
 #[test]

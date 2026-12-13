@@ -130,7 +130,7 @@ fn a_countersigner_signs_the_signature_value_with_its_own_choices() {
         Some(SigningTime::from_unix_seconds(TIME).unwrap())
     );
     assert!(countersigner.signing_certificate().is_some());
-    assert!(countersigner.commitment_type().is_some());
+    assert_ne!(countersigner.commitment_types(), []);
     assert!(
         countersigner
             .signed_attribute(CONTENT_TYPE.parse().unwrap())

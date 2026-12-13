@@ -1,10 +1,12 @@
-//! Who signs and where, shared by every format (EN 319 122-1, sections 5.11.2 and 5.11.3).
+//! Who signs and where, shared by every format (EN 319 122-1, sections 5.2.5 and 5.2.6).
 
 use der::asn1::{Any, BmpString, ObjectIdentifier, PrintableString, SetOfVec};
-use der::{Choice, Decode, Encode, Sequence};
+use der::{Encode, Sequence, Tag};
 use x509_cert::attr::Attribute;
 
 use crate::Error;
+use crate::ber::{self, Element, Elements};
+use crate::cms::read::{CONTEXT_0, CONTEXT_1, CONTEXT_2, SEQUENCE, SET, explicit};
 
 pub(crate) const ID_SIGNER_LOCATION: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.17");
@@ -13,42 +15,61 @@ pub(crate) const ID_SIGNER_ATTRIBUTES_V2: ObjectIdentifier =
 const ID_AT_ROLE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.72");
 const POSTAL_ADDRESS_LINES: std::ops::RangeInclusive<usize> = 1..=6;
 
-#[derive(Choice)]
-enum DirectoryString {
-    #[asn1(type = "UTF8String")]
-    Utf8(String),
-    Printable(PrintableString),
-    Bmp(BmpString),
+const UTF8_STRING: u8 = 0x0c;
+const PRINTABLE_STRING: u8 = 0x13;
+const TELETEX_STRING: u8 = 0x14;
+/// A tag the `der` crate does not know, so whatever may hold one is read as [`Element`]s.
+const UNIVERSAL_STRING: u8 = 0x1c;
+
+/// The text of a `DirectoryString` (X.520). A `TeletexString` is taken as Latin-1, which is how
+/// most programs write it.
+fn directory_string(element: Element<'_>) -> ber::Result<String> {
+    Ok(match element.tag() {
+        UTF8_STRING => element.decode()?,
+        PRINTABLE_STRING => element.decode::<PrintableString>()?.as_str().to_owned(),
+        TELETEX_STRING => element.contents().iter().copied().map(char::from).collect(),
+        UNIVERSAL_STRING => universal_string(element.contents())
+            .ok_or_else(|| der::Error::from(der::ErrorKind::Failed))?,
+        _ => element.decode::<BmpString>()?.to_string(),
+    })
 }
 
-impl DirectoryString {
-    fn text(&self) -> String {
-        match self {
-            Self::Utf8(text) => text.clone(),
-            Self::Printable(text) => text.as_str().to_owned(),
-            Self::Bmp(text) => text.to_string(),
-        }
+/// Text in UTF-32, big-endian.
+fn universal_string(bytes: &[u8]) -> Option<String> {
+    bytes
+        .chunks(4)
+        .map(|c| char::from_u32(u32::from_be_bytes(c.try_into().ok()?)))
+        .collect()
+}
+
+fn optional<'a>(fields: &mut Elements<'a>, tag: u8) -> ber::Result<Option<Element<'a>>> {
+    let field = fields.read_if(tag)?;
+    field.map(|field| explicit(field, tag)).transpose()
+}
+
+fn check_text(text: &str, field: &'static str) -> Result<(), Error> {
+    if text.is_empty() {
+        return Err(Error::EmptyText { field });
     }
+    Ok(())
 }
 
+/// Each text a `DirectoryString`, written as its `UTF8String` choice.
 #[derive(Sequence)]
 struct SignerLocationAsn {
     #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
-    country: Option<DirectoryString>,
+    country: Option<String>,
     #[asn1(context_specific = "1", tag_mode = "EXPLICIT", optional = "true")]
-    locality: Option<DirectoryString>,
+    locality: Option<String>,
     #[asn1(context_specific = "2", tag_mode = "EXPLICIT", optional = "true")]
-    postal_address: Option<Vec<DirectoryString>>,
+    postal_address: Option<Vec<String>>,
 }
 
+/// `SignerAttributesV2` with claimed attributes only.
 #[derive(Sequence)]
 struct SignerAttributesV2Asn {
-    #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
-    claimed_attributes: Option<Vec<Attribute>>,
-    #[asn1(context_specific = "1", tag_mode = "EXPLICIT", optional = "true")]
-    certified_attributes: Option<Any>,
-    #[asn1(context_specific = "2", tag_mode = "EXPLICIT", optional = "true")]
-    signed_assertions: Option<Any>,
+    #[asn1(context_specific = "0", tag_mode = "EXPLICIT")]
+    claimed_attributes: Vec<Attribute>,
 }
 
 /// The `signer-location` attribute: where the signer signs.
@@ -116,31 +137,39 @@ impl SignerLocation {
                 });
             }
         }
-        let utf8 = |text: &String| DirectoryString::Utf8(text.clone());
+        for (text, field) in [(&self.country, "country"), (&self.locality, "locality")] {
+            text.iter().try_for_each(|text| check_text(text, field))?;
+        }
+        for line in self.postal_address.iter().flatten() {
+            check_text(line, "postal address line")?;
+        }
         Ok(SignerLocationAsn {
-            country: self.country.as_ref().map(utf8),
-            locality: self.locality.as_ref().map(utf8),
-            postal_address: self
-                .postal_address
-                .as_ref()
-                .map(|lines| lines.iter().map(utf8).collect()),
+            country: self.country.clone(),
+            locality: self.locality.clone(),
+            postal_address: self.postal_address.clone(),
         }
         .to_der()?)
     }
-}
-
-impl<'a> Decode<'a> for SignerLocation {
-    type Error = der::Error;
-
-    fn decode<R: der::Reader<'a>>(reader: &mut R) -> der::Result<Self> {
-        let asn = SignerLocationAsn::decode(reader)?;
-        Ok(Self {
-            country: asn.country.as_ref().map(DirectoryString::text),
-            locality: asn.locality.as_ref().map(DirectoryString::text),
-            postal_address: asn
-                .postal_address
-                .map(|lines| lines.iter().map(DirectoryString::text).collect()),
-        })
+    pub(crate) fn from_der(der: &[u8]) -> ber::Result<Self> {
+        let mut fields = Element::from_ber(der)?.children(SEQUENCE)?;
+        let location = Self {
+            country: optional(&mut fields, CONTEXT_0)?
+                .map(directory_string)
+                .transpose()?,
+            locality: optional(&mut fields, CONTEXT_1)?
+                .map(directory_string)
+                .transpose()?,
+            postal_address: optional(&mut fields, CONTEXT_2)?
+                .map(|lines| {
+                    lines
+                        .children(SEQUENCE)?
+                        .map(|line| directory_string(line?))
+                        .collect::<ber::Result<_>>()
+                })
+                .transpose()?,
+        };
+        fields.finish()?;
+        Ok(location)
     }
 }
 
@@ -188,41 +217,42 @@ impl SignerAttributesV2 {
             .roles
             .iter()
             .map(|role| {
+                check_text(role, "role")?;
                 Ok(Attribute {
                     oid: ID_AT_ROLE,
-                    values: SetOfVec::try_from(vec![Any::from_der(
-                        &DirectoryString::Utf8(role.clone()).to_der()?,
-                    )?])?,
+                    values: SetOfVec::try_from(vec![Any::new(Tag::Utf8String, role.as_bytes())?])?,
                 })
             })
-            .collect::<der::Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, Error>>()?;
         Ok(SignerAttributesV2Asn {
-            claimed_attributes: Some(claimed),
-            certified_attributes: None,
-            signed_assertions: None,
+            claimed_attributes: claimed,
         }
         .to_der()?)
     }
-}
-
-impl<'a> Decode<'a> for SignerAttributesV2 {
-    type Error = der::Error;
-
-    fn decode<R: der::Reader<'a>>(reader: &mut R) -> der::Result<Self> {
-        let asn = SignerAttributesV2Asn::decode(reader)?;
-        let roles = asn
-            .claimed_attributes
-            .into_iter()
-            .flatten()
-            .filter(|attribute| attribute.oid == ID_AT_ROLE)
-            .flat_map(|attribute| attribute.values.into_vec())
-            .filter_map(|value| DirectoryString::from_der(&value.to_der().ok()?).ok())
-            .map(|text| text.text())
-            .collect();
-        Ok(Self {
+    pub(crate) fn from_der(der: &[u8]) -> ber::Result<Self> {
+        let mut fields = Element::from_ber(der)?.children(SEQUENCE)?;
+        let mut roles = Vec::new();
+        if let Some(claimed) = optional(&mut fields, CONTEXT_0)? {
+            for attribute in claimed.children(SEQUENCE)? {
+                let mut attribute = attribute?.children(SEQUENCE)?;
+                let oid: ObjectIdentifier = attribute.read()?.decode()?;
+                let values = attribute.read()?.children(SET)?;
+                attribute.finish()?;
+                for value in values {
+                    let value = value?;
+                    if oid == ID_AT_ROLE {
+                        roles.extend(directory_string(value).ok());
+                    }
+                }
+            }
+        }
+        let mut raw = |tag| optional(&mut fields, tag)?.map(Element::to_der).transpose();
+        let attributes = Self {
             roles,
-            certified_attributes: asn.certified_attributes.map(|a| a.to_der()).transpose()?,
-            signed_assertions: asn.signed_assertions.map(|a| a.to_der()).transpose()?,
-        })
+            certified_attributes: raw(CONTEXT_1)?,
+            signed_assertions: raw(CONTEXT_2)?,
+        };
+        fields.finish()?;
+        Ok(attributes)
     }
 }

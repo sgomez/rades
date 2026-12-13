@@ -436,7 +436,7 @@ fn a_signature_with_a_content_time_stamp_keeps_both_apart() {
     let signer = &decoded.signers()[0];
     let content = common::read("cades/content.txt");
     assert_eq!(
-        signer.content_time_stamp().unwrap().imprint().digest(),
+        signer.content_time_stamps()[0].imprint().digest(),
         sha2::Sha256::digest(content).as_slice()
     );
     assert_eq!(signer.signature_time_stamps().len(), 1);

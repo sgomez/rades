@@ -242,7 +242,8 @@ fn policy_stores() {
         ),
     ] {
         let store = SignaturePolicyStore::new(DocSpecification::Oid(POLICY_OID), document);
-        let signature = cades::add_signature_policy_store(&signature, 0, &store).unwrap();
+        let signature =
+            cades::add_signature_policy_store(&signature, &SignerPath::signer(0), &store).unwrap();
         common::assert_golden(&format!("dss/{name}.p7m"), &signature);
     }
 }

@@ -50,14 +50,14 @@ public class Dss {
             List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
-            Map<String, Boolean> contentTimeStamps = new HashMap<>();
+            Map<String, String> contentTimeStamps = new HashMap<>();
             for (String line : lines) {
                 if (line.startsWith("#dss-commitment ")) {
                     String[] entry = line.trim().split("\\s+");
                     commitments.put(entry[1], entry[2]);
                 } else if (line.startsWith("#dss-content-time-stamp ")) {
                     String[] entry = line.trim().split("\\s+");
-                    contentTimeStamps.put(entry[1], entry[2].equals("intact"));
+                    contentTimeStamps.put(entry[1], entry[2]);
                 } else if (line.startsWith("#dss-signatures ")) {
                     String[] entry = line.trim().split("\\s+");
                     signers.put(entry[1], new int[] {Integer.parseInt(entry[2]), Integer.parseInt(entry[3])});
@@ -84,18 +84,18 @@ public class Dss {
                 String commitment = commitments.get(entry[0]);
                 if (commitment != null) {
                     read++;
-                    if (!verdict.commitments().contains(commitment)) {
+                    if (!verdict.commitments().containsAll(List.of(commitment.split(",")))) {
                         System.out.println("MISMATCH " + signature + ": DSS reads the commitment types "
                                 + verdict.commitments() + ", expected " + commitment);
                         mismatches.add(signature.toString());
                     }
                 }
-                Boolean intact = contentTimeStamps.get(entry[0]);
-                if (intact != null) {
+                String contentTimeStamp = contentTimeStamps.get(entry[0]);
+                if (contentTimeStamp != null) {
                     stamped++;
-                    if (!verdict.contentTimeStampIntact().equals(intact)) {
+                    if (!verdict.contentTimeStamp().equals(contentTimeStamp)) {
                         System.out.println("MISMATCH " + signature + ": DSS finds the content time stamp "
-                                + (intact ? "broken" : "intact") + ", expected the opposite");
+                                + verdict.contentTimeStamp() + ", expected " + contentTimeStamp);
                         mismatches.add(signature.toString());
                     }
                 }
@@ -142,7 +142,7 @@ public class Dss {
         return new DigestDocument(algorithm, file.getDigestValue(algorithm));
     }
 
-    private record Verdict(String outcome, String detail, List<String> commitments, Boolean contentTimeStampIntact) {}
+    private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp) {}
 
     private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
@@ -158,13 +158,14 @@ public class Dss {
         List<String> commitments = ids.stream()
                 .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
                 .map(c -> c.getIdentifier()).toList();
-        boolean intact = ids.stream()
+        List<Boolean> intact = ids.stream()
                 .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream())
                 .filter(t -> t.getType() == TimestampType.CONTENT_TIMESTAMP)
-                .allMatch(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact());
+                .map(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact()).toList();
+        String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
         return new Verdict(
                 outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
-                String.join("; ", details), commitments, intact);
+                String.join("; ", details), commitments, contentTimeStamp);
     }
 
     /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */

@@ -8,7 +8,7 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `cms-*` is AutoFirma's bare CMS (no ETSI attributes): DSS reports `CMS-NOT-ETSI`.
 
-`-commitment` carries a `commitment-type-indication`; `-qualified` adds two qualifiers, one with a value.
+`-commitment` carries a `commitment-type-indication`; `-qualified` adds two qualifiers, one with a value. `-commitments` has two values in the attribute, which rades reads and does not make.
 `*-policy-store` and `*-policy-uri-store` carry a `signature-policy-store`, added to a finished signature; `policy.txt` is its policy document, and the `autofirma-*` ones start from `../autofirma`. The `-altered` copy has a byte of the stored document changed: the attribute is unsigned, so the oracles still pass it.
 
 `*-cosign*` are co-signatures: `bb-*` over another golden vector, `autofirma-*` over `../autofirma` and `openssl-ber-cosign` over `../pki/cades-bb-ber.p7m`. A `-tampered` copy changes one signer only.

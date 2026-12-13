@@ -76,15 +76,13 @@ fn a_streamed_openssl_signature_decodes() {
 fn the_commitment_type_is_read_in_ber() {
     let der = common::read("cades/bb-detached-rsa-sha256-commitment-qualified.p7m");
     let expected = cades::decode(&der).unwrap().signers()[0]
-        .commitment_type()
-        .cloned();
-    assert!(expected.is_some());
+        .commitment_types()
+        .to_vec();
+    assert_eq!(expected.len(), 1);
     let ber = common::indefinite(&der, &common::certificates());
     assert_ne!(ber, der);
     assert_eq!(
-        cades::decode(&ber).unwrap().signers()[0]
-            .commitment_type()
-            .cloned(),
+        cades::decode(&ber).unwrap().signers()[0].commitment_types(),
         expected
     );
 }

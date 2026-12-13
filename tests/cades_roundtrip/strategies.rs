@@ -83,6 +83,10 @@ pub(crate) fn text() -> impl Strategy<Value = String> {
     "[ -~]{0,30}"
 }
 
+fn filled_text() -> impl Strategy<Value = String> {
+    "[ -~]{1,30}"
+}
+
 pub(crate) fn display_text() -> impl Strategy<Value = DisplayText> {
     prop_oneof![
         "[ -~]{1,30}".prop_map(DisplayText::Visible),
@@ -158,9 +162,9 @@ fn admits(policy: &ExplicitPolicy, store: &SignaturePolicyStore) -> bool {
 
 pub(crate) fn signer_location() -> impl Strategy<Value = SignerLocation> {
     (
-        prop::option::of(text()),
-        prop::option::of(text()),
-        prop::option::of(prop::collection::vec(text(), 1..=6)),
+        prop::option::of(filled_text()),
+        prop::option::of(filled_text()),
+        prop::option::of(prop::collection::vec(filled_text(), 1..=6)),
     )
         .prop_filter("a location has a field", |(c, l, p)| {
             c.is_some() || l.is_some() || p.is_some()
@@ -219,7 +223,7 @@ pub(crate) fn case() -> impl Strategy<Value = Case> {
         prop::option::of(policy_store()),
         prop::option::of(commitment()),
         prop::option::of(signer_location()),
-        prop::option::of(prop::collection::vec(text(), 1..4)),
+        prop::option::of(prop::collection::vec(filled_text(), 1..4)),
         0..3u8,
     );
     (basics, attributes).prop_map(

@@ -1,6 +1,7 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
 mod co_sign;
+mod content_time_stamp;
 mod countersign;
 mod decode;
 mod policy_store;
@@ -234,8 +235,18 @@ pub struct PendingSignature {
 /// Phase 1: builds a CAdES B-B up to its data to sign.
 ///
 /// # Errors
-/// [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key,
-/// [`Error::PolicyHashLength`] if the policy hash does not fit its algorithm.
+/// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::DigestAlgorithmMismatch`] or [`Error::DigestLength`] if a digest given as content
+///   does not fit `algorithm`.
+/// - [`Error::PolicyHashLength`] if the policy hash does not fit its algorithm, and
+///   [`Error::PolicyNoticeTextLength`] if a notice of the policy is too long or empty.
+/// - [`Error::EmptySignerLocation`] if the signer location has no field, and
+///   [`Error::PostalAddressLines`] if its postal address does not have one to six lines.
+/// - [`Error::NoClaimedRoles`] if the signer attributes claim no role.
+/// - [`Error::EmptyText`] if a role or a text of the signer location is empty.
+/// - [`Error::ContentTimeStampMismatch`] if the content time stamp is not over the content.
+/// - [`Error::ContentTimeStampNeedsContent`] if it is over another algorithm than the digest given
+///   as content.
 pub fn sign(
     content: Content<'_>,
     certificate: &Certificate,
@@ -296,7 +307,7 @@ fn build(
 ) -> Result<PendingSignature, Error> {
     value_shape(certificate, algorithm)?;
     if let Some(token) = options.and_then(|options| options.content_time_stamp.as_ref()) {
-        check_content_time_stamp(token, content)?;
+        content_time_stamp::check(token, content)?;
     }
     let signed_attrs = signed_attributes(
         content_digest(content, algorithm.digest_algorithm())?,
@@ -477,34 +488,6 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
         attributes.push(raw_attribute(ID_CONTENT_TIME_STAMP, &token.to_der()?)?);
     }
     Ok(attributes)
-}
-
-fn check_content_time_stamp(token: &TimeStampToken, content: Content<'_>) -> Result<(), Error> {
-    let imprint = token.imprint();
-    let algorithm = DigestAlgorithm::ALL
-        .into_iter()
-        .find(|algorithm| algorithm.oid() == imprint.algorithm())
-        .ok_or(Error::ContentTimeStampMismatch)?;
-    let expected = match content {
-        Content::Detached(bytes) | Content::Attached(bytes) => algorithm.digest(bytes),
-        Content::Digest {
-            algorithm: given,
-            digest,
-        } if given == algorithm => digest.to_vec(),
-        Content::Digest {
-            algorithm: given, ..
-        } => {
-            return Err(Error::ContentTimeStampNeedsContent {
-                stamp: algorithm.to_string(),
-                given,
-            });
-        }
-    };
-    if expected == imprint.digest() {
-        Ok(())
-    } else {
-        Err(Error::ContentTimeStampMismatch)
-    }
 }
 
 fn raw_attribute(oid: ObjectIdentifier, value: &[u8]) -> Result<DerAttribute, Error> {

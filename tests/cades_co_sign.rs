@@ -125,10 +125,10 @@ fn the_second_signer_signs_the_embedded_content_with_its_own_choices() {
         Some(SigningTime::from_unix_seconds(SECOND_TIME).unwrap())
     );
     assert_eq!(
-        second.commitment_type(),
-        Some(&CommitmentTypeIndication::new(
+        second.commitment_types(),
+        [CommitmentTypeIndication::new(
             CommitmentType::ProofOfApproval
-        ))
+        )]
     );
     assert_eq!(
         second.signature_algorithm().oid().to_string(),

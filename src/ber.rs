@@ -80,6 +80,11 @@ impl<'a> Element<'a> {
         self.raw
     }
 
+    /// The bytes after the length.
+    pub(crate) fn contents(&self) -> &'a [u8] {
+        self.contents
+    }
+
     /// The elements of a constructed element, which must have the tag `expected`.
     pub(crate) fn children(&self, expected: u8) -> Result<Elements<'a>> {
         if self.tag() != expected {
