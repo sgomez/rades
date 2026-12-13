@@ -2,7 +2,7 @@
 
 use super::{Document, Options, extensions, new_field};
 use crate::cades::{self, Content, Profile};
-use crate::pdf::{Dict, Object, PdfError, Revision, Update};
+use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{Certificate, DataToSign, Error, SignatureAlgorithm, SignatureValue, SigningTime};
 
 /// Phase 1 done: the PDF with its new revision, waiting for the signature value.
@@ -40,6 +40,9 @@ impl Document<'_> {
         signing_time: SigningTime,
         options: &Options,
     ) -> Result<PendingSignature, Error> {
+        if options.reason.is_some() && options.has_policy_or_commitment {
+            return Err(PdfError::ReasonWithPolicyOrCommitment.into());
+        }
         let digest_algorithm = algorithm.digest_algorithm();
         let cms = |digest: &[u8]| {
             let content = Content::Digest {
@@ -75,11 +78,22 @@ impl Document<'_> {
         new_field::add(&mut update, &name, signature)?;
         extensions::declare(&mut update, self.pdf.version)?;
         let date = signing_time.to_pdf_date().into_bytes();
-        let dict = Dict::default()
+        let mut dict = Dict::default()
             .with("Type", Object::name("Sig"))
             .with("Filter", Object::name("Adobe.PPKLite"))
             .with("SubFilter", Object::name("ETSI.CAdES.detached"))
             .with("M", Object::Str(date));
+        let texts = [
+            ("Reason", &options.reason),
+            ("Location", &options.location),
+            ("ContactInfo", &options.contact_info),
+            ("Name", &options.name),
+        ];
+        for (key, text) in texts {
+            if let Some(text) = text {
+                dict.set(key, Object::Str(encode_text(text)));
+            }
+        }
         update.reserve(signature, &dict, reserved)
     }
 }
