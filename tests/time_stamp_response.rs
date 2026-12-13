@@ -452,3 +452,15 @@ fn bytes_after_the_response_are_malformed() {
 fn a_certificate_in_ber_makes_the_token_malformed() {
     malformed(&common::indefinite(&response("content"), &[]));
 }
+
+#[test]
+fn a_refusal_names_every_failure() {
+    // Bits 0, 2, 5, 14 to 17, 25 and 26, the last one unknown to RFC 3161.
+    let failures = b"\x03\x05\x05\xa4\x03\xc0\x60";
+    let status = der_tlv(0x30, &[b"\x02\x01\x05", &failures[..]].concat());
+    assert_eq!(
+        check(&der_tlv(0x30, &status)).unwrap_err().to_string(),
+        "time stamp refused with status 5: badAlg; badRequest; badDataFormat; timeNotAvailable; \
+         unacceptedPolicy; unacceptedExtension; addInfoNotAvailable; systemFailure; failure 26"
+    );
+}

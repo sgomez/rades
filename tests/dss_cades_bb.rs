@@ -5,9 +5,10 @@ mod common;
 use der::asn1::ObjectIdentifier;
 use rades::cades::{self, Certificates, Content, ContentHints, Options};
 use rades::{
-    DataToSign, DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SignatureValue,
-    SignerAttributesV2, SignerLocation, SigningTime, UserNotice,
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, DisplayText,
+    DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument, PolicyHashAlgorithm,
+    PolicyQualifier, SignatureAlgorithm, SignaturePolicyStore, SignatureValue, SignerAttributesV2,
+    SignerLocation, SigningTime, UserNotice,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -76,7 +77,7 @@ fn hello() -> Vec<u8> {
     common::read("dss/hello.txt")
 }
 
-fn check_policy(name: &str, policy: SignaturePolicy) {
+fn check_policy(name: &str, policy: ExplicitPolicy) {
     check(
         name,
         Content::Attached(&hello()),
@@ -85,7 +86,7 @@ fn check_policy(name: &str, policy: SignaturePolicy) {
     );
 }
 
-/// `CAdESLevelBTest`, without the attributes of M2.
+/// `CAdESLevelBTest`, without the other attributes of M2.
 #[test]
 fn content_hints_and_identifier() {
     let options = Options::default()
@@ -200,7 +201,7 @@ fn a_signature_signs_another_signature() {
     );
 }
 
-/// `CAdESLevelBWithSignaturePolicyWithUriTest`, without its policy store (M2).
+/// `CAdESLevelBWithSignaturePolicyWithUriTest`; its policy store is in [`policy_stores`].
 #[test]
 fn policy_with_uri() {
     let policy = ExplicitPolicy::new(
@@ -209,7 +210,40 @@ fn policy_with_uri() {
         vec![0x5a; 32],
     )
     .qualifier(PolicyQualifier::Spuri(POLICY_URL.to_owned()));
-    check_policy("policy-uri", policy.into());
+    check_policy("policy-uri", policy);
+}
+
+/// The policy document, which is `hello.txt`, and a local URI to it, added to a signature.
+#[test]
+fn policy_stores() {
+    use sha2::Digest;
+    let policy = ExplicitPolicy::new(
+        POLICY_OID,
+        PolicyHashAlgorithm::Digest(DigestAlgorithm::Sha256),
+        sha2::Sha256::digest(hello()).to_vec(),
+    )
+    .qualifier(PolicyQualifier::Spuri(POLICY_URL.to_owned()));
+    let pending = cades::sign(
+        Content::Attached(&hello()),
+        &common::certificate("signer-rsa"),
+        RSA_SHA512,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &options().signature_policy(policy),
+    )
+    .unwrap();
+    let value = value(RSA_SHA512, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    for (name, document) in [
+        ("policy-store", PolicyDocument::Encoded(hello())),
+        (
+            "policy-store-uri",
+            PolicyDocument::LocalUri("file:///policy.txt".to_owned()),
+        ),
+    ] {
+        let store = SignaturePolicyStore::new(DocSpecification::Oid(POLICY_OID), document);
+        let signature = cades::add_signature_policy_store(&signature, 0, &store).unwrap();
+        common::assert_golden(&format!("dss/{name}.p7m"), &signature);
+    }
 }
 
 /// `CAdESLevelBWithSPQualifiersTest`.
@@ -227,7 +261,7 @@ fn policy_with_every_qualifier() {
         .qualifier(PolicyQualifier::DocSpecification(DocSpecification::Oid(
             POLICY_OID,
         )));
-    check_policy("policy-qualifiers", policy.into());
+    check_policy("policy-qualifiers", policy);
 }
 
 /// `CAdESLevelBTest`: the signer location and the claimed role it signs.
@@ -247,4 +281,24 @@ fn signer_location_and_claimed_role() {
         RSA_SHA512,
         &options,
     );
+}
+
+/// `CAdESLevelBWithCommitmentTypeIndicationTest`.
+#[test]
+fn commitment_types() {
+    for (name, commitment) in [
+        ("origin", CommitmentType::ProofOfOrigin),
+        ("receipt", CommitmentType::ProofOfReceipt),
+        ("delivery", CommitmentType::ProofOfDelivery),
+        ("sender", CommitmentType::ProofOfSender),
+        ("approval", CommitmentType::ProofOfApproval),
+        ("creation", CommitmentType::ProofOfCreation),
+    ] {
+        check(
+            &format!("commitment-{name}"),
+            Content::Attached(&hello()),
+            RSA_SHA512,
+            &options().commitment_type(CommitmentTypeIndication::new(commitment)),
+        );
+    }
 }

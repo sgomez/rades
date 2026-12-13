@@ -11,6 +11,8 @@ use sha2::Digest;
 const GOLDEN_SIGNING_TIME: u64 = 1_792_584_000;
 /// 2026-10-21T11:50:37Z, when AutoFirma made its fixtures.
 const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
+/// 2026-10-21T18:00:31Z, when it made those with the AGE policy.
+const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
 fn oid(text: &str) -> ObjectIdentifier {
     ObjectIdentifier::new_unwrap(text)
@@ -80,7 +82,8 @@ fn assert_signing_certificate_v2(signer: &Signer, name: &str) {
 #[test]
 fn every_golden_vector_decodes_to_its_inputs() {
     let manifest = String::from_utf8(common::read("cades/manifest.tsv")).unwrap();
-    let content = common::read("cades/content.txt");
+    let golden = (common::read("cades/content.txt"), GOLDEN_SIGNING_TIME);
+    let autofirma = (common::read("pki/content.txt"), AUTOFIRMA_AGE_SIGNING_TIME);
     for row in manifest.lines().filter(|l| !l.starts_with('#')) {
         let columns: Vec<&str> = row.split('\t').collect();
         let decoded = cades::decode(&common::read(&format!("cades/{}", columns[0])))
@@ -91,16 +94,26 @@ fn every_golden_vector_decodes_to_its_inputs() {
         if columns[0].contains("-tampered") {
             continue;
         }
+        let (content, signing_time) = if columns[0].starts_with("autofirma-") {
+            &autofirma
+        } else {
+            &golden
+        };
         let attached = columns.get(3).is_none();
         assert_eq!(decoded.content(), attached.then_some(content.as_slice()));
         let name = signer_named(signer);
-        assert_signer(signer, &name, &content, GOLDEN_SIGNING_TIME);
+        assert_signer(signer, &name, content, *signing_time);
         if columns[2].starts_with("CAdES") {
             assert_signing_certificate_v2(signer, &name);
         } else {
             assert_eq!(signer.signing_certificate(), None, "{}", columns[0]);
         }
-        assert_eq!(signer.unsigned_attributes(), []);
+        assert_eq!(
+            signer.unsigned_attributes().len(),
+            usize::from(columns[0].contains("-store")),
+            "{}",
+            columns[0]
+        );
     }
 }
 

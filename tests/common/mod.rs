@@ -114,10 +114,9 @@ pub fn assert_golden(relative: &str, bytes: &[u8]) {
     );
 }
 
-/// The end-of-contents that closes an indefinite length.
-pub const END: [u8; 2] = [0, 0];
-
 /// Splits the first DER TLV into its header, its value and what follows.
+const END: [u8; 2] = [0, 0];
+
 pub fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
     let (header, len) = match der[1] {
         short if short < 0x80 => (2, usize::from(short)),
@@ -134,15 +133,6 @@ pub fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
         &der[header..header + len],
         &der[header + len..],
     )
-}
-
-/// The certificates of the test PKI, in DER.
-pub fn certificates() -> Vec<Vec<u8>> {
-    std::fs::read_dir(path("pki"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter_map(|file| Some(certificate_der(file.strip_suffix(".crt")?)))
-        .collect()
 }
 
 /// Re-encodes `der` with indefinite lengths at every level, except within a TLV in `kept`.
@@ -162,6 +152,28 @@ pub fn indefinite(der: &[u8], kept: &[Vec<u8>]) -> Vec<u8> {
         rest = tail;
     }
     out
+}
+
+pub fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut rest = bytes;
+    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
+        out.extend(&rest[..at]);
+        out.extend(to);
+        rest = &rest[at + from.len()..];
+    }
+    assert!(!out.is_empty(), "nothing to replace");
+    out.extend(rest);
+    out
+}
+
+/// The certificates of the test PKI, in DER.
+pub fn certificates() -> Vec<Vec<u8>> {
+    std::fs::read_dir(path("pki"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter_map(|file| Some(certificate_der(file.strip_suffix(".crt")?)))
+        .collect()
 }
 
 /// A DER element.

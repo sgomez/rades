@@ -85,6 +85,21 @@ pub enum Error {
     },
     /// A `signer-attributes-v2` claims no role.
     NoClaimedRoles,
+    /// The signature has no signer at that position.
+    SignerNotFound {
+        /// The position the caller gave.
+        signer: usize,
+        /// Signers in the signature.
+        signers: usize,
+    },
+    /// The signer has no explicit signature policy, or its hash is a zero hash.
+    UnknownPolicyHash,
+    /// The signer already has a `signature-policy-store`.
+    SignaturePolicyStorePresent,
+    /// The digest of a policy document is not the hash the signer's policy carries.
+    PolicyDocumentMismatch,
+    /// The signature has an archive time stamp, which a change could break.
+    ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.
     MalformedSignature(String),
     /// A decoded signature uses a broken digest algorithm.
@@ -157,6 +172,20 @@ impl fmt::Display for Error {
                 write!(f, "postal address has {actual} lines, expected 1 to 6")
             }
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
+            Self::SignerNotFound { signer, signers } => write!(
+                f,
+                "no signer at position {signer}, the signature has {signers}"
+            ),
+            Self::UnknownPolicyHash => {
+                f.write_str("signer has no explicit signature policy with a known hash")
+            }
+            Self::SignaturePolicyStorePresent => {
+                f.write_str("signer already has a signature policy store")
+            }
+            Self::PolicyDocumentMismatch => {
+                f.write_str("policy document does not match the hash of the signer's policy")
+            }
+            Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
             Self::TimeStamp(error) => error.fmt(f),

@@ -1,6 +1,8 @@
 //! Round trip: whatever goes into a CAdES B-B through the two phases comes back out of `decode`.
 
 mod common;
+#[path = "cades_roundtrip/strategies.rs"]
+mod strategies;
 
 use der::asn1::{Any, ObjectIdentifier, OctetString, Utf8StringRef};
 use der::{Decode, Encode, Reader, SliceReader};
@@ -10,21 +12,20 @@ use rades::cades::{
     self, Certificates, Content, ContentHints, ContentReference, Options, SigningCertificate,
 };
 use rades::{
-    DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2,
-    SignerLocation, SigningTime, UserNotice,
+    DigestAlgorithm, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2, SigningTime,
 };
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
 use sha2::Digest as _;
+use strategies::{Case, case};
 
-const SIGNERS: [&str; 4] = [
+pub(crate) const SIGNERS: [&str; 4] = [
     "signer-rsa",
     "signer-ecdsa",
     "signer-ecdsa-p384",
     "signer-ecdsa-p521",
 ];
-const DIGESTS: [DigestAlgorithm; 6] = [
+pub(crate) const DIGESTS: [DigestAlgorithm; 6] = [
     DigestAlgorithm::Sha256,
     DigestAlgorithm::Sha384,
     DigestAlgorithm::Sha512,
@@ -33,7 +34,7 @@ const DIGESTS: [DigestAlgorithm; 6] = [
     DigestAlgorithm::Sha3_512,
 ];
 /// Per digest: its OID, then the OIDs of RSA PKCS#1 v1.5 and ECDSA with it.
-const OIDS: [(&str, &str, &str); 6] = [
+pub(crate) const OIDS: [(&str, &str, &str); 6] = [
     (
         "2.16.840.1.101.3.4.2.1",
         "1.2.840.113549.1.1.11",
@@ -66,206 +67,16 @@ const OIDS: [(&str, &str, &str); 6] = [
     ),
 ];
 /// The P-521 prehash signer of the test helpers rejects digests under 33 bytes.
-const P521: usize = 3;
-const SHORT_DIGESTS: [usize; 2] = [0, 3];
+pub(crate) const P521: usize = 3;
+pub(crate) const SHORT_DIGESTS: [usize; 2] = [0, 3];
 const ID_RSASSA_PSS: &str = "1.2.840.113549.1.1.10";
 const MIME_TYPE: &str = "0.4.0.1733.2.1";
 const CONTENT_HINTS: &str = "1.2.840.113549.1.9.16.2.4";
 const CONTENT_IDENTIFIER: &str = "1.2.840.113549.1.9.16.2.7";
 const CONTENT_REFERENCE: &str = "1.2.840.113549.1.9.16.2.10";
 
-/// From 2026-10-21T12:00:00Z, after the test signers' `notBefore`, to the year 2122.
-const SIGNING_TIMES: std::ops::Range<u64> = 1_792_584_000..4_800_000_000;
-/// 2050-01-01T00:00:00Z, where `UTCTime` gives way to `GeneralizedTime`.
-const YEAR_2050: u64 = 2_524_608_000;
-
 fn oid(text: &str) -> ObjectIdentifier {
     ObjectIdentifier::new_unwrap(text)
-}
-
-fn content() -> impl Strategy<Value = Vec<u8>> {
-    prop_oneof![
-        Just(Vec::new()),
-        prop::collection::vec(any::<u8>(), 1..256),
-        (any::<u8>(), 20_000..70_000usize).prop_map(|(byte, len)| vec![byte; len]),
-    ]
-}
-
-fn signing_time() -> impl Strategy<Value = u64> {
-    prop_oneof![
-        SIGNING_TIMES,
-        (YEAR_2050 - 5)..(YEAR_2050 + 5),
-        Just(SIGNING_TIMES.start),
-    ]
-}
-
-fn object_identifier() -> impl Strategy<Value = ObjectIdentifier> {
-    (
-        0..3u32,
-        1..40u32,
-        prop::collection::vec(1..100_000u32, 0..5),
-    )
-        .prop_map(|(first, second, rest)| {
-            let arcs: Vec<String> = [first, second]
-                .into_iter()
-                .chain(rest)
-                .map(|arc| arc.to_string())
-                .collect();
-            oid(&arcs.join("."))
-        })
-}
-
-fn bytes() -> impl Strategy<Value = Vec<u8>> {
-    prop::collection::vec(any::<u8>(), 0..40)
-}
-
-fn text() -> impl Strategy<Value = String> {
-    "[ -~]{0,30}"
-}
-
-fn display_text() -> impl Strategy<Value = DisplayText> {
-    prop_oneof![
-        "[ -~]{1,30}".prop_map(DisplayText::Visible),
-        "[a-zñ€ ]{1,30}".prop_map(DisplayText::Bmp),
-        "[a-zñ€ ]{1,30}".prop_map(DisplayText::Utf8),
-    ]
-}
-
-fn qualifier() -> impl Strategy<Value = PolicyQualifier> {
-    let notice = (
-        prop::option::of((display_text(), prop::collection::vec(any::<u32>(), 0..4))),
-        prop::option::of(display_text()),
-    )
-        .prop_map(|(reference, explicit_text)| UserNotice {
-            notice_ref: reference.map(|(organization, notice_numbers)| NoticeReference {
-                organization,
-                notice_numbers,
-            }),
-            explicit_text,
-        });
-    prop_oneof![
-        text().prop_map(PolicyQualifier::Spuri),
-        notice.prop_map(PolicyQualifier::UserNotice),
-        object_identifier()
-            .prop_map(|oid| PolicyQualifier::DocSpecification(DocSpecification::Oid(oid))),
-        text().prop_map(|uri| PolicyQualifier::DocSpecification(DocSpecification::Uri(uri))),
-    ]
-}
-
-fn signature_policy() -> impl Strategy<Value = SignaturePolicy> {
-    let algorithm = prop_oneof![
-        Just(PolicyHashAlgorithm::Sha1),
-        (0..DIGESTS.len()).prop_map(|i| PolicyHashAlgorithm::Digest(DIGESTS[i])),
-    ];
-    let explicit = (
-        object_identifier(),
-        algorithm,
-        any::<u8>(),
-        prop::collection::vec(qualifier(), 0..5),
-    )
-        .prop_map(|(identifier, algorithm, byte, qualifiers)| {
-            let len = match algorithm {
-                PolicyHashAlgorithm::Digest(digest) => hash(digest, &[]).len(),
-                _ => 20,
-            };
-            qualifiers.into_iter().fold(
-                ExplicitPolicy::new(identifier, algorithm, vec![byte; len]),
-                ExplicitPolicy::qualifier,
-            )
-        });
-    prop_oneof![
-        Just(SignaturePolicy::Implied),
-        explicit.prop_map(SignaturePolicy::from),
-    ]
-}
-
-fn signer_location() -> impl Strategy<Value = SignerLocation> {
-    (
-        prop::option::of(text()),
-        prop::option::of(text()),
-        prop::option::of(prop::collection::vec(text(), 1..=6)),
-    )
-        .prop_filter("a location has a field", |(c, l, p)| {
-            c.is_some() || l.is_some() || p.is_some()
-        })
-        .prop_map(|(country, locality, address)| {
-            let mut location = SignerLocation::new();
-            if let Some(country) = country {
-                location = location.country(country);
-            }
-            if let Some(locality) = locality {
-                location = location.locality(locality);
-            }
-            if let Some(address) = address {
-                location = location.postal_address(address);
-            }
-            location
-        })
-}
-
-#[derive(Debug, Clone)]
-struct Case {
-    attached: bool,
-    content: Vec<u8>,
-    signing_time: u64,
-    signer: usize,
-    pss: bool,
-    digest: usize,
-    mime_type: Option<String>,
-    hints: Option<(Option<String>, ObjectIdentifier)>,
-    identifier: Option<Vec<u8>>,
-    reference: Option<(ObjectIdentifier, Vec<u8>, Vec<u8>)>,
-    policy: Option<SignaturePolicy>,
-    location: Option<SignerLocation>,
-    roles: Option<Vec<String>>,
-    /// 0 signer only, 1 with its chain, 2 none.
-    certificates: u8,
-}
-
-fn case() -> impl Strategy<Value = Case> {
-    let basics = (
-        any::<bool>(),
-        content(),
-        signing_time(),
-        0..SIGNERS.len(),
-        any::<bool>(),
-        0..DIGESTS.len(),
-    );
-    let attributes = (
-        prop::option::of(text()),
-        prop::option::of((prop::option::of(text()), object_identifier())),
-        prop::option::of(bytes()),
-        prop::option::of((object_identifier(), bytes(), bytes())),
-        prop::option::of(signature_policy()),
-        prop::option::of(signer_location()),
-        prop::option::of(prop::collection::vec(text(), 1..4)),
-        0..3u8,
-    );
-    (basics, attributes).prop_map(
-        |(
-            (attached, content, signing_time, signer, pss, digest),
-            (mime_type, hints, identifier, reference, policy, location, roles, certificates),
-        )| Case {
-            attached,
-            content,
-            signing_time,
-            signer,
-            pss,
-            digest: if signer == P521 && SHORT_DIGESTS.contains(&digest) {
-                digest + 1
-            } else {
-                digest
-            },
-            mime_type,
-            hints,
-            identifier,
-            reference,
-            policy,
-            location,
-            roles,
-            certificates,
-        },
-    )
 }
 
 fn hash(digest: DigestAlgorithm, data: &[u8]) -> Vec<u8> {
@@ -406,6 +217,9 @@ fn options(case: &Case) -> Options {
     if let Some(policy) = &case.policy {
         options = options.signature_policy(policy.clone());
     }
+    if let Some(commitment) = &case.commitment {
+        options = options.commitment_type(commitment.clone());
+    }
     if let Some(location) = &case.location {
         options = options.signer_location(location.clone());
     }
@@ -462,6 +276,20 @@ fn check_reference(
     }
 }
 
+fn check_claims(case: &Case, info: &cades::Signer) {
+    assert_eq!(
+        info.signature_policy(),
+        case.policy.clone().map(SignaturePolicy::from).as_ref()
+    );
+    assert_eq!(info.signature_policy_store(), case.store.as_ref());
+    assert_eq!(info.commitment_type(), case.commitment.as_ref());
+    assert_eq!(info.signer_location(), case.location.as_ref());
+    assert_eq!(
+        info.signer_attributes().map(SignerAttributesV2::roles),
+        case.roles.as_deref()
+    );
+}
+
 fn round_trip(case: &Case) {
     let signer = SIGNERS[case.signer];
     let digest = DIGESTS[case.digest];
@@ -500,7 +328,11 @@ fn round_trip(case: &Case) {
         SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(signer, &data),
         _ => common::sign_ecdsa(signer, &data),
     };
-    let decoded = cades::decode(&pending.complete(&[value]).unwrap()).unwrap();
+    let mut signature = pending.complete(&[value]).unwrap();
+    if let Some(store) = &case.store {
+        signature = cades::add_signature_policy_store(&signature, 0, store).unwrap();
+    }
+    let decoded = cades::decode(&signature).unwrap();
 
     assert_eq!(
         decoded.content(),
@@ -554,12 +386,7 @@ fn round_trip(case: &Case) {
     );
     check_reference(case.reference.as_ref(), single(CONTENT_REFERENCE));
 
-    assert_eq!(info.signature_policy(), case.policy.as_ref());
-    assert_eq!(info.signer_location(), case.location.as_ref());
-    assert_eq!(
-        info.signer_attributes().map(SignerAttributesV2::roles),
-        case.roles.as_deref()
-    );
+    check_claims(case, info);
 
     verify(
         signer,

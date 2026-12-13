@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::{END, certificates, indefinite};
-use rades::cades;
+use rades::cades::{self, Attribute, Signer};
 
+const END: [u8; 2] = [0, 0];
 const SHA256_TLV: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01";
 const MD5_TLV: &[u8] = b"\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05";
 const COUNTERSIGNATURE_TLV: &[u8] = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x09\x06";
@@ -16,26 +16,13 @@ fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
     out
 }
 
-fn replace(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut rest = bytes;
-    while let Some(at) = rest.windows(from.len()).position(|w| w == from) {
-        out.extend(&rest[..at]);
-        out.extend(to);
-        rest = &rest[at + from.len()..];
-    }
-    assert!(!out.is_empty(), "nothing to replace");
-    out.extend(rest);
-    out
-}
-
 fn error(signature: &[u8]) -> String {
     cades::decode(signature).unwrap_err().to_string()
 }
 
 #[test]
 fn every_signature_decodes_in_ber_as_in_der() {
-    let certificates = certificates();
+    let certificates = common::certificates();
     let mut attached = 0;
     let mut detached = 0;
     for directory in ["pki", "cades", "autofirma", "dss"] {
@@ -44,14 +31,20 @@ fn every_signature_decodes_in_ber_as_in_der() {
             let name = path.file_name().unwrap().to_str().unwrap();
             if !path.extension().is_some_and(|e| e == "p7m" || e == "p7s")
                 || name == "cades-bb-ber.p7m"
-                || name.starts_with("countersign")
             {
                 continue;
             }
             let der = std::fs::read(&path).unwrap();
             let decoded = cades::decode(&der).unwrap();
+            // unsigned attributes are read as received, so they stay in DER here
+            let unsigned = decoded
+                .signers()
+                .iter()
+                .flat_map(Signer::unsigned_attributes);
+            let mut kept = certificates.clone();
+            kept.extend(unsigned.flat_map(Attribute::values).cloned());
             assert_eq!(
-                cades::decode(&indefinite(&der, &certificates)).as_ref(),
+                cades::decode(&common::indefinite(&der, &kept)).as_ref(),
                 Ok(&decoded),
                 "{name}"
             );
@@ -79,15 +72,32 @@ fn a_streamed_openssl_signature_decodes() {
     assert_eq!(signer.message_digest(), Some(digest.as_slice()));
 }
 
+#[test]
+fn the_commitment_type_is_read_in_ber() {
+    let der = common::read("cades/bb-detached-rsa-sha256-commitment-qualified.p7m");
+    let expected = cades::decode(&der).unwrap().signers()[0]
+        .commitment_type()
+        .cloned();
+    assert!(expected.is_some());
+    let ber = common::indefinite(&der, &common::certificates());
+    assert_ne!(ber, der);
+    assert_eq!(
+        cades::decode(&ber).unwrap().signers()[0]
+            .commitment_type()
+            .cloned(),
+        expected
+    );
+}
+
 /// The attached golden vector in BER, with `e_content` as its encapsulated `OCTET STRING`.
 fn with_content(e_content: &[u8]) -> Vec<u8> {
     let content = common::read("cades/content.txt");
     let mut original = vec![0x04, u8::try_from(content.len()).unwrap()];
     original.extend(content);
-    replace(
-        &indefinite(
+    common::replace(
+        &common::indefinite(
             &common::read("cades/bb-attached-rsa-sha256.p7m"),
-            &certificates(),
+            &common::certificates(),
         ),
         &original,
         e_content,
@@ -113,12 +123,12 @@ fn a_chunk_of_another_type_is_rejected() {
 fn an_unsigned_attribute_keeps_its_value_as_received() {
     let der = common::read("autofirma/countersign-ecdsa-by-rsa.p7s");
     let decoded = cades::decode(&der).unwrap();
-    let in_ber = cades::decode(&indefinite(&der, &certificates())).unwrap();
+    let in_ber = cades::decode(&common::indefinite(&der, &common::certificates())).unwrap();
     let [countersignature] = in_ber.signers()[0].unsigned_attributes() else {
         panic!("one unsigned attribute expected")
     };
     let value = &decoded.signers()[0].unsigned_attributes()[0].values()[0];
-    assert_eq!(countersignature.values(), [indefinite(value, &[])]);
+    assert_eq!(countersignature.values(), [common::indefinite(value, &[])]);
     assert_eq!(
         in_ber.signers()[0].signed_attributes(),
         decoded.signers()[0].signed_attributes()
@@ -127,7 +137,7 @@ fn an_unsigned_attribute_keeps_its_value_as_received() {
 
 #[test]
 fn a_certificate_in_ber_is_rejected_rather_than_altered() {
-    let ber = indefinite(&common::read("cades/bb-detached-rsa-sha256.p7m"), &[]);
+    let ber = common::indefinite(&common::read("cades/bb-detached-rsa-sha256.p7m"), &[]);
     assert!(error(&ber).starts_with("malformed signature: "));
 }
 
@@ -141,9 +151,9 @@ fn md5_is_rejected_in_ber() {
             b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x04",
         ),
     ] {
-        let ber = indefinite(&common::read(file), &certificates());
+        let ber = common::indefinite(&common::read(file), &common::certificates());
         assert_eq!(
-            error(&replace(&ber, algorithm, md5)),
+            error(&common::replace(&ber, algorithm, md5)),
             "rejected digest algorithm MD5"
         );
     }
@@ -151,16 +161,16 @@ fn md5_is_rejected_in_ber() {
 
 #[test]
 fn md5_in_a_countersignature_is_rejected_in_ber() {
-    let ber = indefinite(
+    let ber = common::indefinite(
         &common::read("autofirma/countersign-ecdsa-by-rsa.p7s"),
-        &certificates(),
+        &common::certificates(),
     );
     let at = ber
         .windows(COUNTERSIGNATURE_TLV.len())
         .position(|w| w == COUNTERSIGNATURE_TLV)
         .unwrap();
     let mut md5 = ber[..at].to_vec();
-    md5.extend(replace(&ber[at..], SHA256_TLV, MD5_TLV));
+    md5.extend(common::replace(&ber[at..], SHA256_TLV, MD5_TLV));
     assert_eq!(error(&md5), "rejected digest algorithm MD5");
 }
 

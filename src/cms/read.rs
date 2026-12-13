@@ -8,10 +8,10 @@ use x509_cert::spki::AlgorithmIdentifierOwned;
 use super::{IssuerAndSerialNumber, IssuerSerial};
 use crate::ber::{self, Element};
 
-const SEQUENCE: u8 = 0x30;
-const SET: u8 = 0x31;
-const CONTEXT_0: u8 = 0xa0;
-const CONTEXT_1: u8 = 0xa1;
+pub(crate) const SEQUENCE: u8 = 0x30;
+pub(crate) const SET: u8 = 0x31;
+pub(crate) const CONTEXT_0: u8 = 0xa0;
+pub(crate) const CONTEXT_1: u8 = 0xa1;
 
 /// `ContentInfo`, its content not yet read.
 pub(crate) struct ContentInfo<'a> {
@@ -128,7 +128,7 @@ pub(crate) struct UnsignedAttribute<'a> {
 }
 
 impl<'a> UnsignedAttribute<'a> {
-    fn from_element(element: Element<'a>) -> ber::Result<Self> {
+    pub(crate) fn from_element(element: Element<'a>) -> ber::Result<Self> {
         let mut fields = element.children(SEQUENCE)?;
         let attribute = Self {
             oid: fields.read()?.decode()?,

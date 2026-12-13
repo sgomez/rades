@@ -11,6 +11,7 @@
 
 import eu.europa.esig.dss.cades.CAdESSignatureParameters;
 import eu.europa.esig.dss.cades.signature.CAdESService;
+import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
@@ -22,6 +23,7 @@ import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.SignerLocation;
+import eu.europa.esig.dss.model.SignaturePolicyStore;
 import eu.europa.esig.dss.model.SpDocSpecification;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.UserNotice;
@@ -64,7 +66,12 @@ public class Compare {
             "signedAttrs 1.2.840.113549.1.9.52", "rades adds cms-algorithm-protection (RFC 6211)");
 
     private record Case(String name, byte[] content, boolean detached, SignatureAlgorithm algorithm,
-            Consumer<CAdESSignatureParameters> options) {}
+            Consumer<CAdESSignatureParameters> options, SignaturePolicyStore store) {
+        Case(String name, byte[] content, boolean detached, SignatureAlgorithm algorithm,
+                Consumer<CAdESSignatureParameters> options) {
+            this(name, content, detached, algorithm, options, null);
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 && args.length != 3) {
@@ -147,6 +154,10 @@ public class Compare {
                 }),
                 new Case("policy-uri", hello, false, rsa,
                         p -> p.bLevel().setSignaturePolicy(policy(DigestAlgorithm.SHA256, 32))),
+                new Case("policy-store", hello, false, rsa, p -> p.bLevel().setSignaturePolicy(policyOver(hello)),
+                        store(s -> s.setSignaturePolicyContent(new InMemoryDocument(hello)))),
+                new Case("policy-store-uri", hello, false, rsa, p -> p.bLevel().setSignaturePolicy(policyOver(hello)),
+                        store(s -> s.setSigPolDocLocalURI("file:///policy.txt"))),
                 new Case("policy-qualifiers", hello, false, rsa, p -> {
                     Policy policy = policy(DigestAlgorithm.SHA1, 20);
                     UserNotice notice = new UserNotice();
@@ -159,6 +170,14 @@ public class Compare {
                     policy.setSpDocSpecification(specification);
                     p.bLevel().setSignaturePolicy(policy);
                 })));
+        Map<String, CommitmentTypeEnum> commitments = Map.of(
+                "origin", CommitmentTypeEnum.ProofOfOrigin, "receipt", CommitmentTypeEnum.ProofOfReceipt,
+                "delivery", CommitmentTypeEnum.ProofOfDelivery, "sender", CommitmentTypeEnum.ProofOfSender,
+                "approval", CommitmentTypeEnum.ProofOfApproval, "creation", CommitmentTypeEnum.ProofOfCreation);
+        for (String name : new TreeSet<>(commitments.keySet())) {
+            cases.add(new Case("commitment-" + name, hello, false, rsa,
+                    p -> p.bLevel().setCommitmentTypeIndications(List.of(commitments.get(name)))));
+        }
         Map<String, EncryptionAlgorithm> schemes = Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA);
         for (String scheme : new TreeSet<>(schemes.keySet())) {
@@ -182,6 +201,21 @@ public class Compare {
         return policy;
     }
 
+    private static Policy policyOver(byte[] document) {
+        Policy policy = policy(DigestAlgorithm.SHA256, 32);
+        policy.setDigestValue(DSSUtils.digest(DigestAlgorithm.SHA256, document));
+        return policy;
+    }
+
+    private static SignaturePolicyStore store(Consumer<SignaturePolicyStore> document) {
+        SignaturePolicyStore store = new SignaturePolicyStore();
+        SpDocSpecification specification = new SpDocSpecification();
+        specification.setId(POLICY_OID);
+        store.setSpDocSpecification(specification);
+        document.accept(store);
+        return store;
+    }
+
     private static byte[] sign(Path pki, Case c) throws Exception {
         boolean ec = c.algorithm().getEncryptionAlgorithm() == EncryptionAlgorithm.ECDSA;
         Path store = pki.resolve(ec ? "signer-ecdsa.p12" : "signer-rsa.p12");
@@ -202,6 +236,9 @@ public class Compare {
             DSSDocument document = new InMemoryDocument(c.content());
             ToBeSigned data = service.getDataToSign(document, parameters);
             DSSDocument signed = service.signDocument(document, parameters, token.sign(data, c.algorithm(), key));
+            if (c.store() != null) {
+                signed = service.addSignaturePolicyStore(signed, c.store());
+            }
             return DSSUtils.toByteArray(signed);
         }
     }

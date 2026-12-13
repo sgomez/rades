@@ -1,11 +1,14 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
 mod decode;
+mod policy_store;
+mod rewrite;
 
 pub use decode::{
     AlgorithmIdentifier, Attribute, CertId, DecodedSignature, IssuerAndSerial, Signer,
     SignerIdentifier, SigningCertificate, decode,
 };
+pub use policy_store::add_signature_policy_store;
 
 pub(crate) use decode::MD5;
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
@@ -16,17 +19,17 @@ use x509_cert::ext::pkix::name::GeneralName;
 use crate::certificate::PublicKey;
 use crate::cms::{
     self, CmsAlgorithmProtection, ContentInfo, EncapsulatedContentInfo, EssCertIdV2,
-    ID_CMS_ALGORITHM_PROTECTION, ID_CONTENT_HINTS, ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE,
-    ID_CONTENT_TYPE, ID_DATA, ID_MESSAGE_DIGEST, ID_MIME_TYPE, ID_SIGNED_DATA,
-    ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME, IssuerAndSerialNumber, IssuerSerial, SignedData,
-    SignerInfo, SigningCertificateV2,
+    ID_CMS_ALGORITHM_PROTECTION, ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_HINTS,
+    ID_CONTENT_IDENTIFIER, ID_CONTENT_REFERENCE, ID_CONTENT_TYPE, ID_DATA, ID_MESSAGE_DIGEST,
+    ID_MIME_TYPE, ID_SIGNED_DATA, ID_SIGNING_CERTIFICATE_V2, ID_SIGNING_TIME,
+    IssuerAndSerialNumber, IssuerSerial, SignedData, SignerInfo, SigningCertificateV2,
 };
 use crate::ecdsa;
 use crate::signature_policy::ID_SIGNATURE_POLICY;
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
 use crate::{
-    Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignaturePolicy,
-    SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ExplicitPolicy,
+    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// The content a signature covers.
@@ -96,7 +99,8 @@ pub struct Options {
     content_hints: Option<ContentHints>,
     content_identifier: Option<Vec<u8>>,
     content_reference: Option<ContentReference>,
-    signature_policy: Option<SignaturePolicy>,
+    signature_policy: Option<ExplicitPolicy>,
+    commitment_type: Option<CommitmentTypeIndication>,
     signer_location: Option<SignerLocation>,
     signer_attributes: Option<SignerAttributesV2>,
     certificates: Certificates,
@@ -133,8 +137,15 @@ impl Options {
 
     /// Adds the `signature-policy-identifier` signed attribute.
     #[must_use]
-    pub fn signature_policy(mut self, policy: SignaturePolicy) -> Self {
+    pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
         self.signature_policy = Some(policy);
+        self
+    }
+
+    /// Adds the `commitment-type-indication` signed attribute.
+    #[must_use]
+    pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
+        self.commitment_type = Some(indication);
         self
     }
 
@@ -335,6 +346,12 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
         attributes.push(DerAttribute {
             oid: ID_SIGNATURE_POLICY,
             values: SetOfVec::try_from(vec![Any::from_der(&policy.to_der()?)?])?,
+        });
+    }
+    if let Some(indication) = &options.commitment_type {
+        attributes.push(DerAttribute {
+            oid: ID_COMMITMENT_TYPE_INDICATION,
+            values: SetOfVec::try_from(vec![Any::from_der(&indication.to_der()?)?])?,
         });
     }
     if let Some(location) = &options.signer_location {
