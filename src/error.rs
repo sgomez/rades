@@ -85,12 +85,23 @@ pub enum Error {
     },
     /// A `signer-attributes-v2` claims no role.
     NoClaimedRoles,
-    /// The signature has no signer at that position.
+    /// The signature, or a level of its signer tree, has no signer at that position.
     SignerNotFound {
         /// The position the caller gave.
         signer: usize,
-        /// Signers in the signature.
+        /// Signers at that level.
         signers: usize,
+    },
+    /// Countersigning needs at least one target.
+    NoCountersignatureTarget,
+    /// The same signer is a target twice.
+    RepeatedCountersignatureTarget,
+    /// The new countersignature would nest deeper than rades decodes.
+    CountersignatureTooDeep,
+    /// The attribute describes the content, which a countersignature does not sign.
+    NotInCountersignature {
+        /// The attribute the options ask for.
+        attribute: &'static str,
     },
     /// The signer has no explicit signature policy, or its hash is a zero hash.
     UnknownPolicyHash,
@@ -176,10 +187,19 @@ impl fmt::Display for Error {
                 write!(f, "postal address has {actual} lines, expected 1 to 6")
             }
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
-            Self::SignerNotFound { signer, signers } => write!(
-                f,
-                "no signer at position {signer}, the signature has {signers}"
-            ),
+            Self::SignerNotFound { signer, signers } => {
+                write!(f, "no signer at position {signer}, there are {signers}")
+            }
+            Self::NoCountersignatureTarget => f.write_str("no signer to countersign"),
+            Self::RepeatedCountersignatureTarget => {
+                f.write_str("the same signer is countersigned twice")
+            }
+            Self::CountersignatureTooDeep => {
+                f.write_str("countersignature would be nested too deep to decode")
+            }
+            Self::NotInCountersignature { attribute } => {
+                write!(f, "a countersignature cannot carry {attribute}")
+            }
             Self::UnknownPolicyHash => {
                 f.write_str("signer has no explicit signature policy with a known hash")
             }
