@@ -101,8 +101,12 @@ fn add_copies(
             return Err(PdfError::InvalidPlace(place.page));
         }
         let copy = annotation(update, drawing, pages, *place)?;
-        let copy = copy.with("Subtype", Object::name("Stamp"));
+        // Without a name, Adobe's reader says that the annotation was modified after signing.
         let id = update.new_id()?;
+        let name = format!("rades-{}", id.0);
+        let copy = copy
+            .with("Subtype", Object::name("Stamp"))
+            .with("NM", Object::Str(name.into_bytes()));
         update.put(id, Object::Dict(copy));
         annotate(update, &pages[place.page], id)?;
     }
