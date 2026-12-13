@@ -39,3 +39,4 @@ Everything goes through the `justfile`: bare `just <recipe>`, one command per ca
 * **Triage labels:** `docs/agents/triage-labels.md`.
 * **Code host:** GitHub PRs (`docs/agents/code-host.md`); `/developer` defaults in `docs/agents/developer-defaults.md`.
 * **Domain docs:** `docs/agents/domain.md`.
+* **Delivering a format or level** (planning, specifying, splitting or reviewing one, e.g. "let's do PAdES"): follow `docs/agents/format-delivery.md`.
