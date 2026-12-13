@@ -3,11 +3,18 @@
 mod certification;
 mod content;
 mod fields;
+mod new_field;
+mod options;
+mod sign;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
 pub use content::SignatureContent;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
+pub use options::Options;
+pub use sign::PendingSignature;
+
+use std::collections::HashSet;
 
 use crate::Error;
 use crate::pdf::Pdf;
@@ -18,6 +25,8 @@ use crate::pdf::Pdf;
 pub struct Document<'a> {
     pdf: Pdf<'a>,
     fields: Vec<SignatureField>,
+    /// The full names of all the fields of the form, signature fields or not.
+    names: HashSet<String>,
     certification: Option<CertificationLevel>,
     xfa: bool,
     validation_data: bool,
@@ -45,6 +54,7 @@ impl<'a> Document<'a> {
         Ok(Self {
             pdf,
             fields: form.fields,
+            names: form.names,
             certification,
             xfa: form.xfa,
             validation_data,

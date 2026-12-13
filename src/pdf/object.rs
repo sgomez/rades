@@ -8,9 +8,10 @@ pub(crate) type Id = (u32, u16);
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Object {
     Null,
-    Bool,
+    Bool(bool),
     Int(i64),
-    Real,
+    /// A number as written: one with a period, or an integer too large for `Int`.
+    Real(Vec<u8>),
     /// The bytes a string stands for, not how it is written.
     Str(Vec<u8>),
     Name(Vec<u8>),
@@ -37,5 +38,26 @@ impl Dict {
             return Err(PdfError::RepeatedKey(format!("/{key}")));
         }
         Ok(value)
+    }
+
+    /// Gives `key` this value, instead of any it had.
+    pub(crate) fn set(&mut self, key: &str, value: Object) {
+        self.0.retain(|(k, _)| k != key.as_bytes());
+        self.0.push((key.as_bytes().to_vec(), value));
+    }
+
+    pub(crate) fn with(mut self, key: &str, value: Object) -> Self {
+        self.set(key, value);
+        self
+    }
+
+    pub(super) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
+        self.0.iter()
+    }
+}
+
+impl Object {
+    pub(crate) fn name(name: &str) -> Self {
+        Self::Name(name.as_bytes().to_vec())
     }
 }

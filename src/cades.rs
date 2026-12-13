@@ -38,10 +38,6 @@ use crate::{
 
 /// Which standard the signed attributes follow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "PAdES is the only user of `Pdf`")
-)]
 pub(crate) enum Profile {
     Cades,
     /// EN 319 142-1 section 6.3 forbids `signing-time` and `cms-algorithm-protection`.
@@ -453,7 +449,6 @@ fn embedded_certificates<'a>(
 
 impl PendingSignature {
     /// The length of the longest CMS `complete` can return, whatever the signature values.
-    #[cfg_attr(not(test), allow(dead_code, reason = "PAdES reserves space with it"))]
     pub(crate) fn max_len(&self) -> Result<usize, Error> {
         let longest = self.value_shape.longest()?;
         let values = vec![longest; self.signers.len()];

@@ -24,6 +24,20 @@ impl SigningTime {
             .map_err(|_| Error::SigningTimeOutOfRange)
     }
 
+    /// A PDF date in UTC (ISO 32000-1, section 7.9.4).
+    pub(crate) fn to_pdf_date(self) -> String {
+        let t = self.0;
+        format!(
+            "D:{:04}{:02}{:02}{:02}{:02}{:02}Z",
+            t.year(),
+            t.month(),
+            t.day(),
+            t.hour(),
+            t.minutes(),
+            t.seconds()
+        )
+    }
+
     pub(crate) fn from_time(time: Time) -> Self {
         Self(time.to_date_time())
     }

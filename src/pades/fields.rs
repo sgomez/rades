@@ -157,6 +157,8 @@ impl FieldSignature {
 /// The form of a PDF.
 pub(super) struct Form {
     pub(super) fields: Vec<SignatureField>,
+    /// The full names of all fields, terminal or not.
+    pub(super) names: HashSet<String>,
     pub(super) xfa: bool,
 }
 
@@ -167,11 +169,13 @@ pub(super) fn read(pdf: &Pdf<'_>) -> Result<Form, PdfError> {
         end: pdf.bytes.len(),
         seen: HashSet::new(),
         found: Vec::new(),
+        names: HashSet::new(),
         xfa: false,
     };
     walk.form(&pdf.catalog)?;
     Ok(Form {
         fields: walk.found,
+        names: walk.names,
         xfa: walk.xfa,
     })
 }
@@ -182,6 +186,8 @@ struct Walk<'p> {
     /// The object numbers of the fields and widgets read so far.
     seen: HashSet<u32>,
     found: Vec<SignatureField>,
+    /// The full names of all fields, terminal or not.
+    names: HashSet<String>,
     xfa: bool,
 }
 
@@ -255,6 +261,7 @@ impl Walk<'_> {
             (_, partial) => partial.unwrap_or_default(),
         };
         self.reader.budget.spend(name.len())?;
+        self.names.insert(name.clone());
         let node = Node { name, dict, parent };
         let mut terminal = true;
         for kid in self.children(dict, "Kids", "/Kids")? {

@@ -24,6 +24,15 @@ pub(crate) fn decode_text(bytes: &[u8]) -> String {
     bytes.iter().map(|b| decode_byte(*b)).collect()
 }
 
+/// ASCII as it is, which reads the same in `PDFDocEncoding`, and anything else as UTF-16.
+pub(crate) fn encode_text(text: &str) -> Vec<u8> {
+    if text.bytes().all(|b| matches!(b, b' '..=b'~')) {
+        return text.as_bytes().to_vec();
+    }
+    let units = text.encode_utf16().flat_map(u16::to_be_bytes);
+    b"\xfe\xff".iter().copied().chain(units).collect()
+}
+
 fn decode_byte(byte: u8) -> char {
     match byte {
         0x18..=0x1f => ACCENTS[usize::from(byte - 0x18)],

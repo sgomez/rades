@@ -5,18 +5,22 @@ mod date;
 mod error;
 mod object;
 mod object_stream;
+mod pages;
 mod parser;
 mod reader;
 mod stream;
 mod text;
+mod update;
 mod version;
+mod write;
 mod xref;
 
 pub(crate) use date::unix_seconds;
 pub use error::PdfError;
-pub(crate) use object::{Dict, Object};
+pub(crate) use object::{Dict, Id, Object};
 pub(crate) use reader::{Pdf, Reader};
-pub(crate) use text::decode_text;
+pub(crate) use text::{decode_text, encode_text};
+pub(crate) use update::{Revision, Update};
 pub use version::PdfVersion;
 
 /// Levels of arrays and dictionaries, of references and of the field tree.

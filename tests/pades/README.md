@@ -1,0 +1,13 @@
+# PAdES golden vectors
+
+PDFs the integration tests build and sign with rades from fixed inputs and compare byte for byte; `RADES_BLESS=1 cargo test` rewrites them. `manifest.tsv` lists the verdict each one expects from the oracles (`oracles/README.md`).
+
+The PDFs have a blank page. Where the name says nothing else, they start with no form, no fields and no annotations:
+
+* `bb-form-no-fields`: the form is there, without `/Fields`.
+* `bb-form-direct`: the form, `/Fields` and `/Annots` are direct.
+* `bb-form-referenced`: the three are references.
+
+`-chain` embeds the chain, and `-field-name` gives the new field a name of its own.
+
+Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field or the trailer of the new revision.
