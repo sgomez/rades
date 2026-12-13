@@ -150,9 +150,10 @@ openssl rand -hex 8 | tr a-f A-F >"$work/tsa-serial"
 stamp content content sha256 0
 stamp content content-v1 sha1 0
 stamp policy policy sha512 3 -chain "$work/chain.pem"
+stamp other other sha256 0
 stamp refused refused sha256 0
 
-for response in content:content content:content-v1 policy:policy; do
+for response in content:content content:content-v1 policy:policy other:other; do
   openssl ts -verify -queryfile "../tsa/${response%:*}.tsq" -in "../tsa/${response#*:}.tsr" \
     -CAfile root.crt -untrusted intermediate.crt >/dev/null 2>&1 ||
     { echo "time stamp ${response#*:}.tsr does not verify" >&2; exit 1; }

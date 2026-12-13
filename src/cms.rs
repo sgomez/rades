@@ -31,6 +31,8 @@ pub(crate) const ID_CONTENT_IDENTIFIER: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.7");
 pub(crate) const ID_COMMITMENT_TYPE_INDICATION: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.16");
+pub(crate) const ID_CONTENT_TIME_STAMP: ObjectIdentifier =
+    ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.20");
 pub(crate) const ID_CONTENT_REFERENCE: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.10");
 

@@ -82,3 +82,12 @@ autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures autofirma-detached-ecdsa-cosign.p7m 2 0
 #dss-signatures autofirma-cosign-ecdsa-rsa-cosign.p7m 3 0
 #dss-signatures autofirma-countersign-ecdsa-by-rsa-cosign.p7m 3 0
+bb-detached-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-content-time-stamp-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-content-time-stamp-other.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+bb-attached-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-digest-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-256:content.txt
+#dss-content-time-stamp bb-detached-rsa-sha256-content-time-stamp.p7m intact
+#dss-content-time-stamp bb-attached-rsa-sha256-content-time-stamp.p7m intact
+#dss-content-time-stamp bb-digest-rsa-sha256-content-time-stamp.p7m intact
+#dss-content-time-stamp bb-detached-rsa-sha256-content-time-stamp-other.p7m broken
