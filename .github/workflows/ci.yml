@@ -61,5 +61,11 @@ jobs:
       - uses: jbangdev/setup-jbang@2b1b465a7b75f4222b81426f23a01e013aa7b95c # v0.1.1
         with:
           version: '0.142.0'
+      # Maven Central answers 429 when every run downloads the oracles again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: oracles-m2-${{ hashFiles('oracles/**/*.java') }}
+          restore-keys: oracles-m2-
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just oracles
