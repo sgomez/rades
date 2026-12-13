@@ -40,13 +40,13 @@ rades = "0.1"
 ```rust
 use rades::cades::{self, Content, Options};
 use rades::{
-    Certificate, DigestAlgorithm, SignatureAlgorithm, SignaturePolicy, SignatureValue,
+    Certificate, DigestAlgorithm, SignatureAlgorithm, ExplicitPolicy, SignatureValue,
     SigningTime,
 };
 
 fn sign_document(document: &[u8], certificate_pem: &str, now: u64) -> Result<Vec<u8>, rades::Error> {
     let certificate = Certificate::from_pem(certificate_pem)?;
-    let options = Options::default().signature_policy(SignaturePolicy::age_v1_9());
+    let options = Options::default().signature_policy(ExplicitPolicy::age_v1_9());
     let pending = cades::sign(
         Content::Detached(document),
         &certificate,

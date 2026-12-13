@@ -22,9 +22,10 @@ use crate::cms::{
 };
 use crate::ecdsa;
 use crate::signature_policy::ID_SIGNATURE_POLICY;
+use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
 use crate::{
-    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm,
-    SignaturePolicy, SignatureValue, SigningTime,
+    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ExplicitPolicy,
+    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// The content a signature covers.
@@ -94,8 +95,10 @@ pub struct Options {
     content_hints: Option<ContentHints>,
     content_identifier: Option<Vec<u8>>,
     content_reference: Option<ContentReference>,
-    signature_policy: Option<SignaturePolicy>,
+    signature_policy: Option<ExplicitPolicy>,
     commitment_type: Option<CommitmentTypeIndication>,
+    signer_location: Option<SignerLocation>,
+    signer_attributes: Option<SignerAttributesV2>,
     certificates: Certificates,
 }
 
@@ -130,7 +133,7 @@ impl Options {
 
     /// Adds the `signature-policy-identifier` signed attribute.
     #[must_use]
-    pub fn signature_policy(mut self, policy: SignaturePolicy) -> Self {
+    pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
         self.signature_policy = Some(policy);
         self
     }
@@ -139,6 +142,20 @@ impl Options {
     #[must_use]
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
         self.commitment_type = Some(indication);
+        self
+    }
+
+    /// Adds the `signer-location` signed attribute.
+    #[must_use]
+    pub fn signer_location(mut self, location: SignerLocation) -> Self {
+        self.signer_location = Some(location);
+        self
+    }
+
+    /// Adds the `signer-attributes-v2` signed attribute.
+    #[must_use]
+    pub fn signer_attributes(mut self, attributes: SignerAttributesV2) -> Self {
+        self.signer_attributes = Some(attributes);
         self
     }
 
@@ -339,7 +356,23 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
             values: SetOfVec::try_from(vec![Any::from_der(&indication.to_der()?)?])?,
         });
     }
+    if let Some(location) = &options.signer_location {
+        attributes.push(raw_attribute(ID_SIGNER_LOCATION, &location.to_der()?)?);
+    }
+    if let Some(signer_attributes) = &options.signer_attributes {
+        attributes.push(raw_attribute(
+            ID_SIGNER_ATTRIBUTES_V2,
+            &signer_attributes.to_der()?,
+        )?);
+    }
     Ok(attributes)
+}
+
+fn raw_attribute(oid: ObjectIdentifier, value: &[u8]) -> Result<DerAttribute, Error> {
+    Ok(DerAttribute {
+        oid,
+        values: SetOfVec::try_from(vec![Any::from_der(value)?])?,
+    })
 }
 
 fn embedded_certificates(

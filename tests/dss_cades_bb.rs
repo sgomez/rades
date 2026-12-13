@@ -7,7 +7,8 @@ use rades::cades::{self, Certificates, Content, ContentHints, Options};
 use rades::{
     CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, DisplayText,
     DocSpecification, ExplicitPolicy, NoticeReference, PolicyHashAlgorithm, PolicyQualifier,
-    SignatureAlgorithm, SignaturePolicy, SignatureValue, SigningTime, UserNotice,
+    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation, SigningTime,
+    UserNotice,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -76,7 +77,7 @@ fn hello() -> Vec<u8> {
     common::read("dss/hello.txt")
 }
 
-fn check_policy(name: &str, policy: SignaturePolicy) {
+fn check_policy(name: &str, policy: ExplicitPolicy) {
     check(
         name,
         Content::Attached(&hello()),
@@ -209,7 +210,7 @@ fn policy_with_uri() {
         vec![0x5a; 32],
     )
     .qualifier(PolicyQualifier::Spuri(POLICY_URL.to_owned()));
-    check_policy("policy-uri", policy.into());
+    check_policy("policy-uri", policy);
 }
 
 /// `CAdESLevelBWithSPQualifiersTest`.
@@ -227,7 +228,26 @@ fn policy_with_every_qualifier() {
         .qualifier(PolicyQualifier::DocSpecification(DocSpecification::Oid(
             POLICY_OID,
         )));
-    check_policy("policy-qualifiers", policy.into());
+    check_policy("policy-qualifiers", policy);
+}
+
+/// `CAdESLevelBTest`: the signer location and the claimed role it signs.
+#[test]
+fn signer_location_and_claimed_role() {
+    let options = options()
+        .signer_location(
+            SignerLocation::new()
+                .country("LU")
+                .locality("Kehlen")
+                .postal_address(["Line1", "Line2"]),
+        )
+        .signer_attributes(SignerAttributesV2::claimed_roles(["supplier"]));
+    check(
+        "signer-attributes",
+        Content::Attached(&hello()),
+        RSA_SHA512,
+        &options,
+    );
 }
 
 /// `CAdESLevelBWithCommitmentTypeIndicationTest`.

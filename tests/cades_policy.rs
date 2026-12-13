@@ -26,7 +26,7 @@ fn age_hash() -> Vec<u8> {
     ]
 }
 
-fn options(policy: Option<SignaturePolicy>) -> Options {
+fn options(policy: Option<ExplicitPolicy>) -> Options {
     policy.map_or_else(Options::default, |p| Options::default().signature_policy(p))
 }
 
@@ -47,14 +47,14 @@ fn sign_rsa(content: Content<'_>, options: &Options) -> Vec<u8> {
     pending.complete(&[value]).unwrap()
 }
 
-fn pending(policy: Option<SignaturePolicy>) -> cades::PendingSignature {
+fn pending(policy: Option<ExplicitPolicy>) -> cades::PendingSignature {
     pending_rsa(
         Content::Detached(&common::read("cades/content.txt")),
         &options(policy),
     )
 }
 
-fn sign(policy: Option<SignaturePolicy>) -> Vec<u8> {
+fn sign(policy: Option<ExplicitPolicy>) -> Vec<u8> {
     sign_rsa(
         Content::Detached(&common::read("cades/content.txt")),
         &options(policy),
@@ -119,26 +119,22 @@ fn age_der() -> Vec<u8> {
     age_policy_der(&[pkcs9_qualifier(1, &tlv(0x16, AGE_URL.as_bytes()))])
 }
 
-fn age_with(qualifiers: &[PolicyQualifier]) -> SignaturePolicy {
-    qualifiers
-        .iter()
-        .cloned()
-        .fold(
-            ExplicitPolicy::new(
-                ObjectIdentifier::new_unwrap(AGE_OID),
-                PolicyHashAlgorithm::Sha1,
-                age_hash(),
-            ),
-            ExplicitPolicy::qualifier,
-        )
-        .into()
+fn age_with(qualifiers: &[PolicyQualifier]) -> ExplicitPolicy {
+    qualifiers.iter().cloned().fold(
+        ExplicitPolicy::new(
+            ObjectIdentifier::new_unwrap(AGE_OID),
+            PolicyHashAlgorithm::Sha1,
+            age_hash(),
+        ),
+        ExplicitPolicy::qualifier,
+    )
 }
 
 fn encoded(qualifiers: &[PolicyQualifier]) -> Vec<u8> {
     policy_attribute(&pending(Some(age_with(qualifiers)))).unwrap()
 }
 
-fn decoded(policy: &SignaturePolicy) -> SignaturePolicy {
+fn decoded(policy: &ExplicitPolicy) -> SignaturePolicy {
     cades::decode(&sign(Some(policy.clone())))
         .unwrap()
         .signers()[0]
@@ -149,19 +145,19 @@ fn decoded(policy: &SignaturePolicy) -> SignaturePolicy {
 
 #[test]
 fn the_age_policy_matches_the_golden_vector() {
-    let signature = sign(Some(SignaturePolicy::age_v1_9()));
+    let signature = sign(Some(ExplicitPolicy::age_v1_9()));
     common::assert_golden("cades/bb-detached-rsa-sha256-age.p7m", &signature);
 }
 
 #[test]
 fn the_tampered_age_policy_signature_matches_its_golden_vector() {
-    let signature = tampered(&sign(Some(SignaturePolicy::age_v1_9())));
+    let signature = tampered(&sign(Some(ExplicitPolicy::age_v1_9())));
     common::assert_golden("cades/bb-detached-rsa-sha256-age-tampered.p7m", &signature);
 }
 
 #[test]
 fn the_age_policy_is_encoded_as_in_en_319_122_1() {
-    let attribute = policy_attribute(&pending(Some(SignaturePolicy::age_v1_9()))).unwrap();
+    let attribute = policy_attribute(&pending(Some(ExplicitPolicy::age_v1_9()))).unwrap();
     assert_eq!(attribute, age_der());
 }
 
@@ -172,7 +168,7 @@ fn without_a_policy_the_attribute_is_absent() {
 
 #[test]
 fn decode_returns_the_age_policy() {
-    let decoded = cades::decode(&sign(Some(SignaturePolicy::age_v1_9()))).unwrap();
+    let decoded = cades::decode(&sign(Some(ExplicitPolicy::age_v1_9()))).unwrap();
     let policy = decoded.signers()[0].signature_policy().unwrap();
     let SignaturePolicy::Explicit(policy) = policy else {
         panic!("explicit policy expected")
@@ -199,11 +195,11 @@ fn a_policy_without_qualifiers_omits_the_sequence() {
         PolicyHashAlgorithm::Digest(DigestAlgorithm::Sha256),
         vec![7; 32],
     );
-    let attribute = policy_attribute(&pending(Some(policy.clone().into()))).unwrap();
+    let attribute = policy_attribute(&pending(Some(policy.clone()))).unwrap();
     // the SignaturePolicyId holds the identifier and the hash only
     assert_eq!(attribute[0], 0x30);
     assert!(!attribute.windows(3).any(|w| w == [0x2a, 0x86, 0x48]));
-    let decoded = cades::decode(&sign(Some(policy.clone().into()))).unwrap();
+    let decoded = cades::decode(&sign(Some(policy.clone()))).unwrap();
     assert_eq!(
         decoded.signers()[0].signature_policy(),
         Some(&SignaturePolicy::Explicit(policy))
@@ -222,7 +218,7 @@ fn a_hash_that_does_not_fit_its_algorithm_is_rejected_in_phase_1() {
         &common::certificate("signer-rsa"),
         RSA_SHA256,
         SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
-        &Options::default().signature_policy(policy.into()),
+        &Options::default().signature_policy(policy),
     );
     assert_eq!(
         result.unwrap_err().to_string(),
@@ -233,7 +229,7 @@ fn a_hash_that_does_not_fit_its_algorithm_is_rejected_in_phase_1() {
 const ECDSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256);
 
 fn age() -> Options {
-    Options::default().signature_policy(SignaturePolicy::age_v1_9())
+    Options::default().signature_policy(ExplicitPolicy::age_v1_9())
 }
 
 fn sign_ecdsa(content: Content<'_>, options: &Options) -> Vec<u8> {
@@ -253,7 +249,7 @@ fn assert_age(signature: &[u8]) {
     let decoded = cades::decode(signature).unwrap();
     assert_eq!(
         decoded.signers()[0].signature_policy(),
-        Some(&SignaturePolicy::age_v1_9())
+        Some(&SignaturePolicy::from(ExplicitPolicy::age_v1_9()))
     );
 }
 
@@ -280,7 +276,7 @@ fn the_age_policy_signs_a_precomputed_digest() {
         },
         &age(),
     );
-    assert_eq!(signature, sign(Some(SignaturePolicy::age_v1_9())));
+    assert_eq!(signature, sign(Some(ExplicitPolicy::age_v1_9())));
     common::assert_golden("cades/bb-digest-rsa-sha256-age.p7m", &signature);
     common::assert_golden(
         "cades/bb-digest-rsa-sha256-age-tampered.p7m",
@@ -346,7 +342,7 @@ fn an_autofirma_signature_with_exp_policy_firma_age_decodes_to_the_age_policy() 
 
 #[test]
 fn a_malformed_policy_attribute_is_an_error_not_a_panic() {
-    let signature = sign(Some(SignaturePolicy::age_v1_9()));
+    let signature = sign(Some(ExplicitPolicy::age_v1_9()));
     let url = signature
         .windows(AGE_URL.len())
         .position(|w| w == AGE_URL.as_bytes())
@@ -431,9 +427,15 @@ fn a_document_specification_is_encoded_as_in_en_319_122_1() {
 }
 
 #[test]
-fn an_implied_policy_is_a_null() {
-    let attribute = policy_attribute(&pending(Some(SignaturePolicy::Implied))).unwrap();
-    assert_eq!(attribute, [0x05, 0x00]);
+fn an_implied_policy_is_still_decoded() {
+    let decoded = cades::decode(&common::read(
+        "cades/decode/bb-detached-rsa-sha256-implied.p7m",
+    ))
+    .unwrap();
+    assert_eq!(
+        decoded.signers()[0].signature_policy(),
+        Some(&SignaturePolicy::Implied)
+    );
 }
 
 #[test]
@@ -463,9 +465,7 @@ fn decode_returns_each_shape_as_it_was_signed() {
         }),
         explicit_text: Some(DisplayText::Visible("Notice".to_owned())),
     })]);
-    for policy in [full, SignaturePolicy::Implied] {
-        assert_eq!(decoded(&policy), policy);
-    }
+    assert_eq!(decoded(&full), full.into());
 }
 
 #[test]
@@ -475,12 +475,12 @@ fn policy_hashes_in_sha_2_and_sha_3_are_accepted() {
             DigestAlgorithm::Sha384 => 48,
             _ => 32,
         };
-        let policy = SignaturePolicy::from(ExplicitPolicy::new(
+        let policy = ExplicitPolicy::new(
             ObjectIdentifier::new_unwrap(AGE_OID),
             PolicyHashAlgorithm::Digest(digest),
             vec![9; len],
-        ));
-        assert_eq!(decoded(&policy), policy);
+        );
+        assert_eq!(decoded(&policy), policy.into());
     }
 }
 

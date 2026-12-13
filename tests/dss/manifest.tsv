@@ -40,3 +40,4 @@ detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-512:hello.txt
 detached.p7m	TOTAL_FAILED	CAdES-BASELINE-B	bye.txt
 detached-empty.p7m	TOTAL_PASSED	CAdES-BASELINE-B	empty.txt
 nested-detached.p7m	TOTAL_PASSED	CAdES-BASELINE-B	rsa-sha512.p7m
+signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B

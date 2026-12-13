@@ -136,9 +136,7 @@ impl<'a> Element<'a> {
             (self.identifier, contents)
         };
         let mut der = identifier.to_vec();
-        der.extend(der::Encode::to_der(&der::Length::try_from(
-            contents.len(),
-        )?)?);
+        der::Encode::encode_to_vec(&der::Length::try_from(contents.len())?, &mut der)?;
         der.extend(contents);
         Ok(der)
     }
