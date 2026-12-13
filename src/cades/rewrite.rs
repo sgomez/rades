@@ -1,13 +1,15 @@
-//! A finished signature taken apart to add to it, then written in DER (RFC 5652, section 5.1).
+//! A `SignedData` to add to, new or taken from a finished signature, then written in DER
+//! (RFC 5652, section 5.1).
 
-use der::Encode;
-use der::asn1::ObjectIdentifier;
+use der::asn1::{ObjectIdentifier, OctetStringRef};
+use der::{Decode, Encode};
+use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use super::decode::malformed;
-use crate::Error;
 use crate::ber::{self, Element, tlv};
 use crate::cms::read::{self, CONTEXT_0, CONTEXT_1, ID_COUNTERSIGNATURE, SEQUENCE, SET};
-use crate::cms::{ID_DATA, ID_SIGNED_DATA};
+use crate::cms::{self, ID_DATA, ID_SIGNED_DATA};
+use crate::{DigestAlgorithm, Error};
 
 /// `archive-time-stamp` of TS 101 733, versions 1 and 2, and `archive-time-stamp-v3`.
 const ARCHIVE_TIME_STAMPS: [ObjectIdentifier; 3] = [
@@ -25,15 +27,17 @@ const OTHER_REVOCATION_INFO: u8 = 0xa1;
 /// Certificates, revocation values and unsigned attributes keep the encoding received, even in
 /// BER, since other signatures may cover it. The rest is DER, with the signed attributes in the
 /// order received.
-pub(super) struct Rewrite<'a> {
+#[derive(Debug)]
+pub(super) struct Rewrite {
     digest_algorithms: Vec<Vec<u8>>,
     content_type: ObjectIdentifier,
     encap_content_info: Vec<u8>,
-    certificates: Vec<Element<'a>>,
-    revocation_infos: Vec<Element<'a>>,
+    certificates: Vec<Vec<u8>>,
+    revocation_infos: Vec<Vec<u8>>,
     signer_infos: Vec<SignerInfo>,
 }
 
+#[derive(Debug)]
 struct SignerInfo {
     version: u8,
     /// Every field before the unsigned attributes.
@@ -41,18 +45,35 @@ struct SignerInfo {
     unsigned_attributes: Vec<Vec<u8>>,
 }
 
-impl<'a> Rewrite<'a> {
+impl Rewrite {
+    /// A `SignedData` over `id-data` with no signer, `content` being the one it embeds.
+    pub(super) fn new(content: Option<&[u8]>) -> Result<Self, Error> {
+        let mut encap_content_info = ID_DATA.to_der()?;
+        if let Some(content) = content {
+            let content = OctetStringRef::new(content)?.to_der()?;
+            encap_content_info.extend(encoding(tlv(&[CONTEXT_0], &content))?);
+        }
+        Ok(Self {
+            digest_algorithms: Vec::new(),
+            content_type: ID_DATA,
+            encap_content_info: encoding(tlv(&[SEQUENCE], &encap_content_info))?,
+            certificates: Vec::new(),
+            revocation_infos: Vec::new(),
+            signer_infos: Vec::new(),
+        })
+    }
+
     /// Takes apart a signature [`decode`](super::decode()) accepts.
     ///
     /// # Errors
     /// [`Error::ArchiveTimeStamp`] if any signer or countersigner has one.
-    pub(super) fn open(signature: &'a [u8]) -> Result<Self, Error> {
+    pub(super) fn open(signature: &[u8]) -> Result<Self, Error> {
         let rewrite = Self::parse(signature).map_err(|e| malformed(&e))?;
         rewrite.ok_or(Error::ArchiveTimeStamp)
     }
 
     /// `None` if it has an archive time stamp.
-    fn parse(signature: &'a [u8]) -> ber::Result<Option<Self>> {
+    fn parse(signature: &[u8]) -> ber::Result<Option<Self>> {
         let content = read::ContentInfo::from_ber(signature)?.content;
         if read::SignedData::from_element(content)?
             .signer_infos
@@ -69,7 +90,7 @@ impl<'a> Rewrite<'a> {
         let encap_content_info = fields.read()?;
         let mut choices = |tag| -> ber::Result<Vec<_>> {
             match fields.read_if(tag)? {
-                Some(set) => set.children(tag)?.collect(),
+                Some(set) => set.children(tag)?.map(|c| Ok(c?.raw().to_vec())).collect(),
                 None => Ok(Vec::new()),
             }
         };
@@ -96,9 +117,39 @@ impl<'a> Rewrite<'a> {
             .push(attribute);
     }
 
+    pub(super) fn content_type(&self) -> ObjectIdentifier {
+        self.content_type
+    }
+
+    /// Adds a digest algorithm if the set lacks it, whatever its parameters.
+    pub(super) fn add_digest_algorithm(&mut self, algorithm: DigestAlgorithm) -> Result<(), Error> {
+        let identifier = algorithm.identifier();
+        let listed = self.digest_algorithms.iter().any(|encoded| {
+            AlgorithmIdentifierOwned::from_der(encoded).is_ok_and(|a| a.oid == identifier.oid)
+        });
+        if !listed {
+            self.digest_algorithms.push(identifier.to_der()?);
+        }
+        Ok(())
+    }
+
+    /// Adds a certificate if the set lacks it.
+    pub(super) fn add_certificate(&mut self, certificate: Vec<u8>) {
+        if !self.certificates.contains(&certificate) {
+            self.certificates.push(certificate);
+        }
+    }
+
+    /// Adds a `SignerInfo` without unsigned attributes.
+    pub(super) fn add_signer_info(&mut self, info: &cms::SignerInfo) -> Result<(), Error> {
+        let info = Element::from_ber(&info.to_der()?).and_then(SignerInfo::parse);
+        self.signer_infos.push(encoding(info)?);
+        Ok(())
+    }
+
     /// The signature with what was added.
     pub(super) fn finish(self) -> Result<Vec<u8>, Error> {
-        self.encode().map_err(|e| Error::Encoding(e.to_string()))
+        encoding(self.encode())
     }
 
     fn encode(self) -> ber::Result<Vec<u8>> {
@@ -110,7 +161,6 @@ impl<'a> Rewrite<'a> {
             (CONTEXT_1, self.revocation_infos),
         ] {
             if !choices.is_empty() {
-                let choices = choices.iter().map(|c| c.raw().to_vec()).collect();
                 signed_data.extend(set_of(tag, choices)?);
             }
         }
@@ -127,10 +177,10 @@ impl<'a> Rewrite<'a> {
 
     /// The `CMSVersion` of the `SignedData` (RFC 5652, section 5.1).
     fn version(&self) -> u8 {
-        let has_certificate = |tag| self.certificates.iter().any(|c| c.tag() == tag);
+        let has_certificate = |tag| self.certificates.iter().any(|c| c[0] == tag);
         let mut revocation_infos = self.revocation_infos.iter();
         if has_certificate(OTHER_CERTIFICATE)
-            || revocation_infos.any(|info| info.tag() == OTHER_REVOCATION_INFO)
+            || revocation_infos.any(|info| info[0] == OTHER_REVOCATION_INFO)
         {
             5
         } else if has_certificate(V2_ATTRIBUTE_CERTIFICATE) {
@@ -179,6 +229,10 @@ impl SignerInfo {
         }
         tlv(&[SEQUENCE], &fields)
     }
+}
+
+fn encoding<T>(result: ber::Result<T>) -> Result<T, Error> {
+    result.map_err(|e| Error::Encoding(e.to_string()))
 }
 
 fn has_archive_time_stamp(info: &read::SignerInfo<'_>) -> ber::Result<bool> {

@@ -49,6 +49,8 @@ B-11, B-12, B-13, F-04, O-11
 
 O-02, O-07
 
+O-02 is done.
+
 ### M5. ASiC with CAdES
 
 The ZIP container and its manifests. rFirma can move CAdES-ASiC-S here.

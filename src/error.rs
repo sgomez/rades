@@ -97,6 +97,10 @@ pub enum Error {
     SignaturePolicyStorePresent,
     /// The digest of a policy document is not the hash the signer's policy carries.
     PolicyDocumentMismatch,
+    /// The signature is detached and its content was not given.
+    MissingContent,
+    /// The content is not the one an existing signer signed.
+    ContentMismatch,
     /// The signature has an archive time stamp, which a change could break.
     ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.
@@ -181,6 +185,12 @@ impl fmt::Display for Error {
             }
             Self::PolicyDocumentMismatch => {
                 f.write_str("policy document does not match the hash of the signer's policy")
+            }
+            Self::MissingContent => {
+                f.write_str("signature is detached, its content or a digest of it is needed")
+            }
+            Self::ContentMismatch => {
+                f.write_str("content does not match the message digest of an existing signer")
             }
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
