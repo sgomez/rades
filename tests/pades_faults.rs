@@ -355,15 +355,11 @@ fn xref_stream(object: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_pdf_with_cross_reference_streams_has_its_own_error() {
-    let stream = "<< /Type /XRef /Size 3 /W [1 2 1] /Length 0 >> stream\n\nendstream";
-    assert_eq!(error(&xref_stream(stream)), PdfError::UnsupportedXrefStream);
-
-    let hybrid = PdfBuilder::new("1.7").table("/Root 1 0 R /XRefStm 9");
-    assert_eq!(error(&hybrid.build()), PdfError::UnsupportedXrefStream);
-
-    let other = xref_stream("<< /Type /Catalog >>");
-    assert!(matches!(error(&other), PdfError::NoXrefSection { .. }));
+fn an_object_that_is_not_a_cross_reference_stream_is_no_section() {
+    for object in ["<< /Type /Catalog >>", "<< /Type /ObjStm /Length 0 >>", "1"] {
+        let error = error(&xref_stream(object));
+        assert!(matches!(error, PdfError::NoXrefSection { .. }), "{object}");
+    }
 }
 
 #[test]
@@ -401,6 +397,22 @@ fn each_error_tells_its_detail() {
             "pdf exceeds the limit on the nesting of objects",
         ),
         (PdfError::InvalidEntry("/Kids"), "pdf has an invalid /Kids"),
+        (
+            PdfError::UnsupportedFilter("LZWDecode".into()),
+            "filter LZWDecode is not supported in this kind of stream",
+        ),
+        (
+            PdfError::DamagedStream("its png rows"),
+            "a stream is damaged: its png rows",
+        ),
+        (
+            PdfError::StreamSyntax {
+                stream: 8,
+                offset: 7,
+                expected: "an object",
+            },
+            "expected an object at offset 7 of object stream 8",
+        ),
         (
             PdfError::RepeatedKey("/T".into()),
             "a dictionary has /T twice",

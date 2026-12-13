@@ -3,8 +3,10 @@
 mod budget;
 mod error;
 mod object;
+mod object_stream;
 mod parser;
 mod reader;
+mod stream;
 mod text;
 mod version;
 mod xref;
