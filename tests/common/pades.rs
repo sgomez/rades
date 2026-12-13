@@ -15,9 +15,13 @@ pub fn pending(
 ) -> Result<PendingSignature, Error> {
     let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
     let certificate = super::certificate(signer);
-    Document::open(pdf)
-        .unwrap()
-        .sign(&certificate, algorithm, time, options)
+    Document::open(pdf).unwrap().sign(
+        &certificate,
+        algorithm,
+        time,
+        options,
+        &mut super::FixedRng(0x91),
+    )
 }
 
 pub fn sign_with(

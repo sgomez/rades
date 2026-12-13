@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `pades::Document::sign` takes an `rng`, as `document_time_stamp` does, also on a PDF that is not encrypted.
+- **Breaking:** `PdfError::Encrypted` is replaced by `PasswordNeeded`, `WrongPassword`, `OperationNotPermitted` and `UnsupportedEncryption`. Every encrypted PDF is still refused, as `UnsupportedEncryption`.
+
 ## [0.1.0] - 2026-10-22
 
 ### Added
