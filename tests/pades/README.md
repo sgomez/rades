@@ -8,8 +8,10 @@ The PDFs have a blank page. Where the name says nothing else, they start with no
 * `bb-form-direct`: the form, `/Fields` and `/Annots` are direct.
 * `bb-form-referenced`: the three are references.
 
+`-extensions-other`, `-extensions-esic` and `-extensions-referenced` are PDF 1.7 files that already have an `/Extensions` of another developer, an `/ESIC` and an `/Extensions` that is an object of its own. `-version-1-4` and `-version-2-0` are signed with no extension added.
+
 `-chain` embeds the chain, and `-field-name` gives the new field a name of its own.
 
 `field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
 
-Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field or the trailer of the new revision.
+Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions` or the trailer of the new revision.

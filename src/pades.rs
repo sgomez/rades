@@ -2,6 +2,7 @@
 
 mod certification;
 mod content;
+mod extensions;
 mod fields;
 mod new_field;
 mod options;

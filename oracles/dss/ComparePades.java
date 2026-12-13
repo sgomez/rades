@@ -52,7 +52,9 @@ public class ComparePades {
             "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
                     "an empty appearance, which an invisible field does not need"),
             "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
-                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"));
+                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"),
+            "catalog /Extensions", new Expected("\\[/ADBE \\[/BaseVersion /1.7, /ExtensionLevel 8.0\\], /ESIC .*",
+                    "\\[/ESIC .*", "rades leaves a file that declares /ESIC alone; DSS adds /ADBE level 8 next to it"));
 
     /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
     private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
@@ -109,6 +111,11 @@ public class ComparePades {
                 rsa("bb-form-direct", none),
                 rsa("bb-form-referenced", none),
                 rsa("bb-form-no-fields", none),
+                rsa("bb-extensions-other", none),
+                rsa("bb-extensions-esic", none),
+                rsa("bb-extensions-referenced", none),
+                rsa("bb-version-1-4", none),
+                rsa("bb-version-2-0", none),
                 rsa("bb-chain", p -> p.setCertificateChain(p.getSigningCertificate(), intermediate, root)),
                 new Case("bb-field-name", SignatureAlgorithm.RSA_SHA256, "signer-rsa", none, "Año 1")));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");

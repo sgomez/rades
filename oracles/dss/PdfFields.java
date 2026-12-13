@@ -43,6 +43,10 @@ class PdfFields {
             entries(fields, "field", field.getCOSObject(), document);
             // Without `null`, PDFBox adds its defaults to the form.
             COSDictionary form = document.getDocumentCatalog().getAcroForm(null).getCOSObject();
+            COSBase extensions = document.getDocumentCatalog().getCOSObject().getDictionaryObject(COSName.getPDFName("Extensions"));
+            if (extensions != null) {
+                fields.put("catalog /Extensions", text(extensions, document));
+            }
             fields.put("form /Fields", text(form.getItem(COSName.FIELDS), document));
             fields.put("form /SigFlags", text(form.getItem(COSName.SIG_FLAGS), document));
             fields.put("dictionary /ByteRange", byteRange(signature.getByteRange(), pdf));
