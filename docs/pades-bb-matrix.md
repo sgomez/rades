@@ -12,7 +12,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | --- | --- | --- | --- |
 | `PAdES/BB/1` | shall | The mandatory entries and attributes only | `pades_bb::the_signature_dictionary_has_the_entries_of_a_b_b_and_no_other`, `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes`, `pades_bb::every_algorithm_matches_its_golden_vector`, `pades_bb::every_place_of_the_form_matches_its_golden_vector`; DSS judges the same files (`tests/pades/manifest.tsv`) |
 | `PAdES/BB/2` | may | Optional entries of the signature dictionary | `pades_options::the_texts_are_in_the_dictionary_and_read_back`, `pades_options::each_text_works_alone`, `pades_options::texts_outside_pdf_doc_encoding_are_utf16_and_read_back`, `pades_options::every_option_matches_its_golden_vector`; DSS signs the same inputs (`ComparePades`) |
-| `PAdES/BB/3` | may | `content-time-stamp` | #155 |
+| `PAdES/BB/3` | may | `content-time-stamp` | `pades_content_time_stamp::the_token_covers_the_bytes_of_the_byte_range_and_the_attribute_is_signed`, `pades_content_time_stamp::every_content_time_stamp_matches_its_golden_vector`; DSS signs the same inputs with the same token (`ComparePades`, `bb-content`) |
 | `PAdES/BB/4` | may | `signer-attributes-v2` with a claimed attribute | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back`, `pades_options::every_option_matches_its_golden_vector` |
 | `PAdES/BB/5` | may | `signer-attributes-v2` with a certified attribute | Excluded: CAdES does not create them either (spec #139) |
 | `PAdES/BB/6` | shall not | A policy together with `/Reason` | Excluded: EN 319 142-1 Table 1 (m) forbids it; the error is `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
@@ -20,7 +20,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES/BT/1` | shall | The mandatory attributes and one `signature-time-stamp` | `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`; DSS signs the same inputs with the same tokens (`ComparePades`) |
 | `PAdES/BT/2` | may | The same with a claimed attribute | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-roles`) |
 | `PAdES/BT/3` | may | The same with a policy and a commitment type | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-policy`) |
-| `PAdES/BT/4` | may | The same with a `content-time-stamp` | #155 |
+| `PAdES/BT/4` | may | The same with a `content-time-stamp` | `pades_content_time_stamp::it_goes_with_a_signature_time_stamp_a_policy_a_commitment_type_and_roles`, `pades_content_time_stamp::every_content_time_stamp_matches_its_golden_vector` (`bt-content`, `bt-content-all`); DSS signs the same inputs (`ComparePades`) |
 
 ## TS 119 144-4: assertions on a generator
 
@@ -48,7 +48,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES_BB/CR/1`, `PAdES_BB/CI/1`, `PAdES_BB/CH/1`, `PAdES_BB/SL/1` | shall | No `content-reference`, `content-identifier`, `content-hints` or `signer-location` | `pades::Options` has none of them; `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes` |
 | `PAdES_BB/CTI/1` | shall | No `commitment-type-indication` next to `/Reason` | `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
 | `PAdES_BB/SA/1` | may | `signer-attributes-v2` | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back` |
-| `PAdES_BB/CTS/1` | may | `content-time-stamp` | #155 |
+| `PAdES_BB/CTS/1` | may | `content-time-stamp` | `pades_content_time_stamp::the_token_covers_the_bytes_of_the_byte_range_and_the_attribute_is_signed`, `pades_content_time_stamp::every_content_time_stamp_matches_its_golden_vector`; DSS signs the same inputs with the same token (`ComparePades`, `bb-content`); `pades_content_time_stamp::the_data_to_sign_changes_and_the_pdf_is_the_same_but_for_the_reserved_space`, `pades_content_time_stamp::a_token_for_other_content_is_refused`, `pades_content_time_stamp::a_token_that_does_not_fit_the_allowance_gives_both_sizes`, `pades_content_time_stamp::another_digest_than_the_signatures_is_accepted` (DSS cannot judge another digest) |
 | `PAdES_BS/TT/1` | shall at B-T | A signature time stamp or a document time stamp | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`, `pades_document_time_stamp::a_document_time_stamp_is_a_new_invisible_field_with_only_its_own_entries` |
 | `PAdES_BB/STS/1` | may | `signature-time-stamp` | `pades_time_stamp::the_request_covers_the_signature_value_of_the_field`, `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::a_signature_takes_a_second_time_stamp`, `pades_time_stamp::a_token_for_another_signature_value_is_refused` |
 | `PAdES_BB/DTS/1` | may | A document time stamp | `pades_document_time_stamp::a_document_time_stamp_is_a_new_invisible_field_with_only_its_own_entries`, `pades_document_time_stamp::it_goes_over_a_pdf_with_cross_reference_streams`, `pades_document_time_stamp::one_signature_can_have_both_routes` |
