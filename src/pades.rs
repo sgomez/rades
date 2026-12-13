@@ -9,6 +9,7 @@ mod new_field;
 mod options;
 mod seed;
 mod sign;
+mod signature_time_stamp;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;

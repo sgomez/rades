@@ -403,7 +403,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-17 XAdES `RenewedDigestsV2` — EN 319 132-1 §5.5.3
 - [ ] F-18 XAdES-E-BES / E-EPES / E-T / E-A and E-C / E-X / E-X-Long / E-X-L — EN 319 132-2
 - [ ] F-19 PAdES-B-B (`ETSI.CAdES.detached`, `/M`, no `signing-time`) — EN 319 142-1 §6.3
-- [ ] F-20 PAdES-B-T via signature TST — EN 319 142-1 §6.3 (n)
+- [x] F-20 PAdES-B-T via signature TST — EN 319 142-1 §6.3 (n)
 - [ ] F-21 PAdES-B-T via document time stamp — EN 319 142-1 §5.4.3, (n)
 - [ ] F-22 PAdES-B-LT (DSS; optional VRI) — EN 319 142-1 §5.4.2, §6.3
 - [ ] F-23 PAdES-B-LTA (DocTimeStamp `ETSI.RFC3161`) — EN 319 142-1 §5.4.3, §6.3

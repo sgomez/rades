@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use super::object::{Dict, Id, Object};
+use super::parser::Parser;
 use super::reader::Reader;
 use super::write::hex;
 use super::xref::{MAX_OBJECT, Section};
@@ -175,6 +176,9 @@ impl<'p> Update<'p> {
         reserved: usize,
     ) -> Result<Revision, PdfError> {
         let start = self.pdf.bytes.len();
+        let fits = |digits: &usize| (start as u64).saturating_add(*digits as u64) <= MAX_OFFSET;
+        let digits = reserved.checked_mul(2).filter(fits);
+        let digits = digits.ok_or(PdfError::Limit("the size of the file"))?;
         let mut added = Vec::new();
         if !self.pdf.bytes.ends_with(b"\n") {
             added.push(b'\n');
@@ -195,7 +199,7 @@ impl<'p> Update<'p> {
         added.extend(b" /Contents ");
         let space = start + added.len();
         added.push(b'<');
-        added.resize(added.len() + reserved * 2, b'0');
+        added.resize(added.len() + digits, b'0');
         added.push(b'>');
         let space = space..start + added.len();
         added.extend(b" >>\nendobj\n");
@@ -319,7 +323,36 @@ fn runs(offsets: &Offsets) -> Vec<(u32, Vec<(usize, u16)>)> {
     runs
 }
 
+/// Where the `/Contents` of a signature with these `/ByteRange` is, with its delimiters.
+///
+/// # Errors
+/// [`PdfError::InvalidEntry`] if the ranges do not leave out just that string, in hexadecimal.
+pub(crate) fn reserved_space(
+    pdf: &Pdf<'_>,
+    ranges: &[Range<usize>],
+    contents: &[u8],
+) -> Result<Range<usize>, PdfError> {
+    let invalid = PdfError::InvalidEntry("/ByteRange");
+    let [before, after] = ranges else {
+        return Err(invalid);
+    };
+    let space = before.end..after.start;
+    let mut parser = Parser::new(pdf.bytes, space.start);
+    let hexadecimal = pdf.bytes[space.start..].starts_with(b"<");
+    let written = hexadecimal.then(|| parser.object());
+    if written != Some(Ok(Object::Str(contents.to_vec()))) || parser.pos != space.end {
+        return Err(invalid);
+    }
+    Ok(space)
+}
+
 impl Revision {
+    /// A signed PDF, to fill its [`reserved_space`] again.
+    pub(crate) fn signed(pdf: &Pdf<'_>, space: Range<usize>) -> Self {
+        let bytes = pdf.bytes.to_vec();
+        Self { bytes, space }
+    }
+
     /// The digest of everything but the reserved space.
     pub(crate) fn digest(&self, algorithm: DigestAlgorithm) -> Vec<u8> {
         let (before, after) = (
@@ -339,7 +372,8 @@ impl Revision {
                 reserved,
             });
         }
-        for (digit, written) in space.iter_mut().zip(hex(content)) {
+        let padded = hex(content).chain(std::iter::repeat(b'0'));
+        for (digit, written) in space.iter_mut().zip(padded) {
             *digit = written;
         }
         Ok(self.bytes)

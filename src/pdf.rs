@@ -20,7 +20,7 @@ pub use error::PdfError;
 pub(crate) use object::{Dict, Id, Object};
 pub(crate) use reader::{Pdf, Reader};
 pub(crate) use text::{decode_text, encode_text};
-pub(crate) use update::{Revision, Update};
+pub(crate) use update::{Revision, Update, reserved_space};
 pub use version::PdfVersion;
 
 /// Levels of arrays and dictionaries, of references and of the field tree.

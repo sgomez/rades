@@ -216,7 +216,14 @@ public class Dss {
         boolean stamped = reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream()
                 .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)
                 .allMatch(t -> reports.getSimpleReport().getIndication(t.getId()) == Indication.PASSED);
-        return (level == SignatureLevel.CAdES_BASELINE_T && !stamped ? SignatureLevel.CAdES_BASELINE_B : level).toString();
+        if (stamped) {
+            return level.toString();
+        }
+        return switch (level) {
+            case CAdES_BASELINE_T -> SignatureLevel.CAdES_BASELINE_B.toString();
+            case PAdES_BASELINE_T -> SignatureLevel.PAdES_BASELINE_B.toString();
+            default -> level.toString();
+        };
     }
 
     /** One verdict for each level; a single indication goes with all of them, or each level has its own. */

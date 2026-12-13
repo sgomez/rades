@@ -41,3 +41,8 @@ pub fn sign_with(
 pub fn sign(pdf: &[u8], options: &Options) -> Vec<u8> {
     sign_with(pdf, "signer-rsa", RSA_SHA256, options)
 }
+
+/// Where the last `text` of `pdf` starts.
+pub fn last(pdf: &[u8], text: &[u8]) -> usize {
+    pdf.windows(text.len()).rposition(|w| w == text).unwrap()
+}

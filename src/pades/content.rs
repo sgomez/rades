@@ -45,7 +45,7 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
 }
 
 /// The leading element of the contents, which may be followed by zeros and nothing else.
-fn unpadded(contents: &[u8]) -> Result<&[u8], String> {
+pub(super) fn unpadded(contents: &[u8]) -> Result<&[u8], String> {
     let element = Element::first(contents).map_err(|error| error.to_string())?;
     let (der, padding) = contents.split_at(element.raw().len());
     if padding.iter().any(|byte| *byte != 0) {
