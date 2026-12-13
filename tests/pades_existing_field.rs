@@ -56,7 +56,7 @@ fn names(pdf: &[u8]) -> Vec<(String, bool)> {
         .collect()
 }
 
-fn appended<'a>(signed: &'a [u8], pdf: &[u8]) -> String {
+fn appended(signed: &[u8], pdf: &[u8]) -> String {
     assert!(signed.starts_with(pdf));
     String::from_utf8_lossy(&signed[pdf.len()..]).into_owned()
 }
