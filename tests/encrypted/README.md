@@ -10,6 +10,8 @@ The passwords are `user` and `owner`, except where the user password is another:
 * `aes-256-long`: 126 times `a` and `ñandú`, which is cut in the middle of the `ñ`.
 * `aes-256-saslprep`: `1ª`, which PDFBox makes `1a`.
 
+The `unsigned-*` files have the passwords `user` and `owner`, the empty field and neither the signature nor the note, so that a test can certify them.
+
 Their ciphers:
 
 * `rc4-40`, `rc4-40-r3`, `rc4-64`, `rc4-128`: `/V` 1 or 2, at revision 2 for `rc4-40` and 3 for the others.

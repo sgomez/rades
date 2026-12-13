@@ -22,7 +22,7 @@ pub(crate) struct Pdf<'a> {
     pub(super) section: Section,
     pub(crate) catalog: Dict,
     pub(crate) version: PdfVersion,
-    crypt: Option<Crypt>,
+    pub(super) crypt: Option<Crypt>,
 }
 
 impl<'a> Pdf<'a> {
@@ -69,6 +69,11 @@ impl<'a> Pdf<'a> {
 
     pub(crate) fn is_encrypted(&self) -> bool {
         self.crypt.is_some()
+    }
+
+    /// Whether the PDF is encrypted and was opened with a password that is not its owner's.
+    pub(crate) fn is_restricted(&self) -> bool {
+        self.crypt.as_ref().is_some_and(|crypt| !crypt.by_owner)
     }
 
     /// A reader for one operation, with a budget of its own.

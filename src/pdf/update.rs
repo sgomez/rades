@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::ops::Range;
 
+use rand_core::CryptoRng;
+
 use super::object::{Dict, Id, Object};
 use super::parser::Parser;
 use super::reader::Reader;
@@ -178,12 +180,13 @@ impl<'p> Update<'p> {
     }
 
     /// Lays out the revision, with the signature `dict` as the object `id` and `reserved` bytes of
-    /// space for its `/Contents`.
+    /// space for its `/Contents`. An encrypted PDF gets it encrypted, with `rng` for the IVs.
     pub(crate) fn reserve(
         mut self,
         id: Id,
-        dict: &Dict,
+        dict: Dict,
         reserved: usize,
+        rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let start = self.pdf.bytes.len();
         let fits = |digits: &usize| (start as u64).saturating_add(*digits as u64) <= MAX_OFFSET;
@@ -194,15 +197,18 @@ impl<'p> Update<'p> {
             added.push(b'\n');
         }
         let mut offsets = Offsets::new();
-        for (number, (generation, object)) in &self.objects {
-            offsets.insert(*number, (start + added.len(), *generation));
+        for (number, (generation, object)) in std::mem::take(&mut self.objects) {
+            let object = self.encrypt(object, (number, generation), rng)?;
+            offsets.insert(number, (start + added.len(), generation));
             added.extend(format!("{number} {generation} obj\n").bytes());
             object.write(&mut added);
             added.extend(b"\nendobj\n");
         }
         offsets.insert(id.0, (start + added.len(), id.1));
         added.extend(format!("{} {} obj\n<<", id.0, id.1).bytes());
-        dict.write_entries(&mut added);
+        if let Object::Dict(dict) = self.encrypt(Object::Dict(dict), id, rng)? {
+            dict.write_entries(&mut added);
+        }
         added.extend(b" /ByteRange ");
         let byte_range = start + added.len();
         added.resize(added.len() + BYTE_RANGE_LEN, b' ');
@@ -225,6 +231,18 @@ impl<'p> Update<'p> {
         let range = format!("[0 {} {} {after}]", space.start, space.end);
         bytes[byte_range..byte_range + range.len()].copy_from_slice(range.as_bytes());
         Ok(Revision { bytes, space })
+    }
+
+    fn encrypt(
+        &self,
+        object: Object,
+        id: Id,
+        rng: &mut impl CryptoRng,
+    ) -> Result<Object, PdfError> {
+        match &self.pdf.crypt {
+            Some(crypt) => crypt.encrypt(object, id, rng),
+            None => Ok(object),
+        }
     }
 
     /// The first half of the `/ID`, and a second one from the content; none if there was none.

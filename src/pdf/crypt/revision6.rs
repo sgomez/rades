@@ -4,6 +4,7 @@ use aes::cipher::block_padding::NoPadding;
 use aes::cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyIvInit};
 
 use super::IV_LEN;
+use super::key::FileKey;
 use crate::DigestAlgorithm;
 use crate::pdf::PdfError;
 
@@ -32,11 +33,12 @@ impl Wrapped {
         password: &str,
         [owner, user]: [&[u8]; 2],
         permissions: [u8; 4],
-    ) -> Result<Option<Vec<u8>>, PdfError> {
+    ) -> Result<Option<FileKey>, PdfError> {
         let password = password.as_bytes();
         let password = &password[..password.len().min(MAX_PASSWORD_LEN)];
-        let key = unwrap(password, owner, user, &self.by_owner)
-            .or_else(|| unwrap(password, user, b"", &self.by_user));
+        let of_owner = unwrap(password, owner, user, &self.by_owner);
+        let by_owner = of_owner.is_some();
+        let key = of_owner.or_else(|| unwrap(password, user, b"", &self.by_user));
         let Some(key) = key else {
             return Ok(None);
         };
@@ -44,7 +46,7 @@ impl Wrapped {
         if clear[..4] != permissions || clear[9..12] != *b"adb" {
             return Err(PdfError::InvalidEntry("/Perms"));
         }
-        Ok(Some(key))
+        Ok(Some(FileKey { key, by_owner }))
     }
 }
 

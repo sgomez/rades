@@ -3,9 +3,8 @@
 mod common;
 
 use common::encrypted::{Encrypted, FILES, both};
-use common::pades::{RSA_SHA256, pending};
 use common::{FixedRng, read};
-use rades::pades::{Document, Options, PdfError};
+use rades::pades::{Document, PdfError};
 use rades::{DigestAlgorithm, Error};
 
 fn open<'a>(bytes: &'a [u8], password: Option<&str>) -> Result<Document<'a>, Error> {
@@ -144,22 +143,18 @@ fn an_error_does_not_tell_the_password() {
 }
 
 #[test]
-fn an_encrypted_pdf_is_not_signed_yet() {
-    let expected = |what: &str| {
-        let error = PdfError::UnsupportedEncryption(what.to_owned());
-        Some(Error::Pdf(error))
-    };
+fn an_encrypted_pdf_is_not_time_stamped_yet() {
+    let error = PdfError::UnsupportedEncryption("time stamps".to_owned());
+    let expected = Some(Error::Pdf(error));
     for bytes in both("aes-128-empty") {
-        let pending = pending(&bytes, "signer-rsa", RSA_SHA256, &Options::default());
-        assert_eq!(pending.err(), expected("signing"));
-        let document = Document::open(&bytes).unwrap();
+        let document = Document::open_with_password(&bytes, "owner").unwrap();
         let rng = &mut FixedRng(1);
         let stamp = document.document_time_stamp(DigestAlgorithm::Sha256, 9000, rng);
-        assert_eq!(stamp.err(), expected("signing"));
+        assert_eq!(stamp.err(), expected);
         let name = document.signature_fields()[1].name();
         let request =
             document.signature_time_stamp_request(name, DigestAlgorithm::Sha256, None, rng);
-        assert_eq!(request.err(), expected("signing"));
+        assert_eq!(request.err(), expected);
     }
 }
 

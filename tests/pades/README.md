@@ -80,3 +80,10 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 `bb-rubric-tampered-image` has the width of the image changed.
 
 `bb-stamp-field-*` have a text in a field that the PDF already had, in a page of 200 by 200: `-0`, `-90`, `-180` and `-270` turn the page, and `-kid` has the widget in an object of its own. `bb-stamp-field-tampered-appearance` has a letter of the text changed.
+
+`bb-encrypted-*` and `certified-encrypted-*` sign the PDFs `../encrypted/unsigned-*`, opened with the password of their owner, which the manifest gives to the oracles. Each name ends in that of the input:
+
+* `bb-encrypted-*`: the four texts of the signature, in a new field. `-streams` starts with object streams.
+* `certified-encrypted-*`: a certification with `/P` 2 in the field `Approval`, and `-then-new-field` an ECDSA signature after it.
+
+`-tampered-reason` has the first byte of the encrypted `/Reason` changed, or that of its IV, which changes the same character.

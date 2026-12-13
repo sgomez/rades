@@ -13,6 +13,12 @@ const AES_256_KEY_LEN: usize = 32;
 const PASSWORD_LEN: usize = 32;
 const HASH_LEN: usize = 16;
 
+/// The key of a file and whose password gave it.
+pub(super) struct FileKey {
+    pub(super) key: Vec<u8>,
+    pub(super) by_owner: bool,
+}
+
 /// What the encryption dictionary says, whatever the password.
 pub(super) struct Handler {
     revision: i64,
@@ -86,7 +92,7 @@ impl Handler {
     }
 
     /// The key of the file, if `password` is the owner's or the user's.
-    pub(super) fn key(&self, password: &str) -> Result<Option<Vec<u8>>, PdfError> {
+    pub(super) fn key(&self, password: &str) -> Result<Option<FileKey>, PdfError> {
         if let Some(wrapped) = &self.wrapped {
             return wrapped.key(password, [&self.owner, &self.user], self.permissions);
         }
@@ -94,8 +100,10 @@ impl Handler {
             return Ok(None);
         };
         let owned = self.user_password(&password);
-        let key = self.user_key(&owned);
-        Ok(key.or_else(|| self.user_key(&password)))
+        let of_owner = self.user_key(&owned);
+        let by_owner = of_owner.is_some();
+        let key = of_owner.or_else(|| self.user_key(&password));
+        Ok(key.map(|key| FileKey { key, by_owner }))
     }
 
     /// The user password that the owner's gives (algorithm 7).
