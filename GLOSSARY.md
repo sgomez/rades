@@ -57,3 +57,18 @@ _Avoid_: signature box
 **Reserved space**:
 The gap a revision leaves for its signature or token. It is fixed before signing and cannot grow.
 _Avoid_: placeholder, padding
+
+**Visible signature**:
+A signature that shows a stamp on one or more pages. It is still one signature, however many pages show it.
+
+**Stamp**:
+What a visible signature draws inside a box on a page: the final text, over the rubric if there is one.
+_Avoid_: seal, layer 2
+
+**Stamp copy**:
+A stamp on any page but the first one listed. It belongs to no signature field.
+_Avoid_: replicated widget
+
+**Rubric**:
+The picture of a handwritten signature, drawn behind the text of a stamp.
+_Avoid_: logo, signature image
