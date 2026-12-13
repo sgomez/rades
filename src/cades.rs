@@ -4,6 +4,7 @@ mod co_sign;
 mod decode;
 mod policy_store;
 mod rewrite;
+mod signature_time_stamp;
 
 pub use co_sign::co_sign;
 pub use decode::{
@@ -11,8 +12,9 @@ pub use decode::{
     SignerIdentifier, SigningCertificate, decode,
 };
 pub use policy_store::add_signature_policy_store;
+pub use signature_time_stamp::{add_signature_time_stamp, signature_time_stamp_request};
 
-pub(crate) use decode::MD5;
+pub(crate) use decode::{MD5, signed_data};
 use der::asn1::{Any, ObjectIdentifier, OctetString, SetOfVec};
 use der::{Decode, Encode};
 use x509_cert::attr::Attribute as DerAttribute;

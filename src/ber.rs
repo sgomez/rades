@@ -4,6 +4,8 @@ use std::fmt;
 
 use der::Decode;
 
+use crate::time_stamp::TimeStampError;
+
 /// Levels of nesting an input may have; each countersignature over another takes four.
 const MAX_DEPTH: usize = 64;
 const CONSTRUCTED: u8 = 0x20;
@@ -21,6 +23,7 @@ pub(crate) enum Error {
     TrailingData,
     UnexpectedTag { expected: u8, actual: u8 },
     Der(der::Error),
+    TimeStamp(TimeStampError),
 }
 
 impl fmt::Display for Error {
@@ -37,6 +40,7 @@ impl fmt::Display for Error {
                 write!(f, "unexpected tag {actual:#04x}, expected {expected:#04x}")
             }
             Self::Der(error) => error.fmt(f),
+            Self::TimeStamp(error) => error.fmt(f),
         }
     }
 }
@@ -44,6 +48,12 @@ impl fmt::Display for Error {
 impl From<der::Error> for Error {
     fn from(error: der::Error) -> Self {
         Self::Der(error)
+    }
+}
+
+impl From<TimeStampError> for Error {
+    fn from(error: TimeStampError) -> Self {
+        Self::TimeStamp(error)
     }
 }
 

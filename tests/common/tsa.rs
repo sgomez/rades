@@ -1,0 +1,36 @@
+//! Time stamps of the test TSA: requests rades built and the responses OpenSSL gave them.
+
+use rades::time_stamp::{TimeStampRequest, TimeStampToken};
+use rades::{DigestAlgorithm, cades};
+
+use super::{FixedRng, assert_golden, read};
+
+/// The position of the only signer with this certificate of the test PKI.
+pub fn position(signature: &[u8], signer: &str) -> usize {
+    let certificate = super::certificate(signer);
+    let decoded = cades::decode(signature).unwrap();
+    let signers = decoded.signers();
+    let found = |s: &cades::Signer| s.certificate() == Some(&certificate);
+    assert_eq!(signers.iter().filter(|s| found(s)).count(), 1, "{signer}");
+    signers.iter().position(found).unwrap()
+}
+
+/// The token of `tests/tsa/<name>.tsr`, which answers `request`, kept as `<name>.tsq`.
+pub fn token(name: &str, request: &TimeStampRequest) -> TimeStampToken {
+    assert_golden(&format!("tsa/{name}.tsq"), request.as_bytes());
+    request.check(&read(&format!("tsa/{name}.tsr"))).unwrap()
+}
+
+/// The signature with the value of `signer` stamped by `tests/tsa/<name>.tsr`.
+pub fn stamp(signature: &[u8], signer: &str, algorithm: DigestAlgorithm, name: &str) -> Vec<u8> {
+    let position = position(signature, signer);
+    let request = cades::signature_time_stamp_request(
+        signature,
+        position,
+        algorithm,
+        None,
+        &mut FixedRng(0x91),
+    )
+    .unwrap();
+    cades::add_signature_time_stamp(signature, position, &token(name, &request)).unwrap()
+}

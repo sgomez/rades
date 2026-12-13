@@ -41,11 +41,7 @@ pub fn add_signature_policy_store(
 ) -> Result<Vec<u8>, Error> {
     let decoded = decode(signature)?;
     let mut rewrite = Rewrite::open(signature)?;
-    let signers = decoded.signers();
-    let target = signers.get(signer).ok_or(Error::SignerNotFound {
-        signer,
-        signers: signers.len(),
-    })?;
+    let target = decoded.signer(signer)?;
     let policy = match target.signature_policy() {
         Some(SignaturePolicy::Explicit(policy)) if !policy.has_zero_hash() => policy,
         _ => return Err(Error::UnknownPolicyHash),

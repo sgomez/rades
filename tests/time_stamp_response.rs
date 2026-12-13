@@ -113,7 +113,7 @@ fn a_token_tells_what_the_tsa_stated() {
     );
     assert_eq!(token.imprint().algorithm().to_string(), SHA256);
     assert_eq!(token.imprint().digest(), content_digest());
-    assert_eq!(token.certificate(), &common::certificate("tsa"));
+    assert_eq!(token.certificate(), Some(&common::certificate("tsa")));
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn a_token_with_fractions_a_chain_and_the_requested_policy_is_accepted() {
     assert_eq!(token.time(), Duration::from_millis(1_797_120_515_823));
     assert_eq!(token.policy(), TSA_POLICY);
     assert_eq!(token.imprint().algorithm().to_string(), SHA512);
-    assert_eq!(token.certificate(), &common::certificate("tsa"));
+    assert_eq!(token.certificate(), Some(&common::certificate("tsa")));
 }
 
 #[test]

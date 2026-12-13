@@ -82,3 +82,18 @@ autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures autofirma-detached-ecdsa-cosign.p7m 2 0
 #dss-signatures autofirma-cosign-ecdsa-rsa-cosign.p7m 3 0
 #dss-signatures autofirma-countersign-ecdsa-by-rsa-cosign.p7m 3 0
+bt-detached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+bt-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-T	content.txt
+bt-detached-rsa-sha256-foreign.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+bt-detached-rsa-sha256-twice.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+bt-cosign-of-bt.p7m	TOTAL_PASSED	CAdES-BASELINE-T,CAdES-BASELINE-T	content.txt
+bt-cosign-of-bb.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T	content.txt
+bt-openssl-ber.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+bt-autofirma-attached-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+bt-autofirma-attached-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+bt-autofirma-attached-rsa-age.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+bt-autofirma-attached-ecdsa-age.p7m	TOTAL_PASSED	CAdES-BASELINE-T
+bt-autofirma-detached-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T	../pki/content.txt
+bt-autofirma-detached-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-T	../pki/content.txt
+bt-autofirma-cosign-ecdsa-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T
+bt-autofirma-countersign-ecdsa-by-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T

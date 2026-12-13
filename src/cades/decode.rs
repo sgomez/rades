@@ -9,14 +9,16 @@ use der::{Decode, Encode, Tag};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 use x509_cert::time::Time;
 
+use super::signature_time_stamp::ID_SIGNATURE_TIME_STAMP;
 use crate::ber::{self, Element};
-use crate::cms::read::{self, ID_COUNTERSIGNATURE};
+use crate::cms::read::{self, ID_COUNTERSIGNATURE, OCTET_STRING};
 use crate::cms::{
     ID_COMMITMENT_TYPE_INDICATION, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME,
     IssuerAndSerialNumber,
 };
 use crate::signature_policy::{ID_SIGNATURE_POLICY, ID_SIGNATURE_POLICY_STORE};
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
+use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentTypeIndication, Error, SignaturePolicy, SignaturePolicyStore,
     SignerAttributesV2, SignerLocation, SigningTime,
@@ -52,6 +54,14 @@ impl DecodedSignature {
         self.content.as_deref()
     }
 
+    /// The signer at this position of [`signers`](Self::signers).
+    pub(super) fn signer(&self, position: usize) -> Result<&Signer, Error> {
+        self.signers.get(position).ok_or(Error::SignerNotFound {
+            signer: position,
+            signers: self.signers.len(),
+        })
+    }
+
     /// The signers of the `SignedData`, in encoding order; countersignatures stay attributes.
     #[must_use]
     pub fn signers(&self) -> &[Signer] {
@@ -75,6 +85,7 @@ pub struct Signer {
     signature_policy: Option<SignaturePolicy>,
     commitment_type: Option<CommitmentTypeIndication>,
     policy_store: Option<SignaturePolicyStore>,
+    time_stamps: Vec<TimeStampToken>,
     location: Option<SignerLocation>,
     attributes: Option<SignerAttributesV2>,
 }
@@ -150,6 +161,13 @@ impl Signer {
     #[must_use]
     pub fn signature_policy_store(&self) -> Option<&SignaturePolicyStore> {
         self.policy_store.as_ref()
+    }
+
+    /// The `signature-time-stamp` unsigned attributes, in encoding order, not compared with the
+    /// signature value.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> &[TimeStampToken] {
+        &self.time_stamps
     }
 
     /// The `commitment-type-indication` signed attribute.
@@ -262,7 +280,7 @@ pub(super) fn malformed(error: &ber::Error) -> Error {
 }
 
 /// Decodes the `SignedData`, collecting into `algorithms` every algorithm it names.
-fn signed_data(
+pub(crate) fn signed_data(
     content: Element<'_>,
     algorithms: &mut Vec<ObjectIdentifier>,
 ) -> ber::Result<DecodedSignature> {
@@ -334,6 +352,7 @@ fn signer(
         signing_certificate: signing_certificate::decode(&signed_attrs)?,
         signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
         policy_store: policy_store(&info.unsigned_attrs)?,
+        time_stamps: signature_time_stamps(&info.unsigned_attrs, algorithms)?,
         commitment_type: single_value(&signed_attrs, ID_COMMITMENT_TYPE_INDICATION)?,
         location: single_value(&signed_attrs, ID_SIGNER_LOCATION)?,
         attributes: single_value(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?,
@@ -377,6 +396,25 @@ fn single_value<T: for<'a> Decode<'a, Error = der::Error>>(
         [value] => T::from_der(&value.to_der()?).map(Some),
         _ => Err(Tag::Set.value_error().into()),
     }
+}
+
+fn signature_time_stamps(
+    attributes: &[read::UnsignedAttribute<'_>],
+    algorithms: &mut Vec<ObjectIdentifier>,
+) -> ber::Result<Vec<TimeStampToken>> {
+    attributes
+        .iter()
+        .filter(|a| a.oid == ID_SIGNATURE_TIME_STAMP)
+        .map(|attribute| match attribute.values.as_slice() {
+            // Some programs wrap the token in an `OCTET STRING`.
+            [value] if value.tag() == OCTET_STRING => {
+                let token = read::only_child(*value, OCTET_STRING)?;
+                Ok(TimeStampToken::read(token, algorithms)?)
+            }
+            [value] => Ok(TimeStampToken::read(*value, algorithms)?),
+            _ => Err(ber::Error::Der(Tag::Set.value_error().into())),
+        })
+        .collect()
 }
 
 fn policy_store(
