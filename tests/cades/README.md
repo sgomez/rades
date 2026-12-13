@@ -7,3 +7,5 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 `-nocert` embeds no certificate: DSS finds no signing certificate in the test PKI's trusted source and reports `INDETERMINATE` `CAdES-BES`.
 
 `cms-*` is AutoFirma's bare CMS (no ETSI attributes): DSS reports `CMS-NOT-ETSI`.
+
+`decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.
