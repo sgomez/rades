@@ -303,9 +303,19 @@ impl PolicyQualifier {
 
     fn from_info(info: &SigPolicyQualifierInfo) -> der::Result<Self> {
         let qualifier = &info.qualifier;
-        if info.id == ID_SPURI && qualifier.tag() == Tag::Ia5String {
-            let uri: Ia5String = qualifier.decode_as()?;
-            return Ok(Self::Spuri(uri.as_str().to_owned()));
+        if info.id == ID_SPURI {
+            match qualifier.tag() {
+                Tag::Ia5String => {
+                    let uri: Ia5String = qualifier.decode_as()?;
+                    return Ok(Self::Spuri(uri.as_str().to_owned()));
+                }
+                Tag::Utf8String => {
+                    let uri = String::from_utf8(qualifier.value().to_vec())
+                        .map_err(|_| qualifier.tag().value_error())?;
+                    return Ok(Self::Spuri(uri));
+                }
+                _ => {}
+            }
         }
         if info.id == ID_SP_USER_NOTICE {
             let notice: SpUserNotice = qualifier.decode_as()?;
