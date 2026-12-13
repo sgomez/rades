@@ -523,7 +523,7 @@ fn decode_rejects_a_malformed_user_notice() {
 /// The AGE policy signature with its `SignaturePolicyId` swapped for `policy`, in BER so the
 /// enclosing lengths need no fixing.
 fn with_policy_der(policy: &[u8]) -> Vec<u8> {
-    let signature = sign(Some(SignaturePolicy::age_v1_9()));
+    let signature = sign(Some(ExplicitPolicy::age_v1_9()));
     let kept = [common::certificates(), vec![age_der()]].concat();
     let ber = common::indefinite(&signature, &kept);
     common::replace(&ber, &age_der(), policy)
@@ -546,7 +546,7 @@ fn a_policy_uri_as_utf8_string_decodes_as_ia5_string() {
     let decoded = cades::decode(&with_policy_der(&utf8)).unwrap();
     assert_eq!(
         decoded.signers()[0].signature_policy(),
-        Some(&SignaturePolicy::age_v1_9())
+        Some(&SignaturePolicy::from(ExplicitPolicy::age_v1_9()))
     );
 }
 
