@@ -2,9 +2,9 @@
 
 mod common;
 
+use common::{END, certificates, indefinite};
 use rades::cades;
 
-const END: [u8; 2] = [0, 0];
 const SHA256_TLV: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01";
 const MD5_TLV: &[u8] = b"\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05";
 const COUNTERSIGNATURE_TLV: &[u8] = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x09\x06";
@@ -13,53 +13,6 @@ fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
     let mut out = vec![tag, 0x84];
     out.extend(u32::try_from(value.len()).unwrap().to_be_bytes());
     out.extend(value);
-    out
-}
-
-/// Splits the first DER TLV into its header, its value and what follows.
-fn split(der: &[u8]) -> (&[u8], &[u8], &[u8]) {
-    let (header, len) = match der[1] {
-        short if short < 0x80 => (2, usize::from(short)),
-        long => {
-            let end = 2 + usize::from(long & 0x7f);
-            let len = der[2..end]
-                .iter()
-                .fold(0, |len, b| len << 8 | usize::from(*b));
-            (end, len)
-        }
-    };
-    (
-        &der[..header],
-        &der[header..header + len],
-        &der[header + len..],
-    )
-}
-
-/// The certificates of the test PKI, in DER.
-fn certificates() -> Vec<Vec<u8>> {
-    std::fs::read_dir(common::path("pki"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .filter_map(|file| Some(common::certificate_der(file.strip_suffix(".crt")?)))
-        .collect()
-}
-
-/// Re-encodes `der` with indefinite lengths at every level, except within a TLV in `kept`.
-fn indefinite(der: &[u8], kept: &[Vec<u8>]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut rest = der;
-    while !rest.is_empty() {
-        let (header, value, tail) = split(rest);
-        let whole = &rest[..rest.len() - tail.len()];
-        if header[0] & 0x20 == 0 || kept.iter().any(|k| k == whole) {
-            out.extend(whole);
-        } else {
-            out.extend([header[0], 0x80]);
-            out.extend(indefinite(value, kept));
-            out.extend(END);
-        }
-        rest = tail;
-    }
     out
 }
 

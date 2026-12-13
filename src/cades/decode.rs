@@ -17,7 +17,7 @@ use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
 use crate::{Certificate, Error, SignaturePolicy, SignerAttributesV2, SignerLocation, SigningTime};
 
 /// `md5` and `md5WithRSAEncryption`.
-const MD5: [ObjectIdentifier; 2] = [
+pub(crate) const MD5: [ObjectIdentifier; 2] = [
     ObjectIdentifier::new_unwrap("1.2.840.113549.2.5"),
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.4"),
 ];

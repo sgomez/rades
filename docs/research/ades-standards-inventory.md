@@ -489,7 +489,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-09 Signature policy store — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
 - [ ] B-11 Content / data-object time stamps — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
-- [ ] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
+- [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
 - [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
 - [ ] B-15 CRL fetch and parse — RFC 5280 §5
