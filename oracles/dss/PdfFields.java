@@ -43,9 +43,11 @@ class PdfFields {
             entries(fields, "field", field.getCOSObject(), document);
             // Without `null`, PDFBox adds its defaults to the form.
             COSDictionary form = document.getDocumentCatalog().getAcroForm(null).getCOSObject();
-            COSBase extensions = document.getDocumentCatalog().getCOSObject().getDictionaryObject(COSName.getPDFName("Extensions"));
-            if (extensions != null) {
-                fields.put("catalog /Extensions", text(extensions, document));
+            for (String entry : List.of("Extensions", "Perms")) {
+                COSBase value = document.getDocumentCatalog().getCOSObject().getDictionaryObject(COSName.getPDFName(entry));
+                if (value != null) {
+                    fields.put("catalog /" + entry, text(value, document));
+                }
             }
             fields.put("form /Fields", text(form.getItem(COSName.FIELDS), document));
             fields.put("form /SigFlags", text(form.getItem(COSName.SIG_FLAGS), document));

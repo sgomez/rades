@@ -11,7 +11,9 @@ use common::tsa::stamp_pdf;
 use common::{FixedRng, assert_golden};
 use rades::DigestAlgorithm::{self, Sha256, Sha512};
 use rades::cades::{self, SignerPath};
-use rades::pades::{Document, FieldSignature, Options, PdfError, SignatureContent};
+use rades::pades::{
+    CertificationLevel, Document, FieldSignature, Options, PdfError, SignatureContent,
+};
 use rades::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use rades::{
     CommitmentType, CommitmentTypeIndication, Error, ExplicitPolicy, ObjectIdentifier,
@@ -174,11 +176,14 @@ fn every_signature_time_stamp_matches_its_golden_vector() {
     let policy = roomy()
         .signature_policy(ExplicitPolicy::age_v1_9())
         .commitment_type(commitment());
+    let certified = roomy().certify(CertificationLevel::NoChanges);
     for (name, signer, algorithm, options) in [
         ("rsa", "signer-rsa", RSA_SHA256, roomy()),
         ("ecdsa", "signer-ecdsa", ECDSA_SHA256, roomy()),
         ("roles", "signer-rsa", RSA_SHA256, roles),
         ("policy", "signer-rsa", RSA_SHA256, policy),
+        // A time stamp in the reserved space is no change, so the certification does not stop it.
+        ("certified", "signer-rsa", RSA_SHA256, certified),
     ] {
         let pdf = stamped(signer, algorithm, &options, &format!("bt-pades-{name}"));
         assert_golden(&format!("pades/bt-{name}.pdf"), &pdf);

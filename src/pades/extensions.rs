@@ -10,20 +10,7 @@ pub(super) fn declare(update: &mut Update<'_>, version: PdfVersion) -> Result<()
     if version != SIGNED_VERSION {
         return Ok(());
     }
-    let (catalog_id, _) = update.catalog()?;
-    let (_, catalog) = update.locate(&Object::Ref(catalog_id))?;
-    let Object::Dict(mut catalog) = catalog else {
-        return Err(PdfError::InvalidEntry("/Root"));
-    };
-    let (extensions_id, extensions) = match catalog.get("Extensions")? {
-        Some(extensions) => update.locate(extensions)?,
-        None => (None, Object::Null),
-    };
-    let mut extensions = match extensions {
-        Object::Null => Dict::default(),
-        Object::Dict(extensions) => extensions,
-        _ => return Err(PdfError::InvalidEntry("/Extensions")),
-    };
+    let mut extensions = update.catalog_dict("/Extensions")?;
     if extensions.get("ADBE")?.is_some() || extensions.get("ESIC")?.is_some() {
         return Ok(());
     }
@@ -31,11 +18,5 @@ pub(super) fn declare(update: &mut Update<'_>, version: PdfVersion) -> Result<()
         .with("BaseVersion", Object::name("1.7"))
         .with("ExtensionLevel", Object::Int(LEVEL));
     extensions.set("ADBE", Object::Dict(adbe));
-    if let Some(id) = extensions_id {
-        update.put(id, Object::Dict(extensions));
-    } else {
-        catalog.set("Extensions", Object::Dict(extensions));
-        update.put(catalog_id, Object::Dict(catalog));
-    }
-    Ok(())
+    update.set_catalog_dict("/Extensions", extensions)
 }

@@ -105,8 +105,22 @@ bt-rsa-twice.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-ecdsa-twice.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-roles.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-policy.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+bt-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-multi.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
 bt-autofirma.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-adbe.pdf	TOTAL_PASSED	PKCS7-T
 bt-rsa-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-T
 bt-rsa-tampered-token.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-1.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-2-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-3-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+certified-1-tampered-level.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+certified-1-tampered-perms.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures certified-2-then-new-field.pdf 2 0
+#dss-signatures certified-2-then-existing-field.pdf 2 0
+#dss-signatures certified-3-then-new-field.pdf 2 0
+#dss-signatures certified-3-then-existing-field.pdf 2 0

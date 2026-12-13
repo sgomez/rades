@@ -10,6 +10,7 @@
 //SOURCES Fields.java
 //SOURCES PdfFields.java
 
+import eu.europa.esig.dss.enumerations.CertificationPermission;
 import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
@@ -52,6 +53,8 @@ public class ComparePades {
     private record Expected(String dss, String rades, String reason) {}
 
     private static final Map<String, Expected> EXPECTED = Map.of(
+            "dictionary /V", new Expected("absent", "1\\.0",
+                    "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification"),
             "dictionary /M", new Expected("\\(D:20261021120000\\+00'00'\\)", "\\(D:20261021120000Z\\)",
                     "two ways to write UTC in ISO 32000-1, section 7.9.4"),
             "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
@@ -177,11 +180,21 @@ public class ComparePades {
                 rsa("foreign-unknown", none),
                 rsa("foreign-undecodable", none),
                 rsa("autofirma-rsa-then-rades", none),
-                rsa("autofirma-rsa-ecdsa-then-rades", none),
-                rsa("bt-rsa", none),
-                new Case("bt-ecdsa", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none)));
+                rsa("autofirma-rsa-ecdsa-then-rades", none)));
+        for (CertificationPermission permission : CertificationPermission.values()) {
+            String name = "certified-" + permission.getCode();
+            cases.add(rsa(name, p -> p.setPermission(permission)));
+            if (permission != CertificationPermission.NO_CHANGE_PERMITTED) {
+                cases.add(new Case(name + "-then-new-field", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none));
+                cases.add(new Case(name + "-then-existing-field", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none,
+                        null, "Approval"));
+            }
+        }
         cases.addAll(List.of(
+                rsa("bt-rsa", none),
+                new Case("bt-ecdsa", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
                 new Case("bt-multi", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", none),
+                rsa("bt-certified", p -> p.setPermission(CertificationPermission.NO_CHANGE_PERMITTED)),
                 rsa("bt-roles", p -> p.bLevel().setClaimedSignerRoles(List.of("supplier"))),
                 rsa("bt-policy", p -> {
                     p.bLevel().setSignaturePolicy(agePolicy());

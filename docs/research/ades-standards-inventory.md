@@ -466,8 +466,8 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] O-13 Augment →B-LTA (all formats) — EN 319 102-1 §4.3.5
 - [ ] O-14 Archive time stamp renewal (repeatable) — EN 319 122-1 (s); 132-1 (aa); 182-1 (m); 142-1 §5.4.1
 - [ ] O-15 Preserve the DSS contents of earlier revisions on PDF update — EN 319 142-1 §5.4.1
-- [ ] O-16 PDF certification signature with DocMDP P=1/2/3 — EN 319 142-1 §5.4.2.3 note; ISO 32000-1 §12.8.2.2
-- [ ] O-17 PDF approval signature; DocMDP checks before signing a certified PDF — ISO 32000-1 §12.8.2.2
+- [x] O-16 PDF certification signature with DocMDP P=1/2/3 — EN 319 142-1 §5.4.2.3 note; ISO 32000-1 §12.8.2.2
+- [x] O-17 PDF approval signature; DocMDP checks before signing a certified PDF — ISO 32000-1 §12.8.2.2
 - [ ] O-18 PDF visible signature appearance (rubric image, text, page, position, rotation) — ISO 32000-1 §12.7.4.5 (UNVERIFIED); AutoFirma `PdfExtraParams`
 - [x] O-19 PDF invisible signature — ISO 32000-1 (UNVERIFIED clause)
 - [ ] O-20 Reserved `/Contents` size for later time stamps — EN 319 142-1 Table 1 (q)

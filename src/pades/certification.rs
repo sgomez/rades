@@ -1,6 +1,10 @@
 //! The certification (`DocMDP`) of a PDF.
 
-use crate::pdf::{Dict, Object, PdfError, Reader};
+use super::Document;
+use crate::pdf::{Dict, Id, Object, PdfError, Reader, Update};
+
+/// The `/V` of a signature dictionary whose `/Reference` a validator must not ignore.
+const REFERENCE_IS_CRITICAL: i64 = 1;
 
 /// What changes a certified PDF allows after it (the `/P` of `DocMDP`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,4 +79,60 @@ pub(super) fn of_catalog(
     Ok(Some(
         of_signature(reader, signature)?.unwrap_or(CertificationLevel::FormFilling),
     ))
+}
+
+impl Document<'_> {
+    /// An error if the certification of the PDF forbids another signature, or if this one is to
+    /// certify at `level` and cannot.
+    pub(super) fn check_certification(
+        &self,
+        level: Option<CertificationLevel>,
+    ) -> Result<(), PdfError> {
+        if level.is_some() && (self.certification().is_some() || self.has_signatures()) {
+            return Err(PdfError::CertificationNotFirst);
+        }
+        for certification in &self.certifications {
+            if permission(*certification)? == 1 {
+                return Err(PdfError::CertifiedAgainstChanges);
+            }
+        }
+        level.map_or(Ok(()), |level| permission(level).map(|_| ()))
+    }
+
+    fn has_signatures(&self) -> bool {
+        self.fields.iter().any(|field| field.signature().is_some())
+    }
+}
+
+/// The `/P` of a level that the standard defines.
+fn permission(level: CertificationLevel) -> Result<i64, PdfError> {
+    match level {
+        CertificationLevel::NoChanges => Ok(1),
+        CertificationLevel::FormFilling => Ok(2),
+        CertificationLevel::Annotations => Ok(3),
+        CertificationLevel::Unknown(p) => Err(PdfError::UnknownCertificationLevel(p)),
+    }
+}
+
+/// Certifies at `level` with the signature `dict`, which is the object `id`.
+pub(super) fn add(
+    update: &mut Update<'_>,
+    id: Id,
+    dict: &mut Dict,
+    level: CertificationLevel,
+) -> Result<(), PdfError> {
+    let params = Dict::default()
+        .with("Type", Object::name("TransformParams"))
+        .with("P", Object::Int(permission(level)?))
+        .with("V", Object::name("1.2"));
+    let reference = Dict::default()
+        .with("Type", Object::name("SigRef"))
+        .with("TransformMethod", Object::name("DocMDP"))
+        .with("TransformParams", Object::Dict(params));
+    dict.set("Reference", Object::Array(vec![Object::Dict(reference)]));
+    dict.set("V", Object::Int(REFERENCE_IS_CRITICAL));
+
+    let mut perms = update.catalog_dict("/Perms")?;
+    perms.set("DocMDP", Object::Ref(id));
+    update.set_catalog_dict("/Perms", perms)
 }
