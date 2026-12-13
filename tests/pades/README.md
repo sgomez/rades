@@ -13,3 +13,5 @@ The PDFs have a blank page. Where the name says nothing else, they start with no
 `field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
 
 Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field or the trailer of the new revision.
+
+`bb-options-*` set the texts of the signature dictionary (`texts`, with `-utf16` for text outside `PDFDocEncoding`) or one attribute of the CMS (`roles`, `commitment`, `policy`); `all` combines them without a reason, which cannot go with a policy or a commitment type.

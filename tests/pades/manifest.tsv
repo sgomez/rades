@@ -1,15 +1,23 @@
 # PDFs the tests sign with rades: file, indication, level.
 bb-chain.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-ecdsa-p256-sha256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-ecdsa-p256-sha3-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p384-sha3-384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p384-sha384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p521-sha3-512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-ecdsa-p521-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-ecdsa-p256-sha256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-ecdsa-p256-sha3-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-field-name.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-direct.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-no-fields.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-form-referenced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-commitment.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-policy.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-roles.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-texts-tampered-location.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-options-texts-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-options-texts-utf16.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+bb-options-texts.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-dictionary.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-rsa-sha256-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
