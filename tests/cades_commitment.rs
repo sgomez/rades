@@ -118,6 +118,18 @@ fn qualifiers_keep_the_order_given() {
 }
 
 #[test]
+fn an_indication_exposes_its_qualifiers() {
+    let bare = CommitmentQualifier::new(OTHER);
+    let valued = bare.clone().value(b"\x0c\x01x".to_vec());
+    assert_eq!(bare.value_der(), None);
+    assert_eq!(valued.value_der(), Some(&b"\x0c\x01x"[..]));
+    let indication = CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin)
+        .qualifier(bare.clone())
+        .qualifier(valued.clone());
+    assert_eq!(indication.qualifiers(), [bare, valued]);
+}
+
+#[test]
 fn a_qualifier_value_that_is_not_der_is_refused() {
     let indication = CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin)
         .qualifier(CommitmentQualifier::new(OTHER).value(b"\x0c\x05x".to_vec()));

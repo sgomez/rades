@@ -4,10 +4,14 @@ use std::fmt;
 
 use der::Decode;
 
+#[cfg(test)]
+mod tests;
+
 /// Levels of nesting an input may have; each countersignature over another takes four.
 const MAX_DEPTH: usize = 64;
 const CONSTRUCTED: u8 = 0x20;
 const OCTET_STRING: u8 = 0x04;
+const CONSTRUCTED_OCTET_STRING: u8 = 0x24;
 const END_OF_CONTENTS: [u8; 2] = [0, 0];
 
 #[derive(Debug)]
@@ -115,7 +119,7 @@ impl<'a> Element<'a> {
             octets.extend_from_slice(self.contents);
             return Ok(());
         }
-        if self.tag() != OCTET_STRING | CONSTRUCTED {
+        if self.tag() != CONSTRUCTED_OCTET_STRING {
             return Err(Error::UnexpectedTag {
                 expected: OCTET_STRING,
                 actual: self.tag(),
@@ -129,7 +133,7 @@ impl<'a> Element<'a> {
 
     /// The element with definite lengths and joined octet strings; DER stays as it is.
     pub(crate) fn to_der(self) -> Result<Vec<u8>> {
-        let (identifier, contents) = if self.tag() == OCTET_STRING | CONSTRUCTED {
+        let (identifier, contents) = if self.tag() == CONSTRUCTED_OCTET_STRING {
             (&[OCTET_STRING][..], self.octets()?)
         } else if self.tag() & CONSTRUCTED == 0 {
             (self.identifier, self.contents.to_vec())
