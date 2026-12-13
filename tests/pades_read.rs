@@ -2,18 +2,11 @@
 
 mod common;
 
+use common::hex;
 use common::pdf::one_page;
 use rades::SigningTime;
 use rades::cades;
 use rades::pades::{CertificationLevel, Document, SignatureContent};
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut hex, byte| {
-        write!(hex, "{byte:02x}").unwrap();
-        hex
-    })
-}
 
 /// A PDF with one signature field whose dictionary has `entries` and these `/Contents`.
 fn signed(entries: &str, contents: &[u8]) -> Vec<u8> {

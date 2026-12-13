@@ -26,3 +26,5 @@ bb-rsapss-sha3-384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsapss-sha3-512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsapss-sha384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsapss-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+field-after-lock.pdf	TOTAL_PASSED	PAdES-BES
+#dss-warnings field-after-lock.pdf DocMDP,FieldMDP,SigFieldLock Author

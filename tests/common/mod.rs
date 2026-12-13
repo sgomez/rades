@@ -121,6 +121,14 @@ pub fn sign_rsa_pss(signer: &str, data: &DataToSign) -> SignatureValue {
     SignatureValue::new(key.sign_with_rng(&mut rng, scheme, &data.digest()).unwrap())
 }
 
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    })
+}
+
 /// Compares with the committed file; `RADES_BLESS=1` rewrites it instead.
 pub fn assert_golden(relative: &str, bytes: &[u8]) {
     if std::env::var_os("RADES_BLESS").is_some() {

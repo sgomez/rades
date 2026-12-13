@@ -133,6 +133,13 @@ fn the_annotations_of_the_page_may_be_missing_direct_or_referenced() {
 }
 
 #[test]
+fn an_array_shared_by_the_form_and_the_page_gets_the_field_once() {
+    let pdf = pdf_with("/AcroForm 9 0 R", "/Annots 6 0 R");
+    let signed = sign(&pdf, &Options::default());
+    assert_eq!(object(&signed, 6), "[5 0 R 11 0 R]");
+}
+
+#[test]
 fn the_field_is_invisible_and_on_the_first_page() {
     let signed = sign(&pdf_with("", ""), &Options::default());
     let field = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature1) /F 132 \
