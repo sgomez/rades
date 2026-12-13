@@ -4,14 +4,15 @@ mod signing_certificate;
 
 pub use signing_certificate::{CertId, IssuerAndSerial, SigningCertificate};
 
-use der::asn1::{Any, ObjectIdentifier, OctetString};
-use der::{Decode, Encode, Tag, Tagged};
+use der::asn1::{ObjectIdentifier, OctetString};
+use der::{Decode, Encode, Tag};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 use x509_cert::time::Time;
 
-use crate::cms::read::{self, ID_COUNTERSIGNATURE, Set};
+use crate::ber::{self, Element};
+use crate::cms::read::{self, ID_COUNTERSIGNATURE};
 use crate::cms::{
-    ContentInfo, ID_COMMITMENT_TYPE_INDICATION, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME,
+    ID_COMMITMENT_TYPE_INDICATION, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME,
     IssuerAndSerialNumber,
 };
 use crate::signature_policy::ID_SIGNATURE_POLICY;
@@ -22,6 +23,8 @@ const MD5: [ObjectIdentifier; 2] = [
     ObjectIdentifier::new_unwrap("1.2.840.113549.2.5"),
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.4"),
 ];
+/// The tag of the `certificate` choice of `CertificateChoices`, a `SEQUENCE`.
+const X509_CERTIFICATE: u8 = 0x30;
 const SUBJECT_KEY_IDENTIFIER: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.14");
 
 /// A decoded CMS signature.
@@ -185,7 +188,7 @@ impl AlgorithmIdentifier {
     }
 }
 
-/// A signed or unsigned attribute: its type and its DER values.
+/// A signed or unsigned attribute: its type and its values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attribute {
     oid: ObjectIdentifier,
@@ -199,20 +202,22 @@ impl Attribute {
         self.oid
     }
 
-    /// Each value, DER-encoded.
+    /// Each value: in DER if the attribute is signed, as received if it is unsigned.
     #[must_use]
     pub fn values(&self) -> &[Vec<u8>] {
         &self.values
     }
 }
 
-/// Decodes a CMS signature, `.p7s` or `.p7m`, in DER.
+/// Decodes a CMS signature, `.p7s` or `.p7m`, in BER or DER.
+///
+/// Certificates must be in DER, and excessive nesting is an error.
 ///
 /// # Errors
 /// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
 /// [`Error::RejectedDigestAlgorithm`] if it uses MD5 anywhere.
-pub fn decode(der: &[u8]) -> Result<DecodedSignature, Error> {
-    let content_info = ContentInfo::from_der(der).map_err(malformed)?;
+pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
+    let content_info = read::ContentInfo::from_ber(ber).map_err(|e| malformed(&e))?;
     if content_info.content_type != ID_SIGNED_DATA {
         return Err(Error::MalformedSignature(format!(
             "content type {} is not signed data",
@@ -220,60 +225,60 @@ pub fn decode(der: &[u8]) -> Result<DecodedSignature, Error> {
         )));
     }
     let mut algorithms = Vec::new();
-    let decoded = signed_data(&content_info.content, &mut algorithms).map_err(malformed)?;
+    let decoded = signed_data(content_info.content, &mut algorithms).map_err(|e| malformed(&e))?;
     if algorithms.iter().any(|oid| MD5.contains(oid)) {
         return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
     }
     Ok(decoded)
 }
 
-fn malformed(error: der::Error) -> Error {
+fn malformed(error: &ber::Error) -> Error {
     Error::MalformedSignature(error.to_string())
 }
 
 /// Decodes the `SignedData`, collecting into `algorithms` every algorithm it names.
 fn signed_data(
-    content: &Any,
+    content: Element<'_>,
     algorithms: &mut Vec<ObjectIdentifier>,
-) -> der::Result<DecodedSignature> {
-    let signed_data: read::SignedData = content.decode_as()?;
-    algorithms.extend(signed_data.digest_algorithms.0.iter().map(|a| a.oid));
-    let certificates = certificates(signed_data.certificates)?;
+) -> ber::Result<DecodedSignature> {
+    let signed_data = read::SignedData::from_element(content)?;
+    algorithms.extend(signed_data.digest_algorithms.iter().map(|a| a.oid));
+    let certificates = certificates(&signed_data.certificates)?;
     let signers = signed_data
         .signer_infos
-        .0
         .into_iter()
         .map(|info| signer(info, &certificates, algorithms))
-        .collect::<der::Result<_>>()?;
-    let encap = signed_data.encap_content_info;
+        .collect::<ber::Result<_>>()?;
     Ok(DecodedSignature {
-        content_type: encap.e_content_type,
-        content: encap.e_content.map(|c| c.into_bytes().into_vec()),
+        content_type: signed_data.content_type,
+        content: signed_data.content,
         signers,
     })
 }
 
-fn certificates(set: Option<Set<Any>>) -> der::Result<Vec<x509_cert::Certificate>> {
-    set.map_or_else(Vec::new, |set| set.0)
-        .into_iter()
-        .filter(|choice| choice.tag() == Tag::Sequence)
-        .map(|choice| choice.decode_as())
+/// The X.509 certificates, read from the bytes received: their signature covers them.
+fn certificates(choices: &[Element<'_>]) -> ber::Result<Vec<x509_cert::Certificate>> {
+    choices
+        .iter()
+        .filter(|choice| choice.tag() == X509_CERTIFICATE)
+        .map(|choice| Ok(x509_cert::Certificate::from_der(choice.raw())?))
         .collect()
 }
 
 fn signer(
-    info: read::SignerInfo,
+    info: read::SignerInfo<'_>,
     certificates: &[x509_cert::Certificate],
     algorithms: &mut Vec<ObjectIdentifier>,
-) -> der::Result<Signer> {
-    let signed_attrs = info.signed_attrs.map_or_else(Vec::new, |set| set.0);
-    let unsigned_attrs = info.unsigned_attrs.map_or_else(Vec::new, |set| set.0);
-    for countersignature in unsigned_attrs
+) -> ber::Result<Signer> {
+    let signed_attrs = info.signed_attrs;
+    for countersignature in info
+        .unsigned_attrs
         .iter()
         .filter(|a| a.oid == ID_COUNTERSIGNATURE)
     {
-        for value in countersignature.values.iter() {
-            signer(value.decode_as()?, certificates, algorithms)?;
+        for value in &countersignature.values {
+            let info = read::SignerInfo::from_element(*value)?;
+            signer(info, certificates, algorithms)?;
         }
     }
     let certificate = certificates
@@ -296,7 +301,7 @@ fn signer(
         certificate,
         digest_algorithm: algorithm(info.digest_algorithm)?,
         signature_algorithm: algorithm(info.signature_algorithm)?,
-        signature_value: info.signature.into_bytes().into_vec(),
+        signature_value: info.signature,
         message_digest: single_value::<OctetString>(&signed_attrs, ID_MESSAGE_DIGEST)?
             .map(|digest| digest.into_bytes().into_vec()),
         signing_time: single_value::<Time>(&signed_attrs, ID_SIGNING_TIME)?
@@ -304,8 +309,8 @@ fn signer(
         signing_certificate: signing_certificate::decode(&signed_attrs)?,
         signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
         commitment_type: single_value(&signed_attrs, ID_COMMITMENT_TYPE_INDICATION)?,
-        signed_attributes: attributes(signed_attrs)?,
-        unsigned_attributes: attributes(unsigned_attrs)?,
+        signed_attributes: signed_attributes(signed_attrs)?,
+        unsigned_attributes: unsigned_attributes(&info.unsigned_attrs),
     };
     algorithms.extend([signer.digest_algorithm.oid, signer.signature_algorithm.oid]);
     if let Some(SigningCertificate::V1(certs) | SigningCertificate::V2(certs)) =
@@ -346,7 +351,7 @@ fn single_value<T: for<'a> Decode<'a, Error = der::Error>>(
     }
 }
 
-fn attributes(attributes: Vec<x509_cert::attr::Attribute>) -> der::Result<Vec<Attribute>> {
+fn signed_attributes(attributes: Vec<x509_cert::attr::Attribute>) -> der::Result<Vec<Attribute>> {
     attributes
         .into_iter()
         .map(|attribute| {
@@ -358,6 +363,16 @@ fn attributes(attributes: Vec<x509_cert::attr::Attribute>) -> der::Result<Vec<At
                     .map(Encode::to_der)
                     .collect::<der::Result<_>>()?,
             })
+        })
+        .collect()
+}
+
+fn unsigned_attributes(attributes: &[read::UnsignedAttribute<'_>]) -> Vec<Attribute> {
+    attributes
+        .iter()
+        .map(|attribute| Attribute {
+            oid: attribute.oid,
+            values: attribute.values.iter().map(|v| v.raw().to_vec()).collect(),
         })
         .collect()
 }
