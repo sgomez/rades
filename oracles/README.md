@@ -6,7 +6,7 @@ The seam is a directory of signatures with a `manifest.tsv`: one line per signat
 
 ## DSS
 
-`dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL. DSS names the level from the attributes alone, so `Dss.java` reports as B-B a B-T with a signature time stamp DSS does not pass.
+`dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL. DSS names the level from the attributes alone, so `Dss.java` reports as B-B a CAdES or PAdES B-T with a signature time stamp DSS does not pass.
 
 In `tests/pades` each entry is a whole PDF, with no content column.
 
@@ -36,3 +36,5 @@ A manual step, since the checker is web upload only, with no API: closing a form
 A signature passes with no errors. The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.
 
 In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
+
+A case named `bt-*` is signed by DSS at B-T, with the token of `tests/tsa/bt-pades-*.tsr` that rades added, so the `signature-time-stamp` has to be the same. DSS only adds one, and only while signing: the second token of `bt-*-twice` and the tokens on finished signatures of other programs (`bt-autofirma`, `bt-adbe`) have nothing to compare with, and `Dss.java` validates them.

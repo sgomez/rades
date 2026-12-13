@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::assert_golden;
 use common::pades::{RSA_SHA256, pending, sign, sign_with};
 use common::pdf::{one_page, replace};
+use common::{FixedRng, assert_golden};
 use rades::pades::{CertificationLevel, Document, Options, PdfError};
 use rades::{DigestAlgorithm, Error, SignatureAlgorithm};
 
@@ -331,4 +331,15 @@ fn tampered_copies_match_their_golden_vectors() {
     let lock = "/Type /SigFieldLock /Action /Include /Fields [(Notes)";
     let tampered = replace(&signed, lock, &lock.replace("Notes", "Nodes"));
     assert_golden("pades/lock-include-tampered-lock.pdf", &tampered);
+}
+
+#[test]
+fn a_locked_signature_still_takes_a_time_stamp() {
+    let pdf = with_lock("/Action /All /P 1");
+    let signed = sign(&pdf, &field("Approval").time_stamp_allowance(4096));
+    let document = Document::open(&signed).unwrap();
+    let rng = &mut FixedRng(7);
+    let request =
+        document.signature_time_stamp_request("Approval", DigestAlgorithm::Sha256, None, rng);
+    assert!(request.is_ok(), "{:?}", request.err());
 }

@@ -2,6 +2,7 @@
 
 use rades::DigestAlgorithm;
 use rades::cades::{self, SignerPath};
+use rades::pades::Document;
 use rades::time_stamp::{TimeStampRequest, TimeStampToken};
 
 use super::{FixedRng, assert_golden, read};
@@ -43,4 +44,15 @@ pub fn stamp_at(
         cades::signature_time_stamp_request(signature, path, algorithm, None, &mut FixedRng(0x91))
             .unwrap();
     cades::add_signature_time_stamp(signature, path, &token(name, &request)).unwrap()
+}
+
+/// The PDF with the signature of `field` stamped by `tests/tsa/<name>.tsr`.
+pub fn stamp_pdf(pdf: &[u8], field: &str, algorithm: DigestAlgorithm, name: &str) -> Vec<u8> {
+    let document = Document::open(pdf).unwrap();
+    let request = document
+        .signature_time_stamp_request(field, algorithm, None, &mut FixedRng(0x91))
+        .unwrap();
+    document
+        .add_signature_time_stamp(field, &token(name, &request))
+        .unwrap()
 }

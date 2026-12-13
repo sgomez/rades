@@ -40,3 +40,13 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 `certified-<P>` certify a PDF that has an empty field `Approval`, with that `/P`. `-then-new-field` and `-then-existing-field` add an ECDSA signature in a new field or in `Approval`; DSS must not warn of them. `-tampered-level` has the `/P` of the `DocMDP` changed and `-tampered-perms` the key in the `/Perms` of the catalog.
 
 `lock-<action>` sign the field `Approval`, whose `/Lock` has that `/Action`, in a PDF that also has an empty field `Review` and a text field `Notes`; `lock-certified` also certifies the PDF. `-then-existing-field` and `-then-new-field` add an ECDSA signature in `Review` or in a new field, which the lock leaves free; DSS must not warn of them. `-tampered-reference` has a name changed in the `FieldMDP` of the signature and `-tampered-lock` in the `/Lock` of the field.
+
+`bt-*` have a signature time stamp of the test TSA (`../tsa/bt-pades-*`) in the space the signature reserved, and the same revisions as before it:
+
+* `bt-rsa` and `bt-ecdsa`, with `-twice` for a second token on the same signature.
+* `bt-roles` and `bt-policy`: with a claimed role, and with a policy and a commitment type.
+* `bt-certified`: the signature certifies the PDF against any change.
+* `bt-multi`: two signatures, the last one time-stamped.
+* `bt-autofirma` and `bt-adbe`: signatures rades did not make, of AutoFirma and laid out by hand (`adbe.pkcs7.detached`).
+
+`bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.

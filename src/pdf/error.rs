@@ -89,6 +89,18 @@ pub enum PdfError {
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
     /// Table 1 forbids.
     ReasonWithPolicyOrCommitment,
+    /// The field to time-stamp holds no signature, or one not filled yet.
+    FieldNotSigned(String),
+    /// The field to time-stamp holds something other than a CMS signature.
+    NotCmsSignature(String),
+    /// Another signature or document time stamp covers the signature, which cannot change without
+    /// breaking it.
+    SignatureCovered {
+        /// The full name of the field with the signature.
+        field: String,
+        /// The full name of the field that covers it.
+        by: String,
+    },
     /// The PDF is certified against any change, another signature included.
     CertifiedAgainstChanges,
     /// A certification has a `/P` outside 1 to 3, so what it allows is not known.
@@ -164,6 +176,14 @@ impl fmt::Display for PdfError {
             Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
+            ),
+            Self::FieldNotSigned(name) => write!(f, "field {name:?} is not signed"),
+            Self::NotCmsSignature(name) => {
+                write!(f, "field {name:?} does not hold a cms signature")
+            }
+            Self::SignatureCovered { field, by } => write!(
+                f,
+                "signature of field {field:?} cannot change: that of field {by:?} covers it"
             ),
             Self::CertifiedAgainstChanges => {
                 f.write_str("pdf is certified against any change, so it cannot be signed")
