@@ -31,3 +31,29 @@ _Avoid_: counter-sign
 **Signer tree**:
 The signers of a signature, each with the countersignatures over its signature value, which may have their own.
 _Avoid_: signature hierarchy
+
+## Time stamps
+
+**Content time stamp**:
+A time stamp over the content, made before signing and covered by the signature.
+
+**Signature time stamp**:
+A time stamp over a signature value, kept inside that signature.
+
+**Document time stamp**:
+A time stamp over a whole PDF, in a revision of its own.
+_Avoid_: archive time stamp
+
+## PDF
+
+**Revision**:
+The PDF as it stood after one save: each signature or document time stamp appends one and leaves the earlier bytes as they were.
+_Avoid_: version
+
+**Signature field**:
+The form field of a PDF that holds one signature or document time stamp, or waits empty for it.
+_Avoid_: signature box
+
+**Reserved space**:
+The gap a revision leaves for its signature or token. It is fixed before signing and cannot grow.
+_Avoid_: placeholder, padding
