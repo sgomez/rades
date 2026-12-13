@@ -11,6 +11,7 @@ mod lock;
 mod new_field;
 mod options;
 mod pages;
+mod pdfa;
 mod reference;
 mod seed;
 mod sign;
@@ -24,6 +25,7 @@ pub use document_time_stamp::PendingDocumentTimeStamp;
 pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
 pub use pages::{FieldPosition, Page, Rect};
+pub use pdfa::PdfA;
 pub use sign::PendingSignature;
 pub use stamp::{Font, Place, Stamp};
 
@@ -109,6 +111,16 @@ impl<'a> Document<'a> {
             return Err(PdfError::UnsupportedEncryption("signing".to_owned()));
         }
         Ok(())
+    }
+
+    /// The part and level of PDF/A that the XMP metadata of the catalog declares, or `None`; an
+    /// encrypted PDF has none, since PDF/A forbids encryption.
+    ///
+    /// # Errors
+    /// [`PdfError`] if the metadata cannot be read: that does not stop the PDF from opening or
+    /// signing.
+    pub fn pdfa(&self) -> Result<Option<PdfA>, PdfError> {
+        pdfa::read(&self.pdf)
     }
 
     /// Whether the PDF is encrypted, also if it opens without a password.
