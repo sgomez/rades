@@ -37,7 +37,7 @@ What the Spanish sites ask for: the AGE policy, commitment types, roles and plac
 
 B-08, B-09
 
-Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too and wait in M6 for the other formats; F-52 waits in M8.
+Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too and wait in M6 for the other formats; F-52 waits in M7.
 
 ### M3. Time stamps and B-T
 
@@ -55,21 +55,23 @@ Both are done.
 
 ### M7. PDF engine and invisible PAdES B-B
 
-First wall: a PDF parser and incremental writer that survive real-world files.
+First wall: a PDF parser and incremental writer that survive real-world files. Certification and the checks before signing come with it.
 
-B-23, B-24, F-19, F-25, O-05, O-17, O-19, O-20, C-07, C-08
-
-### M8. Visible PAdES, certification and PDF safety
-
-The appearance, DocMDP, encrypted PDFs and the checks before co-signing. rFirma can move PAdES here, once M9 is done for the sites that ask for a time stamp.
-
-O-16, O-18, O-21, O-22, O-24, B-28, F-26, F-52
+B-23, B-24, F-19, F-52, O-05, O-16, O-17, O-19, O-20, O-22, C-07, C-08
 
 F-52 is done for CAdES; it is rechecked here for PAdES and in M11 for XAdES.
 
 ### M9. PAdES B-T
 
-F-20, F-21, F-28, B-26, O-11
+Built with M7, from one spec.
+
+F-20, F-21, B-26, O-11
+
+### M8. Visible PAdES and encrypted PDFs
+
+The stamp and the standard security handler. rFirma can move PAdES signing here.
+
+O-18, O-21, B-28
 
 ### M5. ASiC with CAdES
 
@@ -107,7 +109,7 @@ F-50, F-41, F-42
 
 Validating at the current time without long-term material: what rFirma needs to show a document's signatures. **With M13, rFirma no longer needs the Java bridge for signing or reading signatures.**
 
-V-01, V-02, V-05, V-06, V-07, V-08, V-16, V-28, B-13, B-17, B-18, A-03
+V-01, V-02, V-05, V-06, V-07, V-08, V-16, V-28, B-13, B-17, B-18, A-03, O-24
 
 ### M14. Revocation and B-LT
 
@@ -159,8 +161,11 @@ C-15: ETSI Plugtests, whenever one covers a format already done.
 
 | IDs | Why |
 | --- | --- |
-| F-24 | PDF 2.0 in PAdES is a draft (EN 319 142-1 V1.3.0); revisit once published. |
+| F-24 | PDF 2.0 in PAdES is a draft (EN 319 142-1 V1.3.0); revisit once published. Until then a PDF 2.0 file is signed under the 1.7 rules, with no level claimed. |
+| F-25 | Not baseline, and nobody in our scope creates it. `adbe.pkcs7.detached` signatures are read in M7. |
+| F-26 | The PAdES-E profiles are not baseline and have no user in our scope. |
 | F-27 | XAdES inside PDF (XFA) is deprecated by ISO 32000-2 and nobody in our scope uses it. |
+| F-28 | A document time stamp on a PDF with no signature is another profile, with no user in our scope. |
 | F-46, F-47, F-48, B-34 | Evidence records are a preservation-service concern, not a signer's. |
 | F-49 | CB-AdES (CBOR/COSE) is new (2026-03) and has no consumer yet. |
 | B-10 | Machine-readable policies: Spanish policies are PDFs identified by hash; nothing parses them. |

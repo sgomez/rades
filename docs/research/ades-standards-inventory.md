@@ -435,7 +435,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-49 CB-AdES (CBOR/COSE) baseline — TS 119 152-1 (new, 2026-03)
 - [ ] F-50 FacturaE (XAdES-EPES enveloped, policy v3.1/3.0, roles) — FacturaE policy v3.1 §1
 - [ ] F-51 FacturaE long-term (XAdES-X-L) — FacturaE policy v3.1 §2
-- [ ] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES is done (M2); XAdES and PAdES come in M11 and M8
+- [ ] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES is done (M2); XAdES and PAdES come in M11 and M7
 - [x] F-53 Bare CMS/PKCS#7 and raw PKCS#1 (`NONE`) as in AutoFirma — AutoFirma `AOSignConstants`
 
 ### Legacy forms (validation and augmentation)

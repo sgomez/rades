@@ -8,7 +8,7 @@ Pure Rust library for the AdES signature formats of the ETSI standards (CAdES, P
 
 The decisions live in `docs/adr/`. The ones to know before touching anything:
 
-1. **Formats are ours, primitives are not (ADR-0001).** Hashes, RSA/ECDSA, DER and X.509 come from RustCrypto; every format, container, PDF and XML layer, C14N and TSP/OCSP/CRL client is written here. No third-party AdES, PDF or XML-security crate.
+1. **Formats are ours, primitives are not (ADR-0001).** Hashes, RSA/ECDSA, symmetric ciphers, DER and X.509 come from RustCrypto; every format, container, PDF and XML layer, C14N and TSP/OCSP/CRL client is written here. No third-party AdES, PDF or XML-security crate.
 2. **Written from the ETSI standards, not ported (ADR-0001).** AutoFirma and DSS are oracles in the tests, never sources to translate.
 3. **The signing key never enters the crate.** Each format signs in two phases: data to sign out, signature value in. Time and randomness are injected, so a signature is reproducible.
 4. **Easiest first (ADR-0001).** A format is done when its row in the ETSI requirements matrix is covered and DSS validates it.
