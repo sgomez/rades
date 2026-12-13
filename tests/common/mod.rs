@@ -242,7 +242,7 @@ impl rades::rand_core::TryCryptoRng for FixedRng {}
 /// The policy `policy.tsq` asks for; the test TSA's default is `1.2.3.4.1`.
 pub const TSA_POLICY: rades::ObjectIdentifier = rades::ObjectIdentifier::new_unwrap("1.2.3.4.2");
 
-/// The request of `tests/tsa/<name>.tsq`, over the content of `tests/cades/content.txt`.
+/// The request of `tests/tsa/<name>.tsq`, over `tests/cades/content.txt`, or `tests/dss/hello.txt` for `other`.
 pub fn time_stamp_request(name: &str) -> rades::time_stamp::TimeStampRequest {
     use sha2::Digest as _;
     let content = read("cades/content.txt");
@@ -256,6 +256,11 @@ pub fn time_stamp_request(name: &str) -> rades::time_stamp::TimeStampRequest {
             DigestAlgorithm::Sha512,
             sha2::Sha512::digest(&content).to_vec(),
             Some(TSA_POLICY),
+        ),
+        "other" => (
+            DigestAlgorithm::Sha256,
+            sha2::Sha256::digest(read("dss/hello.txt")).to_vec(),
+            None,
         ),
         "refused" => (
             DigestAlgorithm::Sha256,

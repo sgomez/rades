@@ -331,6 +331,20 @@ fn co_signatures() {
     }
 }
 
+/// `CAdESLevelBWithContentTimestampTest`: the token is given to both signers.
+#[test]
+fn content_time_stamp() {
+    let token = common::time_stamp_request("other")
+        .check(&common::read("tsa/other.tsr"))
+        .unwrap();
+    check(
+        "content-time-stamp",
+        Content::Attached(&hello()),
+        RSA_SHA512,
+        &options().content_time_stamp(token),
+    );
+}
+
 /// `CAdESLevelBCounterSignatureTest`, with another signer.
 #[test]
 fn countersignature() {

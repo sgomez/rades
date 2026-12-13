@@ -44,15 +44,20 @@ public class Dss {
         List<String> mismatches = new ArrayList<>();
         int checked = 0;
         int read = 0;
+        int stamped = 0;
         for (int i = 3; i < args.length; i++) {
             Path dir = Path.of(args[i]);
             List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
+            Map<String, Boolean> contentTimeStamps = new HashMap<>();
             for (String line : lines) {
                 if (line.startsWith("#dss-commitment ")) {
                     String[] entry = line.trim().split("\\s+");
                     commitments.put(entry[1], entry[2]);
+                } else if (line.startsWith("#dss-content-time-stamp ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    contentTimeStamps.put(entry[1], entry[2].equals("intact"));
                 } else if (line.startsWith("#dss-signatures ")) {
                     String[] entry = line.trim().split("\\s+");
                     signers.put(entry[1], new int[] {Integer.parseInt(entry[2]), Integer.parseInt(entry[3])});
@@ -85,6 +90,15 @@ public class Dss {
                         mismatches.add(signature.toString());
                     }
                 }
+                Boolean intact = contentTimeStamps.get(entry[0]);
+                if (intact != null) {
+                    stamped++;
+                    if (!verdict.contentTimeStampIntact().equals(intact)) {
+                        System.out.println("MISMATCH " + signature + ": DSS finds the content time stamp "
+                                + (intact ? "broken" : "intact") + ", expected the opposite");
+                        mismatches.add(signature.toString());
+                    }
+                }
                 if (verdict.outcome().equals(expected)) {
                     System.out.println("ok       " + signature + ": " + verdict.outcome());
                 } else {
@@ -98,7 +112,8 @@ public class Dss {
             System.err.println("DSS disagrees with the manifest on: " + String.join(", ", mismatches));
             System.exit(1);
         }
-        System.out.println("DSS agrees with the manifest on " + checked + " signatures, and on the commitment type of " + read);
+        System.out.println("DSS agrees with the manifest on " + checked + " signatures, on the commitment type of " + read
+                + " and on the content time stamp of " + stamped);
     }
 
     private static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
@@ -127,7 +142,7 @@ public class Dss {
         return new DigestDocument(algorithm, file.getDigestValue(algorithm));
     }
 
-    private record Verdict(String outcome, String detail, List<String> commitments) {}
+    private record Verdict(String outcome, String detail, List<String> commitments, Boolean contentTimeStampIntact) {}
 
     private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
@@ -143,9 +158,13 @@ public class Dss {
         List<String> commitments = ids.stream()
                 .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
                 .map(c -> c.getIdentifier()).toList();
+        boolean intact = ids.stream()
+                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream())
+                .filter(t -> t.getType() == TimestampType.CONTENT_TIMESTAMP)
+                .allMatch(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact());
         return new Verdict(
                 outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
-                String.join("; ", details), commitments);
+                String.join("; ", details), commitments, intact);
     }
 
     /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */

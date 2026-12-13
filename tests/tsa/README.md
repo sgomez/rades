@@ -7,6 +7,7 @@ RFC 3161 requests rades built (`.tsq`) over `../cades/content.txt`, and the resp
 | `content.tsr` | `content.tsq` | SHA-256, under the TSA's default policy |
 | `content-v1.tsr` | `content.tsq` | The same with a `signing-certificate` attribute (v1), its hash in SHA-1 |
 | `policy.tsr` | `policy.tsq` | SHA-512, under the policy asked for, with milliseconds and the chain |
+| `other.tsr` | `other.tsq` | SHA-256 of `../dss/hello.txt`: a time stamp of other content |
 | `refused.tsr` | `refused.tsq` | A refusal: the TSA does not know the policy |
 
 `bt-*` are requests over signature values, made by `../cades_bt.rs` and `../dss_cades_bt.rs`. They follow the signatures: if one changes, delete its `.tsr`. To add one, use `stamp` (`../common/tsa.rs`) in a test, run it with `RADES_BLESS=1` to write the request, run `../pki/generate.sh` to answer it, and run the test again with `RADES_BLESS=1`.

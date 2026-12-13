@@ -98,8 +98,6 @@ pub enum Error {
     RepeatedCountersignatureTarget,
     /// The new countersignature would nest deeper than rades decodes.
     CountersignatureTooDeep,
-    /// The new time stamp would nest deeper than rades decodes.
-    TimeStampTooDeep,
     /// The attribute describes the content, which a countersignature does not sign.
     NotInCountersignature {
         /// The attribute the options ask for.
@@ -115,6 +113,16 @@ pub enum Error {
     MissingContent,
     /// The content is not the one an existing signer signed.
     ContentMismatch,
+    /// The content time stamp is not over the content being signed, or over a digest rades does
+    /// not compute and so cannot compare.
+    ContentTimeStampMismatch,
+    /// The content time stamp is over another algorithm than the digest given as content.
+    ContentTimeStampNeedsContent {
+        /// The algorithm of the time stamp's imprint.
+        stamp: String,
+        /// The algorithm of the digest given.
+        given: DigestAlgorithm,
+    },
     /// The signature has an archive time stamp, which a change could break.
     ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.
@@ -128,6 +136,7 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
+    #[allow(clippy::too_many_lines)]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidCertificate(reason) => write!(f, "invalid certificate: {reason}"),
@@ -199,7 +208,6 @@ impl fmt::Display for Error {
             Self::CountersignatureTooDeep => {
                 f.write_str("countersignature would be nested too deep to decode")
             }
-            Self::TimeStampTooDeep => f.write_str("time stamp would be nested too deep to decode"),
             Self::NotInCountersignature { attribute } => {
                 write!(f, "a countersignature cannot carry {attribute}")
             }
@@ -218,6 +226,14 @@ impl fmt::Display for Error {
             Self::ContentMismatch => {
                 f.write_str("content does not match the message digest of an existing signer")
             }
+            Self::ContentTimeStampMismatch => {
+                f.write_str("content time stamp is not over the content")
+            }
+            Self::ContentTimeStampNeedsContent { stamp, given } => write!(
+                f,
+                "the content time stamp is over {stamp}, so the content is needed: a digest of it \
+                 was given with {given}"
+            ),
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),

@@ -7,10 +7,10 @@ use super::{Options, PendingSignature, PendingSigner, Signer, decode, pending, s
 use crate::ber;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
-/// Depth of the signed and the unsigned attributes of a signer of the `SignedData`.
-pub(super) const ATTRIBUTES_DEPTH: usize = 5;
+/// Depth of the signed attributes of a signer of the `SignedData`.
+const SIGNED_ATTRIBUTES_DEPTH: usize = 5;
 /// Levels from a `SignerInfo` to one of its countersignatures.
-pub(super) const COUNTERSIGNATURE_LEVELS: usize = 4;
+const COUNTERSIGNATURE_LEVELS: usize = 4;
 
 /// Where a signer is in the signer tree of a [`DecodedSignature`](super::DecodedSignature).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -69,7 +69,8 @@ impl SignerPath {
 /// The signature values it signs are not verified.
 ///
 /// # Errors
-/// - [`Error::NotInCountersignature`] if `options` has a `content-hints` or a `mime-type`.
+/// - [`Error::NotInCountersignature`] if `options` has a `content-hints`, a `mime-type` or a
+///   `content-time-stamp`.
 /// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
 ///   not [decode](super::decode()).
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
@@ -89,6 +90,7 @@ pub fn countersign(
     for (attribute, is_set) in [
         ("content-hints", options.content_hints.is_some()),
         ("mime-type", options.mime_type.is_some()),
+        ("content-time-stamp", options.content_time_stamp.is_some()),
     ] {
         if is_set {
             return Err(Error::NotInCountersignature { attribute });
@@ -114,7 +116,7 @@ pub fn countersign(
             Some(options),
         )?;
         let levels = COUNTERSIGNATURE_LEVELS * (target.countersignatures.len() + 1);
-        if !ber::fits(&signed_attrs.to_der()?, ATTRIBUTES_DEPTH + levels) {
+        if !ber::fits(&signed_attrs.to_der()?, SIGNED_ATTRIBUTES_DEPTH + levels) {
             return Err(Error::CountersignatureTooDeep);
         }
         signers.push(PendingSigner {

@@ -18,6 +18,8 @@ import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.TimestampType;
+import eu.europa.esig.dss.spi.x509.tsp.TimestampToken;
 import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.diagnostic.DiagnosticData;
 import eu.europa.esig.dss.diagnostic.SignatureWrapper;
@@ -85,7 +87,7 @@ public class Compare {
         Path pki = Path.of(args[0]);
         Path rades = Path.of(args[1]);
         int unexpected = 0;
-        List<Case> cases = cases(rades);
+        List<Case> cases = cases(rades, pki);
         for (Case c : cases) {
             byte[] theirs = sign(pki, c);
             if (args.length == 3) {
@@ -126,7 +128,10 @@ public class Compare {
         System.out.println("rades signs like DSS on " + cases.size() + " cases");
     }
 
-    private static List<Case> cases(Path dir) throws Exception {
+    private static List<Case> cases(Path dir, Path pki) throws Exception {
+        TimestampToken stamp = new TimestampToken(
+                new TimeStampResponse(Files.readAllBytes(pki.resolve("../tsa/other.tsr"))).getTimeStampToken().getEncoded(),
+                TimestampType.CONTENT_TIMESTAMP);
         byte[] hello = Files.readAllBytes(dir.resolve("hello.txt"));
         byte[] inner = Files.readAllBytes(dir.resolve("rsa-sha512.p7m"));
         SignatureAlgorithm rsa = SignatureAlgorithm.RSA_SHA512;
@@ -166,6 +171,7 @@ public class Compare {
                     p.bLevel().setSignerLocation(location);
                     p.bLevel().setClaimedSignerRoles(List.of("supplier"));
                 }),
+                new Case("content-time-stamp", hello, false, rsa, p -> p.setContentTimestamps(List.of(stamp))),
                 new Case("policy-uri", hello, false, rsa,
                         p -> p.bLevel().setSignaturePolicy(policy(DigestAlgorithm.SHA256, 32))),
                 new Case("policy-store", hello, false, rsa, p -> p.bLevel().setSignaturePolicy(policyOver(hello)),

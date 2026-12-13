@@ -13,6 +13,8 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `*-cosign*` are co-signatures: `bb-*` over another golden vector, `autofirma-*` over `../autofirma` and `openssl-ber-cosign` over `../pki/cades-bb-ber.p7m`. A `-tampered` copy changes one signer only.
 
+`*-content-time-stamp*` carry a `content-time-stamp` with the token of `../tsa/content.tsr`. The `-other` one carries the token of `../tsa/other.tsr`, a time stamp of other content, which rades refuses to make: the tests swap it in before signing. DSS finds its imprint broken.
+
 `*-countersign*` are countersignatures: of one signer, of a countersignature (`-nested`) and of several signers at once; the `autofirma-*` and `openssl-ber-*` ones countersign every signer of the file. A `-tampered` copy changes one countersignature.
 
 `bt-*` are finished signatures with a `signature-time-stamp` of `../tsa`: `bt-cosign-of-*` stamp the co-signer of a B-T and of a B-B, `bt-countersign` a countersigner, `bt-autofirma-*` start from `../autofirma` and `bt-openssl-ber` from `../pki/cades-bb-ber.p7m`. `-twice` has two time stamps of the same signer; `-foreign` has that of another signature, so DSS does not give it B-T.

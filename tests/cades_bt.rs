@@ -343,22 +343,27 @@ fn a_time_stamp_wrapped_in_an_octet_string_is_read() {
 }
 
 #[test]
-fn a_value_that_is_not_one_time_stamp_token_is_malformed() {
+fn a_value_that_is_not_one_time_stamp_token_is_an_error() {
     let token = token().as_bytes().to_vec();
+    let not_token = TimeStampError::NotToken {
+        content_type: "1.2.840.113549.1.7.1".to_owned(),
+    };
     let other_content = common::substitute(&token, ID_TST_INFO_TLV, ID_DATA_TLV);
-    for (values, reason) in [
-        (
-            other_content,
-            "content type 1.2.840.113549.1.7.1 is not that of a time-stamp token",
-        ),
-        (b"\x02\x01x".to_vec(), "malformed time stamp"),
-        (token.repeat(2), "SET"),
-        (Vec::new(), "SET"),
-    ] {
-        match cades::decode(&with_stamp(&values)) {
-            Err(Error::MalformedSignature(actual)) => assert!(actual.contains(reason), "{actual}"),
-            result => panic!("{result:?}"),
-        }
+    assert_eq!(
+        cades::decode(&with_stamp(&other_content)),
+        Err(not_token.into())
+    );
+    assert!(matches!(
+        cades::decode(&with_stamp(b"\x02\x01x")),
+        Err(Error::TimeStamp(TimeStampError::Malformed(_)))
+    ));
+    for values in [token.repeat(2), Vec::new()] {
+        assert_eq!(
+            cades::decode(&with_stamp(&values)),
+            Err(Error::MalformedSignature(
+                "signature-time-stamp does not have exactly one value".to_owned()
+            ))
+        );
     }
 }
 
@@ -377,33 +382,18 @@ fn md5_is_rejected_anywhere_in_a_time_stamp() {
     assert_eq!(cades::decode(&with_stamp(&imprint)), rejected);
 }
 
+/// The time stamps of a TSA's signature are not read, so nesting them does not recurse.
 #[test]
-fn time_stamps_within_time_stamps_are_bounded() {
+fn a_time_stamp_within_a_time_stamp_is_not_read() {
     let token = token().as_bytes().to_vec();
-    for wrapped in [false, true] {
-        let wrap = |token: &[u8]| {
-            if wrapped {
-                tlv(0x04, token)
-            } else {
-                token.to_vec()
-            }
-        };
-        let mut nested = wrap(&token);
-        for _ in 0..15 {
-            let stamp = attribute(SIGNATURE_TIME_STAMP_TLV, &nested);
-            let info = with_unsigned(&signer_infos(&token)[0], &stamp);
-            nested = wrap(&with_signer_infos(&token, &[info]));
-        }
-        match cades::decode(&with_stamp(&nested)) {
-            Err(Error::MalformedSignature(reason)) => {
-                assert!(
-                    reason.ends_with("nested more than 64 levels deep"),
-                    "{reason}"
-                );
-            }
-            result => panic!("{result:?}"),
-        }
-    }
+    let nested = |value: &[u8]| {
+        let stamp = attribute(SIGNATURE_TIME_STAMP_TLV, value);
+        let info = with_unsigned(&signer_infos(&token)[0], &stamp);
+        with_signer_infos(&token, &[info])
+    };
+    let outer = nested(&nested(b"\x02\x01x"));
+    let stamps = time_stamps(&with_stamp(&outer), "signer-rsa");
+    assert_eq!(stamps[0].as_bytes(), outer);
 }
 
 /// The countersigner of `bb-attached-rsa-countersign-ecdsa.p7m` reaches B-T, the signer does not.
@@ -437,34 +427,22 @@ fn a_countersignature_is_time_stamped_on_its_own() {
     assert_golden(name, &after);
 }
 
-/// Each countersignature takes four levels of the 64 a signature may have.
 #[test]
-fn a_time_stamp_too_deep_to_decode_is_refused() {
-    let signature = common::read("cades/bb-attached-rsa-countersign-ecdsa.p7m");
-    let info = &signer_infos(&signature)[0];
-    let countersignatures = children(&children(&children(info)[6])[0])[1].clone();
-    // Without its signed attributes, which nest deeper than the rest.
-    let mut fields = children(&children(&countersignatures)[0]);
-    fields.remove(3);
-    let countersigner = tlv(0x30, &fields.concat());
-    let nested = |levels: usize| {
-        let mut info = countersigner.clone();
-        for _ in 0..levels {
-            info = with_unsigned(&countersigner, &attribute(COUNTERSIGNATURE_TLV, &info));
-        }
-        with_signer_infos(&signature, &[info])
-    };
-    let token = common::read("tsa/bt-countersign.tsr");
-    let stamp = |levels: usize| {
-        let signature = nested(levels);
-        let path = (0..levels).fold(SignerPath::signer(0), |path, _| path.countersignature(0));
-        let (algorithm, rng) = (DigestAlgorithm::Sha256, &mut FixedRng(0x91));
-        let request = cades::signature_time_stamp_request(&signature, &path, algorithm, None, rng)?;
-        let token = request.check(&token)?;
-        let stamped = cades::add_signature_time_stamp(&signature, &path, &token)?;
-        cades::decode(&stamped)
-    };
-    let deepest = (0..16).take_while(|&levels| stamp(levels).is_ok()).count();
-    assert!((5..16).contains(&deepest), "{deepest}");
-    assert_eq!(stamp(deepest), Err(Error::TimeStampTooDeep));
+fn a_signature_with_a_content_time_stamp_keeps_both_apart() {
+    let before = common::read("cades/bb-detached-rsa-sha256-content-time-stamp.p7m");
+    let name = "bt-content-time-stamp";
+    let after = stamp(&before, "signer-rsa", DigestAlgorithm::Sha256, name);
+    let decoded = cades::decode(&after).unwrap();
+    let signer = &decoded.signers()[0];
+    let content = common::read("cades/content.txt");
+    assert_eq!(
+        signer.content_time_stamp().unwrap().imprint().digest(),
+        sha2::Sha256::digest(content).as_slice()
+    );
+    assert_eq!(signer.signature_time_stamps().len(), 1);
+    assert_eq!(
+        signer.signature_time_stamps()[0].imprint().digest(),
+        sha2::Sha256::digest(signer.signature_value()).as_slice()
+    );
+    assert_golden(name, &after);
 }

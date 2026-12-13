@@ -150,9 +150,10 @@ openssl rand -hex 8 | tr a-f A-F >"$work/tsa-serial"
 stamp content content sha256 0
 stamp content content-v1 sha1 0
 stamp policy policy sha512 3 -chain "$work/chain.pem"
+stamp other other sha256 0
 stamp refused refused sha256 0
 
-responses=(content:content content:content-v1 policy:policy)
+responses=(content:content content:content-v1 policy:policy other:other)
 for request in ../tsa/bt-*.tsq; do
   name=$(basename "$request" .tsq)
   stamp "$name" "$name" sha256 0

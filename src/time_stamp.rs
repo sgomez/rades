@@ -108,11 +108,7 @@ impl TimeStampRequest {
         let received = response
             .token
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
-        let mut algorithms = Vec::new();
-        let (token, nonce, signer) = TimeStampToken::read_parts(received, &mut algorithms)?;
-        if algorithms.iter().any(|oid| MD5.contains(oid)) {
-            return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
-        }
+        let (token, nonce, signer) = TimeStampToken::read(received)?;
         check_signing_certificate(&signer, received)?;
         if token.imprint.algorithm != self.algorithm.oid() {
             return Err(TimeStampError::DigestAlgorithmMismatch {
@@ -150,36 +146,31 @@ pub struct TimeStampToken {
 }
 
 impl TimeStampToken {
-    /// Reads the token, collecting into `algorithms` every algorithm it names.
-    pub(crate) fn read(
-        element: Element<'_>,
-        algorithms: &mut Vec<ObjectIdentifier>,
-    ) -> Result<Self, TimeStampError> {
-        Self::read_parts(element, algorithms).map(|(token, ..)| token)
-    }
-
-    /// Also returns the nonce and the signer.
-    fn read_parts(
-        element: Element<'_>,
-        algorithms: &mut Vec<ObjectIdentifier>,
-    ) -> Result<(Self, Option<Int>, Signer), TimeStampError> {
+    /// Reads the token, its nonce and its signer.
+    fn read(element: Element<'_>) -> Result<(Self, Option<Int>, Signer), Error> {
         let content_info =
-            cms::read::ContentInfo::from_element(element).map_err(|e| malformed(&e))?;
+            cms::read::ContentInfo::from_ber(element.raw()).map_err(|e| malformed(&e))?;
         check_content_type(content_info.content_type, ID_SIGNED_DATA)?;
-        let signed_data =
-            cades::signed_data(content_info.content, algorithms).map_err(|e| malformed(&e))?;
-        check_content_type(signed_data.content_type(), ID_TST_INFO)?;
-        let [signer] = signed_data.signers() else {
+        let decoded =
+            cades::decode_without_time_stamps(element.raw()).map_err(|error| match error {
+                Error::MalformedSignature(reason) => TimeStampError::Malformed(reason).into(),
+                error => error,
+            })?;
+        check_content_type(decoded.content_type(), ID_TST_INFO)?;
+        let [signer] = decoded.signers() else {
             return Err(TimeStampError::SignerCount {
-                actual: signed_data.signers().len(),
-            });
+                actual: decoded.signers().len(),
+            }
+            .into());
         };
-        let content = signed_data
+        let content = decoded
             .content()
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
         let info = read::TstInfo::from_ber(content).map_err(|e| malformed(&e))?;
         let algorithm = info.message_imprint.hash_algorithm.oid;
-        algorithms.push(algorithm);
+        if MD5.contains(&algorithm) {
+            return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
+        }
         let token = Self {
             bytes: element.raw().to_vec(),
             time: info.time,
@@ -192,6 +183,13 @@ impl TimeStampToken {
             certificate: signer.certificate().cloned(),
         };
         Ok((token, info.nonce, signer.clone()))
+    }
+
+    /// Reads a token found in a signature, which no request says anything about; it may lack
+    /// what [`TimeStampRequest::check`] asks of the certificate.
+    pub(crate) fn read_attribute(bytes: &[u8]) -> Result<Self, Error> {
+        let element = Element::from_ber(bytes).map_err(|e| malformed(&e))?;
+        Self::read(element).map(|(token, ..)| token)
     }
 
     /// The `ContentInfo` byte for byte as the TSA returned it.
@@ -287,7 +285,7 @@ fn check_signing_certificate(signer: &Signer, token: Element<'_>) -> Result<(), 
     let certificate = signer
         .certificate()
         .ok_or(TimeStampError::MissingCertificate)?;
-    let certificates = cms::read::ContentInfo::from_element(token)
+    let certificates = cms::read::ContentInfo::from_ber(token.raw())
         .and_then(|info| cms::read::SignedData::from_element(info.content))
         .map_err(|e| malformed(&e))?
         .certificates;

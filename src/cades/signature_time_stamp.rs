@@ -3,15 +3,11 @@
 use der::Encode;
 use rand_core::CryptoRng;
 
-use super::countersign::{ATTRIBUTES_DEPTH, COUNTERSIGNATURE_LEVELS};
 use super::rewrite::Rewrite;
 use super::{SignerPath, decode, raw_attribute};
-use crate::ber;
+use crate::cms::ID_SIGNATURE_TIME_STAMP;
 use crate::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use crate::{DigestAlgorithm, Error, ObjectIdentifier};
-
-pub(super) const ID_SIGNATURE_TIME_STAMP: ObjectIdentifier =
-    ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.14");
 
 /// The request to time-stamp the signature value of `signer`, a path in the signer tree
 /// [`decode`](super::decode()) returns for `signature`, under `policy` if given.
@@ -56,7 +52,6 @@ pub fn signature_time_stamp_request(
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
 /// - [`Error::SignerNotFound`] if the tree has no signer at that path.
 /// - [`TimeStampError::ImprintMismatch`] if the token covers another signature value.
-/// - [`Error::TimeStampTooDeep`] if rades could not decode the result.
 pub fn add_signature_time_stamp(
     signature: &[u8],
     signer: &SignerPath,
@@ -71,10 +66,6 @@ pub fn add_signature_time_stamp(
         return Err(TimeStampError::ImprintMismatch.into());
     }
     let attribute = raw_attribute(ID_SIGNATURE_TIME_STAMP, &token.to_der()?)?.to_der()?;
-    let levels = COUNTERSIGNATURE_LEVELS * signer.countersignatures.len();
-    if !ber::fits(&attribute, ATTRIBUTES_DEPTH + 1 + levels) {
-        return Err(Error::TimeStampTooDeep);
-    }
     rewrite.add_unsigned_attributes(&[(signer, attribute)])?;
     rewrite.finish()
 }
