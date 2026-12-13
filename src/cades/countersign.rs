@@ -79,7 +79,8 @@ impl SignerPath {
 /// - [`Error::SignerNotFound`] if the tree has no signer at a path.
 /// - [`Error::CountersignatureTooDeep`] if rades could not decode the result.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
-/// - Those of [`sign`](super::sign()) about the policy, the signer location and the roles.
+/// - Those of [`sign`](super::sign()) about the policy, the signer location and the signer
+///   attributes.
 pub fn countersign(
     signature: &[u8],
     targets: &[SignerPath],

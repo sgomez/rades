@@ -242,6 +242,9 @@ pub struct PendingSignature {
 ///   [`Error::PolicyNoticeTextLength`] if a notice of the policy is too long or empty.
 /// - [`Error::EmptySignerLocation`] if the signer location has no field, and
 ///   [`Error::PostalAddressLines`] if its postal address does not have one to six lines.
+/// - [`Error::UnsupportedSignerAttributes`] if the signer attributes, as decoded from a
+///   signature, hold certified attributes, signed assertions or claimed attributes other
+///   than roles in text.
 /// - [`Error::NoClaimedRoles`] if the signer attributes claim no role.
 /// - [`Error::EmptyText`] if a role or a text of the signer location is empty.
 /// - [`Error::ContentTimeStampMismatch`] if the content time stamp is not over the content.

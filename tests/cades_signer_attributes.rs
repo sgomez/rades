@@ -347,3 +347,135 @@ fn a_signature_with_both_matches_the_golden_vector() {
         &tampered,
     );
 }
+
+fn decoded_attributes(claimed: &[u8]) -> SignerAttributesV2 {
+    let value = tlv(0x30, &tlv(0xa0, &tlv(0x30, claimed)));
+    let signature = signed_with_value(SIGNER_ATTRIBUTES_V2, &value);
+    let decoded = cades::decode(&signature).unwrap();
+    decoded.signers()[0].signer_attributes().unwrap().clone()
+}
+
+fn role(value: &[u8]) -> Vec<u8> {
+    encoded_attribute(b"\x06\x03\x55\x04\x48", value)
+}
+
+fn role_syntax(authority: bool) -> Vec<u8> {
+    let name = tlv(0xa1, &tlv(0x86, b"urn:example:auditor"));
+    let authority = if authority {
+        tlv(0xa0, &tlv(0xa6, &tlv(0x86, b"urn:example:authority")))
+    } else {
+        Vec::new()
+    };
+    tlv(0x30, &[authority, name].concat())
+}
+
+#[test]
+fn a_role_that_is_not_text_comes_back_as_der() {
+    for authority in [false, true] {
+        let syntax = role_syntax(authority);
+        let claimed = [role(&tlv(0x0c, b"first")), role(&syntax)].concat();
+        let attributes = decoded_attributes(&claimed);
+        assert_eq!(attributes.roles(), ["first"]);
+        assert_eq!(attributes.unreadable_roles(), [syntax]);
+    }
+}
+
+#[test]
+fn a_malformed_role_comes_back_as_der_and_the_rest_is_read() {
+    let malformed = tlv(0x0c, b"\xff\xfe");
+    let attributes = decoded_attributes(&[role(&malformed), role(&tlv(0x0c, b"last"))].concat());
+    assert_eq!(attributes.roles(), ["last"]);
+    assert_eq!(attributes.unreadable_roles(), [malformed]);
+}
+
+#[test]
+fn several_unreadable_roles_keep_their_order() {
+    let (first, second) = (role_syntax(false), role_syntax(true));
+    let attributes = decoded_attributes(&[role(&first), role(&second)].concat());
+    assert_eq!(attributes.unreadable_roles(), [first, second]);
+}
+
+#[test]
+fn an_unreadable_role_in_ber_comes_back_in_der() {
+    let syntax = role_syntax(false);
+    let ber = [&[0x30, 0x80][..], &syntax[2..], &[0, 0]].concat();
+    let attributes = decoded_attributes(&role(&ber));
+    assert_eq!(attributes.unreadable_roles(), [syntax]);
+}
+
+#[test]
+fn readable_roles_report_no_unreadable_role() {
+    let attributes = decoded_attributes(&role(&tlv(0x0c, b"first")));
+    assert_eq!(attributes.unreadable_roles(), [] as [Vec<u8>; 0]);
+}
+
+fn with_attributes(claimed: &[u8], extra: &[u8]) -> SignerAttributesV2 {
+    let value = tlv(
+        0x30,
+        &[tlv(0xa0, &tlv(0x30, claimed)), extra.to_vec()].concat(),
+    );
+    let signature = signed_with_value(SIGNER_ATTRIBUTES_V2, &value);
+    let decoded = cades::decode(&signature).unwrap();
+    decoded.signers()[0].signer_attributes().unwrap().clone()
+}
+
+fn lossy_attributes() -> Vec<SignerAttributesV2> {
+    let readable = role(&tlv(0x0c, b"first"));
+    let certified = tlv(0xa1, &tlv(0x30, &tlv(0x04, b"abcdefg")));
+    let assertions = tlv(0xa2, &tlv(0x30, &tlv(0x04, b"wxyz")));
+    let unreadable = role(&role_syntax(false));
+    let other = encoded_attribute(b"\x06\x03\x2a\x03\x04", &tlv(0x0c, b"claim"));
+    vec![
+        with_attributes(&readable, &certified),
+        with_attributes(&[], &certified),
+        with_attributes(&readable, &assertions),
+        with_attributes(&[], &assertions),
+        with_attributes(&unreadable, &[]),
+        with_attributes(&[readable.clone(), unreadable].concat(), &[]),
+        with_attributes(&other, &[]),
+        with_attributes(&[readable, other].concat(), &[]),
+    ]
+}
+
+#[test]
+fn signing_with_attributes_it_cannot_create_is_refused() {
+    for attributes in lossy_attributes() {
+        let error = detached(&Options::default().signer_attributes(attributes)).unwrap_err();
+        assert_eq!(error, Error::UnsupportedSignerAttributes);
+        assert_eq!(
+            error.to_string(),
+            "signer attributes hold parts that cannot be created"
+        );
+    }
+}
+
+#[test]
+fn co_signing_and_countersigning_refuse_them_too() {
+    let signature = sign(Content::Attached(b"hello"), &golden_options());
+    let attributes = lossy_attributes().remove(0);
+    let options = Options::default().signer_attributes(attributes);
+    let certificate = common::certificate("signer-rsa");
+    let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
+    let co_sign = cades::co_sign(&signature, None, &certificate, RSA_SHA256, time, &options);
+    assert_eq!(co_sign.unwrap_err(), Error::UnsupportedSignerAttributes);
+    let counter = cades::countersign(
+        &signature,
+        &[cades::SignerPath::signer(0)],
+        &certificate,
+        RSA_SHA256,
+        time,
+        &options,
+    );
+    assert_eq!(counter.unwrap_err(), Error::UnsupportedSignerAttributes);
+}
+
+#[test]
+fn decoded_attributes_with_readable_roles_still_sign_to_the_same_bytes() {
+    let attributes = decoded_attributes(&role(&tlv(0x0c, b"supplier")));
+    let rebuilt = detached(&Options::default().signer_attributes(attributes)).unwrap();
+    let built = detached(
+        &Options::default().signer_attributes(SignerAttributesV2::claimed_roles(["supplier"])),
+    )
+    .unwrap();
+    assert_eq!(rebuilt.data_to_sign(), built.data_to_sign());
+}
