@@ -10,6 +10,7 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 
 import eu.europa.esig.dss.cades.CAdESSignatureParameters;
+import eu.europa.esig.dss.cades.signature.CAdESCounterSignatureParameters;
 import eu.europa.esig.dss.cades.signature.CAdESService;
 import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
@@ -51,6 +52,7 @@ import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1Primitive;
 import org.bouncycastle.asn1.ASN1Set;
 import org.bouncycastle.asn1.cms.Attribute;
+import org.bouncycastle.asn1.cms.CMSAttributes;
 import org.bouncycastle.asn1.cms.ContentInfo;
 import org.bouncycastle.asn1.cms.IssuerAndSerialNumber;
 import org.bouncycastle.asn1.cms.SignedData;
@@ -68,6 +70,9 @@ public class Compare {
     /** Field, of any signer, to the reason rades and DSS may differ in it. */
     private static final Map<String, String> EXPECTED = Map.of(
             "signedAttrs 1.2.840.113549.1.9.52", "rades adds cms-algorithm-protection (RFC 6211)");
+
+    /** The options of a case that countersigns the signer of its content; DSS cannot countersign a countersignature. */
+    private static final Consumer<CAdESSignatureParameters> COUNTERSIGN = p -> {};
 
     private record Case(String name, byte[] content, boolean detached, SignatureAlgorithm algorithm,
             Consumer<CAdESSignatureParameters> options, SignaturePolicyStore store) {
@@ -155,6 +160,7 @@ public class Compare {
                         SignatureAlgorithm.ECDSA_SHA256, none),
                 new Case("co-signed-detached", Files.readAllBytes(dir.resolve("detached.p7m")), true,
                         SignatureAlgorithm.ECDSA_SHA256, p -> p.setDetachedContents(List.of(new InMemoryDocument(hello)))),
+                new Case("counter-signed", inner, false, SignatureAlgorithm.ECDSA_SHA256, COUNTERSIGN),
                 new Case("signer-attributes", hello, false, rsa, p -> {
                     SignerLocation location = new SignerLocation();
                     location.setCountry("LU");
@@ -235,7 +241,9 @@ public class Compare {
                 new Pkcs12SignatureToken(store.toFile(), new PasswordProtection("rades".toCharArray()))) {
             DSSPrivateKeyEntry key = token.getKeys().get(0);
             CertificateToken intermediate = DSSUtils.loadCertificate(pki.resolve("intermediate.crt").toFile());
-            CAdESSignatureParameters parameters = new CAdESSignatureParameters();
+            CAdESSignatureParameters parameters = c.options() == COUNTERSIGN
+                    ? new CAdESCounterSignatureParameters()
+                    : new CAdESSignatureParameters();
             parameters.setSignatureLevel(SignatureLevel.CAdES_BASELINE_B);
             parameters.setSignaturePackaging(c.detached() ? SignaturePackaging.DETACHED : SignaturePackaging.ENVELOPING);
             parameters.setSigningCertificate(key.getCertificate());
@@ -246,6 +254,13 @@ public class Compare {
             c.options().accept(parameters);
             CAdESService service = new CAdESService(new CommonCertificateVerifier());
             DSSDocument document = new InMemoryDocument(c.content());
+            if (parameters instanceof CAdESCounterSignatureParameters counter) {
+                counter.setSignatureIdToCounterSign(
+                        SignedDocumentValidator.fromDocument(document).getSignatures().get(0).getId());
+                ToBeSigned data = service.getDataToBeCounterSigned(document, counter);
+                return DSSUtils.toByteArray(
+                        service.counterSignSignature(document, counter, token.sign(data, c.algorithm(), key)));
+            }
             ToBeSigned data = service.getDataToSign(document, parameters);
             DSSDocument signed = service.signDocument(document, parameters, token.sign(data, c.algorithm(), key));
             if (c.store() != null) {
@@ -283,14 +298,14 @@ public class Compare {
         members(fields, "crl", data.getCRLs());
         fields.put("signerInfos", String.valueOf(data.getSignerInfos().size()));
         for (ASN1Encodable element : data.getSignerInfos()) {
-            signer(fields, SignerInfo.getInstance(element));
+            signer(fields, SignerInfo.getInstance(element), "");
         }
         return fields;
     }
 
-    /** The fields of one signer, each ending in `@` and the serial number of its certificate. */
-    private static void signer(Map<String, String> fields, SignerInfo signer) throws Exception {
-        String of = " @" + IssuerAndSerialNumber.getInstance(signer.getSID().getId()).getSerialNumber();
+    /** The fields of one signer, each ending in `@` and the serial number of its certificate, then the signer it covers. */
+    private static void signer(Map<String, String> fields, SignerInfo signer, String covered) throws Exception {
+        String of = " @" + IssuerAndSerialNumber.getInstance(signer.getSID().getId()).getSerialNumber() + covered;
         fields.put("signer version" + of, signer.getVersion().toString());
         fields.put("signer sid" + of, hex(signer.getSID()));
         fields.put("signer digestAlgorithm" + of, hex(signer.getDigestAlgorithm()));
@@ -302,7 +317,19 @@ public class Compare {
                 throw new IllegalStateException("repeated attribute " + attribute.getAttrType());
             }
         }
-        put(fields, "unsignedAttrs" + of, signer.getUnauthenticatedAttributes());
+        if (signer.getUnauthenticatedAttributes() == null) {
+            return;
+        }
+        for (ASN1Encodable element : signer.getUnauthenticatedAttributes()) {
+            Attribute attribute = Attribute.getInstance(element);
+            if (attribute.getAttrType().equals(CMSAttributes.counterSignature)) {
+                for (ASN1Encodable value : attribute.getAttrValues()) {
+                    signer(fields, SignerInfo.getInstance(value), of);
+                }
+            } else {
+                fields.put("unsignedAttrs " + attribute.getAttrType().getId() + of, hex(attribute.getAttrValues()));
+            }
+        }
     }
 
     private static void members(Map<String, String> fields, String name, ASN1Set set) throws Exception {

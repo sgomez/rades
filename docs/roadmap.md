@@ -51,7 +51,7 @@ B-12 is done: `rades::time_stamp` builds the request and checks the response.
 
 O-02, O-07
 
-O-02 is done.
+Both are done.
 
 ### M5. ASiC with CAdES
 

@@ -1,11 +1,13 @@
 //! CAdES baseline signatures (EN 319 122-1) over CMS `SignedData` (RFC 5652).
 
 mod co_sign;
+mod countersign;
 mod decode;
 mod policy_store;
 mod rewrite;
 
 pub use co_sign::co_sign;
+pub use countersign::{SignerPath, countersign};
 pub use decode::{
     AlgorithmIdentifier, Attribute, CertId, DecodedSignature, IssuerAndSerial, Signer,
     SignerIdentifier, SigningCertificate, decode,
@@ -193,12 +195,37 @@ enum ValueShape {
     Ecdsa { order_len: usize },
 }
 
-/// Phase 1 done: the data to sign, waiting for its signature value.
+impl ValueShape {
+    fn check(self, value: &SignatureValue) -> Result<(), Error> {
+        let actual = value.as_bytes().len();
+        match self {
+            Self::Rsa { modulus_len } if actual != modulus_len => {
+                Err(Error::SignatureValueLength {
+                    expected: modulus_len,
+                    actual,
+                })
+            }
+            Self::Rsa { .. } => Ok(()),
+            Self::Ecdsa { order_len } => ecdsa::check(value.as_bytes(), order_len),
+        }
+    }
+}
+
+/// A `SignerInfo` without its signature value.
+#[derive(Debug)]
+struct PendingSigner {
+    signed_attrs: SetOfVec<DerAttribute>,
+    /// The signer it countersigns, `None` if it signs the content.
+    countersigned: Option<SignerPath>,
+}
+
+/// Phase 1 done: the data to sign, waiting for its signature values.
 #[derive(Debug)]
 pub struct PendingSignature {
     data_to_sign: Vec<DataToSign>,
-    signed_attrs: SetOfVec<DerAttribute>,
+    signers: Vec<PendingSigner>,
     certificate: Certificate,
+    algorithm: SignatureAlgorithm,
     value_shape: ValueShape,
     signed_data: Rewrite,
 }
@@ -258,7 +285,7 @@ fn new_signed_data(content: Content<'_>) -> Result<Rewrite, Error> {
 
 /// Phase 1 of a signer added to `signed_data`; `options` is `None` for bare CMS.
 fn build(
-    mut signed_data: Rewrite,
+    signed_data: Rewrite,
     content: Content<'_>,
     certificate: &Certificate,
     algorithm: SignatureAlgorithm,
@@ -266,46 +293,110 @@ fn build(
     certificates: &Certificates,
     options: Option<&Options>,
 ) -> Result<PendingSignature, Error> {
-    let value_shape = match (algorithm, certificate.public_key()?) {
+    value_shape(certificate, algorithm)?;
+    let signed_attrs = signed_attributes(
+        content_digest(content, algorithm.digest_algorithm())?,
+        Some(signed_data.content_type()),
+        certificate,
+        algorithm,
+        signing_time,
+        options,
+    )?;
+    let signer = PendingSigner {
+        signed_attrs,
+        countersigned: None,
+    };
+    pending(
+        signed_data,
+        vec![signer],
+        certificate,
+        algorithm,
+        certificates,
+    )
+}
+
+/// The signers waiting for their signature values, with what they add to `signed_data`.
+fn pending(
+    mut signed_data: Rewrite,
+    signers: Vec<PendingSigner>,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    certificates: &Certificates,
+) -> Result<PendingSignature, Error> {
+    let value_shape = value_shape(certificate, algorithm)?;
+    let data_to_sign = signers
+        .iter()
+        .map(|signer| Ok(DataToSign::new(signer.signed_attrs.to_der()?, algorithm)))
+        .collect::<Result<_, Error>>()?;
+    signed_data.add_digest_algorithm(algorithm.digest_algorithm())?;
+    for certificate in embedded_certificates(certificate, certificates) {
+        signed_data.add_certificate(certificate.inner().to_der()?);
+    }
+    Ok(PendingSignature {
+        data_to_sign,
+        signers,
+        certificate: certificate.clone(),
+        algorithm,
+        value_shape,
+        signed_data,
+    })
+}
+
+fn value_shape(
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+) -> Result<ValueShape, Error> {
+    match (algorithm, certificate.public_key()?) {
         (
             SignatureAlgorithm::RsaPkcs1v15(_) | SignatureAlgorithm::RsaPss(_),
             PublicKey::Rsa { modulus_len },
-        ) => ValueShape::Rsa { modulus_len },
-        (SignatureAlgorithm::Ecdsa(_), PublicKey::Ec { curve }) => ValueShape::Ecdsa {
+        ) => Ok(ValueShape::Rsa { modulus_len }),
+        (SignatureAlgorithm::Ecdsa(_), PublicKey::Ec { curve }) => Ok(ValueShape::Ecdsa {
             order_len: curve.order_len(),
-        },
+        }),
         (SignatureAlgorithm::Ecdsa(_), PublicKey::UnsupportedCurve(curve)) => {
-            return Err(Error::UnsupportedCurve { curve });
+            Err(Error::UnsupportedCurve { curve })
         }
-        (_, key) => {
-            return Err(Error::AlgorithmMismatch {
-                algorithm,
-                key: key.name(),
-            });
-        }
-    };
-    let digest_algorithm = algorithm.digest_algorithm();
-    let content_digest = match content {
-        Content::Detached(bytes) | Content::Attached(bytes) => digest_algorithm.digest(bytes),
+        (_, key) => Err(Error::AlgorithmMismatch {
+            algorithm,
+            key: key.name(),
+        }),
+    }
+}
+
+fn content_digest(content: Content<'_>, expected: DigestAlgorithm) -> Result<Vec<u8>, Error> {
+    match content {
+        Content::Detached(bytes) | Content::Attached(bytes) => Ok(expected.digest(bytes)),
         Content::Digest {
             algorithm: given,
             digest,
         } => {
-            if given != digest_algorithm {
-                return Err(Error::DigestAlgorithmMismatch {
-                    given,
-                    expected: digest_algorithm,
-                });
+            if given != expected {
+                return Err(Error::DigestAlgorithmMismatch { given, expected });
             }
             given.check_length(digest)?;
-            digest.to_vec()
+            Ok(digest.to_vec())
         }
-    };
+    }
+}
+
+/// The signed attributes; a countersignature has no `content_type` (RFC 5652, section 11.4).
+fn signed_attributes(
+    message_digest: Vec<u8>,
+    content_type: Option<ObjectIdentifier>,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: Option<&Options>,
+) -> Result<SetOfVec<DerAttribute>, Error> {
+    let digest_algorithm = algorithm.digest_algorithm();
     let mut attributes = vec![
-        attribute(ID_CONTENT_TYPE, &signed_data.content_type())?,
-        attribute(ID_MESSAGE_DIGEST, &OctetString::new(content_digest)?)?,
+        attribute(ID_MESSAGE_DIGEST, &OctetString::new(message_digest)?)?,
         attribute(ID_SIGNING_TIME, &signing_time.to_time())?,
     ];
+    if let Some(content_type) = content_type {
+        attributes.push(attribute(ID_CONTENT_TYPE, &content_type)?);
+    }
     if let Some(options) = options {
         if let Some(token) = &options.content_time_stamp {
             check_content_time_stamp(token, content)?;
@@ -323,18 +414,7 @@ fn build(
         )?);
         attributes.extend(optional_attributes(options)?);
     }
-    let signed_attrs = SetOfVec::try_from(attributes)?;
-    signed_data.add_digest_algorithm(digest_algorithm)?;
-    for certificate in embedded_certificates(certificate, certificates) {
-        signed_data.add_certificate(certificate.inner().to_der()?);
-    }
-    Ok(PendingSignature {
-        data_to_sign: vec![DataToSign::new(signed_attrs.to_der()?, algorithm)],
-        signed_attrs,
-        certificate: certificate.clone(),
-        value_shape,
-        signed_data,
-    })
+    Ok(SetOfVec::try_from(attributes)?)
 }
 
 fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
@@ -485,37 +565,35 @@ impl PendingSignature {
     /// [`Error::SignatureValueCount`] or [`Error::SignatureValueLength`] if a value has the
     /// wrong shape.
     pub fn complete(mut self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
-        let [value] = values else {
+        if values.len() != self.signers.len() {
             return Err(Error::SignatureValueCount {
-                expected: self.data_to_sign.len(),
+                expected: self.signers.len(),
                 actual: values.len(),
             });
-        };
-        match self.value_shape {
-            ValueShape::Rsa { modulus_len } if value.as_bytes().len() != modulus_len => {
-                return Err(Error::SignatureValueLength {
-                    expected: modulus_len,
-                    actual: value.as_bytes().len(),
-                });
-            }
-            ValueShape::Rsa { .. } => {}
-            ValueShape::Ecdsa { order_len } => ecdsa::check(value.as_bytes(), order_len)?,
         }
-        let algorithm = self.data_to_sign[0].algorithm();
-        let digest_algorithm = algorithm.digest_algorithm();
+        for value in values {
+            self.value_shape.check(value)?;
+        }
         let tbs = self.certificate.inner().tbs_certificate();
-        let signer_info = SignerInfo {
-            version: 1,
-            sid: IssuerAndSerialNumber {
-                issuer: tbs.issuer().clone(),
-                serial_number: tbs.serial_number().clone(),
-            },
-            digest_algorithm: digest_algorithm.identifier(),
-            signed_attrs: self.signed_attrs,
-            signature_algorithm: algorithm.identifier()?,
-            signature: OctetString::new(value.as_bytes())?,
-        };
-        self.signed_data.add_signer_info(&signer_info)?;
+        let mut countersignatures = Vec::new();
+        for (signer, value) in self.signers.into_iter().zip(values) {
+            let signer_info = SignerInfo {
+                version: 1,
+                sid: IssuerAndSerialNumber {
+                    issuer: tbs.issuer().clone(),
+                    serial_number: tbs.serial_number().clone(),
+                },
+                digest_algorithm: self.algorithm.digest_algorithm().identifier(),
+                signed_attrs: signer.signed_attrs,
+                signature_algorithm: self.algorithm.identifier()?,
+                signature: OctetString::new(value.as_bytes())?,
+            };
+            match signer.countersigned {
+                None => self.signed_data.add_signer_info(&signer_info)?,
+                Some(path) => countersignatures.push((path, signer_info)),
+            }
+        }
+        self.signed_data.add_countersignatures(&countersignatures)?;
         self.signed_data.finish()
     }
 }

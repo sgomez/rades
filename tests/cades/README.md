@@ -15,4 +15,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `*-content-time-stamp*` carry a `content-time-stamp` with the token of `../tsa/content.tsr`. The `-other` one carries the token of `../tsa/other.tsr`, a time stamp of other content, which rades refuses to make: the tests swap it in before signing. DSS finds its imprint broken.
 
+`*-countersign*` are countersignatures: of one signer, of a countersignature (`-nested`) and of several signers at once; the `autofirma-*` and `openssl-ber-*` ones countersign every signer of the file. A `-tampered` copy changes one countersignature.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

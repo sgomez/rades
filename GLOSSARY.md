@@ -27,3 +27,7 @@ _Avoid_: multi-signature
 **Countersignature**:
 A signature over an existing signature value, not over the content.
 _Avoid_: counter-sign
+
+**Signer tree**:
+The signers of a signature, each with the countersignatures over its signature value, which may have their own.
+_Avoid_: signature hierarchy
