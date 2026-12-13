@@ -24,3 +24,11 @@ The next ones start with other structures than a cross-reference table:
 Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the trailer or the cross-reference stream (`section`) of the new revision.
 
 `bb-options-*` set the texts of the signature dictionary (`texts`, with `-utf16` for text outside `PDFDocEncoding`) or one attribute of the CMS (`roles`, `commitment`, `policy`); `all` combines them without a reason, which cannot go with a policy or a commitment type.
+
+`multi-two` and `multi-three` are signed in turn by an ECDSA and an RSA signer, each in a revision of its own. `multi-three-tampered-content` changes the page that every signature covers; `-tampered-second-field` the name of the second field, which the second and the third cover and the first does not.
+
+`foreign-*` have a field `Foreign`, laid out by hand, with a signature that rades did not make, and a rades signature after it: `adbe-pkcs7-detached` and `adbe-pkcs7-sha1` (its CMS is a CAdES one, so DSS fails it), `unknown` (a `/SubFilter` rades does not read) and `undecodable` (bytes that are no CMS). They are tampered in the page.
+
+`autofirma-*-then-rades` are the PDFs of `../autofirma` with a rades signature after AutoFirma's. AutoFirma verifies them in `just oracles`, which skips the files its PDF verifier cannot judge, each with its reason in the manifest.
+
+`autofirma-rsa-then-rades-tampered-content` changes the page that rades' revision rewrites, so only its signature fails.

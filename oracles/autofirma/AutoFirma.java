@@ -56,9 +56,16 @@ public class AutoFirma {
                     continue;
                 }
                 byte[] bytes = Files.readAllBytes(signature);
-                SignValidity validity = entry.length == 4
-                        ? ValidateBinarySignature.validate(bytes, Files.readAllBytes(dir.resolve(entry[3].replaceFirst("^digest:[^:]*:", ""))))
-                        : SignValiderFactory.getSignValider(bytes).validate(bytes);
+                SignValidity validity;
+                try {
+                    validity = entry.length == 4
+                            ? ValidateBinarySignature.validate(bytes, Files.readAllBytes(dir.resolve(entry[3].replaceFirst("^digest:[^:]*:", ""))))
+                            : SignValiderFactory.getSignValider(bytes).validate(bytes);
+                } catch (Exception e) {
+                    System.out.println("MISMATCH " + signature + ": AutoFirma fails with " + e);
+                    mismatches.add(signature.toString());
+                    continue;
+                }
                 checked++;
                 if (validity.getValidity() == expected) {
                     System.out.println("ok       " + signature + ": " + validity.getValidity());

@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
@@ -94,7 +95,7 @@ public class Dss {
                 Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
                 String expected = counts == null
-                        ? outcome(Stream.of(entry[2].split(",")).map(level -> entry[1] + " " + level))
+                        ? outcome(paired(entry[1].split(","), entry[2].split(",")))
                         : outcome(Stream.concat(
                                 Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
                                 Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()));
@@ -216,6 +217,12 @@ public class Dss {
                 .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)
                 .allMatch(t -> reports.getSimpleReport().getIndication(t.getId()) == Indication.PASSED);
         return (level == SignatureLevel.CAdES_BASELINE_T && !stamped ? SignatureLevel.CAdES_BASELINE_B : level).toString();
+    }
+
+    /** One verdict for each level; a single indication goes with all of them, or each level has its own. */
+    private static Stream<String> paired(String[] indications, String[] levels) {
+        return IntStream.range(0, levels.length)
+                .mapToObj(i -> indications[indications.length == 1 ? 0 : i] + " " + levels[i]);
     }
 
     /** The verdicts of every signature of a file, in an order of their own since its signers have none. */

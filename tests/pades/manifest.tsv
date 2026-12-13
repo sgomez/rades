@@ -48,3 +48,41 @@ bb-object-stream-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 bb-xref-stream-tampered-section.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 field-after-lock.pdf	TOTAL_PASSED	PAdES-BES
 #dss-warnings field-after-lock.pdf DocMDP,FieldMDP,SigFieldLock Author
+multi-two.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+multi-three.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+multi-three-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+multi-three-tampered-second-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+foreign-adbe-pkcs7-detached.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PKCS7-B
+foreign-adbe-pkcs7-sha1.pdf	TOTAL_FAILED,TOTAL_PASSED	PDF-NOT-ETSI,PAdES-BASELINE-B
+foreign-unknown.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+foreign-undecodable.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+foreign-adbe-pkcs7-detached-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B,PKCS7-B
+foreign-unknown-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures multi-two.pdf 2 0
+#dss-signatures multi-three.pdf 3 0
+#dss-signatures multi-three-tampered-content.pdf 0 3
+#dss-signatures multi-three-tampered-second-field.pdf 1 2
+#dss-warnings foreign-adbe-pkcs7-detached-tampered-content.pdf PdfVisualDifference,UndefinedChanges Foreign
+autofirma-rsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+autofirma-rsa-ecdsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-signatures autofirma-rsa-then-rades.pdf 2 0
+#dss-signatures autofirma-rsa-ecdsa-then-rades.pdf 3 0
+#autofirma-skip bb-ecdsa-p256-sha3-256.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-ecdsa-p384-sha3-384.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-ecdsa-p521-sha3-512.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsa-sha3-256.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsa-sha3-384.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsa-sha3-512.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsapss-sha3-256.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsapss-sha3-384.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsapss-sha3-512.pdf it has no SHA-3 digest for PDF signatures
+#autofirma-skip bb-rsapss-sha256.pdf its PDF verifier has no RSASSA-PSS
+#autofirma-skip bb-rsapss-sha384.pdf its PDF verifier has no RSASSA-PSS
+#autofirma-skip bb-rsapss-sha512.pdf its PDF verifier has no RSASSA-PSS
+#autofirma-skip bb-hybrid.pdf its reader finds no signature in a hybrid file
+#autofirma-skip foreign-unknown.pdf it cannot decode the earlier signature, which the file is made to hold
+#autofirma-skip foreign-undecodable.pdf it cannot decode the earlier signature, which the file is made to hold
+#autofirma-skip foreign-unknown-tampered-content.pdf it cannot decode the earlier signature, which the file is made to hold
+autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures autofirma-rsa-then-rades-tampered-content.pdf 1 1
+#dss-warnings autofirma-rsa-then-rades-tampered-content.pdf PdfVisualDifference,UndefinedChanges Signature1
