@@ -109,12 +109,12 @@ impl SignerLocation {
         if self.country.is_none() && self.locality.is_none() && self.postal_address.is_none() {
             return Err(Error::EmptySignerLocation);
         }
-        if let Some(lines) = &self.postal_address
-            && !POSTAL_ADDRESS_LINES.contains(&lines.len())
-        {
-            return Err(Error::PostalAddressLines {
-                actual: lines.len(),
-            });
+        if let Some(lines) = &self.postal_address {
+            if !POSTAL_ADDRESS_LINES.contains(&lines.len()) {
+                return Err(Error::PostalAddressLines {
+                    actual: lines.len(),
+                });
+            }
         }
         let utf8 = |text: &String| DirectoryString::Utf8(text.clone());
         Ok(SignerLocationAsn {
