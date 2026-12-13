@@ -88,7 +88,7 @@ pub(crate) struct Reader<'p> {
     streams: RefCell<BTreeMap<u32, Rc<ObjectStream>>>,
 }
 
-impl Reader<'_> {
+impl<'p> Reader<'p> {
     /// The object `id` names; null if there is none.
     fn resolve(&self, id: Id) -> Result<Object, PdfError> {
         match self.pdf.entries.get(&id.0) {
@@ -121,10 +121,10 @@ impl Reader<'_> {
         let Some(&Entry::At { offset, generation }) = self.pdf.entries.get(&number) else {
             return Err(PdfError::MisplacedObject { object: number });
         };
-        let mut parser = Parser::new(self.pdf.bytes, offset);
-        let encoded = self.encoded(&mut parser, (number, generation));
-        self.budget.spend(parser.scanned(offset))?;
-        let (dict, data) = encoded?;
+        let (dict, data) = self.stream_at(offset, (number, generation))?;
+        if dict.get("Type")? != Some(&Object::Name(b"ObjStm".to_vec())) {
+            return Err(PdfError::InvalidEntry("object stream"));
+        }
         let int = |entry| match self.outside(&dict, entry)? {
             None => Err(PdfError::MissingEntry(entry)),
             Some(Object::Int(value)) => {
@@ -133,28 +133,56 @@ impl Reader<'_> {
             Some(_) => Err(PdfError::InvalidEntry(entry)),
         };
         let (count, first) = (int("/N")?, int("/First")?);
-        stream::check_filters(&dict)?;
-        let data = match &self.pdf.crypt {
-            Some(crypt) => crypt.decrypt_stream(data, (number, generation))?,
-            None => Cow::Borrowed(data),
-        };
-        let plain = stream::decode(&dict, &data, &self.budget)?;
+        let plain = self.decoded(&dict, data, (number, generation))?;
         let stream = Rc::new(ObjectStream::new(number, plain, count, first)?);
         self.streams.borrow_mut().insert(number, Rc::clone(&stream));
         Ok(stream)
     }
 
-    /// The dictionary and the data of the object stream `id`, at the start of `parser`.
-    fn encoded<'b>(&self, parser: &mut Parser<'b>, id: Id) -> Result<(Dict, &'b [u8]), PdfError> {
+    /// The dictionary and the data of the stream `id`, which is at `offset`, as they are written.
+    fn stream_at(&self, offset: usize, id: Id) -> Result<(Dict, &'p [u8]), PdfError> {
+        let mut parser = Parser::new(self.pdf.bytes, offset);
+        let read = self.stream_in(&mut parser, id);
+        self.budget.spend(parser.scanned(offset))?;
+        read
+    }
+
+    fn stream_in(&self, parser: &mut Parser<'p>, id: Id) -> Result<(Dict, &'p [u8]), PdfError> {
         header(parser, id)?;
         let Object::Dict(dict) = parser.object()? else {
             return Err(PdfError::InvalidEntry("object stream"));
         };
-        if dict.get("Type")? != Some(&Object::Name(b"ObjStm".to_vec())) {
-            return Err(PdfError::InvalidEntry("object stream"));
-        }
         let data = stream::read(parser, self.outside(&dict, "/Length")?.as_ref())?;
         Ok((dict, data))
+    }
+
+    /// The data of a stream, decrypted and with its filters undone.
+    fn decoded(&self, dict: &Dict, data: &[u8], id: Id) -> Result<Vec<u8>, PdfError> {
+        stream::check_filters(dict)?;
+        let data = match &self.pdf.crypt {
+            Some(crypt) => crypt.decrypt_stream(data, id)?,
+            None => Cow::Borrowed(data),
+        };
+        stream::decode(dict, &data, &self.budget)
+    }
+
+    /// The data of the stream that `object` is or refers to, with its filters undone.
+    pub(crate) fn stream_data(
+        &self,
+        object: &Object,
+        entry: &'static str,
+    ) -> Result<Vec<u8>, PdfError> {
+        let (id, found) = self.locate(object)?;
+        let (Some(id), Object::Dict(_)) = (id, &*found) else {
+            return Err(PdfError::InvalidEntry(entry));
+        };
+        match self.pdf.entries.get(&id.0) {
+            Some(&Entry::At { offset, generation }) => {
+                let (dict, data) = self.stream_at(offset, (id.0, generation))?;
+                self.decoded(&dict, data, (id.0, generation))
+            }
+            _ => Err(PdfError::InvalidEntry(entry)),
+        }
     }
 
     /// The value of an entry of an object stream or of the encryption. A referenced one may not be
