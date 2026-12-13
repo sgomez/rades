@@ -3,8 +3,21 @@
 use super::fields::SignatureField;
 use super::lock::Lock;
 use super::seed::{self, Signature};
+use super::stamp::Stamp;
 use super::{Document, new_field};
-use crate::pdf::{Id, Object, PdfError, Update};
+use crate::pdf::{self, Dict, Id, Object, PdfError, Reader, Update};
+
+/// Makes `appearance` the normal appearance of the widget, which keeps its other appearances.
+fn set_appearance(reader: &Reader<'_>, widget: &mut Dict, appearance: Id) -> Result<(), PdfError> {
+    let mut states = match reader.lookup(widget, "AP")?.as_deref() {
+        None | Some(Object::Null) => Dict::default(),
+        Some(Object::Dict(states)) => states.clone(),
+        Some(_) => return Err(PdfError::InvalidEntry("/AP")),
+    };
+    states.set("N", Object::Ref(appearance));
+    widget.set("AP", Object::Dict(states));
+    Ok(())
+}
 
 impl Document<'_> {
     /// Puts `signature` in the empty field named `name`, which keeps all it had, and
@@ -15,6 +28,7 @@ impl Document<'_> {
         name: &str,
         signature: Id,
         seed: &Signature<'_>,
+        stamp: Option<&Stamp>,
     ) -> Result<Option<Lock>, PdfError> {
         let field = self.empty_field(name)?;
         self.check_locks(name)?;
@@ -27,6 +41,20 @@ impl Document<'_> {
         let reader = self.pdf.reader();
         seed::check(&reader, &dict, seed)?;
         let lock = Lock::of_field(&reader, &dict)?;
+        if let Some(stamp) = stamp {
+            let pages = pdf::pages(&reader, &self.pdf.catalog)?;
+            let appearance = stamp.draw_in(update, &pages, field)?;
+            let widget = field.widget()?;
+            if widget == id {
+                set_appearance(&reader, &mut dict, appearance)?;
+            } else {
+                let Object::Dict(mut kid) = update.locate(&Object::Ref(widget))?.1 else {
+                    return Err(PdfError::InvalidEntry("a widget"));
+                };
+                set_appearance(&reader, &mut kid, appearance)?;
+                update.put(widget, Object::Dict(kid));
+            }
+        }
         dict.set("V", Object::Ref(signature));
         update.put(id, Object::Dict(dict));
         new_field::mark_signed(update, None)?;

@@ -93,7 +93,7 @@ impl Document<'_> {
     ///   meet or rades does not know, and with other errors if the form or the pages of the PDF
     ///   are damaged.
     /// - [`Error::Pdf`] with [`PdfError::NoStampPlace`], [`PdfError::PageNotFound`],
-    ///   [`PdfError::EmptyStampBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`] or
+    ///   [`PdfError::EmptyStampBox`], [`PdfError::FieldWithoutBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`] or
     ///   [`PdfError::UnsupportedStamp`] if the stamp cannot be drawn.
     pub fn sign(
         &self,
@@ -139,16 +139,13 @@ impl Document<'_> {
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
         let lock = match &options.field {
-            FieldChoice::Existing(_) if options.stamp.is_some() => {
-                return Err(PdfError::UnsupportedStamp("in an existing field"));
-            }
             FieldChoice::Existing(name) => {
                 let seed = Signature {
                     digest,
                     reason: options.reason.as_deref(),
                     certification: options.certification,
                 };
-                self.sign_existing(&mut update, name, signature, &seed)?
+                self.sign_existing(&mut update, name, signature, &seed, options.stamp.as_ref())?
             }
             choice => {
                 let given = match choice {

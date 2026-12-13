@@ -42,6 +42,14 @@ impl SignatureField {
         self.position.as_ref().map(Option::as_ref)
     }
 
+    /// The object of the widget, which is the field itself if it is merged with it.
+    pub(super) fn widget(&self) -> Result<Id, PdfError> {
+        let widget = self.widget.as_ref().map_err(Clone::clone)?;
+        widget
+            .id()
+            .ok_or_else(|| PdfError::DirectField(self.name.clone()))
+    }
+
     pub(super) fn object(&self) -> Option<Id> {
         self.object
     }

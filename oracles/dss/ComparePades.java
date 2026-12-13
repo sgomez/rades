@@ -207,7 +207,12 @@ public class ComparePades {
                 rsa("bb-stamp-0", p -> stamp(p, 20, 190, 160, 80)),
                 rsa("bb-stamp-90", p -> stamp(p, 30, 20, 80, 160)),
                 rsa("bb-stamp-180", p -> stamp(p, 20, 30, 160, 80)),
-                rsa("bb-stamp-270", p -> stamp(p, 190, 20, 80, 160))));
+                rsa("bb-stamp-270", p -> stamp(p, 190, 20, 80, 160)),
+                existingStamp("bb-stamp-field-0"),
+                existingStamp("bb-stamp-field-90"),
+                existingStamp("bb-stamp-field-180"),
+                existingStamp("bb-stamp-field-270"),
+                existingStamp("bb-stamp-field-kid")));
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -225,6 +230,15 @@ public class ComparePades {
 
     private static Case existing(String name, String field) {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {}, null, field);
+    }
+
+    /** The field `Approval` takes the text of `tests/pades_stamp.rs` in the box it already has. */
+    private static Case existingStamp(String name) {
+        return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {
+            SignatureImageTextParameters text = new SignatureImageTextParameters();
+            text.setText("Ana");
+            p.getImageParameters().setTextParameters(text);
+        }, null, "Approval");
     }
 
     private static void stamp(PAdESSignatureParameters parameters, float x, float y, float width, float height) {
