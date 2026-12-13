@@ -78,7 +78,7 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
     let mut files = BTreeSet::new();
     pdfs(Path::new(&input), &mut files);
 
-    let signer = common::certificate("signer-rsa");
+    let certificate = common::certificate("signer-rsa");
     let options = Options::default().chain(vec![common::certificate("intermediate")]);
     let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
     let mut seen = BTreeSet::new();
@@ -102,7 +102,7 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
             }
         };
         count("opened".into());
-        let pending = match document.sign(&signer, RSA_SHA256, time, &options) {
+        let pending = match document.sign(&certificate, RSA_SHA256, time, &options) {
             Ok(pending) => pending,
             Err(error) => {
                 println!("not signed {id}: {error}");
