@@ -387,7 +387,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] F-01 CAdES-B-B (attached) — EN 319 122-1 §6.3
 - [x] F-02 CAdES-B-B (detached) — EN 319 122-1 §4.5, §6.3
 - [x] F-03 CAdES-B-B over a precomputed digest — EN 319 122-1 §5.1.2
-- [ ] F-04 CAdES-B-T (signs; the conformance checker is missing) — EN 319 122-1 §6.3
+- [x] F-04 CAdES-B-T — EN 319 122-1 §6.3
 - [ ] F-05 CAdES-B-LT — EN 319 122-1 §6.3
 - [ ] F-06 CAdES-B-LTA (`archive-time-stamp-v3` + `ats-hash-index-v3`) — EN 319 122-1 §5.5, §6.3
 - [ ] F-07 CAdES-E-BES / E-EPES / E-T / E-A — EN 319 122-2 §4.3
@@ -461,7 +461,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] O-08 XAdES enveloped countersignature (`CounterSignature`) — EN 319 132-1 §5.2.7.2
 - [ ] O-09 XAdES detached countersignature (`ds:Reference/@Type`) — EN 319 132-1 §5.2.7.1
 - [ ] O-10 JAdES `cSig` — TS 119 182-1 §5.3.2
-- [ ] O-11 Augment B-B→B-T (all formats; CAdES done) — EN 319 102-1 §4.3.3
+- [ ] O-11 Augment B-B→B-T (all formats; done only for CAdES) — EN 319 102-1 §4.3.3
 - [ ] O-12 Augment →B-LT (all formats) — EN 319 102-1 §4.3.4
 - [ ] O-13 Augment →B-LTA (all formats) — EN 319 102-1 §4.3.5
 - [ ] O-14 Archive time stamp renewal (repeatable) — EN 319 122-1 (s); 132-1 (aa); 182-1 (m); 142-1 §5.4.1
@@ -482,15 +482,15 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] B-02 ESS signing-certificate v1/v2 — RFC 5035; EN 319 122-1 §5.2.2
 - [x] B-03 CMS algorithm protection — RFC 6211
 - [x] B-04 content-hints, mime-type, content-reference, content-identifier — EN 319 122-1 §5.2.4, §5.2.11–12
-- [ ] B-05 signer-location / SignatureProductionPlaceV2 / sigPl — 122-1 §5.2.5; 132-1 §5.2.5; 182-1 §5.2.4
-- [ ] B-06 Signer attributes: claimed, certified (attribute certs), signed assertions (incl. SAML) — 122-1 §5.2.6; 132-1 §5.2.6; 182-1 §5.2.5
-- [ ] B-07 Commitment types (6 ETSI OIDs and URIs, plus qualifiers) — TS 119 172-1 Annex B
+- [ ] B-05 signer-location / SignatureProductionPlaceV2 / sigPl (done only for CAdES) — 122-1 §5.2.5; 132-1 §5.2.5; 182-1 §5.2.4
+- [ ] B-06 Signer attributes: claimed, certified (attribute certs), signed assertions (incl. SAML) (CAdES: claimed only, the rest is excluded and read as raw bytes) — 122-1 §5.2.6; 132-1 §5.2.6; 182-1 §5.2.5
+- [ ] B-07 Commitment types (6 ETSI OIDs and URIs, plus qualifiers) (done only for CAdES) — TS 119 172-1 Annex B
 - [x] B-08 Signature policy identifier, hash and qualifiers (SPURI, user notice, doc spec); the implied policy is read, never created — 122-1 §5.2.9; 132-1 §5.2.9; 182-1 §5.2.7
-- [x] B-09 Signature policy store — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
+- [x] B-09 Signature policy store (done only for CAdES) — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
-- [ ] B-11 Content / data-object time stamps — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
+- [ ] B-11 Content / data-object time stamps (done only for CAdES) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
-- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) — EN 319 422 §5, §9; EN 319 102-1 §5.4
+- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading is done; validating is not) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
 - [ ] B-15 CRL fetch and parse — RFC 5280 §5
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
@@ -571,9 +571,9 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 ### Conformance and oracles
 
-- [ ] C-01 CAdES baseline interop cases `CAdES/BB…Aug` — TS 119 124-2 (B-B in M1; the rest per level, `docs/cades-bb-matrix.md`)
+- [ ] C-01 CAdES baseline interop cases `CAdES/BB…Aug` — TS 119 124-2 (B-B and B-T done, `docs/cades-bb-matrix.md`; the rest per level)
 - [ ] C-02 CAdES extended interop cases — TS 119 124-3
-- [ ] C-03 CAdES baseline conformance assertions — TS 119 124-4 (B-B in M1; the rest per level, `docs/cades-bb-matrix.md`)
+- [ ] C-03 CAdES baseline conformance assertions — TS 119 124-4 (B-B and B-T done, `docs/cades-bb-matrix.md`; the rest per level)
 - [ ] C-04 CAdES extended conformance assertions — TS 119 124-5
 - [ ] C-05 XAdES interop (baseline, extended) — TS 119 134-2, -3
 - [ ] C-06 XAdES conformance (baseline, extended) — TS 119 134-4, -5 (V2.1.1)
