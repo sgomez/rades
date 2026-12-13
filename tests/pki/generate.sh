@@ -90,8 +90,18 @@ done
   -in content.txt -signer signer-rsa.crt -inkey signer-rsa.key \
   -certfile "$work/chain.pem" -out cades-bb.p7m
 
-openssl cms -verify -binary -inform DER -in cades-bb.p7m -CAfile root.crt -out /dev/null 2>/dev/null ||
-  { echo "the CAdES B-B fixture does not verify" >&2; exit 1; }
+# Streaming writes indefinite lengths and one chunk every 4096 bytes; the content is `content.txt` 500 times.
+if [[ ! -e cades-bb-ber.p7m ]]; then
+  for _ in {1..500}; do cat content.txt; done >"$work/long.txt"
+  openssl cms -sign -binary -cades -md sha256 -nodetach -stream -outform DER \
+    -in "$work/long.txt" -signer signer-rsa.crt -inkey signer-rsa.key \
+    -certfile "$work/chain.pem" -out cades-bb-ber.p7m
+fi
+
+for fixture in cades-bb.p7m cades-bb-ber.p7m; do
+  openssl cms -verify -binary -inform DER -in "$fixture" -CAfile root.crt -out /dev/null 2>/dev/null ||
+    { echo "$fixture does not verify" >&2; exit 1; }
+done
 
 if [[ ! -e cades-bb-tampered.p7m ]]; then
   offset=$(LC_ALL=C grep -obUa 'rades test content' cades-bb.p7m | cut -d: -f1 | head -n1)
