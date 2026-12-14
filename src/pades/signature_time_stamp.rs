@@ -48,7 +48,8 @@ impl Document<'_> {
     ///
     /// The token goes in the space the signature reserved, so there is no new revision and no other
     /// byte changes. [`Options::time_stamp_allowance`](super::Options::time_stamp_allowance)
-    /// reserves it. The signature may have been made by another program, if it left enough space,
+    /// reserves it. An encrypted PDF needs no password beyond the one it was opened with, since the
+    /// `/Contents` is in clear. The signature may have been made by another program, if it left enough space,
     /// and may already have time stamps. An `adbe.*` signature takes one too, but it is not PAdES
     /// baseline.
     ///
@@ -63,7 +64,9 @@ impl Document<'_> {
     ///   document time stamp covers it; with [`PdfError::InvalidEntry`] if its `/ByteRange` does not
     ///   leave out just its `/Contents`, or that does not have exactly one signer; and with
     ///   [`PdfError::NotEnoughSpace`] if the signature with the token does not fit.
-    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
+    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
+    ///   opened with the password of its owner and its permissions do not allow signing an existing
+    ///   field.
     /// - [`Error::MalformedSignature`] if the signature cannot be decoded.
     /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
     /// - [`TimeStampError::ImprintMismatch`](crate::time_stamp::TimeStampError::ImprintMismatch) if
@@ -77,7 +80,7 @@ impl Document<'_> {
         let cms = cades::add_signature_time_stamp(target.cms, &SignerPath::signer(0), token)?;
         let pdf = Revision::signed(&self.pdf, target.space).fill(&cms)?;
         // A later revision may have written the signature again, so the space is not in use.
-        let stamped = Document::open(&pdf)?;
+        let stamped = self.reopen(&pdf)?;
         let signature = stamped.named_field(field)?.signature();
         if !signature.is_some_and(|signature| signature.contents().starts_with(&cms)) {
             return Err(PdfError::InvalidEntry("/Contents").into());
@@ -86,7 +89,7 @@ impl Document<'_> {
     }
 
     fn time_stamp_target(&self, name: &str) -> Result<Target<'_>, Error> {
-        self.check_not_encrypted()?;
+        self.check_existing_field()?;
         let field = self.named_field(name)?;
         let not_signed = || PdfError::FieldNotSigned(name.to_owned());
         let signature = field.signature().ok_or_else(not_signed)?;

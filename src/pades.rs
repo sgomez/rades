@@ -49,6 +49,17 @@ pub struct Document<'a> {
     xfa: bool,
     validation_data: bool,
     pages: Result<Vec<Page>, PdfError>,
+    /// What opened the PDF, to open again what a time stamp makes of it.
+    password: Option<Password>,
+}
+
+/// A password that never shows in a `Debug` output.
+struct Password(String);
+
+impl std::fmt::Debug for Password {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Password(..)")
+    }
 }
 
 impl<'a> Document<'a> {
@@ -104,6 +115,7 @@ impl<'a> Document<'a> {
             certifications,
             xfa: form.xfa,
             validation_data,
+            password: password.map(|password| Password(password.to_owned())),
         })
     }
 
@@ -113,12 +125,12 @@ impl<'a> Document<'a> {
         self.pdf.version
     }
 
-    /// Time stamps follow the permissions of an encrypted PDF, which rades does not read yet.
-    fn check_not_encrypted(&self) -> Result<(), PdfError> {
-        if self.is_encrypted() {
-            return Err(PdfError::UnsupportedEncryption("time stamps".to_owned()));
-        }
-        Ok(())
+    /// Opens `bytes` again, as this PDF was opened.
+    fn reopen<'b>(&self, bytes: &'b [u8]) -> Result<Document<'b>, Error> {
+        Document::read(
+            bytes,
+            self.password.as_ref().map(|password| password.0.as_str()),
+        )
     }
 
     /// The part and level of PDF/A that the XMP metadata of the catalog declares, or `None`; an

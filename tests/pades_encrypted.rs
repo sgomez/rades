@@ -3,9 +3,9 @@
 mod common;
 
 use common::encrypted::{Encrypted, FILES, both};
-use common::{FixedRng, read};
+use common::read;
+use rades::Error;
 use rades::pades::{Document, PdfError};
-use rades::{DigestAlgorithm, Error};
 
 fn open<'a>(bytes: &'a [u8], password: Option<&str>) -> Result<Document<'a>, Error> {
     match password {
@@ -140,22 +140,6 @@ fn an_error_does_not_tell_the_password() {
     let error = open(&bytes, Some("hunter2")).err().unwrap();
     assert_eq!(error, PdfError::WrongPassword.into());
     assert!(!format!("{error} {error:?}").contains("hunter2"));
-}
-
-#[test]
-fn an_encrypted_pdf_is_not_time_stamped_yet() {
-    let error = PdfError::UnsupportedEncryption("time stamps".to_owned());
-    let expected = Some(Error::Pdf(error));
-    for bytes in both("aes-128-empty") {
-        let document = Document::open_with_password(&bytes, "owner").unwrap();
-        let rng = &mut FixedRng(1);
-        let stamp = document.document_time_stamp(DigestAlgorithm::Sha256, 9000, rng);
-        assert_eq!(stamp.err(), expected);
-        let name = document.signature_fields()[1].name();
-        let request =
-            document.signature_time_stamp_request(name, DigestAlgorithm::Sha256, None, rng);
-        assert_eq!(request.err(), expected);
-    }
 }
 
 #[test]

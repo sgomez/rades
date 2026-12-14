@@ -63,7 +63,7 @@ public class Dss {
         int stamped = 0;
         for (int i = 3; i < args.length; i++) {
             Path dir = Path.of(args[i]);
-            List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
+            List<String> lines = manifest(dir);
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
             Map<String, String> contentTimeStamps = new HashMap<>();
@@ -244,5 +244,16 @@ public class Dss {
     /** The verdicts of every signature of a file, in an order of their own since its signers have none. */
     private static String outcome(Stream<String> verdicts) {
         return String.join(", ", verdicts.sorted().toList());
+    }
+
+    /** The lines of every `manifest*.tsv` of `dir`. */
+    private static List<String> manifest(Path dir) throws java.io.IOException {
+        List<String> lines = new ArrayList<>();
+        try (var files = Files.list(dir)) {
+            for (Path file : files.filter(f -> f.getFileName().toString().matches("manifest.*\\.tsv")).sorted().toList()) {
+                lines.addAll(Files.readAllLines(file));
+            }
+        }
+        return lines;
     }
 }

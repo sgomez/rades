@@ -31,10 +31,15 @@ impl Document<'_> {
     /// A PDF with validation data (see [`Document::has_validation_data`]) may be reported at a lower
     /// level by a validator once it has one, because the data no longer comes before the time stamp.
     ///
+    /// An encrypted PDF gets the revision encrypted as the rest of the file, all but the
+    /// `/Contents` of the stamp, with `rng` for the IVs of AES.
+    ///
     /// # Errors
     /// - [`Error::Pdf`] with [`PdfError::NoSignature`] if the PDF has no signature: a document
     ///   time stamp or a field not filled yet is none.
-    /// - [`Error::Pdf`] with [`PdfError::UnsupportedEncryption`] if the PDF is encrypted.
+    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
+    ///   opened with the password of its owner and its permissions do not allow signing in a new
+    ///   field.
     /// - [`Error::Pdf`] with other errors if the form or the pages of the PDF are damaged.
     pub fn document_time_stamp(
         &self,
@@ -42,7 +47,7 @@ impl Document<'_> {
         reserved: usize,
         rng: &mut impl CryptoRng,
     ) -> Result<PendingDocumentTimeStamp, Error> {
-        self.check_not_encrypted()?;
+        self.check_new_field()?;
         let mut signatures = self.fields.iter().filter_map(SignatureField::signature);
         if !signatures.any(is_filled_signature) {
             return Err(PdfError::NoSignature.into());

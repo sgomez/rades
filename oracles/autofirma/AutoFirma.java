@@ -33,7 +33,7 @@ public class AutoFirma {
         int checked = 0;
         for (String arg : args) {
             Path dir = Path.of(arg);
-            List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
+            List<String> lines = manifest(dir);
             Set<String> unjudged = new HashSet<>();
             Map<String, String> passwords = new HashMap<>();
             for (String line : lines) {
@@ -111,5 +111,16 @@ public class AutoFirma {
             signature.getSigningCertificate().checkValidity();
         }
         return new SignValidity(SignValidity.SIGN_DETAIL_TYPE.OK, null);
+    }
+
+    /** The lines of every `manifest*.tsv` of `dir`. */
+    private static List<String> manifest(Path dir) throws java.io.IOException {
+        List<String> lines = new ArrayList<>();
+        try (var files = Files.list(dir)) {
+            for (Path file : files.filter(f -> f.getFileName().toString().matches("manifest.*\\.tsv")).sorted().toList()) {
+                lines.addAll(Files.readAllLines(file));
+            }
+        }
+        return lines;
     }
 }
