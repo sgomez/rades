@@ -15,6 +15,9 @@ pub struct Permissions {
     /// Signing an existing field, or adding a signature time stamp: bit 6 or 9, and only bit 6 at
     /// revision 2.
     pub existing_field: bool,
+    /// Showing a stamp on more pages than that of its signature field, which adds annotations:
+    /// bit 6, whatever the field.
+    pub stamp_copies: bool,
 }
 
 impl From<Access> for Permissions {
@@ -22,6 +25,7 @@ impl From<Access> for Permissions {
         Self {
             new_field: access.adds_field,
             existing_field: access.signs_field,
+            stamp_copies: access.annotates,
         }
     }
 }
@@ -36,6 +40,16 @@ impl Document<'_> {
     /// An error if the PDF does not permit signing in a new field.
     pub(super) fn check_new_field(&self) -> Result<(), PdfError> {
         permit(self.pdf.access().adds_field)
+    }
+
+    /// An error if the PDF does not permit the annotations that the copies of a stamp are, or if an
+    /// earlier signature forbids them.
+    pub(super) fn check_stamp_copies(&self) -> Result<(), PdfError> {
+        permit(self.pdf.access().annotates)?;
+        if self.certification_forbids_annotations() || self.lock_forbids_annotations()? {
+            return Err(PdfError::AnnotationsForbidden);
+        }
+        Ok(())
     }
 
     /// An error if the PDF does not permit signing an existing field.

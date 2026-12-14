@@ -28,7 +28,6 @@ import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
 import eu.europa.esig.dss.pades.PAdESTimestampParameters;
 import eu.europa.esig.dss.pades.SignatureFieldParameters;
-import eu.europa.esig.dss.pades.SignatureImageTextParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -49,12 +48,12 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import org.bouncycastle.tsp.TimeStampResponse;
 
-/** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
+/** Signs the PDFs of `tests/pades` and `tests/pades-copies` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
     private static final long SIGNING_TIME = 1_792_584_000L;
 
-    /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
-    private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
+    /** The last revision of `<name>.pdf` is the signature to compare; DSS signs what comes before it. */
+    record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
             String newField, String existingField) {
         Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options) {
             this(name, algorithm, signer, options, null, null);
@@ -67,23 +66,27 @@ public class ComparePades {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 && args.length != 3) {
-            System.err.println("usage: ComparePades <test PKI directory> <rades PDFs> [directory for DSS' PDFs]");
+        if (args.length != 3 && args.length != 4) {
+            System.err.println("usage: ComparePades <test PKI directory> <rades PDFs> <rades PDFs with stamp copies> [directory for DSS' PDFs]");
             System.exit(2);
         }
         Path pki = Path.of(args[0]);
         PadesStamps.jpegs = Path.of(args[1]).resolveSibling("jpeg");
+        Path copies = Path.of(args[2]);
         Map<String, String> passwords = PadesEncrypted.passwords(Path.of(args[1]));
         int unexpected = 0;
         List<Case> cases = cases(pki);
         cases.addAll(encrypted(passwords.keySet()));
+        List<Case> withCopies = PadesStamps.withCopies();
+        cases.addAll(withCopies);
+        passwords.putAll(PadesEncrypted.passwords(copies));
         for (Case c : cases) {
-            byte[] signed = Files.readAllBytes(Path.of(args[1]).resolve(c.name() + ".pdf"));
+            byte[] signed = Files.readAllBytes((withCopies.contains(c) ? copies : Path.of(args[1])).resolve(c.name() + ".pdf"));
             // PDFBox takes the empty password for none.
             String password = passwords.getOrDefault(c.name() + ".pdf", "");
             byte[] theirs = sign(pki, c, withoutLastRevision(signed), password);
-            if (args.length == 3) {
-                Files.write(Path.of(args[2]).resolve(c.name() + ".pdf"), theirs);
+            if (args.length == 4) {
+                Files.write(Path.of(args[3]).resolve(c.name() + ".pdf"), theirs);
             }
             Map<String, String> dss = PdfFields.of(theirs, password);
             Map<String, String> ours = PdfFields.of(signed, password);
@@ -225,23 +228,7 @@ public class ComparePades {
                     p.bLevel().setSignaturePolicy(agePolicy());
                     p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
                 })));
-        // The box of `tests/pades_stamp.rs`, from the upper left corner of the page once turned.
-        cases.addAll(List.of(
-                rsa("bb-stamp-0", PadesStamps.rubric(null, true, 0)),
-                rsa("bb-stamp-90", PadesStamps.rubric(null, true, 1)),
-                rsa("bb-stamp-180", PadesStamps.rubric(null, true, 2)),
-                rsa("bb-stamp-270", PadesStamps.rubric(null, true, 3)),
-                existingStamp("bb-stamp-field-0"),
-                existingStamp("bb-stamp-field-90"),
-                existingStamp("bb-stamp-field-180"),
-                existingStamp("bb-stamp-field-270"),
-                existingStamp("bb-stamp-field-kid")));
-        // The rubric alone is `gray.jpg` and the one with a text, `rgb.jpg`.
-        for (int i = 0; i < 4; i++) {
-            int rotate = 90 * i;
-            cases.add(rsa("bb-rubric-" + rotate, PadesStamps.rubric("gray", false, i)));
-            cases.add(rsa("bb-rubric-text-" + rotate, PadesStamps.rubric("rgb", true, i)));
-        }
+        cases.addAll(PadesStamps.cases());
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -261,15 +248,6 @@ public class ComparePades {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {}, null, field);
     }
 
-    /** The field `Approval` takes the text of `tests/pades_stamp.rs` in the box it already has. */
-    private static Case existingStamp(String name) {
-        return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {
-            SignatureImageTextParameters text = new SignatureImageTextParameters();
-            text.setText("Ana");
-            p.getImageParameters().setTextParameters(text);
-        }, null, "Approval");
-    }
-
     private static Policy agePolicy() {
         Policy policy = new Policy();
         policy.setId("2.16.724.1.3.1.1.2.1.9");
@@ -279,7 +257,7 @@ public class ComparePades {
         return policy;
     }
 
-    private static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {
+    static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", options);
     }
 

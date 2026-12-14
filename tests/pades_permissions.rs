@@ -5,7 +5,7 @@ mod common;
 use common::pades::{RSA_SHA256, SIGNING_TIME};
 use common::pdf::one_page;
 use common::{SeededRng, read};
-use rades::pades::{Document, Options, PdfError};
+use rades::pades::{Document, Options, PdfError, Place, Rect, Stamp};
 use rades::{Error, SigningTime};
 
 const REVISIONS: [u8; 4] = [2, 3, 4, 6];
@@ -38,11 +38,16 @@ fn allowed(revision: u8, [modify, annotate, fill]: [bool; 3]) -> (bool, bool) {
 }
 
 fn file(revision: u8, bits: [bool; 3]) -> Option<Vec<u8>> {
+    file_with(revision, bits, "")
+}
+
+/// `pages` is empty, or `-two-pages` for a second page and a field with a box in the first.
+fn file_with(revision: u8, bits: [bool; 3], pages: &str) -> Option<Vec<u8>> {
     if revision == 2 && bits[2] {
         return None;
     }
     Some(read(&format!(
-        "permissions/r{revision}-{}.pdf",
+        "permissions/r{revision}-{}{pages}.pdf",
         names(bits)
     )))
 }
@@ -88,6 +93,48 @@ fn the_permissions_of_each_revision_and_password() {
     }
 }
 
+/// A stamp in a new field with a copy, in `Approval` with none and in `Approval` with one.
+fn stamps() -> [Options; 3] {
+    let place = |page| Place::new(page, Rect::new(10.0, 100.0, 110.0, 150.0));
+    let shown = |places: &[Place]| Options::default().stamp(Stamp::new(places).text("Ana"));
+    [
+        shown(&[place(0), place(1)]),
+        shown(&[]).field("Approval"),
+        shown(&[place(1)]).field("Approval"),
+    ]
+}
+
+#[test]
+fn copies_of_a_stamp_need_bit_6_whatever_the_field() {
+    for revision in REVISIONS {
+        for bits in all_bits() {
+            let Some(pdf) = file_with(revision, bits, "-two-pages") else {
+                continue;
+            };
+            let (new_field, existing) = allowed(revision, bits);
+            let label = format!("r{revision} {bits:?}");
+            let user = Document::open_with_password(&pdf, "user").unwrap();
+            assert_eq!(user.permissions().stamp_copies, bits[1], "{label}");
+            let permitted = [new_field, existing, bits[1]];
+            for (options, permitted) in stamps().iter().zip(permitted) {
+                let (signed, untouched) = sign(&user, options);
+                if permitted {
+                    signed.unwrap();
+                } else {
+                    let error = PdfError::OperationNotPermitted;
+                    assert_eq!(signed, Err(error.into()), "{label}");
+                    assert!(untouched, "{label}");
+                }
+            }
+            let owner = Document::open_with_password(&pdf, "owner").unwrap();
+            assert!(owner.permissions().stamp_copies, "{label}");
+            for options in stamps() {
+                sign(&owner, &options).0.unwrap();
+            }
+        }
+    }
+}
+
 #[test]
 fn the_owner_password_allows_everything() {
     for revision in REVISIONS {
@@ -110,5 +157,5 @@ fn the_owner_password_allows_everything() {
 fn a_pdf_that_is_not_encrypted_allows_everything() {
     let pdf = one_page("", &[]).build();
     let permits = Document::open(&pdf).unwrap().permissions();
-    assert!(permits.new_field && permits.existing_field);
+    assert!(permits.new_field && permits.existing_field && permits.stamp_copies);
 }
