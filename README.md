@@ -21,9 +21,11 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 Each cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
-PAdES B-B and B-T are for invisible signatures. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature. Visible signatures and encrypted PDFs are the next step.
+PAdES B-B and B-T cover visible signatures and encrypted PDFs. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature.
 
-Encrypted PDFs open with the password of their user or of their owner, except those of revision 5 and those encrypted for certificates. rades does not apply SASLprep to passwords, so one with `ª`, `º` or other characters that it changes may not open a PDF encrypted with AES-256.
+A visible signature draws text, a JPEG rubric or both, upright on any page, on one or several pages as one signature. The text is Courier, not embedded, in WinAnsi: other characters come out as `?`. The rubric is gray or three-component, and CMYK is refused; the EXIF orientation is not applied. A stamp may break PDF/A, which [the measurements](https://github.com/sgomez/rades/blob/main/docs/pades-pdfa.md) detail.
+
+Encrypted PDFs open with the password of their user or of their owner, and are signed under their own encryption, which never changes, following their permissions. Revision 5, public-key handlers and crypt filters chosen by a single stream are left out. rades does not apply SASLprep to passwords, so one with `ª`, `º` or other characters that it changes may not open a PDF encrypted with AES-256.
 
 | Mark | Meaning |
 | --- | --- |
