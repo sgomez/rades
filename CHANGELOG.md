@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `pades::Stamp` with several places shows on all of those pages as one signature: the pages without its field get copies, as locked annotations. They need bit 6 of `/P` in an encrypted PDF (`Permissions::stamp_copies`), and are `PdfError::AnnotationsForbidden` after a certification or a lock with `/P` 2.
 - `pades::Options::stamp` next to `Options::field` draws the stamp in the box of the existing field.
 - `pades::Stamp::rubric` draws a JPEG behind the text, or alone, centred and as large as the box allows. The EXIF orientation is not applied.
+- `pades::Document::pages`, `signature_fields` and `check_stamp` say, before any PIN, what is seen of each page and its rotation, the page and box of each field, and what a stamp would not show as expected (`StampWarning`), with the same error as signing for what it would refuse.
+- `pades::Stamp::preview` draws the stamp alone as a one-page PDF, with the code that signs.
+- `pades::Document::pdfa` gives the PDF/A part and level that a file declares, and [`docs/pades-pdfa.md`](docs/pades-pdfa.md) what a stamp does to each part. PAdES B-B and B-T now cover visible signatures and encrypted PDFs, with the limits that the README names: Courier only, no SASLprep, and no revision 5 or public-key handlers.
 
 ### Changed
 
