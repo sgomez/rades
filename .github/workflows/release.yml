@@ -12,6 +12,7 @@ env:
 jobs:
   # Publishes to crates.io with trusted publishing, then tags and creates the GitHub Release.
   release:
+    needs: platforms
     if: github.repository_owner == 'sgomez'
     runs-on: ubuntu-latest
     permissions:
@@ -33,6 +34,22 @@ jobs:
           command: release
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  # A pull request can merge without these two, a release cannot.
+  platforms:
+    name: test (${{ matrix.os }})
+    if: github.repository_owner == 'sgomez'
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *toolchain
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      - run: just test
 
   # Opens or updates the release PR with the App's token: one opened with GITHUB_TOKEN would get no CI.
   release-pr:
