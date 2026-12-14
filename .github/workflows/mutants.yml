@@ -15,7 +15,7 @@ env:
   CARGO_TERM_COLOR: always
 
 # Every run mutates the checkout in place, so the cached target/ spares rebuilding the dependencies.
-# Exit 3 means only timeouts: the mutant hung the tests, so they caught it.
+# Exit 3 means timeouts, which count as caught, but it also hides missed mutants: missed.txt tells.
 
 jobs:
   mutants:
@@ -59,7 +59,7 @@ jobs:
             git diff "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/push.diff"
             args+=(--in-diff "$RUNNER_TEMP/push.diff")
           fi
-          just mutants "${args[@]}" || [ $? -eq 3 ]
+          just mutants "${args[@]}" || { [ $? -eq 3 ] && [ ! -s mutants.out/missed.txt ]; }
       - if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
