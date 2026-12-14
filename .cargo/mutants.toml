@@ -8,5 +8,5 @@ exclude_re = [
     # Trying the smallest size once more gives the same layout.
     "replace > with >= in Layout::fitted",
     # A side of zero is refused with the same error right after.
-    "replace > with >= in page$",
+    "stamp/preview\\.rs.* replace > with >= in page$",
 ]
