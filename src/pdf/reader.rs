@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::budget::Budget;
-use super::crypt::Crypt;
+use super::crypt::{Access, Crypt};
 use super::object::{Dict, Id, Object};
 use super::object_stream::ObjectStream;
 use super::parser::Parser;
@@ -71,9 +71,9 @@ impl<'a> Pdf<'a> {
         self.crypt.is_some()
     }
 
-    /// Whether the PDF is encrypted and was opened with a password that is not its owner's.
-    pub(crate) fn is_restricted(&self) -> bool {
-        self.crypt.as_ref().is_some_and(|crypt| !crypt.by_owner)
+    /// What the opener of the PDF may do: everything if it is not encrypted.
+    pub(crate) fn access(&self) -> Access {
+        self.crypt.as_ref().map_or(Access::FULL, Crypt::access)
     }
 
     /// A reader for one operation, with a budget of its own.

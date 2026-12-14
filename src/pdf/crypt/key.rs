@@ -91,6 +91,14 @@ impl Handler {
         Ok((handler, methods))
     }
 
+    pub(super) fn revision(&self) -> i64 {
+        self.revision
+    }
+
+    pub(super) fn permissions(&self) -> u32 {
+        u32::from_le_bytes(self.permissions)
+    }
+
     /// The key of the file, if `password` is the owner's or the user's.
     pub(super) fn key(&self, password: &str) -> Result<Option<FileKey>, PdfError> {
         if let Some(wrapped) = &self.wrapped {

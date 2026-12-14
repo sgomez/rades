@@ -35,10 +35,29 @@ enum Method {
 pub(super) struct Crypt {
     key: Vec<u8>,
     pub(super) by_owner: bool,
+    revision: i64,
+    /// The `/P` of the dictionary.
+    permissions: u32,
     strings: Method,
     streams: Method,
     /// The number of the `/Encrypt` dictionary, whose strings are in clear.
     dictionary: Option<u32>,
+}
+
+/// What the operations on signatures need of `/P` (ISO 32000-1, Table 22), already decided.
+#[derive(Clone, Copy)]
+pub(crate) struct Access {
+    /// Signing in a new field, or a document time stamp.
+    pub(crate) adds_field: bool,
+    /// Signing an existing field, or a signature time stamp.
+    pub(crate) signs_field: bool,
+}
+
+impl Access {
+    pub(crate) const FULL: Self = Self {
+        adds_field: true,
+        signs_field: true,
+    };
 }
 
 /// The method of one object with its key.
@@ -69,6 +88,8 @@ impl Crypt {
         Ok(Some(Self {
             key,
             by_owner,
+            revision: handler.revision(),
+            permissions: handler.permissions(),
             strings,
             streams,
             dictionary: match trailer.get("Encrypt")? {
@@ -76,6 +97,18 @@ impl Crypt {
                 _ => None,
             },
         }))
+    }
+
+    /// What whoever opened the file may do with it: all, if with the owner's password.
+    pub(super) fn access(&self) -> Access {
+        if self.by_owner {
+            return Access::FULL;
+        }
+        let bit = |number: u32| self.permissions & (1 << (number - 1)) != 0;
+        Access {
+            adds_field: bit(4) && bit(6),
+            signs_field: bit(6) || (self.revision >= 3 && bit(9)),
+        }
     }
 
     /// `object`, which is the whole object `id` of the file, with its strings in clear.

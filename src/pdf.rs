@@ -16,6 +16,7 @@ mod version;
 mod write;
 mod xref;
 
+pub(crate) use crypt::Access;
 pub(crate) use date::unix_seconds;
 pub use error::PdfError;
 pub(crate) use object::{Dict, Id, Object, round};

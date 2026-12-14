@@ -252,25 +252,6 @@ fn the_same_rng_gives_the_same_pdf_and_a_plain_one_draws_nothing() {
 }
 
 #[test]
-fn only_the_owner_signs() {
-    for name in FILES {
-        for pdf in both(&format!("unsigned-{name}")) {
-            for options in [
-                texts(),
-                texts().field("Approval"),
-                texts().certify(CertificationLevel::NoChanges),
-            ] {
-                let signer = ("signer-rsa", RSA_SHA256);
-                let rng = &mut SeededRng::new(1);
-                let refused = pending_as(&pdf, "user", signer, &options, rng).err();
-                assert_eq!(refused, Some(PdfError::OperationNotPermitted.into()));
-                assert!(rng.is_untouched());
-            }
-        }
-    }
-}
-
-#[test]
 fn an_earlier_signature_stays_as_it_was() {
     for name in CIPHERS {
         for pdf in both(&format!("unsigned-{name}")) {

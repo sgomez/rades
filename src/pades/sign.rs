@@ -72,7 +72,8 @@ impl Document<'_> {
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
     /// An encrypted PDF keeps its encryption, and the revision is encrypted with it, all but the
-    /// `/Contents` of the signature. Only who opened it with its owner's password signs it.
+    /// `/Contents` of the signature. Whoever opened it without its owner's password signs as its
+    /// permissions allow, see [`Document::permissions`].
     ///
     /// `rng` is the source of the randomness that AES needs for each string and stream of the
     /// revision. The same state of it and the same inputs give the same PDF. A PDF that is not
@@ -81,8 +82,8 @@ impl Document<'_> {
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
-    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted and was
-    ///   not opened with the password of its owner.
+    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
+    ///   opened with the password of its owner and its permissions do not allow the signature.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
     ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
     ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
@@ -111,7 +112,10 @@ impl Document<'_> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
-        self.check_owner()?;
+        match options.field {
+            FieldChoice::Existing(_) => self.check_existing_field()?,
+            _ => self.check_new_field()?,
+        }
         self.check_certification(options.certification)?;
         self.check_lock_permissions()?;
         let digest_algorithm = algorithm.digest_algorithm();

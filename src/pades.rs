@@ -12,6 +12,7 @@ mod new_field;
 mod options;
 mod pages;
 mod pdfa;
+mod permissions;
 mod reference;
 mod seed;
 mod sign;
@@ -26,6 +27,7 @@ pub use fields::{FieldSignature, SignatureField, SignatureKind};
 pub use options::Options;
 pub use pages::{FieldPosition, Page, Rect};
 pub use pdfa::PdfA;
+pub use permissions::Permissions;
 pub use sign::PendingSignature;
 pub use stamp::{Font, Place, Stamp};
 
@@ -115,13 +117,6 @@ impl<'a> Document<'a> {
     fn check_not_encrypted(&self) -> Result<(), PdfError> {
         if self.is_encrypted() {
             return Err(PdfError::UnsupportedEncryption("time stamps".to_owned()));
-        }
-        Ok(())
-    }
-
-    fn check_owner(&self) -> Result<(), PdfError> {
-        if self.pdf.is_restricted() {
-            return Err(PdfError::OperationNotPermitted);
         }
         Ok(())
     }
