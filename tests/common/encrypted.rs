@@ -87,6 +87,17 @@ impl Encrypted {
         self.with(objects, &self.trailer)
     }
 
+    /// The file with a revision that has these objects, numbered from the end of the file's.
+    pub fn with_new_objects(&self, objects: &[(u32, &str)]) -> Vec<u8> {
+        let size = number_after(&self.trailer, "/Size ");
+        let end = objects.iter().map(|(number, _)| number + 1).max().unwrap();
+        let trailer = self.trailer.replace(
+            &format!("/Size {size}"),
+            &format!("/Size {}", end.max(size)),
+        );
+        self.with(objects, &trailer)
+    }
+
     /// The file with the only `from` of its encryption dictionary changed to `to`.
     pub fn with_entry(&self, from: &str, to: &str) -> Vec<u8> {
         let changed = replace(self.dictionary.as_bytes(), from, to);

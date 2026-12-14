@@ -35,7 +35,7 @@ pub use stamp::{Font, Place, Stamp, StampWarning};
 use std::collections::HashSet;
 
 use crate::Error;
-use crate::pdf::Pdf;
+use crate::pdf::{Id, Pdf};
 
 /// An open PDF: its facts, never whether its signatures are valid.
 ///
@@ -45,6 +45,8 @@ pub struct Document<'a> {
     fields: Vec<SignatureField>,
     /// The full names of all the fields of the form, signature fields or not.
     names: HashSet<String>,
+    /// The objects that hold the `/Kids` of a field, which no annotation of rades may enter.
+    kids: HashSet<Id>,
     /// Those of `/Perms` and of each signature, in this order.
     certifications: Vec<CertificationLevel>,
     xfa: bool,
@@ -113,6 +115,7 @@ impl<'a> Document<'a> {
             fields,
             pages,
             names: form.names,
+            kids: form.kids,
             certifications,
             xfa: form.xfa,
             validation_data,

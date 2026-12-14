@@ -112,8 +112,14 @@ impl<'p> Update<'p> {
         };
         let mut seen = HashSet::new();
         let arrays = pages.iter().filter_map(|page| page.annots).chain(fields);
-        self.shared = arrays.filter(|id| !seen.insert(*id)).collect();
+        self.shared.extend(arrays.filter(|id| !seen.insert(*id)));
         Ok(())
+    }
+
+    /// Makes [`Update::append`] copy the `arrays`, which hold the `/Kids` of a field, instead of
+    /// writing them again.
+    pub(crate) fn keep_out_of(&mut self, arrays: &HashSet<Id>) {
+        self.shared.extend(arrays);
     }
 
     /// Adds `item` to the array in an entry such as `/Annots` of `dict`, which the caller puts back:

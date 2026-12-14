@@ -53,6 +53,7 @@ impl Document<'_> {
             return Err(PdfError::NoSignature.into());
         }
         let mut update = crate::pdf::Update::new(&self.pdf)?;
+        update.keep_out_of(&self.kids);
         let stamp = update.new_id()?;
         let name = new_field::name(self, None)?;
         let look = Look::invisible(&update)?;
