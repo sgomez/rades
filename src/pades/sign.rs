@@ -157,6 +157,7 @@ impl Document<'_> {
         rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let mut update = Update::new(&self.pdf)?;
+        update.keep_out_of(&self.kids);
         let signature = update.new_id()?;
         let lock = match &options.field {
             FieldChoice::Existing(name) => {

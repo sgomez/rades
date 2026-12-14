@@ -214,7 +214,7 @@ impl<'p> Reader<'p> {
     }
 
     /// `object`, or what it refers to and the number of that object.
-    pub(super) fn locate<'o>(
+    pub(crate) fn locate<'o>(
         &self,
         object: &'o Object,
     ) -> Result<(Option<Id>, Cow<'o, Object>), PdfError> {

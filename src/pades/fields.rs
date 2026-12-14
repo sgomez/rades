@@ -196,6 +196,8 @@ pub(super) struct Form {
     pub(super) fields: Vec<SignatureField>,
     /// The full names of all fields, terminal or not.
     pub(super) names: HashSet<String>,
+    /// The objects that hold the `/Kids` of a field.
+    pub(super) kids: HashSet<Id>,
     pub(super) xfa: bool,
 }
 
@@ -207,12 +209,14 @@ pub(super) fn read(pdf: &Pdf<'_>) -> Result<Form, PdfError> {
         seen: HashSet::new(),
         found: Vec::new(),
         names: HashSet::new(),
+        kids: HashSet::new(),
         xfa: false,
     };
     walk.form(&pdf.catalog)?;
     Ok(Form {
         fields: walk.found,
         names: walk.names,
+        kids: walk.kids,
         xfa: walk.xfa,
     })
 }
@@ -225,6 +229,7 @@ struct Walk<'p> {
     found: Vec<SignatureField>,
     /// The full names of all fields, terminal or not.
     names: HashSet<String>,
+    kids: HashSet<Id>,
     xfa: bool,
 }
 
@@ -264,6 +269,10 @@ impl Walk<'_> {
         let Object::Array(items) = &*items else {
             return Err(invalid);
         };
+        if key == "Kids" {
+            let array = dict.get(key)?.map(|array| self.reader.locate(array));
+            self.kids.extend(array.transpose()?.and_then(|(id, _)| id));
+        }
         let mut children = Vec::new();
         for item in items {
             match *item {
