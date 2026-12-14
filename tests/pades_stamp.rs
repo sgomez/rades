@@ -243,12 +243,13 @@ fn a_stamp_that_cannot_be_drawn_is_refused_before_any_data_to_sign() {
 const EMPTY_FIELD: &str = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
                            /Rect [10 20 110 70] /P 3 0 R /MK << /BC [0] >> >>";
 
-/// A one-page PDF of 200 by 200, turned `rotate`, with these field objects from number 4, of which
-/// the first is the only one in `/Fields`.
+/// A one-page PDF of 200 by 200, turned `rotate`, with these field objects from number 4: the first
+/// is the only one in `/Fields` and the last, the widget, the only one in `/Annots`.
 fn with_field(rotate: u16, fields: &[&str]) -> Vec<u8> {
     let page = format!(
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Rotate {rotate} \
-         /Resources << >> /Annots [4 0 R] >>"
+         /Resources << >> /Annots [{} 0 R] >>",
+        fields.len() + 3
     );
     let mut pdf = PdfBuilder::new("1.7")
         .object(
@@ -378,6 +379,21 @@ fn a_stamp_in_an_existing_field_matches_its_golden_vector() {
     let parent = "<< /FT /Sig /T (Approval) /Kids [5 0 R] >>";
     let signed = into_field(&with_field(0, &[parent, kid]), Stamp::new([]).text("Ana"));
     assert_golden("pades/bb-stamp-field-kid.pdf", &signed);
+}
+
+#[test]
+fn the_page_lists_the_widget_that_carries_the_appearance() {
+    let parent = "<< /FT /Sig /T (Approval) /Kids [5 0 R] >>";
+    let kid = "<< /Type /Annot /Subtype /Widget /F 4 /Parent 4 0 R \
+               /Rect [10 20 110 70] /P 3 0 R >>";
+    let signed = into_field(&with_field(0, &[parent, kid]), Stamp::new([]).text("Ana"));
+
+    let text: String = signed.iter().map(|byte| char::from(*byte)).collect();
+    let (before, _) = text.rsplit_once("/AP << /N ").unwrap();
+    let (head, _) = before.rsplit_once(" 0 obj\n").unwrap();
+    let widget = head.rsplit_once('\n').map_or(head, |(_, number)| number);
+    let page = object(&signed, "/Type /Page /Parent");
+    assert!(page.contains(&format!("/Annots [{widget} 0 R]")), "{page}");
 }
 
 #[test]

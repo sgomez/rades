@@ -42,7 +42,7 @@ AutoFirma's validator takes no password, so `AutoFirma.java` checks an encrypted
 
 What no oracle judges, such as the look of a stamp, is for a person. `just human-run <directory>` (`pdfbox/HumanRun.java`) leaves there:
 
-* `vectors`: one golden vector of each kind, for the conformance checker below and for Adobe's reader. `index.tsv` has the kind of each one and the password of the encrypted ones.
+* `vectors`: one golden vector of each kind, for the conformance checker below and for Adobe's reader. `index.tsv` has the kind of each one and the password of the encrypted ones, which is the owner's. The encrypted vectors are the `open-` ones, whose user password is empty: the conformance checker takes no password, and it opens encrypted PDFs only when the user password is empty.
 * `images`: the pages of every golden vector with a stamp, drawn by PDFBox with whatever font the system has for Courier. Look at the wrapping, the size, the accents, the rotation and the proportions of the rubric.
 
 ## ETSI Signatures Conformance Checker

@@ -37,15 +37,15 @@ public class HumanRun {
             new Vector("existing field and several pages", "pades-copies/existing-field.pdf"),
             new Vector("certification with a stamp", "pades-copies/certified-2.pdf"),
             new Vector("visible over signed, with a document time stamp", "pades-copies/bt-doc-signed-then-copies.pdf"),
-            new Vector("encrypted with RC4 of 40 bits", "pades-copies/encrypted-stamp-rc4-40.pdf"),
-            new Vector("encrypted with RC4 of 40 bits, revision 3", "pades-copies/encrypted-stamp-rc4-40-r3.pdf"),
-            new Vector("encrypted with RC4 of 64 bits", "pades-copies/encrypted-stamp-rc4-64.pdf"),
-            new Vector("encrypted with RC4 of 128 bits", "pades-copies/encrypted-stamp-rc4-128.pdf"),
-            new Vector("encrypted with RC4, revision 4", "pades-copies/encrypted-stamp-v4-rc4-128-clear-metadata.pdf"),
-            new Vector("encrypted with AES-128", "pades-copies/encrypted-stamp-aes-128.pdf"),
-            new Vector("encrypted with AES-256", "pades-copies/encrypted-stamp-aes-256.pdf"),
-            new Vector("encrypted, with a signature time stamp", "pades-copies/bt-encrypted-stamp-aes-128.pdf"),
-            new Vector("encrypted, with a document time stamp", "pades-copies/bt-doc-encrypted-aes-128-signed-then-copies.pdf"));
+            new Vector("encrypted with RC4 of 40 bits", "pades-copies/open-stamp-rc4-40.pdf"),
+            new Vector("encrypted with RC4 of 40 bits, revision 3", "pades-copies/open-stamp-rc4-40-r3.pdf"),
+            new Vector("encrypted with RC4 of 64 bits", "pades-copies/open-stamp-rc4-64.pdf"),
+            new Vector("encrypted with RC4 of 128 bits", "pades-copies/open-stamp-rc4-128.pdf"),
+            new Vector("encrypted with RC4, revision 4", "pades-copies/open-stamp-v4-rc4-128-clear-metadata.pdf"),
+            new Vector("encrypted with AES-128", "pades-copies/open-stamp-aes-128.pdf"),
+            new Vector("encrypted with AES-256", "pades-copies/open-stamp-aes-256.pdf"),
+            new Vector("encrypted, with a signature time stamp", "pades-copies/bt-open-stamp-aes-128.pdf"),
+            new Vector("encrypted, with a document time stamp", "pades-copies/bt-doc-open-aes-128-signed-then-copies.pdf"));
 
     private static final int DPI = 150;
     private static final int GAP = 10;

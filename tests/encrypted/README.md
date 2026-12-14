@@ -12,6 +12,8 @@ The passwords are `user` and `owner`, except where the user password is another:
 
 The `unsigned-*` files have the passwords `user` and `owner`, the empty field and neither the signature nor the note, so that a test can certify them.
 
+The `unsigned-open-*` files, one for each cipher, have the empty user password and `owner` as the owner's. The stamps for the human run are made over them (`../pades-copies/open-stamp-*`).
+
 Their ciphers:
 
 * `rc4-40`, `rc4-40-r3`, `rc4-64`, `rc4-128`: `/V` 1 or 2, at revision 2 for `rc4-40` and 3 for the others.
@@ -21,4 +23,4 @@ Their ciphers:
 * `-clear-strings` and `-clear-streams` use `Identity` for them, and `-attachments` for both.
 * `-clear-metadata`: `/EncryptMetadata false`.
 
-`oracles/pdfbox/Encrypt.java` regenerates them (each run changes every file): `jbang oracles/pdfbox/Encrypt.java tests/encrypted`.
+`oracles/pdfbox/Encrypt.java` regenerates them (each run changes every file, so copy only the ones you need): `jbang oracles/pdfbox/Encrypt.java tests/encrypted`.
