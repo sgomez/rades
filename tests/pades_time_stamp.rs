@@ -298,15 +298,59 @@ fn later_revision(pdf: &[u8], object: Option<&str>) -> Vec<u8> {
         Some(object) => ("90".to_owned(), format!(" 0 obj\n{object}\n")),
         None => (number, body.to_owned()),
     };
-    let previous = text.rfind("startxref\n").unwrap() + 10;
-    let previous = text[previous..].lines().next().unwrap();
-    let (at, object) = (pdf.len(), format!("{number}{body}endobj\n"));
-    let section = at + object.len();
-    let added = format!(
-        "{object}xref\n{number} 1\n{at:010} 00000 n \ntrailer\n\
-         << /Size 91 /Root 1 0 R /Prev {previous} >>\nstartxref\n{section}\n%%EOF\n"
+    append(pdf, &[format!("{number}{body}endobj\n")])
+}
+
+/// `pdf` with these whole objects in a revision of their own, with numbers up to 99.
+fn append(pdf: &[u8], objects: &[String]) -> Vec<u8> {
+    let at = common::pades::last(pdf, b"startxref\n") + 10;
+    let previous = String::from_utf8_lossy(&pdf[at..]);
+    let previous = previous.lines().next().unwrap();
+    let (mut pdf, mut entries) = (pdf.to_vec(), String::new());
+    for object in objects {
+        let (number, _) = object.split_once(' ').unwrap();
+        entries += &format!("{number} 1\n{:010} 00000 n \n", pdf.len());
+        pdf.extend(object.bytes());
+    }
+    let section = pdf.len();
+    let end = format!(
+        "xref\n{entries}trailer\n<< /Size 100 /Root 1 0 R /Prev {previous} >>\n\
+         startxref\n{section}\n%%EOF\n"
     );
-    [pdf, added.as_bytes()].concat()
+    pdf.extend(end.bytes());
+    pdf
+}
+
+/// [`signed`] with another signature, of that `/ByteRange`, in the field `Other` of a later revision.
+fn with_other(byte_range: &str) -> Vec<u8> {
+    append(
+        &signed(),
+        &[
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R \
+             /AcroForm << /Fields [90 0 R 5 0 R] /SigFlags 3 >> >>\nendobj\n"
+                .to_owned(),
+            "90 0 obj\n<< /FT /Sig /T (Other) /V 91 0 R >>\nendobj\n".to_owned(),
+            format!(
+                "91 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached \
+                 /ByteRange {byte_range} /Contents <deadbeef> >>\nendobj\n"
+            ),
+        ],
+    )
+}
+
+#[test]
+fn another_signature_that_covers_no_byte_of_the_reserved_space_does_not_matter() {
+    let pdf = signed();
+    let Range { start, end } = space(&pdf, FIELD);
+    for byte_range in [
+        format!("[0 {start} {end} {}]", pdf.len() - end),
+        format!("[{} 10 {} 10]", end + 1, end + 20),
+    ] {
+        let pdf = with_other(&byte_range);
+        assert!(signature(&pdf, "Other").byte_range().is_ok());
+        let stamped = add(&pdf, FIELD, &token()).unwrap();
+        assert_eq!(signer(&stamped, FIELD).signature_time_stamps(), [token()]);
+    }
 }
 
 #[test]
@@ -372,15 +416,23 @@ fn a_field_with_no_signature_to_stamp_is_refused() {
         let pdf = foreign(sub_filter, &contents);
         refused(&pdf, "Foreign", named(PdfError::NotCmsSignature, "Foreign"));
     }
+}
+
+#[test]
+fn an_unreadable_signature_is_malformed_whatever_its_byte_range() {
     let garbage = foreign("ETSI.CAdES.detached", &Contents::Garbage);
-    for result in [
-        request(&garbage, "Foreign").err(),
-        add(&garbage, "Foreign", &token).err(),
-    ] {
-        assert!(
-            matches!(result, Some(Error::MalformedSignature(_))),
-            "{result:?}"
-        );
+    let unusable = replace(&garbage, "/ByteRange [0 ", "/ByteRange [.5");
+    assert!(signature(&unusable, "Foreign").byte_range().is_err());
+    for pdf in [garbage, unusable] {
+        for result in [
+            request(&pdf, "Foreign").err(),
+            add(&pdf, "Foreign", &token()).err(),
+        ] {
+            assert!(
+                matches!(result, Some(Error::MalformedSignature(_))),
+                "{result:?}"
+            );
+        }
     }
 }
 

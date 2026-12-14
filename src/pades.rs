@@ -19,6 +19,8 @@ mod sign;
 mod signature_time_stamp;
 mod stamp;
 mod stamp_check;
+#[cfg(test)]
+mod tests;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
