@@ -70,10 +70,7 @@ impl<'s> Drawing<'s> {
         height: f64,
         rotate: u16,
     ) -> Result<Id, PdfError> {
-        let (width, height) = match rotate {
-            90 | 270 => (height, width),
-            _ => (width, height),
-        };
+        let (width, height) = upright(width, height, rotate);
         let matrix = match rotate {
             90 => [0.0, 1.0, -1.0, 0.0, height, 0.0],
             180 => [-1.0, 0.0, 0.0, -1.0, width, height],
@@ -121,9 +118,19 @@ impl<'s> Drawing<'s> {
         content
     }
 
-    fn text(&self, width: f64, height: f64) -> Vec<u8> {
+    fn layout(&self, width: f64, height: f64) -> Layout {
         let (inner_width, inner_height) = (width - 2.0 * MARGIN, height - 2.0 * MARGIN);
-        let layout = Layout::new(&self.stamp.text, self.stamp.size, inner_width, inner_height);
+        Layout::new(&self.stamp.text, self.stamp.size, inner_width, inner_height)
+    }
+
+    /// Whether the text, drawn in a box this wide and high on a page turned `rotate` degrees, is cut.
+    pub(super) fn cuts(&self, width: f64, height: f64, rotate: u16) -> bool {
+        let (width, height) = upright(width, height, rotate);
+        self.font.is_some() && self.layout(width, height).is_cut()
+    }
+
+    fn text(&self, width: f64, height: f64) -> Vec<u8> {
+        let layout = self.layout(width, height);
         let size = layout.size;
         let leading = round(size * LEADING / 100.0);
         let baseline = round(height - MARGIN - size * ASCENT);
@@ -139,6 +146,14 @@ impl<'s> Drawing<'s> {
         }
         content.extend(b"ET");
         content
+    }
+}
+
+/// The width and height of the form that fills a box, which the rotation of its page turns.
+fn upright(width: f64, height: f64, rotate: u16) -> (f64, f64) {
+    match rotate {
+        90 | 270 => (height, width),
+        _ => (width, height),
     }
 }
 

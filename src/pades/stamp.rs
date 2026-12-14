@@ -22,6 +22,31 @@ pub enum Font {
     Courier,
 }
 
+/// Something a stamp would not show as asked, which never stops a signature.
+///
+/// `page` is an index in [`Document::pages`](super::Document::pages), from 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StampWarning {
+    /// The box is partly outside what is seen of its page, and is signed as it is.
+    PartlyOutsidePage {
+        /// The page of the box.
+        page: usize,
+    },
+    /// The box is wholly outside what is seen of its page, and is signed as it is.
+    OutsidePage {
+        /// The page of the box.
+        page: usize,
+    },
+    /// The text has these characters, each once, that `WinAnsiEncoding` lacks and are drawn as `?`.
+    MissingCharacters(Vec<char>),
+    /// The text does not fit the box, even at 5 points if the size is not fixed, and is cut.
+    TextCut {
+        /// The page of the box.
+        page: usize,
+    },
+}
+
 /// A page and a box on it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Place {
@@ -175,17 +200,7 @@ impl Stamp {
         own: Place,
         copies: &[Place],
     ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
-        let mut used = HashSet::new();
-        let mut check = |place: &Place| {
-            let page = pages.get(place.page);
-            let page = page.ok_or(PdfError::PageNotFound(place.page))?;
-            if !used.insert(place.page) {
-                return Err(PdfError::RepeatedStampPage(place.page));
-            }
-            Ok((page, measure(place.page, place.rect)?))
-        };
-        let own = check(&own)?;
-        let copies: Vec<_> = copies.iter().map(check).collect::<Result<_, _>>()?;
+        let (own, copies) = resolve(pages, own, copies)?;
         let drawing = Drawing::new(update, self)?;
         let mut draw = |(page, (rect, width, height)): (&Page, _)| {
             Ok(Drawn {
@@ -198,6 +213,83 @@ impl Stamp {
         let copies = copies.into_iter().map(draw).collect::<Result<_, _>>()?;
         Ok((own, copies))
     }
+
+    /// What signing this stamp would refuse, and what it would not show as asked.
+    ///
+    /// `field` is the existing field it goes in, if any, whose box is the first place.
+    pub(super) fn check(
+        &self,
+        update: &mut Update<'_>,
+        pages: &[Page],
+        field: Option<&SignatureField>,
+    ) -> Result<Vec<StampWarning>, PdfError> {
+        let (own, copies) = match field {
+            None => {
+                let (first, copies) = self.places.split_first().ok_or(PdfError::NoStampPlace)?;
+                (*first, copies)
+            }
+            Some(field) => match field.position() {
+                Ok(Some(position)) => (Place::new(position.page(), position.rect()), &*self.places),
+                Ok(None) => return Err(PdfError::FieldWithoutBox(field.name().to_owned())),
+                Err(error) => return Err(error.clone()),
+            },
+        };
+        let places: Vec<Place> = std::iter::once(own).chain(copies.iter().copied()).collect();
+        let (head, tail) = resolve(pages, own, copies)?;
+        let drawing = Drawing::new(update, self)?;
+        let mut warnings = Vec::new();
+        let mut cut = Vec::new();
+        for (place, (page, (_, width, height))) in
+            places.iter().zip(std::iter::once(head).chain(tail))
+        {
+            let (seen, rect) = (page.visible, place.rect);
+            let apart = rect.right <= seen[0]
+                || rect.left >= seen[2]
+                || rect.top <= seen[1]
+                || rect.bottom >= seen[3];
+            let within = rect.left >= seen[0]
+                && rect.right <= seen[2]
+                && rect.bottom >= seen[1]
+                && rect.top <= seen[3];
+            if apart {
+                warnings.push(StampWarning::OutsidePage { page: place.page });
+            } else if !within {
+                warnings.push(StampWarning::PartlyOutsidePage { page: place.page });
+            }
+            if drawing.cuts(width, height, page.rotate) {
+                cut.push(StampWarning::TextCut { page: place.page });
+            }
+        }
+        let missing = win_ansi::missing(&self.text);
+        if !missing.is_empty() {
+            warnings.push(StampWarning::MissingCharacters(missing));
+        }
+        warnings.extend(cut);
+        Ok(warnings)
+    }
+}
+
+/// What a page and a box give once checked, as `draw_at` needs them.
+type Resolved<'p> = (&'p Page, ([f64; 4], f64, f64));
+
+/// Finds the page of each place and measures its box; an error for what phase 1 refuses.
+fn resolve<'p>(
+    pages: &'p [Page],
+    own: Place,
+    copies: &[Place],
+) -> Result<(Resolved<'p>, Vec<Resolved<'p>>), PdfError> {
+    let mut used = HashSet::new();
+    let mut check = |place: &Place| {
+        let page = pages.get(place.page);
+        let page = page.ok_or(PdfError::PageNotFound(place.page))?;
+        if !used.insert(place.page) {
+            return Err(PdfError::RepeatedStampPage(place.page));
+        }
+        Ok((page, measure(place.page, place.rect)?))
+    };
+    let own = check(&own)?;
+    let copies = copies.iter().map(check).collect::<Result<_, _>>()?;
+    Ok((own, copies))
 }
 
 /// The stamp as drawn for one page.

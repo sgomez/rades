@@ -62,7 +62,7 @@ impl Document<'_> {
         Ok(lock)
     }
 
-    fn empty_field(&self, name: &str) -> Result<&SignatureField, PdfError> {
+    pub(super) fn empty_field(&self, name: &str) -> Result<&SignatureField, PdfError> {
         let field = self.named_field(name)?;
         if field.signature().is_some() {
             return Err(PdfError::FieldAlreadySigned(name.to_owned()));
