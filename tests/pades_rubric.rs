@@ -297,3 +297,14 @@ fn a_rubric_in_an_existing_field_takes_the_box_of_the_field() {
     // 100 by 50: the picture of 40 by 20 is drawn at 100 by 50.
     assert_eq!(appearance(&signed).1, "q 100 0 0 50 0 0 cm\n/Im Do\nQ");
 }
+
+#[test]
+fn the_debug_output_of_a_stamp_gives_the_size_of_its_rubric_and_not_its_bytes() {
+    let bytes = jpeg("rgb");
+    let shown = format!("{:?}", at(0, [0.0, 0.0, 50.0, 50.0]).rubric(bytes.clone()));
+    assert!(
+        shown.contains(&format!("Rubric({} bytes)", bytes.len())),
+        "{shown}"
+    );
+    assert!(!shown.contains(&format!("{:?}", &bytes[..16])), "{shown}");
+}
