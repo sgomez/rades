@@ -1,5 +1,8 @@
 //! How much of a file one operation may read, so that shared objects cannot multiply the work.
 
+#[cfg(test)]
+mod tests;
+
 use std::cell::Cell;
 
 use super::PdfError;
