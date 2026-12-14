@@ -52,3 +52,25 @@ bt-doc-encrypted-aes-256-certified-3-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE
 #password bt-doc-encrypted-aes-256-certified-3-then-copies.pdf owner
 #autofirma-skip bt-doc-encrypted-aes-256-certified-3-then-copies.pdf its reader does not know revision 6
 #dss-signatures bt-doc-encrypted-aes-256-certified-3-then-copies.pdf 2 0
+open-stamp-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-rc4-40.pdf owner
+open-stamp-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-rc4-40-r3.pdf owner
+#autofirma-skip open-stamp-rc4-40-r3.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
+open-stamp-rc4-64.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-rc4-64.pdf owner
+#autofirma-skip open-stamp-rc4-64.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
+open-stamp-rc4-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-rc4-128.pdf owner
+open-stamp-v4-rc4-128-clear-metadata.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-v4-rc4-128-clear-metadata.pdf owner
+open-stamp-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-aes-128.pdf owner
+open-stamp-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#password open-stamp-aes-256.pdf owner
+#autofirma-skip open-stamp-aes-256.pdf its reader does not know revision 6
+bt-open-stamp-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#password bt-open-stamp-aes-128.pdf owner
+bt-doc-open-aes-128-signed-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#password bt-doc-open-aes-128-signed-then-copies.pdf owner
+#dss-signatures bt-doc-open-aes-128-signed-then-copies.pdf 2 0

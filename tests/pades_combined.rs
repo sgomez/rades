@@ -227,3 +227,40 @@ fn the_same_sequences_hold_on_encrypted_pdfs() {
         }
     }
 }
+
+/// The files for a person to open, whose user password is empty: the owner's is `owner`.
+#[test]
+fn a_stamp_on_a_pdf_with_an_empty_user_password_matches_its_golden_vector() {
+    for name in CIPHERS {
+        let pdf = two_pages(&format!("open-{name}"));
+        let signed = sign_as(&pdf, "", FIRST, &visible(&[0, 1], false));
+        for password in ["", "owner"] {
+            assert_eq!(signatures(&signed, password).len(), 1, "{name}");
+        }
+        assert_golden(&format!("pades-copies/open-stamp-{name}.pdf"), &signed);
+    }
+}
+
+#[test]
+fn both_time_stamps_on_a_pdf_with_an_empty_user_password_match_their_golden_vectors() {
+    let pdf = two_pages("open-aes-128");
+    let options = visible(&[0, 1], false).time_stamp_allowance(RESERVED);
+    let signed = sign_as(&pdf, "", FIRST, &options);
+    let document = open(&signed, "");
+    let request =
+        document.signature_time_stamp_request("Signature1", Sha256, None, &mut FixedRng(0x91));
+    let token = common::tsa::token("bt-pades-open-stamp-aes-128", &request.unwrap());
+    let stamped = document
+        .add_signature_time_stamp("Signature1", &token)
+        .unwrap();
+    assert_golden("pades-copies/bt-open-stamp-aes-128.pdf", &stamped);
+
+    let first = sign_as(&pdf, "owner", FIRST, &visible(&[0, 1], false));
+    let second = sign_as(&first, "", SECOND, &visible(&[0, 1], true));
+    assert_sequence(
+        "bt-doc-open-aes-128-signed-then-copies",
+        &first,
+        &second,
+        "",
+    );
+}

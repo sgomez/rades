@@ -53,6 +53,8 @@ public class Encrypt {
     private static Path out;
     /** Whether the PDFs have only the empty field, and no signature. */
     private static boolean unsigned;
+    /** Whether the PDFs have an empty user password: the `open-` ones. */
+    private static boolean open;
 
     private record Cipher(int bits, boolean aes, boolean revision3) {}
 
@@ -69,6 +71,24 @@ public class Encrypt {
             unsigned = true;
             make(streams);
         }
+        unsigned = true;
+        open = true;
+        makeOpen();
+    }
+
+    /** One file for each cipher that a stamp is tried on, with the empty user password and the owner's `owner`. */
+    private static void makeOpen() throws IOException {
+        String end = ".pdf";
+        boolean streams = false;
+        Cipher aes = new Cipher(128, true, true);
+        pdfBox("open-rc4-40" + end, streams, new Handler(new Cipher(40, false, false), ""));
+        pdfBox("open-rc4-40-r3" + end, streams, new Handler(new Cipher(40, false, true), ""));
+        pdfBox("open-rc4-64" + end, streams, new Handler(new Cipher(64, false, true), ""));
+        pdfBox("open-rc4-128" + end, streams, new Handler(new Cipher(128, false, true), ""));
+        pdfBox("open-aes-128" + end, streams, new Handler(aes, ""));
+        pdfBox("open-aes-256" + end, streams, new Handler(new Cipher(256, true, true), ""));
+        // OpenPDF is the program that made `v4-rc4-128-clear-metadata`.
+        openPdf("open-v4-rc4-128-clear-metadata" + end, streams, PdfWriter.STANDARD_ENCRYPTION_128 | PdfWriter.DO_NOT_ENCRYPT_METADATA);
     }
 
     private static void make(boolean streams) throws IOException {
@@ -245,7 +265,7 @@ public class Encrypt {
     }
 
     private static void pdfBox(String file, boolean streams, Handler handler) throws IOException {
-        if (unsigned && !handler.user.equals("user")) {
+        if (unsigned && !open && !handler.user.equals("user")) {
             return;
         }
         try (PDDocument document = Loader.loadPDF(plain(streams))) {
@@ -268,7 +288,7 @@ public class Encrypt {
         if (streams) {
             stamper.setFullCompression();
         }
-        stamper.setEncryption("user".getBytes(), "owner".getBytes(), -1, encryption);
+        stamper.setEncryption((open ? "" : "user").getBytes(), "owner".getBytes(), -1, encryption);
         stamper.close();
         write(file, bytes.toByteArray());
     }
