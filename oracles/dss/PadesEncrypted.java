@@ -16,13 +16,17 @@ class PadesEncrypted {
         parameters.setContactInfo("sign@example.org");
     };
 
-    /** The password of each encrypted file of the manifest in `dir`. */
+    /** The password of each encrypted file of the manifests in `dir`. */
     static Map<String, String> passwords(Path dir) throws IOException {
         Map<String, String> passwords = new TreeMap<>();
-        for (String line : Files.readAllLines(dir.resolve("manifest-encrypted.tsv"))) {
-            if (line.startsWith("#password ")) {
-                String[] entry = line.trim().split("\\s+");
-                passwords.put(entry[1], entry[2]);
+        try (var files = Files.list(dir)) {
+            for (Path file : files.filter(f -> f.getFileName().toString().matches("manifest.*\\.tsv")).toList()) {
+                for (String line : Files.readAllLines(file)) {
+                    if (line.startsWith("#password ")) {
+                        String[] entry = line.trim().split("\\s+");
+                        passwords.put(entry[1], entry[2]);
+                    }
+                }
             }
         }
         return passwords;

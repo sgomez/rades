@@ -62,3 +62,7 @@ oracles:
 dss-pdfs checkout out:
     RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test dss_pdfs -- --ignored --nocapture
     jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}
+
+# Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
+human-run out:
+    jbang oracles/pdfbox/HumanRun.java tests {{ out }}

@@ -4,6 +4,7 @@
 //DEPS es.gob.afirma:afirma-crypto-cades:1.8.2
 
 import com.aowagie.text.pdf.AcroFields;
+import com.aowagie.text.pdf.PdfName;
 import com.aowagie.text.pdf.PdfPKCS7;
 import com.aowagie.text.pdf.PdfReader;
 import es.gob.afirma.signvalidation.SignValidity;
@@ -96,7 +97,7 @@ public class AutoFirma {
         System.out.println("AutoFirma agrees with the manifest on " + checked + " signatures");
     }
 
-    /** AutoFirma's validator takes no password, so this does as it does over its own reader. */
+    /** AutoFirma's validator takes no password, so this does as it does over its own reader, document time stamps included: only their certificate counts. */
     private static SignValidity validate(byte[] pdf, String password) throws Exception {
         AcroFields fields = new PdfReader(pdf, password.getBytes(StandardCharsets.UTF_8)).getAcroFields();
         List<?> names = fields.getSignatureNames();
@@ -105,7 +106,8 @@ public class AutoFirma {
         }
         for (Object name : names) {
             PdfPKCS7 signature = fields.verifySignature((String) name);
-            if (!signature.verify()) {
+            boolean timeStamp = new PdfName("ETSI.RFC3161").equals(fields.getSignatureDictionary((String) name).get(PdfName.SUBFILTER));
+            if (!timeStamp && !signature.verify()) {
                 return new SignValidity(SignValidity.SIGN_DETAIL_TYPE.KO, SignValidity.VALIDITY_ERROR.NO_MATCH_DATA);
             }
             signature.getSigningCertificate().checkValidity();

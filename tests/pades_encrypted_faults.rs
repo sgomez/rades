@@ -2,8 +2,8 @@
 
 mod common;
 
-use common::encrypted::{Encrypted, FILES, both};
-use common::mutation::{changes, mutate};
+use common::encrypted::{CIPHERS, Encrypted, FILES, both, two_pages};
+use common::mutation::{changes, exercise, mutate};
 use common::pdf::PdfBuilder;
 use common::{read, replace};
 use proptest::prelude::*;
@@ -297,7 +297,23 @@ fn many_short_strings_are_not_decrypted_without_limit() {
 }
 
 fn samples() -> Vec<Vec<u8>> {
-    FILES.iter().flat_map(|name| both(name)).collect()
+    let mut samples: Vec<_> = FILES.iter().flat_map(|name| both(name)).collect();
+    for name in CIPHERS {
+        samples.push(two_pages(name));
+        samples.push(read(&format!("pades-copies/encrypted-stamp-{name}.pdf")));
+    }
+    for cipher in ["aes-128", "aes-256"] {
+        let name = format!("bt-doc-encrypted-{cipher}-certified-3-then-copies");
+        samples.push(read(&format!("pades-copies/{name}.pdf")));
+    }
+    samples
+}
+
+#[test]
+fn the_samples_open_before_they_are_changed() {
+    for sample in samples() {
+        exercise(&Document::open_with_password(&sample, "user").unwrap());
+    }
 }
 
 proptest! {
@@ -310,6 +326,10 @@ proptest! {
     ) {
         let mut bytes = sample;
         mutate(&mut bytes, changes);
-        let _ = error(&bytes);
+        for password in ["user", "owner"] {
+            if let Ok(document) = Document::open_with_password(&bytes, password) {
+                exercise(&document);
+            }
+        }
     }
 }
