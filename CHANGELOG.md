@@ -6,6 +6,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/sgomez/rades/compare/v0.1.0...v0.2.0) - 2026-12-14
+
+### Added
+
+- *(pades)* warn about a stamp before signing
+- *(pades)* reach B-T on an encrypted PDF
+- *(pades)* repeat the stamp on several pages
+- *(pades)* follow the permissions of an encrypted PDF
+- *(pades)* sign encrypted PDFs
+- *(pades)* tell which PDF/A a file declares, and measure what a stamp does to it
+- *(pades)* open PDFs encrypted with AES-256
+- *(pades)* preview a stamp without a document
+- *(pades)* open PDFs encrypted with RC4 and AES-128
+- *(pades)* draw the rubric of a stamp
+- *(pades)* show a stamp in an existing signature field
+- *(pades)* show a text stamp in a new signature field
+- *(pades)* tell where the pages and the signature fields are
+- *(pades)* add a document time stamp to a signed PDF
+- *(pades)* add a content time stamp to the pending signature
+- *(pades)* apply and respect field locks
+- *(pades)* time-stamp a signature in its reserved space
+- *(pades)* certify a PDF and respect its certification
+- *(pades)* sign an existing empty signature field
+- *(pades)* declare Adobe extension level 8 in PDF 1.7 files
+- *(pades)* sign PDFs with cross-reference and object streams
+- *(pades)* dictionary texts and optional CMS attributes
+- *(pades)* sign a PDF at B-B in a new invisible field
+- *(pades)* open PDFs with cross-reference and object streams
+- *(pades)* read the signatures a PDF already has
+- *(pades)* open a PDF with classic tables and list its signature fields
+- *(cades)* augmentation to B-T
+- *(cades)* content time stamp
+- *(cades)* countersign the signers of a signature
+- *(cades)* co-sign an existing signature
+- *(time-stamp)* time-stamp client without network access
+- *(cades)* add the policy document to a finished signature
+- *(cades)* read a policy URI as UTF8String and zero policy hashes
+- *(cades)* commitment-type-indication
+- *(cades)* signer location and claimed roles
+- *(cades)* decode signatures in BER
+
+### Changed
+
+- *(pades)* [**breaking**] take an rng to sign a PDF, and tell encryption errors apart
+- *(cades)* [**breaking**] stop creating the implied policy
+
+### Fixed
+
+- *(pades)* keep new annotations out of the /Kids of a field
+- *(pades)* open the preview seed with no password
+- *(pades)* choose a field name that an Exclude lock allows, whatever its number
+- *(pades)* satisfy clippy in the signature reader
+- *(cades)* refuse to sign with claimed attributes that are not roles
+- *(cades)* never drop signer attributes in silence
+- *(cades)* build the signer location on Rust 1.85
+- *(cades)* check the content time stamp in build and refuse it on countersignatures
+
 ### Added
 
 - `pades::Document` opens PDFs encrypted with RC4, AES-128 or AES-256 (revisions 2, 3, 4 and 6 of the standard security handler): `open` tries the empty password, `open_with_password` takes that of the user or of the owner, and `is_encrypted` tells them apart. A password that SASLprep would change, such as one with `ª` or `º`, may not open a file of revision 6.
