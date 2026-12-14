@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use common::foreign::{Contents, foreign};
@@ -309,7 +310,7 @@ fn append(pdf: &[u8], objects: &[String]) -> Vec<u8> {
     let (mut pdf, mut entries) = (pdf.to_vec(), String::new());
     for object in objects {
         let (number, _) = object.split_once(' ').unwrap();
-        entries += &format!("{number} 1\n{:010} 00000 n \n", pdf.len());
+        writeln!(entries, "{number} 1\n{:010} 00000 n ", pdf.len()).unwrap();
         pdf.extend(object.bytes());
     }
     let section = pdf.len();
