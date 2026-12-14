@@ -97,8 +97,8 @@ impl Object {
             Self::Null | Self::Bool(_) | Self::Int(_) | Self::Ref(_) => 0,
             Self::Real(bytes) | Self::Str(bytes) | Self::Name(bytes) => bytes.len(),
             Self::Array(items) => items.iter().map(Self::size).sum(),
-            Self::Dict(dict) => dict.size(),
-            Self::Stream(dict, data) => dict.size() + data.len(),
+            // A stream is never inside another object, so its data is not counted.
+            Self::Dict(dict) | Self::Stream(dict, _) => dict.size(),
         };
         size_of::<Self>() + held
     }

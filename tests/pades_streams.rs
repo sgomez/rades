@@ -123,6 +123,22 @@ fn every_kind_of_section_gives_the_same_facts() {
 }
 
 #[test]
+fn a_section_past_half_the_read_budget_opens() {
+    let padding = " ".repeat(33 << 20);
+    for kind in [Kind::Table, Kind::Stream] {
+        let pdf = PdfBuilder::new("1.7").raw(&padding);
+        let pdf = revision(
+            pdf,
+            kind,
+            Coding::Plain,
+            8,
+            &[ONE_FIELD, (5, "<< /FT /Sig >>")],
+        );
+        assert_eq!(names(pdf), [""], "{kind:?}");
+    }
+}
+
+#[test]
 fn revisions_of_any_kind_follow_one_another() {
     let revisions: [(u32, Objects<'_>); 3] = [
         (
