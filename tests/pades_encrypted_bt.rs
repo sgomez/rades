@@ -2,23 +2,13 @@
 
 mod common;
 
-use common::encrypted::both;
+use common::encrypted::{CIPHERS, both};
 use common::pades::{RSA_SHA256, SIGNING_TIME, complete};
 use common::{FixedRng, SeededRng, assert_golden, read};
 use rades::DigestAlgorithm::Sha256;
 use rades::pades::{Document, Options, PdfError, SignatureContent, SignatureKind};
 use rades::{Error, SigningTime};
 
-/// One file for each revision and cipher.
-const CIPHERS: [&str; 7] = [
-    "rc4-40",
-    "rc4-40-r3",
-    "rc4-64",
-    "rc4-128",
-    "v4-rc4-128-clear-metadata",
-    "aes-128",
-    "aes-256",
-];
 const FIELD: &str = "Signature1";
 const RESERVED: usize = 4096;
 

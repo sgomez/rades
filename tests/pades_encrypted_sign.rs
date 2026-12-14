@@ -4,7 +4,7 @@ mod common;
 
 use std::collections::HashSet;
 
-use common::encrypted::{FILES, both};
+use common::encrypted::{CIPHERS, FILES, both};
 use common::pades::{RSA_SHA256, SIGNING_TIME, complete};
 use common::pdf::one_page;
 use common::{SeededRng, assert_golden, read};
@@ -15,17 +15,6 @@ use rades::pades::{
 use rades::{DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 
 const ECDSA: SignatureAlgorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256);
-
-/// One file for each revision and cipher.
-const CIPHERS: [&str; 7] = [
-    "rc4-40",
-    "rc4-40-r3",
-    "rc4-64",
-    "rc4-128",
-    "v4-rc4-128-clear-metadata",
-    "aes-128",
-    "aes-256",
-];
 
 fn pending_as(
     pdf: &[u8],

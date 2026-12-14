@@ -15,6 +15,7 @@ bt-encrypted-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-encrypted-aes-128.pdf owner
 bt-encrypted-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-encrypted-aes-256.pdf owner
+#autofirma-skip bt-encrypted-aes-256.pdf its reader does not know revision 6
 bt-doc-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-rc4-40.pdf owner
 bt-doc-encrypted-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-T
@@ -31,6 +32,7 @@ bt-doc-encrypted-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-128.pdf owner
 bt-doc-encrypted-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-256.pdf owner
+#autofirma-skip bt-doc-encrypted-aes-256.pdf its reader does not know revision 6
 bb-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40.pdf owner
 bb-encrypted-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-B

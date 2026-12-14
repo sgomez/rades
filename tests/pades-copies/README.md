@@ -1,4 +1,4 @@
-# PAdES golden vectors of stamps on several pages
+# PAdES golden vectors of stamps on several pages, and of stamps with everything else
 
 Like those of [`../pades`](../pades/README.md): `tests/pades_stamp_copies.rs` builds, signs and compares them, and `manifest.tsv` has the verdicts of the oracles.
 
@@ -11,3 +11,10 @@ The PDF has four pages of 200 by 300, turned 0, 90, 180 and 270 degrees, and an 
 * `encrypted-existing-field`: `existing-field` in a PDF of two pages encrypted with AES-256, opened with the password of its user.
 
 `new-field-tampered-copy` has the `/NM` of a stamp copy changed.
+
+`manifest-combined.tsv` has those of `tests/pades_combined.rs`. The encrypted ones are the `../encrypted/unsigned-*` with a second page, turned 90 degrees:
+
+* `encrypted-stamp-<cipher>`: a text over a JPEG in a new field, with a copy in the second page. `-tampered-appearance` has a byte of the encrypted appearance changed.
+* `bt-encrypted-stamp-<cipher>`: the same with a signature time stamp.
+* `certified-2-then-stamp`: an ECDSA signature with a stamp in `Approval` after `certified-2`, which allows no copies.
+* `bt-doc-<earlier>-then-<later>`: a visible signature, a certification or not, another visible signature, with copies if the first one allows them, and a document time stamp. `bt-doc-encrypted-<cipher>-*` do it on an encrypted PDF. DSS must not warn of any of them.

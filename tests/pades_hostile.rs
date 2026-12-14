@@ -3,13 +3,12 @@
 mod common;
 
 use common::deflate::{wrap, zlib};
-use common::mutation::{changes, mutate};
-use common::pades::RSA_SHA256;
+use common::mutation::{changes, exercise, mutate};
 use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page, replace};
 use proptest::prelude::*;
 use rades::Error;
-use rades::pades::{Document, Options, PdfError};
+use rades::pades::{Document, PdfError};
 
 fn error(bytes: &[u8]) -> PdfError {
     match Document::open(bytes) {
@@ -482,10 +481,7 @@ proptest! {
         let mut bytes = sample;
         mutate(&mut bytes, changes);
         if let Ok(document) = Document::open(&bytes) {
-            let _ = common::pades::pending(&bytes, "signer-rsa", RSA_SHA256, &Options::default());
-            for field in document.signature_fields() {
-                let _ = field.signature().map(|s| (s.kind(), s.contents().len()));
-            }
+            exercise(&document);
         }
     }
 }

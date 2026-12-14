@@ -26,6 +26,17 @@ pub const FILES: [&str; 17] = [
     "aes-256-attachments",
 ];
 
+/// One of them for each revision and cipher.
+pub const CIPHERS: [&str; 7] = [
+    "rc4-40",
+    "rc4-40-r3",
+    "rc4-64",
+    "rc4-128",
+    "v4-rc4-128-clear-metadata",
+    "aes-128",
+    "aes-256",
+];
+
 /// The bytes of a file without object streams, and with them.
 pub fn both(name: &str) -> [Vec<u8>; 2] {
     ["", "-streams"].map(|end| read(&format!("encrypted/{name}{end}.pdf")))
@@ -35,7 +46,7 @@ pub fn both(name: &str) -> [Vec<u8>; 2] {
 pub struct Encrypted {
     pub bytes: Vec<u8>,
     trailer: String,
-    /// The body of the encryption dictionary, object 23 in the files of `PDFBox`.
+    /// The body of the encryption dictionary, object 23 in the signed files of `PDFBox`.
     pub dictionary: String,
 }
 
@@ -49,9 +60,10 @@ impl Encrypted {
         };
         let trailer = between("trailer\n<<", ">>\nstartxref");
         let start = between("startxref\n", "\n");
+        let encryption = number_after(&trailer, "/Encrypt ");
         Self {
             trailer: format!("{trailer} /Prev {start}"),
-            dictionary: between("\n23 0 obj\n", "\nendobj"),
+            dictionary: between(&format!("\n{encryption} 0 obj\n"), "\nendobj"),
             bytes,
         }
     }
@@ -85,4 +97,28 @@ impl Encrypted {
         let changed = replace(self.trailer.as_bytes(), from, to);
         self.with(&[], std::str::from_utf8(&changed).unwrap())
     }
+}
+
+fn number_after(text: &str, key: &str) -> u32 {
+    let digits = text.split_once(key).unwrap().1.trim_start_matches('[');
+    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap();
+    digits[..end].parse().unwrap()
+}
+
+/// The unsigned file of a cipher with a second page, turned 90 degrees. The revision that adds it has
+/// no string or stream, so there is nothing of it to encrypt.
+pub fn two_pages(name: &str) -> Vec<u8> {
+    let file = Encrypted::new(&format!("unsigned-{name}"));
+    let text: String = file.bytes.iter().map(|b| char::from(*b)).collect();
+    let tree = number_after(&text, "/Pages ");
+    let first = number_after(&text.replace("/Kids [", "/Kids["), "/Kids");
+    let size = number_after(&file.trailer, "/Size ");
+    let pages = format!("<< /Type /Pages /Kids [{first} 0 R {size} 0 R] /Count 2 >>");
+    let second = format!(
+        "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 200 200] /Rotate 90 /Resources << >> >>"
+    );
+    let trailer = file
+        .trailer
+        .replace(&format!("/Size {size}"), &format!("/Size {}", size + 1));
+    file.with(&[(tree, &pages), (size, &second)], &trailer)
 }

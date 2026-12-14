@@ -82,6 +82,7 @@ class PadesStamps {
                 approval("encrypted-existing-field", SignatureAlgorithm.RSA_SHA256, "signer-rsa", true),
                 approval("new-field-then-existing-field", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", false),
                 approval("certified-3-then-copies", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", false)));
+        cases.addAll(combined());
         for (CertificationPermission permission : CertificationPermission.values()) {
             cases.add(ComparePades.rsa("certified-" + permission.getCode(), p -> {
                 firstPage(p);
@@ -89,6 +90,29 @@ class PadesStamps {
             }));
         }
         return cases;
+    }
+
+    /** Those of `tests/pades_combined.rs`. */
+    private static List<ComparePades.Case> combined() {
+        List<ComparePades.Case> cases = new ArrayList<>();
+        for (String cipher : List.of("rc4-40", "rc4-40-r3", "rc4-64", "rc4-128", "v4-rc4-128-clear-metadata", "aes-128", "aes-256")) {
+            cases.add(ComparePades.rsa("encrypted-stamp-" + cipher, PadesStamps::smallPage));
+        }
+        cases.add(ComparePades.rsa("bt-encrypted-stamp-aes-128", PadesStamps::smallPage));
+        cases.add(ComparePades.rsa("bt-encrypted-stamp-aes-256", PadesStamps::smallPage));
+        cases.add(approval("certified-2-then-stamp", SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", false));
+        for (String input : List.of("", "encrypted-aes-128-", "encrypted-aes-256-")) {
+            for (String earlier : List.of("signed-then-copies", "certified-2-then-stamp", "certified-3-then-copies")) {
+                cases.add(ComparePades.rsa("bt-doc-" + input + earlier, p -> {}));
+            }
+        }
+        return cases;
+    }
+
+    /** The stamp of `firstPage` in a page of 200 by 200. */
+    private static void smallPage(PAdESSignatureParameters parameters) {
+        firstPage(parameters);
+        parameters.getImageParameters().getFieldParameters().setOriginY(40);
     }
 
     /** The stamp in a new field in the first page, from its upper left corner. */

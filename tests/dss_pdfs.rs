@@ -10,13 +10,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use common::pades::{RSA_SHA256, SIGNING_TIME};
-use common::{FixedRng, sign_rsa_pkcs1};
-use rades::pades::{Document, Options};
+use common::{SeededRng, sign_rsa_pkcs1};
+use rades::pades::{Document, Options, PdfError};
 use rades::time_stamp::{TimeStampRequest, TimeStampToken};
-use rades::{DigestAlgorithm, SigningTime};
+use rades::{DigestAlgorithm, Error, SigningTime};
 use sha2::Digest as _;
 
 const RESERVED: usize = 8192;
+/// Those that open the encrypted PDFs of DSS's own tests, besides the empty one.
+const PASSWORDS: [&str; 2] = [" ", "AAAA"];
 const TSA_CONFIG: &str = "signer_digest = sha256
 default_policy = 1.2.3.4.1
 digests = sha256, sha384, sha512
@@ -25,6 +27,24 @@ ordering = no
 tsa_name = yes
 ess_cert_id_alg = sha256
 ";
+
+/// The PDF with the first password that lets it be signed, or else the first that opens it.
+fn open(bytes: &[u8]) -> Result<(Document<'_>, &'static str), Error> {
+    let mut opened = Document::open(bytes).map(|document| (document, ""));
+    let stopped = match &opened {
+        Ok((document, _)) => !document.permissions().new_field,
+        Err(error) => *error == PdfError::PasswordNeeded.into(),
+    };
+    for password in PASSWORDS.into_iter().filter(|_| stopped) {
+        if let Ok(document) = Document::open_with_password(bytes, password) {
+            if document.permissions().new_field {
+                return Ok((document, password));
+            }
+            opened = opened.or(Ok((document, password)));
+        }
+    }
+    opened
+}
 
 fn pdfs(dir: &Path, found: &mut BTreeSet<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -93,8 +113,8 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
         }
         count("distinct".into());
         let id = common::hex(&digest[..4]);
-        let document = match Document::open(&bytes) {
-            Ok(document) => document,
+        let (document, password) = match open(&bytes) {
+            Ok(opened) => opened,
             Err(error) => {
                 println!("not opened {id}: {error}");
                 count(format!("not opened: {error}"));
@@ -102,12 +122,25 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
             }
         };
         count("opened".into());
+        // Some permissions allow only the fields that are there.
+        let empty = document
+            .signature_fields()
+            .iter()
+            .find(|field| field.signature().is_none());
+        let options = match empty {
+            Some(field) if !document.permissions().new_field => options.clone().field(field.name()),
+            _ => options.clone(),
+        };
+        let encrypted = document.is_encrypted();
+        if encrypted {
+            count("encrypted, opened".into());
+        }
         let pending = match document.sign(
             &certificate,
             RSA_SHA256,
             time,
             &options,
-            &mut FixedRng(0x91),
+            &mut SeededRng::new(1),
         ) {
             Ok(pending) => pending,
             Err(error) => {
@@ -120,12 +153,21 @@ fn the_pdfs_of_a_dss_checkout_are_opened_and_signed() {
         let signed = pending.complete(&[value]).unwrap();
         assert!(signed.starts_with(&bytes), "{id} changed its earlier bytes");
         count("signed".into());
+        if encrypted {
+            count("encrypted, signed".into());
+        }
+        // `Corpus.java` opens the three files with it.
+        std::fs::write(out.join(format!("{id}.password")), password).unwrap();
         std::fs::write(out.join(format!("{id}.in.pdf")), &bytes).unwrap();
         std::fs::write(out.join(format!("{id}.pdf")), &signed).unwrap();
+        if !document.permissions().new_field {
+            count("signed, but the permissions allow no document time stamp".into());
+            continue;
+        }
 
-        let stamp = Document::open(&signed)
+        let stamp = Document::open_with_password(&signed, password)
             .unwrap()
-            .document_time_stamp(DigestAlgorithm::Sha256, RESERVED, &mut FixedRng(0x92))
+            .document_time_stamp(DigestAlgorithm::Sha256, RESERVED, &mut SeededRng::new(2))
             .unwrap();
         let response = token(&out, stamp.request());
         let stamped = stamp.complete(&response).unwrap();
