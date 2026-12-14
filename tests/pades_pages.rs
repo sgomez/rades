@@ -109,7 +109,7 @@ fn a_page_may_override_what_it_inherits() {
 fn the_page_tree_may_be_64_levels_deep() {
     let nested = |levels: u32| {
         let mut pdf = PdfBuilder::new("1.7").object(1, "<< /Type /Catalog /Pages 2 0 R >>");
-        for number in 2..1 + levels {
+        for number in 2..=levels {
             let kid = number + 1;
             pdf = pdf.object(number, &format!("<< /Type /Pages /Kids [{kid} 0 R] >>"));
         }
