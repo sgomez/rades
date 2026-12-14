@@ -67,7 +67,7 @@ impl Options {
 
     /// Makes the signature visible: without it, a new field is invisible.
     ///
-    /// Only a new field takes one for now: phase 1 refuses it next to [`Options::field`].
+    /// Next to [`Options::field`], it goes in the box that the field has.
     #[must_use]
     pub fn stamp(mut self, stamp: Stamp) -> Self {
         self.stamp = Some(stamp);

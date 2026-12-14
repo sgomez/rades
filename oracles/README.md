@@ -55,6 +55,6 @@ PAdES uses ETSI EN 319 142-1 v1.1.1, one profile for B-B and B-T. A run over one
 
 In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
 
-The `bb-stamp-<rotate>` cases give DSS the same text and box, measured from the upper left corner of the page once turned. Only the appearance may differ (`field /AP`): DSS embeds a font and draws its own way.
+The `bb-stamp-<rotate>` cases give DSS the same text and box, measured from the upper left corner of the page once turned. Only the appearance may differ (`field /AP`): DSS embeds a font and draws its own way. DSS puts a stamp on one page only, so for `tests/pades-copies` it signs without the stamp copies, and the signature and its field are what is compared.
 
 A case named `bt-*` is signed by DSS at B-T, with the token of `tests/tsa/bt-pades-*.tsr` that rades added, so the `signature-time-stamp` has to be the same. DSS only adds one, and only while signing: the second token of `bt-*-twice` and the tokens on finished signatures of other programs (`bt-autofirma`, `bt-adbe`) have nothing to compare with, and `Dss.java` validates them.

@@ -51,12 +51,15 @@ pub(crate) struct Access {
     pub(crate) adds_field: bool,
     /// Signing an existing field, or a signature time stamp.
     pub(crate) signs_field: bool,
+    /// Adding annotations, which the copies of a stamp are.
+    pub(crate) annotates: bool,
 }
 
 impl Access {
     pub(crate) const FULL: Self = Self {
         adds_field: true,
         signs_field: true,
+        annotates: true,
     };
 }
 
@@ -108,6 +111,7 @@ impl Crypt {
         Access {
             adds_field: bit(4) && bit(6),
             signs_field: bit(6) || (self.revision >= 3 && bit(9)),
+            annotates: bit(6),
         }
     }
 

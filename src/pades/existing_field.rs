@@ -3,7 +3,7 @@
 use super::fields::SignatureField;
 use super::lock::Lock;
 use super::seed::{self, Signature};
-use super::stamp::Stamp;
+use super::stamp::{Drawn, Stamp};
 use super::{Document, new_field};
 use crate::pdf::{self, Dict, Id, Object, PdfError, Reader, Update};
 
@@ -43,7 +43,7 @@ impl Document<'_> {
         let lock = Lock::of_field(&reader, &dict)?;
         if let Some(stamp) = stamp {
             let pages = pdf::pages(&reader, &self.pdf.catalog)?;
-            let appearance = stamp.draw_in(update, &pages, field)?;
+            let (Drawn { appearance, .. }, copies) = stamp.draw_in(update, &pages, field)?;
             let widget = field.widget()?;
             if widget == id {
                 set_appearance(&reader, &mut dict, appearance)?;
@@ -54,6 +54,7 @@ impl Document<'_> {
                 set_appearance(&reader, &mut kid, appearance)?;
                 update.put(widget, Object::Dict(kid));
             }
+            new_field::add_copies(update, copies)?;
         }
         dict.set("V", Object::Ref(signature));
         update.put(id, Object::Dict(dict));

@@ -11,7 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pades::Document` opens PDFs encrypted with RC4, AES-128 or AES-256 (revisions 2, 3, 4 and 6 of the standard security handler): `open` tries the empty password, `open_with_password` takes that of the user or of the owner, and `is_encrypted` tells them apart. A password that SASLprep would change, such as one with `ª` or `º`, may not open a file of revision 6.
 - `pades::Document::sign` signs and certifies encrypted PDFs opened with the password of their owner, in a new field or an existing one. The encryption stays as it is and the revision is encrypted with it. With the password of the user, `/P` is followed (ISO 32000-1, Table 22) and a missing permission is `PdfError::OperationNotPermitted` before any data to sign; `Document::permissions` answers it beforehand, and the owner's password allows everything.
 - `pades::Document::add_signature_time_stamp` and `document_time_stamp` reach B-T on encrypted PDFs, under the permissions: a signature time stamp as an existing field, a document time stamp as a new one. The first changes only the reserved space and uses the password the PDF was opened with; the second encrypts its revision but for its `/Contents`.
-- `pades::Options::stamp` makes a signature visible: a `Stamp` shows a text in a box of one page, in a new signature field, upright on a turned page.
+- `pades::Options::stamp` makes a signature visible: a `Stamp` shows a text in a box of a page, in a new signature field, upright on a turned page.
+- A `pades::Stamp` with several places shows on all of those pages as one signature: the pages without its field get copies, as locked annotations. They need bit 6 of `/P` in an encrypted PDF (`Permissions::stamp_copies`), and are `PdfError::AnnotationsForbidden` after a certification or a lock with `/P` 2.
+- `pades::Options::stamp` next to `Options::field` draws the stamp in the box of the existing field.
 - `pades::Stamp::rubric` draws a JPEG behind the text, or alone, centred and as large as the box allows. The EXIF orientation is not applied.
 
 ### Changed

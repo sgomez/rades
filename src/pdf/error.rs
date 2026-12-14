@@ -117,8 +117,11 @@ pub enum PdfError {
     InvalidFontSize,
     /// A page turns by a multiple of 90 degrees; this is not.
     InvalidRotation(u16),
-    /// rades does not draw such a stamp yet.
-    UnsupportedStamp(&'static str),
+    /// The stamp is more than once on the page with this index, that of the existing field included.
+    RepeatedStampPage(usize),
+    /// An earlier signature, by its certification or the `/Lock` of its field, allows no new
+    /// annotations, which the copies of a stamp are.
+    AnnotationsForbidden,
     /// A `/Reason` was asked for next to a signature policy or a commitment type, which EN 319 142-1
     /// Table 1 forbids.
     ReasonWithPolicyOrCommitment,
@@ -166,8 +169,29 @@ impl PdfError {
         }
     }
 
-    fn fmt_rubric(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_stamp(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoStampPlace => f.write_str("stamp has no place on any page"),
+            Self::PageNotFound(page) => write!(f, "pdf has no page with index {page}"),
+            Self::EmptyStampBox(page) => {
+                write!(
+                    f,
+                    "box of the stamp on the page with index {page} has no area"
+                )
+            }
+            Self::FieldWithoutBox(name) => {
+                write!(
+                    f,
+                    "signature field {name:?} has no box on a page to draw the stamp in"
+                )
+            }
+            Self::EmptyStamp => f.write_str("stamp has nothing to show"),
+            Self::RepeatedStampPage(page) => {
+                write!(f, "stamp is more than once on the page with index {page}")
+            }
+            Self::AnnotationsForbidden => f.write_str(
+                "an earlier signature forbids new annotations, so the stamp cannot have copies",
+            ),
             Self::UnsupportedRubric(why) => {
                 write!(f, "rubric is a jpeg that a pdf cannot hold: it {why}")
             }
@@ -243,20 +267,18 @@ impl fmt::Display for PdfError {
             ),
             Self::SeedValueNotMet(value) => write!(f, "required seed value {value} is not met"),
             Self::SeedValueUnknown(value) => write!(f, "required seed value {value} is not known"),
-            Self::NoStampPlace => f.write_str("stamp has no place on any page"),
-            Self::PageNotFound(page) => write!(f, "pdf has no page with index {page}"),
-            Self::EmptyStampBox(page) => {
-                write!(f, "box of the stamp on the page with index {page} has no area")
-            }
-            Self::FieldWithoutBox(name) => {
-                write!(f, "signature field {name:?} has no box on a page to draw the stamp in")
-            }
-            Self::EmptyStamp => f.write_str("stamp has nothing to show"),
-            Self::CmykRubric | Self::UnsupportedRubric(_) | Self::DamagedRubric(_) => {
-                self.fmt_rubric(f)
-            }
-            Self::InvalidFontSize | Self::InvalidRotation(_) => self.fmt_rubric(f),
-            Self::UnsupportedStamp(what) => write!(f, "a stamp {what} is not supported"),
+            Self::NoStampPlace
+            | Self::PageNotFound(_)
+            | Self::RepeatedStampPage(_)
+            | Self::EmptyStampBox(_)
+            | Self::FieldWithoutBox(_)
+            | Self::EmptyStamp
+            | Self::AnnotationsForbidden
+            | Self::CmykRubric
+            | Self::UnsupportedRubric(_)
+            | Self::DamagedRubric(_)
+            | Self::InvalidFontSize
+            | Self::InvalidRotation(_) => self.fmt_stamp(f),
             Self::ReasonWithPolicyOrCommitment => f.write_str(
                 "a reason cannot go with a signature policy or a commitment type in a pdf signature",
             ),

@@ -12,12 +12,14 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import org.apache.pdfbox.pdmodel.interactive.form.PDSignatureField;
 
 /**
  * Makes the PDFs of `tests/permissions`: one for each revision and each choice of bits 4, 6 and 9 of `/P`,
- * with an empty field "Approval" and the passwords `user` and `owner`. Run by hand, the output is committed.
+ * with an empty field "Approval" and the passwords `user` and `owner`, and the same with a box for the field
+ * and a second page. Run by hand, the output is committed.
  */
 public class Permissions {
     public static void main(String[] args) throws Exception {
@@ -36,14 +38,15 @@ public class Permissions {
                 if (revision == 2 && fill) {
                     continue;
                 }
-                byte[] pdf = make(revision, modify, annotate, fill);
-                String name = "r" + revision + "-" + (modify ? "4" : "") + (annotate ? "6" : "") + (fill ? "9" : "") + ".pdf";
-                Files.write(out.resolve(name.replace("-.", "-none.")), pdf);
+                String bits = (modify ? "4" : "") + (annotate ? "6" : "") + (fill ? "9" : "");
+                String name = "r" + revision + "-" + (bits.isEmpty() ? "none" : bits);
+                Files.write(out.resolve(name + ".pdf"), make(revision, modify, annotate, fill, false));
+                Files.write(out.resolve(name + "-two-pages.pdf"), make(revision, modify, annotate, fill, true));
             }
         }
     }
 
-    private static byte[] make(int revision, boolean modify, boolean annotate, boolean fill) throws IOException {
+    private static byte[] make(int revision, boolean modify, boolean annotate, boolean fill, boolean twoPages) throws IOException {
         try (PDDocument document = new PDDocument()) {
             document.setVersion(1.7f);
             document.addPage(new PDPage(new PDRectangle(200, 200)));
@@ -52,6 +55,13 @@ public class Permissions {
             PDSignatureField field = new PDSignatureField(form);
             field.setPartialName("Approval");
             form.getFields().add(field);
+            if (twoPages) {
+                PDAnnotationWidget widget = field.getWidgets().get(0);
+                widget.setRectangle(new PDRectangle(10, 20, 100, 50));
+                widget.setPage(document.getPage(0));
+                document.getPage(0).getAnnotations().add(widget);
+                document.addPage(new PDPage(new PDRectangle(200, 200)));
+            }
 
             AccessPermission permissions = new AccessPermission();
             permissions.setCanModify(modify);
