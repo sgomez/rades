@@ -18,61 +18,59 @@ env:
 # Exit 3 means only timeouts: the mutant hung the tests, so they caught it.
 
 jobs:
-  diff:
-    if: github.event_name == 'push'
+  mutants:
+    name: ${{ github.event_name == 'push' && 'diff' || 'full' }} (${{ matrix.shard }}/16)
+    strategy:
+      fail-fast: false
+      # Leaves runners for the PRs.
+      max-parallel: 8
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      # A mutant that loops while allocating takes the whole runner down before the test timeout.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - &toolchain
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
-      - &cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - &tools
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-mutants@27.1.0,just
-      - run: git diff "${{ github.event.before }}" "${{ github.sha }}" > "$RUNNER_TEMP/push.diff"
-      - run: just mutants --in-place --in-diff "$RUNNER_TEMP/push.diff" || [ $? -eq 3 ]
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutants-diff
-          path: mutants.out/*.txt
-
-  full:
-    if: github.event_name != 'push'
-    name: full (${{ matrix.shard }}/4)
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - *toolchain
-      - *cache
-      - *tools
-      - run: just mutants --in-place --shard ${{ matrix.shard }}/4 || [ $? -eq 3 ]
-      - if: failure()
+      - name: Test the mutants
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          args=(--in-place --shard "$SHARD/16" --sharding round-robin)
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            git diff "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/push.diff"
+            args+=(--in-diff "$RUNNER_TEMP/push.diff")
+          fi
+          just mutants "${args[@]}" || [ $? -eq 3 ]
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutants-${{ matrix.shard }}
           path: mutants.out/*.txt
 
-  # One open issue collects every failing run, a comment each.
+  # One open issue collects every failing or unfinished run, a comment each.
   report:
-    needs: [diff, full]
-    if: always() && contains(needs.*.result, 'failure')
+    needs: [mutants]
+    if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.mutants.result)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       issues: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # A lost runner uploads nothing.
+        continue-on-error: true
         with:
           pattern: mutants-*
           path: mutants
@@ -82,12 +80,27 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Missed mutants
         run: |
+          missed=$(find mutants -name missed.txt -exec cat {} + 2>/dev/null || true)
+          # Every shard that stopped before its mutants ran to a verdict: timeout, lost runner or broken setup.
+          unfinished=$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[]
+            | select(.conclusion == "failure" or .conclusion == "cancelled")
+            | select(any(.steps[]; .name == "Test the mutants" and .conclusion == "failure") | not)
+            | .name')
           {
             echo "${{ github.event_name }} on \`${{ github.sha }}\`: $RUN_URL"
             echo
-            echo '```'
-            find mutants -name missed.txt -exec cat {} + 2>/dev/null | grep . || echo 'no mutant list: see the run'
-            echo '```'
+            if [ -n "$missed" ] || [ -z "$unfinished" ]; then
+              echo '```'
+              echo "${missed:-no mutant list: see the run}"
+              echo '```'
+            fi
+            if [ -n "$unfinished" ]; then
+              echo 'Unfinished shards, their other mutants untested:'
+              echo
+              echo '```'
+              echo "$unfinished"
+              echo '```'
+            fi
           } > "$RUNNER_TEMP/body.md"
           number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
