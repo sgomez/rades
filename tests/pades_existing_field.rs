@@ -233,6 +233,7 @@ fn a_seed_value_that_is_met_or_optional_is_no_obstacle() {
         "/Ff 2 /SubFilter [/adbe.pkcs7.detached /ETSI.CAdES.detached]",
         "/Ff 64 /DigestMethod [/SHA1 /SHA256]",
         "/Ff 32 /AddRevInfo false",
+        "/Ff 16 /LegalAttestation []",
         "/Ff 4 /V 2",
         "/Ff 8 /Reason [(.)]",
         "/Ff 1 /TimeStamp << /URL (http://tsa.example) >>",
