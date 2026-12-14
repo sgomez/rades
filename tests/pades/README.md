@@ -62,3 +62,30 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
 
 `bb-content`, `bb-content-sha512` carry a `content-time-stamp` over the bytes of the `/ByteRange`, in SHA-256 and in SHA-512 (another digest than the signature's); `bt-content` and `bt-content-all` (roles, policy and commitment type) add a signature time stamp. `bb-content-tampered-content` changes the page and `-tampered-token` the token's signature value.
+
+`bb-stamp-*` have a visible signature with a text, in two pages of 200 by 300:
+
+* `bb-stamp-0`, `-90`, `-180` and `-270`: on the second page, which turns by that `/Rotate`, inherited from the tree. The text reads upright, and has accents, `€` and typographic quotes.
+* `bb-stamp-word`: a size under 12 points keeps its only word whole.
+* `bb-stamp-cut` and `bb-stamp-fixed`: a small box cuts the text, at 5 points and at a fixed size.
+
+`bb-stamp-tampered-appearance` has a letter of the text changed.
+
+`bb-rubric-*` have a visible signature with a JPEG, in the same pages as `bb-stamp-*`, with the pictures of `../jpeg` (generated gradients, gray and three-component):
+
+* `bb-rubric-0`, `-90`, `-180` and `-270`: the rubric alone, on the second page, as large as the box allows and upright.
+* `bb-rubric-text-0`, `-90`, `-180` and `-270`: the same with a text in front of the rubric.
+* `bb-rubric-progressive`: a progressive JPEG, in the first page.
+
+`bb-rubric-tampered-image` has the width of the image changed.
+
+`bb-stamp-field-*` have a text in a field that the PDF already had, in a page of 200 by 200: `-0`, `-90`, `-180` and `-270` turn the page, and `-kid` has the widget in an object of its own. `bb-stamp-field-tampered-appearance` has a letter of the text changed.
+
+`bb-encrypted-*` and `certified-encrypted-*` sign the PDFs `../encrypted/unsigned-*`, opened with the password of their owner, which the manifest gives to the oracles. Each name ends in that of the input:
+
+* `bb-encrypted-*`: the four texts of the signature, in a new field. `-streams` starts with object streams.
+* `certified-encrypted-*`: a certification with `/P` 2 in the field `Approval`, and `-then-new-field` an ECDSA signature after it.
+
+`-tampered-reason` has the first byte of the encrypted `/Reason` changed, or that of its IV, which changes the same character.
+
+`bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.

@@ -17,6 +17,7 @@ import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.FileDocument;
+import eu.europa.esig.dss.pades.validation.PDFDocumentValidator;
 import eu.europa.esig.dss.simplereport.SimpleReport;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -62,15 +63,19 @@ public class Dss {
         int stamped = 0;
         for (int i = 3; i < args.length; i++) {
             Path dir = Path.of(args[i]);
-            List<String> lines = Files.readAllLines(dir.resolve("manifest.tsv"));
+            List<String> lines = manifest(dir);
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
             Map<String, String> contentTimeStamps = new HashMap<>();
             Map<String, Map<String, String>> warnings = new HashMap<>();
+            Map<String, String> passwords = new HashMap<>();
             for (String line : lines) {
                 if (line.startsWith("#dss-warnings ")) {
                     String[] entry = line.trim().split("\\s+", 4);
                     warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], sorted(Stream.of(entry[2].split(","))));
+                } else if (line.startsWith("#password ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    passwords.put(entry[1], entry[2]);
                 } else if (line.startsWith("#dss-commitment ")) {
                     String[] entry = line.trim().split("\\s+");
                     commitments.put(entry[1], entry[2]);
@@ -92,7 +97,7 @@ public class Dss {
                 }
                 Path signature = dir.resolve(entry[0]);
                 DSSDocument content = entry.length == 4 ? detachedContent(dir, entry[3]) : null;
-                Verdict verdict = verdict(signature.toFile(), content, policy, verifier);
+                Verdict verdict = verdict(signature.toFile(), passwords.get(entry[0]), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
                 String expected = counts == null
                         ? outcome(paired(entry[1].split(","), entry[2].split(",")))
@@ -169,9 +174,13 @@ public class Dss {
     private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp,
             Map<String, String> warnings) {}
 
-    private static Verdict verdict(File signature, DSSDocument content, File policy, CommonCertificateVerifier verifier) {
+    private static Verdict verdict(File signature, String password, DSSDocument content, File policy,
+            CommonCertificateVerifier verifier) {
         SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
         validator.setCertificateVerifier(verifier);
+        if (password != null) {
+            ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
+        }
         if (content != null) {
             validator.setDetachedContents(List.of(content));
         }
@@ -235,5 +244,16 @@ public class Dss {
     /** The verdicts of every signature of a file, in an order of their own since its signers have none. */
     private static String outcome(Stream<String> verdicts) {
         return String.join(", ", verdicts.sorted().toList());
+    }
+
+    /** The lines of every `manifest*.tsv` of `dir`. */
+    private static List<String> manifest(Path dir) throws java.io.IOException {
+        List<String> lines = new ArrayList<>();
+        try (var files = Files.list(dir)) {
+            for (Path file : files.filter(f -> f.getFileName().toString().matches("manifest.*\\.tsv")).sorted().toList()) {
+                lines.addAll(Files.readAllLines(file));
+            }
+        }
+        return lines;
     }
 }

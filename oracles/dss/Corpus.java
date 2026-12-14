@@ -11,6 +11,7 @@
 
 import eu.europa.esig.dss.diagnostic.SignatureWrapper;
 import eu.europa.esig.dss.model.FileDocument;
+import eu.europa.esig.dss.pades.validation.PDFDocumentValidator;
 import eu.europa.esig.dss.simplereport.SimpleReport;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -32,7 +33,7 @@ import java.util.stream.Stream;
 
 /**
  * Judges the output of `tests/dss_pdfs.rs`: each `<id>.in.pdf` is a PDF of a DSS checkout, `<id>.pdf` has rades'
- * B-B signature on top and `<id>.t.pdf` a document time stamp after it. It prints the totals, and a line for every
+ * B-B signature on top and `<id>.t.pdf` a document time stamp after it; `<id>.password` opens the three. It prints the totals, and a line for every
  * earlier signature whose verdict or warnings changed and for every new signature DSS does not pass at its level.
  */
 public class Corpus {
@@ -52,11 +53,16 @@ public class Corpus {
         }
         for (Path input : inputs) {
             String id = input.getFileName().toString().replace(".in.pdf", "");
-            Map<String, String> before = verdicts(input, policy, verifier);
+            String password = Files.readString(input.resolveSibling(id + ".password"));
+            Map<String, String> before = verdicts(input, password, policy, verifier);
             for (String kind : List.of("", ".t")) {
                 Path output = input.resolveSibling(id + kind + ".pdf");
+                if (!Files.exists(output)) {
+                    // The permissions of an encrypted PDF may allow no document time stamp.
+                    continue;
+                }
                 String what = kind.isEmpty() ? "B-B" : "document time stamp";
-                Map<String, String> after = verdicts(output, policy, verifier);
+                Map<String, String> after = verdicts(output, password, policy, verifier);
                 totals.merge("files at " + what, 1, Integer::sum);
                 for (Map.Entry<String, String> earlier : before.entrySet()) {
                     String now = after.get(earlier.getKey());
@@ -120,7 +126,7 @@ public class Corpus {
     }
 
     /** Each signature's verdict, level and every warning, by the id DSS gives it; ours starts with the issuer's name. */
-    static Map<String, String> verdicts(Path file, File policy, CommonCertificateVerifier verifier) {
+    static Map<String, String> verdicts(Path file, String password, File policy, CommonCertificateVerifier verifier) {
         Map<String, String> verdicts = new TreeMap<>();
         SignedDocumentValidator validator;
         try {
@@ -129,6 +135,9 @@ public class Corpus {
             return verdicts;
         }
         validator.setCertificateVerifier(verifier);
+        if (!password.isEmpty()) {
+            ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
+        }
         Reports reports = validator.validateDocument(policy);
         SimpleReport report = reports.getSimpleReport();
         for (String id : report.getSignatureIdList()) {

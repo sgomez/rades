@@ -25,11 +25,12 @@ pub(super) struct Signature<'s> {
 
 /// An error naming the first required seed value of `field` that `signature` does not meet.
 ///
-/// An optional one is ignored.
+/// An optional one is ignored. Without `signature`, what its options decide only has to be well
+/// formed.
 pub(super) fn check(
     reader: &Reader<'_>,
     field: &Dict,
-    signature: &Signature<'_>,
+    signature: Option<&Signature<'_>>,
 ) -> Result<(), PdfError> {
     let Some(seed) = reader.lookup(field, "SV")? else {
         return Ok(());
@@ -52,7 +53,7 @@ pub(super) fn check(
         version(reader, seed)?;
     }
     if wanted(REASON) {
-        reason(reader, seed, signature.reason)?;
+        reason(reader, seed, signature)?;
     }
     if wanted(LEGAL_ATTESTATION) {
         legal_attestation(reader, seed)?;
@@ -61,9 +62,9 @@ pub(super) fn check(
         add_rev_info(reader, seed)?;
     }
     if wanted(DIGEST_METHOD) {
-        digest_method(reader, seed, signature.digest)?;
+        digest_method(reader, seed, signature)?;
     }
-    mdp(reader, seed, signature.certification)?;
+    mdp(reader, seed, signature)?;
     subdictionaries(reader, seed)
 }
 
@@ -123,7 +124,11 @@ fn version(reader: &Reader<'_>, seed: &Dict) -> Result<(), PdfError> {
 }
 
 /// A single period means that the signature gives no reason.
-fn reason(reader: &Reader<'_>, seed: &Dict, given: Option<&str>) -> Result<(), PdfError> {
+fn reason(
+    reader: &Reader<'_>,
+    seed: &Dict,
+    signature: Option<&Signature<'_>>,
+) -> Result<(), PdfError> {
     let Some(items) = reader.lookup(seed, "Reason")? else {
         return Ok(());
     };
@@ -137,7 +142,10 @@ fn reason(reader: &Reader<'_>, seed: &Dict, given: Option<&str>) -> Result<(), P
             _ => return Err(PdfError::InvalidEntry("/Reason")),
         }
     }
-    let met = match (allowed.as_slice(), given) {
+    let Some(signature) = signature else {
+        return Ok(());
+    };
+    let met = match (allowed.as_slice(), signature.reason) {
         ([], _) => true,
         ([only], None) => only == ".",
         (_, None) => false,
@@ -168,10 +176,13 @@ fn add_rev_info(reader: &Reader<'_>, seed: &Dict) -> Result<(), PdfError> {
 fn digest_method(
     reader: &Reader<'_>,
     seed: &Dict,
-    digest: DigestAlgorithm,
+    signature: Option<&Signature<'_>>,
 ) -> Result<(), PdfError> {
     let allowed = names(reader, seed, "DigestMethod")?;
-    let name = match digest {
+    let Some(signature) = signature else {
+        return Ok(());
+    };
+    let name = match signature.digest {
         DigestAlgorithm::Sha256 => "SHA256",
         DigestAlgorithm::Sha384 => "SHA384",
         DigestAlgorithm::Sha512 => "SHA512",
@@ -189,7 +200,7 @@ fn digest_method(
 fn mdp(
     reader: &Reader<'_>,
     seed: &Dict,
-    given: Option<CertificationLevel>,
+    signature: Option<&Signature<'_>>,
 ) -> Result<(), PdfError> {
     let Some(dict) = reader.lookup(seed, "MDP")? else {
         return Ok(());
@@ -197,10 +208,12 @@ fn mdp(
     let Object::Dict(dict) = &*dict else {
         return Err(PdfError::InvalidEntry("/MDP"));
     };
-    let given = given.map_or(Ok(0), permission)?;
+    let given = signature
+        .map(|signature| signature.certification.map_or(Ok(0), permission))
+        .transpose()?;
     match reader.lookup(dict, "P")?.as_deref() {
         None => Ok(()),
-        Some(Object::Int(wanted)) if *wanted == given => Ok(()),
+        Some(Object::Int(wanted)) if given.is_none_or(|given| *wanted == given) => Ok(()),
         Some(Object::Int(_)) => Err(not_met("/MDP")),
         Some(_) => Err(PdfError::InvalidEntry("/P")),
     }

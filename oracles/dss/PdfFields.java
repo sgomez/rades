@@ -33,8 +33,8 @@ class PdfFields {
     private static final String MESSAGE_DIGEST = "signedAttrs " + CMSAttributes.messageDigest.getId() + " ";
 
     /** The signature dictionary, the field, what the form tells of them and the CMS but its signature value. */
-    static Map<String, String> of(byte[] pdf) throws Exception {
-        try (PDDocument document = Loader.loadPDF(pdf)) {
+    static Map<String, String> of(byte[] pdf, String password) throws Exception {
+        try (PDDocument document = Loader.loadPDF(pdf, password)) {
             PDSignatureField field = document.getSignatureFields().stream().filter(f -> f.getSignature() != null)
                     .max(Comparator.comparingInt(f -> f.getSignature().getByteRange()[2])).orElseThrow();
             PDSignature signature = field.getSignature();

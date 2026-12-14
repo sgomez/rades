@@ -52,13 +52,17 @@ test-one filter:
 
 # Every oracle over the manifest of each signature directory; needs JBang and Java 17+.
 oracles:
-    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades
+    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies
     jbang oracles/dss/Compare.java tests/pki tests/dss
-    jbang oracles/dss/ComparePades.java tests/pki tests/pades
-    jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades
+    jbang oracles/dss/ComparePades.java tests/pki tests/pades tests/pades-copies
+    jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies
     jbang oracles/verapdf/VeraPdf.java tests/pdfa
 
 # Opens and signs the PDFs of a DSS checkout, then has DSS judge them; needs OpenSSL, JBang and Java 17+.
 dss-pdfs checkout out:
     RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test dss_pdfs -- --ignored --nocapture
     jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}
+
+# Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
+human-run out:
+    jbang oracles/pdfbox/HumanRun.java tests {{ out }}

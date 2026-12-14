@@ -1,10 +1,13 @@
 //! Signing a PDF in two phases, each signature in a revision of its own.
 
+use rand_core::CryptoRng;
+
+use super::new_field::Look;
 use super::options::FieldChoice;
 use super::seed::Signature;
 use super::{Document, Options, certification, extensions, new_field, reference};
 use crate::cades::{self, Content, Profile};
-use crate::pdf::{Dict, Object, PdfError, Revision, Update, encode_text};
+use crate::pdf::{self, Dict, Object, PdfError, Revision, Update, encode_text};
 use crate::{
     Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
     SigningTime,
@@ -45,8 +48,10 @@ impl Rebuild {
 }
 
 impl Document<'_> {
-    /// Phase 1 of a PAdES B-B in a new invisible signature field, or in the existing empty one that
+    /// Phase 1 of a PAdES B-B in a new signature field, or in the existing empty one that
     /// [`Options::field`] names.
+    ///
+    /// A new field is invisible unless [`Options::stamp`] says what to show.
     ///
     /// The signature goes in a revision of its own, after the bytes of the PDF, which stay as they
     /// are. The pending signature owns a copy of the whole file, which becomes the signed PDF, so
@@ -66,9 +71,19 @@ impl Document<'_> {
     /// rades does not check what the signer sees. A PDF can be prepared to show something else once
     /// it is signed (a shadow attack): guarding against that is up to the caller.
     ///
+    /// An encrypted PDF keeps its encryption, and the revision is encrypted with it, all but the
+    /// `/Contents` of the signature. Whoever opened it without its owner's password signs as its
+    /// permissions allow, see [`Document::permissions`].
+    ///
+    /// `rng` is the source of the randomness that AES needs for each string and stream of the
+    /// revision. The same state of it and the same inputs give the same PDF. A PDF that is not
+    /// encrypted draws nothing from it.
+    ///
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
+    /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
+    ///   opened with the password of its owner and its permissions do not allow the signature.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
     ///   [`PdfError::UnknownCertificationLevel`] if the certification of the PDF does not allow
     ///   another signature, and with [`PdfError::CertificationNotFirst`] if the PDF to certify has
@@ -83,18 +98,35 @@ impl Document<'_> {
     ///   [`PdfError::SeedValueUnknown`] if it requires a seed value that the signature does not
     ///   meet or rades does not know, and with other errors if the form or the pages of the PDF
     ///   are damaged.
+    /// - [`Error::Pdf`] with [`PdfError::NoStampPlace`], [`PdfError::PageNotFound`],
+    ///   [`PdfError::RepeatedStampPage`], [`PdfError::EmptyStampBox`],
+    ///   [`PdfError::FieldWithoutBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`],
+    ///   [`PdfError::CmykRubric`], [`PdfError::UnsupportedRubric`] or [`PdfError::DamagedRubric`] if
+    ///   the stamp cannot be drawn, and with [`PdfError::AnnotationsForbidden`] if an earlier
+    ///   signature forbids its copies.
     pub fn sign(
         &self,
         certificate: &Certificate,
         algorithm: SignatureAlgorithm,
         signing_time: SigningTime,
         options: &Options,
+        rng: &mut impl CryptoRng,
     ) -> Result<PendingSignature, Error> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
+        let existing_field = matches!(options.field, FieldChoice::Existing(_));
+        if existing_field {
+            self.check_existing_field()?;
+        } else {
+            self.check_new_field()?;
+        }
         self.check_certification(options.certification)?;
         self.check_lock_permissions()?;
+        let stamp = options.stamp.as_ref();
+        if stamp.is_some_and(|stamp| stamp.has_copies(existing_field)) {
+            self.check_stamp_copies()?;
+        }
         let digest_algorithm = algorithm.digest_algorithm();
         let rebuild = Rebuild {
             certificate: certificate.clone(),
@@ -107,7 +139,7 @@ impl Document<'_> {
             .cms(&vec![0; digest_algorithm.output_len()])?
             .max_len()?;
         let reserved = reserved.saturating_add(options.time_stamp_allowance);
-        let revision = self.reserve(signing_time, reserved, digest_algorithm, options)?;
+        let revision = self.reserve(signing_time, reserved, digest_algorithm, options, rng)?;
         let cms = rebuild.cms(&revision.digest(digest_algorithm))?;
         Ok(PendingSignature {
             revision,
@@ -122,6 +154,7 @@ impl Document<'_> {
         reserved: usize,
         digest: DigestAlgorithm,
         options: &Options,
+        rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let mut update = Update::new(&self.pdf)?;
         let signature = update.new_id()?;
@@ -132,7 +165,8 @@ impl Document<'_> {
                     reason: options.reason.as_deref(),
                     certification: options.certification,
                 };
-                self.sign_existing(&mut update, name, signature, &seed)?
+                let target = self.target(&update, name, Some(&seed))?;
+                self.sign_existing(&mut update, target, signature, options.stamp.as_ref())?
             }
             choice => {
                 let given = match choice {
@@ -141,7 +175,17 @@ impl Document<'_> {
                 };
                 let name = new_field::name(self, given)?;
                 self.check_locks(&name)?;
-                new_field::add(&mut update, &name, signature)?;
+                let (look, copies) = match &options.stamp {
+                    None => (Look::invisible(&update)?, Vec::new()),
+                    Some(stamp) => {
+                        let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
+                        update.split_shared_arrays(&pages)?;
+                        let (drawn, copies) = stamp.draw(&mut update, &pages, None)?;
+                        (drawn.into(), copies)
+                    }
+                };
+                new_field::add(&mut update, &name, signature, look)?;
+                new_field::add_copies(&mut update, copies)?;
                 None
             }
         };
@@ -171,7 +215,7 @@ impl Document<'_> {
             references.push(lock.into_reference(update.catalog_id()?));
         }
         reference::add(&mut dict, references);
-        update.reserve(signature, &dict, reserved)
+        update.reserve(signature, dict, reserved, rng)
     }
 }
 

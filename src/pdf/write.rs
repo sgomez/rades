@@ -11,7 +11,7 @@ pub(super) fn hex(bytes: &[u8]) -> impl Iterator<Item = u8> + '_ {
 }
 
 impl Object {
-    pub(super) fn write(&self, out: &mut Vec<u8>) {
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
         match self {
             Self::Null => out.extend(b"null"),
             Self::Bool(value) => out.extend(value.to_string().bytes()),
@@ -33,6 +33,13 @@ impl Object {
                 out.extend(b"<<");
                 dict.write_entries(out);
                 out.extend(b" >>");
+            }
+            Self::Stream(dict, data) => {
+                let length = Self::Int(i64::try_from(data.len()).unwrap_or(i64::MAX));
+                Self::Dict(dict.clone().with("Length", length)).write(out);
+                out.extend(b"\nstream\n");
+                out.extend(data);
+                out.extend(b"\nendstream");
             }
             Self::Ref((number, generation)) => {
                 out.extend(format!("{number} {generation} R").bytes());

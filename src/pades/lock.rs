@@ -70,8 +70,8 @@ impl Lock {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct Locks {
     fields: Vec<Lock>,
-    /// Whether its `/Lock` has a `/P` of 1.
-    no_changes: bool,
+    /// The `/P` of its `/Lock`: 1 allows no changes, and 2 no annotations.
+    permission: Option<i64>,
 }
 
 /// The locks of a signed `field`: its `/Lock`, also if its `signature` does not apply it, and each
@@ -84,9 +84,9 @@ pub(super) fn of_signed(
     let mut locks = Locks::default();
     if let Some(lock) = lock_dict(reader, field)? {
         locks.fields.push(Lock::read(reader, &lock)?);
-        locks.no_changes = match reader.lookup(&lock, "P")?.as_deref() {
-            None => false,
-            Some(Object::Int(p)) => *p == 1,
+        locks.permission = match reader.lookup(&lock, "P")?.as_deref() {
+            None => None,
+            Some(Object::Int(p)) => Some(*p),
             Some(_) => return Err(PdfError::InvalidEntry("/P")),
         };
     }
@@ -112,11 +112,21 @@ impl Document<'_> {
     /// An error if the `/Lock` of a signed field forbids another signature, or may do so.
     pub(super) fn check_lock_permissions(&self) -> Result<(), PdfError> {
         for field in &self.fields {
-            if field.locks()?.no_changes {
+            if field.locks()?.permission == Some(1) {
                 return Err(PdfError::LockedAgainstChanges(field.name().to_owned()));
             }
         }
         Ok(())
+    }
+
+    /// Whether the `/Lock` of a signed field forbids new annotations.
+    pub(super) fn lock_forbids_annotations(&self) -> Result<bool, PdfError> {
+        for field in &self.fields {
+            if matches!(field.locks()?.permission, Some(1 | 2)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// An error if a signature of the PDF locks the field with this full name, or may do so.

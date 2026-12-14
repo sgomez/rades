@@ -8,6 +8,10 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES Fields.java
+//SOURCES PadesDifferences.java
+//SOURCES PadesEncrypted.java
+//SOURCES PadesStamps.java
+//SOURCES PadesTimeStamps.java
 //SOURCES PdfFields.java
 
 import eu.europa.esig.dss.enumerations.CertificationPermission;
@@ -19,7 +23,6 @@ import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
-import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
@@ -28,7 +31,6 @@ import eu.europa.esig.dss.pades.SignatureFieldParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
-import eu.europa.esig.dss.spi.x509.tsp.TSPSource;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
 import java.nio.charset.StandardCharsets;
@@ -43,44 +45,13 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.function.Consumer;
-import org.bouncycastle.asn1.cms.CMSAttributes;
-import org.bouncycastle.tsp.TimeStampResponse;
 
-/** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
+/** Signs the PDFs of `tests/pades` and `tests/pades-copies` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
     private static final long SIGNING_TIME = 1_792_584_000L;
 
-    /** A difference accepted in a field, of any case: what each side has, as a regular expression, and why. */
-    private record Expected(String dss, String rades, String reason) {}
-
-    private static final Map<String, Expected> EXPECTED = Map.of(
-            "dictionary /V", new Expected("absent", "1\\.0",
-                    "next to /Reference, ISO 32000-1, table 252, uses it so that no validator ignores the certification or the lock"),
-            "dictionary /Reference", new Expected("\\[\\[/Data ref catalog, /TransformMethod /FieldMDP, .+\\], /Type /SigRef\\]\\]",
-                    "\\[\\[/TransformMethod /DocMDP, .+\\], /Type /SigRef\\], "
-                            + "\\[/Data ref catalog, /TransformMethod /FieldMDP, .+\\], /Type /SigRef\\]\\]",
-                    "certifying in a field with a /Lock, DSS overwrites its DocMDP with the FieldMDP; "
-                            + "/Perms needs the DocMDP, ISO 32000-1, section 12.8.4"),
-            "dictionary /M", new Expected("\\(D:20261021120000\\+00'00'\\)", "\\(D:20261021120000Z\\)",
-                    "two ways to write UTC in ISO 32000-1, section 7.9.4"),
-            "field /AP", new Expected("ref \\[/N ref \\[/BBox \\[0.0, 0.0, 0.0, 0.0\\], /Length 0.0, .*", "absent",
-                    "an empty appearance, which an invisible field does not need"),
-            "field /Rect", new Expected("\\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\]", "\\[[0-9., ]+\\]",
-                    "DSS makes the field invisible; rades keeps the field of the form's author as it was"),
-            "field /Kids", new Expected(
-                    "\\[ref \\[/AP ref \\[/N ref \\[/BBox \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Length 0\\.0, /Subtype /Form, "
-                            + "/Type /XObject\\]\\], /F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
-                            + "/Rect \\[0\\.0, 0\\.0, 0\\.0, 0\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
-                    "\\[ref \\[/F 4\\.0, /P ref page 0, /Parent ref field \\(Sign\\), "
-                            + "/Rect \\[10\\.0, 20\\.0, 110\\.0, 70\\.0\\], /Subtype /Widget, /Type /Annot\\]\\]",
-                    "DSS gives the widget of the field an empty appearance and a zero rectangle; rades keeps the widget as it was"),
-            "cms signedAttrs " + CMSAttributes.cmsAlgorithmProtect.getId(), new Expected("[0-9a-f]+", "absent",
-                    "EN 319 142-1, section 6.3, forbids cms-algorithm-protection"),
-            "catalog /Extensions", new Expected("\\[/ADBE \\[/BaseVersion /1.7, /ExtensionLevel 8.0\\], /ESIC .*",
-                    "\\[/ESIC .*", "rades leaves a file that declares /ESIC alone; DSS adds /ADBE level 8 next to it"));
-
-    /** The last revision of `tests/pades/<name>.pdf` is the signature to compare; DSS signs what comes before it. */
-    private record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
+    /** The last revision of `<name>.pdf` is the signature to compare; DSS signs what comes before it. */
+    record Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options,
             String newField, String existingField) {
         Case(String name, SignatureAlgorithm algorithm, String signer, Consumer<PAdESSignatureParameters> options) {
             this(name, algorithm, signer, options, null, null);
@@ -93,29 +64,37 @@ public class ComparePades {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 && args.length != 3) {
-            System.err.println("usage: ComparePades <test PKI directory> <rades PDFs> [directory for DSS' PDFs]");
+        if (args.length != 3 && args.length != 4) {
+            System.err.println("usage: ComparePades <test PKI directory> <rades PDFs> <rades PDFs with stamp copies> [directory for DSS' PDFs]");
             System.exit(2);
         }
         Path pki = Path.of(args[0]);
+        PadesStamps.jpegs = Path.of(args[1]).resolveSibling("jpeg");
+        Path copies = Path.of(args[2]);
+        Map<String, String> passwords = PadesEncrypted.passwords(Path.of(args[1]));
         int unexpected = 0;
         List<Case> cases = cases(pki);
+        cases.addAll(encrypted(passwords.keySet()));
+        List<Case> withCopies = PadesStamps.withCopies();
+        cases.addAll(withCopies);
+        passwords.putAll(PadesEncrypted.passwords(copies));
         for (Case c : cases) {
-            byte[] signed = Files.readAllBytes(Path.of(args[1]).resolve(c.name() + ".pdf"));
-            byte[] theirs = sign(pki, c, withoutLastRevision(signed));
-            if (args.length == 3) {
-                Files.write(Path.of(args[2]).resolve(c.name() + ".pdf"), theirs);
+            byte[] signed = Files.readAllBytes((withCopies.contains(c) ? copies : Path.of(args[1])).resolve(c.name() + ".pdf"));
+            // PDFBox takes the empty password for none.
+            String password = passwords.getOrDefault(c.name() + ".pdf", "");
+            byte[] theirs = sign(pki, c, withoutLastRevision(signed), password);
+            if (args.length == 4) {
+                Files.write(Path.of(args[3]).resolve(c.name() + ".pdf"), theirs);
             }
-            Map<String, String> dss = PdfFields.of(theirs);
-            Map<String, String> ours = PdfFields.of(signed);
+            Map<String, String> dss = PdfFields.of(theirs, password);
+            Map<String, String> ours = PdfFields.of(signed, password);
             TreeSet<String> names = new TreeSet<>(dss.keySet());
             names.addAll(ours.keySet());
             int before = unexpected;
             for (String field : names) {
                 String a = dss.getOrDefault(field, "absent");
                 String b = ours.getOrDefault(field, "absent");
-                Expected expected = EXPECTED.get(field.split(" @")[0]);
-                if (!a.equals(b) && (expected == null || !a.matches(expected.dss()) || !b.matches(expected.rades()))) {
+                if (!a.equals(b) && !PadesDifferences.accepted(field.split(" @")[0], a, b)) {
                     unexpected++;
                     System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
                 }
@@ -129,6 +108,23 @@ public class ComparePades {
             System.exit(1);
         }
         System.out.println("rades signs PDFs like DSS on " + cases.size() + " cases");
+    }
+
+    /** Those of `tests/pades_encrypted_sign.rs`, but the tampered ones and those whose strings DSS encrypts against `/StrF`. */
+    private static List<Case> encrypted(Iterable<String> files) {
+        List<Case> cases = new ArrayList<>();
+        for (String file : files) {
+            String name = file.replace(".pdf", "");
+            if (name.startsWith("certified-") && name.endsWith("-then-new-field")) {
+                cases.add(new Case(name, SignatureAlgorithm.ECDSA_SHA256, "signer-ecdsa", PadesEncrypted.TEXTS));
+            } else if (name.startsWith("certified-")) {
+                cases.add(new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa",
+                        p -> p.setPermission(CertificationPermission.MINIMAL_CHANGES_PERMITTED), null, "Approval"));
+            } else if (!name.matches(".*-(tampered-reason|clear-strings|attachments)")) {
+                cases.add(rsa(name, PadesEncrypted.TEXTS));
+            }
+        }
+        return cases;
     }
 
     private static List<Case> cases(Path pki) {
@@ -230,6 +226,7 @@ public class ComparePades {
                     p.bLevel().setSignaturePolicy(agePolicy());
                     p.bLevel().setCommitmentTypeIndications(List.of(CommitmentTypeEnum.ProofOfApproval));
                 })));
+        cases.addAll(PadesStamps.cases());
         Map<String, String> curves = Map.of("256", "signer-ecdsa", "384", "signer-ecdsa-p384", "512", "signer-ecdsa-p521");
         for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
             DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
@@ -258,19 +255,8 @@ public class ComparePades {
         return policy;
     }
 
-    private static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {
+    static Case rsa(String name, Consumer<PAdESSignatureParameters> options) {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", options);
-    }
-
-    /** Answers any request with the token rades added: it stamps rades' signature value, which is not DSS'. */
-    private static TSPSource recordedTimeStamp(Path pki, String name) throws Exception {
-        return recordedToken(pki, name.startsWith("bt-doc-") ? name : name.replace("bt-", "bt-pades-"));
-    }
-
-    private static TSPSource recordedToken(Path pki, String file) throws Exception {
-        Path response = pki.resolveSibling("tsa").resolve(file + ".tsr");
-        byte[] token = new TimeStampResponse(Files.readAllBytes(response)).getTimeStampToken().getEncoded();
-        return (algorithm, digest) -> new TimestampBinary(token);
     }
 
     private static byte[] withoutLastRevision(byte[] pdf) {
@@ -281,17 +267,20 @@ public class ComparePades {
     }
 
     /** DSS adds a document time stamp to `pdf`, answered with the token rades got. */
-    private static byte[] timeStamp(Path pki, Case c, byte[] pdf) throws Exception {
+    private static byte[] timeStamp(Path pki, Case c, byte[] pdf, String password) throws Exception {
         PAdESService service = new PAdESService(new CommonCertificateVerifier());
-        service.setTspSource(recordedTimeStamp(pki, c.name()));
+        service.setTspSource(PadesTimeStamps.recorded(pki, c.name()));
         PAdESTimestampParameters parameters = new PAdESTimestampParameters();
         parameters.setDigestAlgorithm(DigestAlgorithm.SHA256);
+        if (!password.isEmpty()) {
+            parameters.setPasswordProtection(password.toCharArray());
+        }
         return DSSUtils.toByteArray(service.timestamp(new InMemoryDocument(pdf), parameters));
     }
 
-    private static byte[] sign(Path pki, Case c, byte[] pdf) throws Exception {
+    private static byte[] sign(Path pki, Case c, byte[] pdf, String password) throws Exception {
         if (c.name().startsWith("bt-doc-")) {
-            return timeStamp(pki, c, pdf);
+            return timeStamp(pki, c, pdf, password);
         }
         try (Pkcs12SignatureToken token = new Pkcs12SignatureToken(pki.resolve(c.signer() + ".p12").toFile(),
                 new PasswordProtection("rades".toCharArray()))) {
@@ -303,17 +292,20 @@ public class ComparePades {
             parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             parameters.setSigningTimeZone(TimeZone.getTimeZone("UTC"));
+            if (!password.isEmpty()) {
+                parameters.setPasswordProtection(password.toCharArray());
+            }
             c.options().accept(parameters);
             PAdESService service = new PAdESService(new CommonCertificateVerifier());
             DSSDocument document = new InMemoryDocument(pdf);
             if (c.name().contains("-content")) {
-                service.setTspSource(recordedToken(pki, "bt-pades-ct-" + c.name().substring(3)));
+                service.setTspSource(PadesTimeStamps.token(pki, "bt-pades-ct-" + c.name().substring(3)));
                 parameters.getContentTimestampParameters().setDigestAlgorithm(parameters.getDigestAlgorithm());
                 parameters.setContentTimestamps(List.of(service.getContentTimestamp(document, parameters)));
             }
             if (c.name().startsWith("bt-")) {
                 parameters.setSignatureLevel(SignatureLevel.PAdES_BASELINE_T);
-                service.setTspSource(recordedTimeStamp(pki, c.name()));
+                service.setTspSource(PadesTimeStamps.recorded(pki, c.name()));
             }
             if (c.newField() != null) {
                 // DSS only names a field it adds in a revision of its own, before the signature.

@@ -3,7 +3,9 @@
 
 pub mod cms;
 pub mod deflate;
+pub mod encrypted;
 pub mod foreign;
+pub mod mutation;
 pub mod pades;
 pub mod pdf;
 pub mod tsa;
@@ -263,6 +265,51 @@ impl rades::rand_core::TryRng for FixedRng {
 }
 
 impl rades::rand_core::TryCryptoRng for FixedRng {}
+
+/// A generator whose bytes change, and are the same for the same seed.
+pub struct SeededRng {
+    seed: u8,
+    used: u64,
+}
+
+impl SeededRng {
+    pub fn new(seed: u8) -> Self {
+        Self { seed, used: 0 }
+    }
+
+    /// Whether nothing was drawn from it.
+    pub fn is_untouched(&self) -> bool {
+        self.used == 0
+    }
+}
+
+impl rades::rand_core::TryRng for SeededRng {
+    type Error = std::convert::Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        let mut bytes = [0; 4];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let mut bytes = [0; 8];
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
+    }
+
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        use sha2::Digest as _;
+        for part in dst.chunks_mut(32) {
+            let block = [&[self.seed][..], &self.used.to_le_bytes()].concat();
+            self.used += 1;
+            part.copy_from_slice(&sha2::Sha256::digest(block)[..part.len()]);
+        }
+        Ok(())
+    }
+}
+
+impl rades::rand_core::TryCryptoRng for SeededRng {}
 
 /// The policy `policy.tsq` asks for; the test TSA's default is `1.2.3.4.1`.
 pub const TSA_POLICY: rades::ObjectIdentifier = rades::ObjectIdentifier::new_unwrap("1.2.3.4.2");

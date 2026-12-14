@@ -15,9 +15,13 @@ pub fn pending(
 ) -> Result<PendingSignature, Error> {
     let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
     let certificate = super::certificate(signer);
-    Document::open(pdf)
-        .unwrap()
-        .sign(&certificate, algorithm, time, options)
+    Document::open(pdf).unwrap().sign(
+        &certificate,
+        algorithm,
+        time,
+        options,
+        &mut super::FixedRng(0x91),
+    )
 }
 
 pub fn sign_with(
@@ -26,7 +30,14 @@ pub fn sign_with(
     algorithm: SignatureAlgorithm,
     options: &Options,
 ) -> Vec<u8> {
-    let pending = pending(pdf, signer, algorithm, options).unwrap();
+    complete(
+        pending(pdf, signer, algorithm, options).unwrap(),
+        signer,
+        algorithm,
+    )
+}
+
+pub fn complete(pending: PendingSignature, signer: &str, algorithm: SignatureAlgorithm) -> Vec<u8> {
     let data = &pending.data_to_sign()[0];
     let value = match algorithm {
         SignatureAlgorithm::RsaPkcs1v15(_) => super::sign_rsa_pkcs1(signer, data),

@@ -3,16 +3,18 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::ops::Range;
+
+use rand_core::CryptoRng;
 
 use super::object::{Dict, Id, Object};
 use super::parser::Parser;
 use super::reader::Reader;
 use super::write::hex;
 use super::xref::{MAX_OBJECT, Section};
-use super::{Pdf, PdfError, pages};
+use super::{Page, Pdf, PdfError, pages};
 use crate::DigestAlgorithm;
 
 /// The widest `/ByteRange` of a file whose offsets fit a cross-reference table.
@@ -41,6 +43,8 @@ pub(crate) struct Update<'p> {
     pdf: &'p Pdf<'p>,
     reader: Reader<'p>,
     objects: BTreeMap<u32, (u16, Object)>,
+    /// The arrays that [`Update::append`] leaves as they are.
+    shared: HashSet<Id>,
     next: u64,
 }
 
@@ -64,8 +68,15 @@ impl<'p> Update<'p> {
             pdf,
             reader: pdf.reader(),
             objects: BTreeMap::new(),
+            shared: HashSet::new(),
             next: free.max(size),
         })
+    }
+
+    /// The objects put, by number, for a file that is not an update.
+    pub(crate) fn into_objects(self) -> impl Iterator<Item = (Id, Object)> {
+        let objects = self.objects.into_iter();
+        objects.map(|(number, (generation, object))| ((number, generation), object))
     }
 
     /// The number of a new object.
@@ -91,9 +102,23 @@ impl<'p> Update<'p> {
         Ok((id, object.into_owned()))
     }
 
+    /// Makes [`Update::append`] copy an array that `pages` share as `/Annots`, with each other or
+    /// with the `/Fields` of the form, so that a visible annotation is only where it is added.
+    pub(crate) fn split_shared_arrays(&mut self, pages: &[Page]) -> Result<(), PdfError> {
+        let form = self.catalog_dict("/AcroForm")?;
+        let fields = match form.get("Fields")? {
+            Some(fields) => self.locate(fields)?.0,
+            None => None,
+        };
+        let mut seen = HashSet::new();
+        let arrays = pages.iter().filter_map(|page| page.annots).chain(fields);
+        self.shared = arrays.filter(|id| !seen.insert(*id)).collect();
+        Ok(())
+    }
+
     /// Adds `item` to the array in an entry such as `/Annots` of `dict`, which the caller puts back:
     /// the array may be in it, an object of its own or missing. `/Fields` and `/Annots` may share
-    /// one, which gets the item once.
+    /// one, which gets the item once unless [`Update::split_shared_arrays`] separates them.
     pub(crate) fn append(
         &mut self,
         dict: &mut Dict,
@@ -113,7 +138,7 @@ impl<'p> Update<'p> {
         if !items.contains(&item) {
             items.push(item);
         }
-        match id {
+        match id.filter(|id| !self.shared.contains(id)) {
             Some(id) => self.put(id, Object::Array(items)),
             None => dict.set(key, Object::Array(items)),
         }
@@ -172,12 +197,13 @@ impl<'p> Update<'p> {
     }
 
     /// Lays out the revision, with the signature `dict` as the object `id` and `reserved` bytes of
-    /// space for its `/Contents`.
+    /// space for its `/Contents`. An encrypted PDF gets it encrypted, with `rng` for the IVs.
     pub(crate) fn reserve(
         mut self,
         id: Id,
-        dict: &Dict,
+        dict: Dict,
         reserved: usize,
+        rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let start = self.pdf.bytes.len();
         let fits = |digits: &usize| (start as u64).saturating_add(*digits as u64) <= MAX_OFFSET;
@@ -188,15 +214,18 @@ impl<'p> Update<'p> {
             added.push(b'\n');
         }
         let mut offsets = Offsets::new();
-        for (number, (generation, object)) in &self.objects {
-            offsets.insert(*number, (start + added.len(), *generation));
+        for (number, (generation, object)) in std::mem::take(&mut self.objects) {
+            let object = self.encrypt(object, (number, generation), rng)?;
+            offsets.insert(number, (start + added.len(), generation));
             added.extend(format!("{number} {generation} obj\n").bytes());
             object.write(&mut added);
             added.extend(b"\nendobj\n");
         }
         offsets.insert(id.0, (start + added.len(), id.1));
         added.extend(format!("{} {} obj\n<<", id.0, id.1).bytes());
-        dict.write_entries(&mut added);
+        if let Object::Dict(dict) = self.encrypt(Object::Dict(dict), id, rng)? {
+            dict.write_entries(&mut added);
+        }
         added.extend(b" /ByteRange ");
         let byte_range = start + added.len();
         added.resize(added.len() + BYTE_RANGE_LEN, b' ');
@@ -219,6 +248,18 @@ impl<'p> Update<'p> {
         let range = format!("[0 {} {} {after}]", space.start, space.end);
         bytes[byte_range..byte_range + range.len()].copy_from_slice(range.as_bytes());
         Ok(Revision { bytes, space })
+    }
+
+    fn encrypt(
+        &self,
+        object: Object,
+        id: Id,
+        rng: &mut impl CryptoRng,
+    ) -> Result<Object, PdfError> {
+        match &self.pdf.crypt {
+            Some(crypt) => crypt.encrypt(object, id, rng),
+            None => Ok(object),
+        }
     }
 
     /// The first half of the `/ID`, and a second one from the content; none if there was none.

@@ -82,6 +82,11 @@ impl Document<'_> {
         level.map_or(Ok(()), |level| permission(level).map(|_| ()))
     }
 
+    pub(super) fn certification_forbids_annotations(&self) -> bool {
+        let forbids = |level: &CertificationLevel| *level != CertificationLevel::Annotations;
+        self.certifications.iter().any(forbids)
+    }
+
     pub(super) fn has_signatures(&self) -> bool {
         self.fields.iter().any(|field| field.signature().is_some())
     }

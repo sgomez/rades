@@ -3,12 +3,12 @@
 mod common;
 
 use common::deflate::{wrap, zlib};
-use common::pades::RSA_SHA256;
+use common::mutation::{changes, exercise, mutate};
 use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page, replace};
 use proptest::prelude::*;
 use rades::Error;
-use rades::pades::{Document, Options, PdfError};
+use rades::pades::{Document, PdfError};
 
 fn error(bytes: &[u8]) -> PdfError {
     match Document::open(bytes) {
@@ -470,80 +470,18 @@ fn the_samples_open_before_they_are_changed() {
     }
 }
 
-#[derive(Debug, Clone)]
-enum Change {
-    Set(u8),
-    Insert(Vec<u8>),
-    Remove(usize),
-    Repeat(usize),
-}
-
-fn change() -> impl Strategy<Value = Change> {
-    let text = prop::sample::select(vec![
-        "<<",
-        ">>",
-        "[",
-        "]",
-        "(",
-        ")",
-        "<",
-        "/",
-        "#",
-        "%",
-        "0",
-        "9",
-        "-1",
-        "99999999999999999999",
-        " 4 0 R ",
-        " 6 0 R ",
-        "null",
-        "/Kids",
-        "/Prev 9",
-        "xref",
-        "trailer",
-        "stream",
-        "endobj",
-        "endstream",
-        "/Filter /FlateDecode",
-        "/Index [0 9]",
-        "/XRefStm 9",
-        "/Type /XRef",
-        "/Type /ObjStm",
-    ]);
-    prop_oneof![
-        any::<u8>().prop_map(Change::Set),
-        text.prop_map(|text| Change::Insert(text.into())),
-        (1..40usize).prop_map(Change::Remove),
-        (1..200usize).prop_map(Change::Repeat),
-    ]
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(6_000))]
 
     #[test]
     fn a_mutated_pdf_never_panics(
         sample in prop::sample::select(samples()),
-        changes in prop::collection::vec((any::<prop::sample::Index>(), change()), 1..6),
+        changes in changes(),
     ) {
         let mut bytes = sample;
-        for (at, change) in changes {
-            let at = at.index(bytes.len());
-            match change {
-                Change::Set(byte) => bytes[at] = byte,
-                Change::Insert(text) => drop(bytes.splice(at..at, text)),
-                Change::Remove(count) => drop(bytes.drain(at..bytes.len().min(at + count))),
-                Change::Repeat(count) => {
-                    let part = bytes[at..bytes.len().min(at + count)].to_vec();
-                    drop(bytes.splice(at..at, part));
-                }
-            }
-        }
+        mutate(&mut bytes, changes);
         if let Ok(document) = Document::open(&bytes) {
-            let _ = common::pades::pending(&bytes, "signer-rsa", RSA_SHA256, &Options::default());
-            for field in document.signature_fields() {
-                let _ = field.signature().map(|s| (s.kind(), s.contents().len()));
-            }
+            exercise(&document);
         }
     }
 }
