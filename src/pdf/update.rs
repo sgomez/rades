@@ -212,9 +212,9 @@ impl<'p> Update<'p> {
         rng: &mut impl CryptoRng,
     ) -> Result<Revision, PdfError> {
         let start = self.pdf.bytes.len();
-        let fits = |digits: &usize| (start as u64).saturating_add(*digits as u64) <= MAX_OFFSET;
-        let digits = reserved.checked_mul(2).filter(fits);
+        let digits = reserved.checked_mul(2);
         let digits = digits.ok_or(PdfError::Limit("the size of the file"))?;
+        check_file_size((start as u64).saturating_add(digits as u64))?;
         let mut added = Vec::new();
         if !self.pdf.bytes.ends_with(b"\n") {
             added.push(b'\n');
@@ -247,9 +247,7 @@ impl<'p> Update<'p> {
         let mut bytes = Vec::with_capacity(start + added.len());
         bytes.extend(self.pdf.bytes);
         bytes.extend(added);
-        if bytes.len() as u64 > MAX_OFFSET {
-            return Err(PdfError::Limit("the size of the file"));
-        }
+        check_file_size(bytes.len() as u64)?;
         let after = bytes.len() - space.end;
         let range = format!("[0 {} {} {after}]", space.start, space.end);
         bytes[byte_range..byte_range + range.len()].copy_from_slice(range.as_bytes());
@@ -306,6 +304,14 @@ impl<'p> Update<'p> {
         added.extend(format!("\nstartxref\n{at}\n%%EOF\n").bytes());
         Ok(())
     }
+}
+
+/// Refuses a file too long for the offsets of a cross-reference table.
+fn check_file_size(length: u64) -> Result<(), PdfError> {
+    if length > MAX_OFFSET {
+        return Err(PdfError::Limit("the size of the file"));
+    }
+    Ok(())
 }
 
 fn write_table(trailer: Dict, offsets: &Offsets, added: &mut Vec<u8>) {

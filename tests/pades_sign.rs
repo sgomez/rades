@@ -113,6 +113,20 @@ fn the_form_may_be_missing_direct_or_referenced() {
 }
 
 #[test]
+fn a_catalog_entry_that_points_to_a_null_object_is_as_if_missing() {
+    for entry in ["/AcroForm", "/Extensions"] {
+        let pdf = one_page(&format!("{entry} 4 0 R"), &[(4, "null")]).build();
+        let signed = sign(&pdf, &Options::default());
+        assert_eq!(field_names(&signed), ["Signature1"], "{entry}");
+        assert_eq!(
+            object(&signed, 1),
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>",
+            "{entry}"
+        );
+    }
+}
+
+#[test]
 fn the_annotations_of_the_page_may_be_missing_direct_or_referenced() {
     const PAGE: &str = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]";
     for (annotations, changed, body) in [

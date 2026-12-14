@@ -1,2 +1,12 @@
-# The decode-only CMS structures derive `Sequence`, which needs `Set` to encode, but rades never encodes them.
-exclude_re = ["<impl EncodeValue for Set<T>>::"]
+exclude_re = [
+    # The decode-only CMS structures derive `Sequence`, which needs `Set` to encode, but rades never encodes them.
+    "<impl EncodeValue for Set<T>>::",
+    # The operands never share a bit, so `|` and `^` agree; `|` to `&` is still tested.
+    "replace \\| with \\^",
+    # Only the wording of an error changes.
+    "PdfError::fmt_(encryption|stamp)",
+    # Trying the smallest size once more gives the same layout.
+    "replace > with >= in Layout::fitted",
+    # A side of zero is refused with the same error right after.
+    "stamp/preview\\.rs.* replace > with >= in page$",
+]

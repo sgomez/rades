@@ -132,3 +132,35 @@ fn it_refuses_what_signing_refuses() {
         Err(Error::Pdf(PdfError::InvalidFontSize))
     ));
 }
+
+#[test]
+fn every_object_of_the_preview_is_at_the_offset_its_table_gives() {
+    for stamp in stamps() {
+        let pdf = stamp.preview(160.0, 60.0, 0).unwrap();
+        let text = text(&pdf);
+        let (_, after) = text.rsplit_once("\nxref\n").unwrap();
+        let (header, entries) = after.split_once('\n').unwrap();
+        let size: usize = header.strip_prefix("0 ").unwrap().parse().unwrap();
+        let rows: Vec<&str> = entries.lines().take(size).collect();
+        assert_eq!(rows.len(), size);
+        let highest = text
+            .match_indices(" 0 obj\n")
+            .map(|(end, _)| {
+                let start = text[..end].rfind('\n').map_or(0, |at| at + 1);
+                text[start..end].parse::<usize>().unwrap()
+            })
+            .max()
+            .unwrap();
+        assert_eq!(size, highest + 1);
+        for (number, row) in rows.iter().enumerate().skip(1) {
+            let offset: usize = row[..10].parse().unwrap();
+            let generation: usize = row[11..16].parse().unwrap();
+            assert!(
+                pdf[offset..].starts_with(format!("{number} {generation} obj\n").as_bytes()),
+                "object {number}: {row}"
+            );
+        }
+        let trailer = format!("/Size {size} ");
+        assert!(text.contains(&trailer), "{text}");
+    }
+}

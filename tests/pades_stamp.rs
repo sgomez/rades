@@ -41,7 +41,8 @@ fn object(pdf: &[u8], marker: &str) -> String {
 /// The dictionary and the content of the appearance of the only stamp.
 fn appearance(pdf: &[u8]) -> (String, String) {
     let widget = object(pdf, "/Subtype /Widget");
-    let (_, reference) = widget.split_once("/AP << /N ").expect("an appearance");
+    let (_, states) = widget.split_once("/AP << ").expect("an appearance");
+    let (_, reference) = states.split_once("/N ").expect("a normal appearance");
     let (number, _) = reference.split_once(' ').unwrap();
     let form = object(pdf, &format!("\n{number} 0 obj\n"));
     let (dict, content) = form.split_once("\nstream\n").unwrap();
@@ -309,6 +310,21 @@ fn a_widget_that_is_a_kid_gets_the_appearance_and_the_field_does_not() {
     let (field, _) = revision.split_once("5 0 obj\n").unwrap();
     assert!(!field.contains("/AP"), "{field}");
     assert!(appearance(&signed).0.contains("/BBox [0 0 100 50]"));
+}
+
+#[test]
+fn a_stamp_replaces_the_normal_appearance_of_a_field_and_keeps_the_others() {
+    let field = "<< /FT /Sig /T (Approval) /Kids [6 0 R] >>";
+    let old = "<< /Type /XObject /Subtype /Form /BBox [0 0 100 50] /Length 0 >>\n\
+               stream\n\nendstream";
+    let widget = "<< /Type /Annot /Subtype /Widget /F 4 /Parent 4 0 R /Rect [10 20 110 70] \
+                  /P 3 0 R /AP << /N 5 0 R /D 5 0 R >> >>";
+    let pdf = with_field(0, &[field, old, widget]);
+    let signed = into_field(&pdf, Stamp::new([]).text("Ana"));
+
+    assert!(appearance(&signed).1.contains("(Ana) Tj"));
+    let widget = object(&signed, "/Subtype /Widget");
+    assert!(widget.contains("/AP << /D 5 0 R /N "), "{widget}");
 }
 
 #[test]

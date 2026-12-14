@@ -281,3 +281,39 @@ fn a_certification_that_forbids_copies_is_an_error_of_the_query() {
         Err(Error::Pdf(PdfError::AnnotationsForbidden))
     );
 }
+
+#[test]
+fn a_box_past_any_one_side_of_the_page_is_outside_it() {
+    let sides = [
+        ("left", Rect::new(-50.0, 100.0, 0.0, 160.0)),
+        ("right", Rect::new(200.0, 100.0, 250.0, 160.0)),
+        ("bottom", Rect::new(20.0, -50.0, 100.0, 0.0)),
+        ("top", Rect::new(20.0, 300.0, 100.0, 350.0)),
+    ];
+    for (side, rect) in sides {
+        let stamp = Stamp::new([Place::new(0, rect)]).text("Ana");
+        assert_eq!(
+            check(&stamp, None),
+            Ok(vec![StampWarning::OutsidePage { page: 0 }]),
+            "{side}"
+        );
+    }
+}
+
+#[test]
+fn text_in_a_box_narrower_than_a_character_is_cut() {
+    let narrow = Place::new(0, Rect::new(20.0, 100.0, 28.0, 160.0));
+    let stamp = Stamp::new([narrow]).text("A").font_size(10.0);
+    assert_eq!(
+        check(&stamp, None),
+        Ok(vec![StampWarning::TextCut { page: 0 }])
+    );
+}
+
+#[test]
+fn a_corner_that_rounds_to_minus_zero_is_written_as_zero() {
+    let corner = Place::new(0, Rect::new(-0.00001, 100.0, 180.0, 160.0));
+    let signed = sign(&pdf(), &options(Stamp::new([corner]).text("Ana"), None));
+    let text: String = signed.iter().map(|byte| char::from(*byte)).collect();
+    assert!(text.contains("/Rect [0 100 180 160]"), "{text}");
+}

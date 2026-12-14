@@ -12,4 +12,6 @@ RFC 3161 requests rades built (`.tsq`) over `../cades/content.txt`, and the resp
 
 `bt-*` are requests over signature values, made by `../cades_bt.rs`, `../dss_cades_bt.rs` and `../pades_time_stamp.rs` (`bt-pades-*`; `bt-pades-ct-*` are content time stamps, over the bytes of a `/ByteRange` taken from `PendingSignature::content_time_stamp_request`). They follow the signatures: if one changes, delete its `.tsr`. To add one, use `stamp`, or `stamp_pdf` for a PDF (`../common/tsa.rs`) in a test, run it with `RADES_BLESS=1` to write the request, run `../pki/generate.sh` to answer it, and run the test again with `RADES_BLESS=1`.
 
+The TSA's serial number is random and its length varies: make `bt-pades-ct-exact.tsr` again until it is as long as `bt-pades-ct-content.tsr`.
+
 To add one of the others: describe the request in `time_stamp_request` (`../common/mod.rs`), write it with `RADES_BLESS=1 just test-one requests_match`, add a `stamp` line to `../pki/generate.sh` and run it.

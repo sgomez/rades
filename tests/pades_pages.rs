@@ -105,6 +105,51 @@ fn a_page_may_override_what_it_inherits() {
     assert_eq!(facts(&bytes), [(0.0, 0.0, 20.0, 30.0, 180)]);
 }
 
+#[test]
+fn the_page_tree_may_be_64_levels_deep() {
+    let nested = |levels: u32| {
+        let mut pdf = PdfBuilder::new("1.7").object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        for number in 2..=levels {
+            let kid = number + 1;
+            pdf = pdf.object(number, &format!("<< /Type /Pages /Kids [{kid} 0 R] >>"));
+        }
+        pdf.object(1 + levels, "<< /Type /Page /MediaBox [0 0 9 9] >>")
+            .table("/Root 1 0 R")
+            .build()
+    };
+
+    assert_eq!(facts(&nested(64)), [(0.0, 0.0, 9.0, 9.0, 0)]);
+
+    let bytes = nested(65);
+    let document = Document::open(&bytes).unwrap();
+    let expected = PdfError::Limit("the nesting of pages");
+    assert_eq!(document.pages().unwrap_err(), &expected);
+}
+
+#[test]
+fn a_null_kid_of_the_page_tree_is_no_page() {
+    let bytes = pdf(
+        "/Pages 2 0 R",
+        &[
+            (2, "<< /Type /Pages /Kids [null 3 0 R 4 0 R 9 0 R] >>"),
+            (3, "<< /Type /Page /MediaBox [0 0 9 9] >>"),
+            (4, "null"),
+        ],
+    );
+
+    assert_eq!(facts(&bytes), [(0.0, 0.0, 9.0, 9.0, 0)]);
+}
+
+#[test]
+fn a_page_whose_annots_point_to_nothing_has_no_annotations() {
+    let bytes = pdf(
+        "/Pages 2 0 R",
+        &[(2, "<< /Type /Page /MediaBox [0 0 9 9] /Annots 9 0 R >>")],
+    );
+
+    assert_eq!(facts(&bytes), [(0.0, 0.0, 9.0, 9.0, 0)]);
+}
+
 fn position(bytes: &[u8]) -> Option<(usize, [f64; 4])> {
     let document = Document::open(bytes).unwrap();
     let field = &document.signature_fields()[0];
@@ -174,7 +219,7 @@ fn a_field_with_no_widget_page_or_box_says_it_has_none() {
 
 #[test]
 fn what_is_wrong_is_an_error_of_the_question_and_never_of_opening() {
-    let cases: [(&str, PdfError); 8] = [
+    let cases: [(&str, PdfError); 10] = [
         ("/MediaBox [0 0 10]", PdfError::InvalidEntry("/MediaBox")),
         (
             "/MediaBox [0 0 10 (a)]",
@@ -187,6 +232,14 @@ fn what_is_wrong_is_an_error_of_the_question_and_never_of_opening() {
         ("", PdfError::MissingEntry("/MediaBox")),
         (
             "/MediaBox [0 0 9 9] /CropBox [20 20 30 30]",
+            PdfError::InvalidEntry("/CropBox"),
+        ),
+        (
+            "/MediaBox [0 0 9 9] /CropBox [20 0 30 9]",
+            PdfError::InvalidEntry("/CropBox"),
+        ),
+        (
+            "/MediaBox [0 0 9 9] /CropBox [0 20 9 30]",
             PdfError::InvalidEntry("/CropBox"),
         ),
         (

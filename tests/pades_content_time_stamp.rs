@@ -147,6 +147,17 @@ fn a_token_that_does_not_fit_the_allowance_gives_both_sizes() {
     assert_eq!(tight.content_time_stamp(&token).err(), Some(error.into()));
 }
 
+#[test]
+fn a_token_that_fills_the_reserved_space_exactly_is_accepted() {
+    let reserved = |pdf: &[u8]| (covered(pdf).1.len() - 2) / 2;
+    let wide = signed(&roomy(), Sha256, "bt-pades-ct-content");
+    let spare = reserved(&wide) - signer_cms_len(&wide);
+    let options = Options::default().time_stamp_allowance(ALLOWANCE - spare);
+    let exact = signed(&options, Sha256, "bt-pades-ct-exact");
+    assert_eq!(signer_cms_len(&exact), reserved(&exact));
+    assert_eq!(signer(&exact).content_time_stamps().len(), 1);
+}
+
 /// The length of the CMS of the first signature, without its padding.
 fn signer_cms_len(pdf: &[u8]) -> usize {
     let document = Document::open(pdf).unwrap();
