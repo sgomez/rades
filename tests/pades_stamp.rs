@@ -182,7 +182,6 @@ fn characters_take_their_win_ansi_code_or_a_question_mark() {
 #[test]
 fn a_stamp_that_cannot_be_drawn_is_refused_before_any_data_to_sign() {
     let area = [10.0, 10.0, 110.0, 60.0];
-    let place = Place::new(0, Rect::new(10.0, 10.0, 110.0, 60.0));
     let boxed = |corners: [f64; 4]| at(0, corners).text("Ana");
     let infinite = f64::INFINITY;
     for (stamp, error, message) in [
@@ -225,11 +224,6 @@ fn a_stamp_that_cannot_be_drawn_is_refused_before_any_data_to_sign() {
             at(0, area).text(" \t\r\n\u{a0}"),
             PdfError::EmptyStamp,
             "stamp has nothing to show",
-        ),
-        (
-            Stamp::new([place, Place::new(1, Rect::new(0.0, 0.0, 9.0, 9.0))]).text("Ana"),
-            PdfError::UnsupportedStamp("on several pages"),
-            "a stamp on several pages is not supported",
         ),
     ] {
         assert_eq!(error.to_string(), message);
@@ -342,13 +336,6 @@ fn a_field_without_a_box_or_area_is_refused_only_if_there_is_a_stamp() {
         assert_eq!(refused(&pdf, &stamp()), error.into());
         sign(&pdf, &Options::default().field("Approval"));
     }
-    let pdf = with_field(0, &[EMPTY_FIELD]);
-    let places = Stamp::new([Place::new(0, Rect::new(0.0, 0.0, 9.0, 9.0))]).text("Ana");
-    let error = PdfError::UnsupportedStamp("copies in an existing field");
-    assert_eq!(
-        refused(&pdf, &visible(places).field("Approval")),
-        error.into()
-    );
 }
 
 #[test]

@@ -99,8 +99,11 @@ impl Document<'_> {
     ///   meet or rades does not know, and with other errors if the form or the pages of the PDF
     ///   are damaged.
     /// - [`Error::Pdf`] with [`PdfError::NoStampPlace`], [`PdfError::PageNotFound`],
-    ///   [`PdfError::EmptyStampBox`], [`PdfError::FieldWithoutBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`] or
-    ///   [`PdfError::UnsupportedStamp`] if the stamp cannot be drawn.
+    ///   [`PdfError::RepeatedStampPage`], [`PdfError::EmptyStampBox`],
+    ///   [`PdfError::FieldWithoutBox`], [`PdfError::EmptyStamp`], [`PdfError::InvalidFontSize`],
+    ///   [`PdfError::CmykRubric`], [`PdfError::UnsupportedRubric`] or [`PdfError::DamagedRubric`] if
+    ///   the stamp cannot be drawn, and with [`PdfError::AnnotationsForbidden`] if an earlier
+    ///   signature forbids its copies.
     pub fn sign(
         &self,
         certificate: &Certificate,
@@ -112,12 +115,18 @@ impl Document<'_> {
         if options.reason.is_some() && options.has_policy_or_commitment {
             return Err(PdfError::ReasonWithPolicyOrCommitment.into());
         }
-        match options.field {
-            FieldChoice::Existing(_) => self.check_existing_field()?,
-            _ => self.check_new_field()?,
+        let existing_field = matches!(options.field, FieldChoice::Existing(_));
+        if existing_field {
+            self.check_existing_field()?;
+        } else {
+            self.check_new_field()?;
         }
         self.check_certification(options.certification)?;
         self.check_lock_permissions()?;
+        let stamp = options.stamp.as_ref();
+        if stamp.is_some_and(|stamp| stamp.has_copies(existing_field)) {
+            self.check_stamp_copies()?;
+        }
         let digest_algorithm = algorithm.digest_algorithm();
         let rebuild = Rebuild {
             certificate: certificate.clone(),
@@ -165,14 +174,16 @@ impl Document<'_> {
                 };
                 let name = new_field::name(self, given)?;
                 self.check_locks(&name)?;
-                let look = match &options.stamp {
-                    None => Look::invisible(&update)?,
+                let (look, copies) = match &options.stamp {
+                    None => (Look::invisible(&update)?, Vec::new()),
                     Some(stamp) => {
                         let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
-                        stamp.draw(&mut update, &pages)?
+                        let (drawn, copies) = stamp.draw(&mut update, &pages)?;
+                        (drawn.into(), copies)
                     }
                 };
                 new_field::add(&mut update, &name, signature, look)?;
+                new_field::add_copies(&mut update, copies)?;
                 None
             }
         };

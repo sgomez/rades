@@ -6,10 +6,11 @@ mod layout;
 mod preview;
 mod win_ansi;
 
+use std::collections::HashSet;
+
 use super::Rect;
 use super::fields::SignatureField;
-use super::new_field::Look;
-use crate::pdf::{Id, Object, Page, PdfError, Update, round};
+use crate::pdf::{Id, Page, PdfError, Update, round};
 use draw::Drawing;
 
 /// The font of the text of a [`Stamp`].
@@ -60,11 +61,16 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    /// A stamp in the first of these places, with nothing to show yet.
+    /// A stamp in these places, each on a page of its own, with nothing to show yet.
     ///
-    /// For a new field the first place holds the signature. In an existing field the stamp takes the
-    /// box that the field has and the list is empty; places in it are not supported yet. Several
-    /// places are not supported yet either: phase 1 refuses them.
+    /// For a new field the first place holds the signature, and the others have copies of the stamp.
+    /// In an existing field the stamp takes the box that the field has, the list may be empty and
+    /// every place in it has a copy.
+    ///
+    /// It is one signature, however many pages show it: a copy is a `/Stamp` annotation in the same
+    /// revision, printable and locked. An earlier signature may forbid copies, with a certification
+    /// at [`CertificationLevel::FormFilling`](super::CertificationLevel::FormFilling) or the `/Lock`
+    /// of its field.
     #[must_use]
     pub fn new(places: impl Into<Vec<Place>>) -> Self {
         Self {
@@ -131,44 +137,74 @@ impl Stamp {
         Ok(preview::page(self, width, height, rotate)?)
     }
 
-    /// Draws the stamp for the widget of a new field.
-    pub(super) fn draw(&self, update: &mut Update<'_>, pages: &[Page]) -> Result<Look, PdfError> {
-        let place = match *self.places {
-            [] => return Err(PdfError::NoStampPlace),
-            [place] => place,
-            _ => return Err(PdfError::UnsupportedStamp("on several pages")),
-        };
-        let page = pages.get(place.page);
-        let page = page.ok_or(PdfError::PageNotFound(place.page))?;
-        let (rect, width, height) = measure(place.page, place.rect)?;
-        let drawing = Drawing::new(update, self)?;
-        Ok(Look {
-            page: page.id,
-            rect: Object::numbers(rect),
-            appearance: Some(drawing.appearance(update, width, height, page.rotate)?),
-        })
+    /// Whether it shows on other pages than that of the field, an existing one or a new one.
+    pub(super) fn has_copies(&self, existing_field: bool) -> bool {
+        self.places.len() > usize::from(!existing_field)
     }
 
-    /// Draws the stamp in the box of the widget of an existing field.
+    /// Draws the stamp for the widget of a new field, and its copies.
+    pub(super) fn draw(
+        &self,
+        update: &mut Update<'_>,
+        pages: &[Page],
+    ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
+        let (first, copies) = self.places.split_first().ok_or(PdfError::NoStampPlace)?;
+        self.draw_at(update, pages, *first, copies)
+    }
+
+    /// Draws the stamp in the box of the widget of an existing field, and its copies.
     pub(super) fn draw_in(
         &self,
         update: &mut Update<'_>,
         pages: &[Page],
         field: &SignatureField,
-    ) -> Result<Id, PdfError> {
-        if !self.places.is_empty() {
-            return Err(PdfError::UnsupportedStamp("copies in an existing field"));
-        }
+    ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
         let position = match field.position() {
             Ok(Some(position)) => position,
             Ok(None) => return Err(PdfError::FieldWithoutBox(field.name().to_owned())),
             Err(error) => return Err(error.clone()),
         };
-        let page = pages.get(position.page());
-        let page = page.ok_or(PdfError::PageNotFound(position.page()))?;
-        let (_, width, height) = measure(position.page(), position.rect())?;
-        Drawing::new(update, self)?.appearance(update, width, height, page.rotate)
+        let own = Place::new(position.page(), position.rect());
+        self.draw_at(update, pages, own, &self.places)
     }
+
+    fn draw_at(
+        &self,
+        update: &mut Update<'_>,
+        pages: &[Page],
+        own: Place,
+        copies: &[Place],
+    ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
+        let mut used = HashSet::new();
+        let mut check = |place: &Place| {
+            let page = pages.get(place.page);
+            let page = page.ok_or(PdfError::PageNotFound(place.page))?;
+            if !used.insert(place.page) {
+                return Err(PdfError::RepeatedStampPage(place.page));
+            }
+            Ok((page, measure(place.page, place.rect)?))
+        };
+        let own = check(&own)?;
+        let copies: Vec<_> = copies.iter().map(check).collect::<Result<_, _>>()?;
+        let drawing = Drawing::new(update, self)?;
+        let mut draw = |(page, (rect, width, height)): (&Page, _)| {
+            Ok(Drawn {
+                page: page.id,
+                rect,
+                appearance: drawing.appearance(update, width, height, page.rotate)?,
+            })
+        };
+        let own = draw(own)?;
+        let copies = copies.into_iter().map(draw).collect::<Result<_, _>>()?;
+        Ok((own, copies))
+    }
+}
+
+/// The stamp as drawn for one page.
+pub(super) struct Drawn {
+    pub(super) page: Id,
+    pub(super) rect: [f64; 4],
+    pub(super) appearance: Id,
 }
 
 /// The corners of a box as they are written, and its width and height; an error if it has no area.

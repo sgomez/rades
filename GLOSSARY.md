@@ -73,7 +73,7 @@ What a visible signature draws inside a box on a page: the final text, over the 
 _Avoid_: seal, layer 2
 
 **Stamp copy**:
-A stamp on any page but the first one listed. It belongs to no signature field.
+A stamp on any page but that of the signature field. It belongs to no signature field.
 _Avoid_: replicated widget
 
 **Rubric**:
