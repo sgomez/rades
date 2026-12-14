@@ -83,3 +83,47 @@ fn bytes_where_a_marker_should_be_are_refused() {
         ))
     );
 }
+
+#[test]
+fn a_single_fill_byte_before_a_marker_is_accepted() {
+    let expected = Frame {
+        width: 9,
+        height: 7,
+        components: 1,
+    };
+    assert_eq!(frame(&file(&[APP0, &[0xff], GRAY, SCAN])), Ok(expected));
+}
+
+#[test]
+fn markers_with_no_segment_before_the_frame_are_accepted() {
+    for marker in [0x00, 0x01, 0xd0, 0xd7, 0xd8] {
+        assert!(
+            frame(&file(&[APP0, &[0xff, marker], GRAY, SCAN])).is_ok(),
+            "{marker:x}"
+        );
+    }
+}
+
+#[test]
+fn the_first_frame_header_gives_the_size() {
+    let mut second = GRAY.to_vec();
+    second[1] = 0xc0;
+    second[6] = 20;
+    second[8] = 30;
+    let expected = Frame {
+        width: 9,
+        height: 7,
+        components: 1,
+    };
+    assert_eq!(frame(&file(&[GRAY, &second, SCAN])), Ok(expected));
+}
+
+#[test]
+fn a_frame_header_too_short_for_its_components_is_refused() {
+    let mut three = GRAY.to_vec();
+    three[9] = 3;
+    assert_eq!(
+        frame(&file(&[&three, SCAN])),
+        Err(PdfError::DamagedRubric("a segment is cut short"))
+    );
+}
