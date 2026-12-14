@@ -87,3 +87,5 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-encrypted-*`: a certification with `/P` 2 in the field `Approval`, and `-then-new-field` an ECDSA signature after it.
 
 `-tampered-reason` has the first byte of the encrypted `/Reason` changed, or that of its IV, which changes the same character.
+
+`bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.

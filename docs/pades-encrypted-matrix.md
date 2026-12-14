@@ -1,0 +1,13 @@
+# PAdES on encrypted PDFs: requirements matrix
+
+The rows of EN 319 142-1 §5.5 that [the PAdES matrix](pades-bb-matrix.md) leaves out. Each names the test that covers it. Tests are `file::test` under `tests/`.
+
+| Requirement | Obligation | Covered by |
+| --- | --- | --- |
+| An encrypted PDF is signed in an incremental update under its own encryption, which does not change (EN 319 142-1 §5.5, ISO 32000-1 §7.6) | shall | `pades_encrypted_sign::every_encrypted_pdf_is_signed_in_a_new_field_and_in_an_existing_one`, `pades_encrypted_sign::every_encrypted_pdf_is_certified`, `pades_encrypted_sign::the_encryption_and_the_first_half_of_the_id_do_not_change`, `pades_encrypted_sign::a_revision_that_would_change_the_encryption_is_refused`, `pades_encrypted_sign::an_earlier_signature_stays_as_it_was`, `pades_encrypted_sign::every_encrypted_pdf_matches_its_golden_vector`, `pades_encrypted_sign::tampered_copies_match_their_golden_vectors`; DSS signs the same inputs (`ComparePades`) |
+| Every string and stream of the revision is encrypted but the `/Contents` of the signature, the cross-reference stream and the trailer (EN 319 142-1 §5.5) | shall | `pades_encrypted_sign::no_text_is_in_clear_but_the_contents_of_the_signature_is` |
+| Each AES string and stream has an IV of its own (ISO 32000-1 §7.6.2) | shall | `pades_encrypted_sign::every_aes_value_of_a_revision_has_an_iv_of_its_own`, `pades_encrypted_sign::the_same_rng_gives_the_same_pdf_and_a_plain_one_draws_nothing` |
+| Only who opened an encrypted PDF with its owner's password signs it (ISO 32000-1 §7.6.3) | shall | `pades_encrypted_sign::only_the_owner_signs` |
+| A signature time stamp on an encrypted PDF changes only the reserved space, with the password given on opening (EN 319 142-1 §5.5) | shall | `pades_encrypted_bt::a_signature_time_stamp_changes_only_the_reserved_space`, `pades_encrypted_bt::every_signature_time_stamp_matches_its_golden_vector`; DSS validates each vector at B-T (`just oracles`) |
+| A document time stamp on an encrypted PDF is encrypted as the revision, but for its `/Contents` (EN 319 142-1 §5.5) | shall | `pades_encrypted_bt::a_document_time_stamp_is_encrypted_but_for_its_contents`, `pades_encrypted_bt::the_same_rng_gives_the_same_document_time_stamp`, `pades_encrypted_bt::every_document_time_stamp_matches_its_golden_vector`; DSS validates each vector at B-T (`just oracles`) |
+| Both time stamps follow the permissions: a document time stamp as a new field, a signature time stamp as an existing one (ISO 32000-1 §7.6.3) | shall | `pades_encrypted_bt::the_permissions_of_each_revision_and_password_cover_both_time_stamps` |

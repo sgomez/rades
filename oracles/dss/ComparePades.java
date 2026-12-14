@@ -11,6 +11,7 @@
 //SOURCES PadesDifferences.java
 //SOURCES PadesEncrypted.java
 //SOURCES PadesStamps.java
+//SOURCES PadesTimeStamps.java
 //SOURCES PdfFields.java
 
 import eu.europa.esig.dss.enumerations.CertificationPermission;
@@ -22,7 +23,6 @@ import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
-import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.x509.CertificateToken;
 import eu.europa.esig.dss.pades.PAdESSignatureParameters;
@@ -32,7 +32,6 @@ import eu.europa.esig.dss.pades.SignatureImageTextParameters;
 import eu.europa.esig.dss.pades.signature.PAdESService;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
-import eu.europa.esig.dss.spi.x509.tsp.TSPSource;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +46,6 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.function.Consumer;
-import org.bouncycastle.tsp.TimeStampResponse;
 
 /** Signs the PDFs of `tests/pades` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class ComparePades {
@@ -283,17 +281,6 @@ public class ComparePades {
         return new Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", options);
     }
 
-    /** Answers any request with the token rades added: it stamps rades' signature value, which is not DSS'. */
-    private static TSPSource recordedTimeStamp(Path pki, String name) throws Exception {
-        return recordedToken(pki, name.startsWith("bt-doc-") ? name : name.replace("bt-", "bt-pades-"));
-    }
-
-    private static TSPSource recordedToken(Path pki, String file) throws Exception {
-        Path response = pki.resolveSibling("tsa").resolve(file + ".tsr");
-        byte[] token = new TimeStampResponse(Files.readAllBytes(response)).getTimeStampToken().getEncoded();
-        return (algorithm, digest) -> new TimestampBinary(token);
-    }
-
     private static byte[] withoutLastRevision(byte[] pdf) {
         // One byte is one character, so the offsets hold.
         String text = new String(pdf, StandardCharsets.ISO_8859_1);
@@ -302,17 +289,20 @@ public class ComparePades {
     }
 
     /** DSS adds a document time stamp to `pdf`, answered with the token rades got. */
-    private static byte[] timeStamp(Path pki, Case c, byte[] pdf) throws Exception {
+    private static byte[] timeStamp(Path pki, Case c, byte[] pdf, String password) throws Exception {
         PAdESService service = new PAdESService(new CommonCertificateVerifier());
-        service.setTspSource(recordedTimeStamp(pki, c.name()));
+        service.setTspSource(PadesTimeStamps.recorded(pki, c.name()));
         PAdESTimestampParameters parameters = new PAdESTimestampParameters();
         parameters.setDigestAlgorithm(DigestAlgorithm.SHA256);
+        if (!password.isEmpty()) {
+            parameters.setPasswordProtection(password.toCharArray());
+        }
         return DSSUtils.toByteArray(service.timestamp(new InMemoryDocument(pdf), parameters));
     }
 
     private static byte[] sign(Path pki, Case c, byte[] pdf, String password) throws Exception {
         if (c.name().startsWith("bt-doc-")) {
-            return timeStamp(pki, c, pdf);
+            return timeStamp(pki, c, pdf, password);
         }
         try (Pkcs12SignatureToken token = new Pkcs12SignatureToken(pki.resolve(c.signer() + ".p12").toFile(),
                 new PasswordProtection("rades".toCharArray()))) {
@@ -331,13 +321,13 @@ public class ComparePades {
             PAdESService service = new PAdESService(new CommonCertificateVerifier());
             DSSDocument document = new InMemoryDocument(pdf);
             if (c.name().contains("-content")) {
-                service.setTspSource(recordedToken(pki, "bt-pades-ct-" + c.name().substring(3)));
+                service.setTspSource(PadesTimeStamps.token(pki, "bt-pades-ct-" + c.name().substring(3)));
                 parameters.getContentTimestampParameters().setDigestAlgorithm(parameters.getDigestAlgorithm());
                 parameters.setContentTimestamps(List.of(service.getContentTimestamp(document, parameters)));
             }
             if (c.name().startsWith("bt-")) {
                 parameters.setSignatureLevel(SignatureLevel.PAdES_BASELINE_T);
-                service.setTspSource(recordedTimeStamp(pki, c.name()));
+                service.setTspSource(PadesTimeStamps.recorded(pki, c.name()));
             }
             if (c.newField() != null) {
                 // DSS only names a field it adds in a revision of its own, before the signature.
