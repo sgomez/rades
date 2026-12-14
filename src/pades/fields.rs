@@ -263,15 +263,19 @@ impl Walk<'_> {
         entry: &'static str,
     ) -> Result<Vec<(Option<Id>, Dict)>, PdfError> {
         let invalid = PdfError::InvalidEntry(entry);
-        let Some(items) = self.reader.lookup(dict, key)? else {
+        let Some(value) = dict.get(key)? else {
             return Ok(Vec::new());
         };
+        let (array, items) = self.reader.locate(value)?;
         let Object::Array(items) = &*items else {
-            return Err(invalid);
+            return if matches!(*items, Object::Null) {
+                Ok(Vec::new())
+            } else {
+                Err(invalid)
+            };
         };
         if key == "Kids" {
-            let array = dict.get(key)?.map(|array| self.reader.locate(array));
-            self.kids.extend(array.transpose()?.and_then(|(id, _)| id));
+            self.kids.extend(array);
         }
         let mut children = Vec::new();
         for item in items {
