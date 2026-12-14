@@ -18,6 +18,7 @@ mod seed;
 mod sign;
 mod signature_time_stamp;
 mod stamp;
+mod stamp_check;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;
@@ -29,7 +30,7 @@ pub use pages::{FieldPosition, Page, Rect};
 pub use pdfa::PdfA;
 pub use permissions::Permissions;
 pub use sign::PendingSignature;
-pub use stamp::{Font, Place, Stamp};
+pub use stamp::{Font, Place, Stamp, StampWarning};
 
 use std::collections::HashSet;
 

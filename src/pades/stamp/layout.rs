@@ -25,6 +25,11 @@ pub(super) struct Layout {
 }
 
 impl Layout {
+    /// Whether the box has no room for all of it, so that some is cut.
+    pub(super) fn is_cut(&self) -> bool {
+        !self.fits
+    }
+
     /// `text` at `size`, or at the one that fits a box this wide and high.
     pub(super) fn new(text: &str, size: Option<f64>, width: f64, height: f64) -> Self {
         let mut layout = match size {
