@@ -52,6 +52,8 @@ pub(crate) struct Page {
     pub(crate) rotate: u16,
     /// The annotations that are objects of their own.
     pub(crate) annotations: Vec<Id>,
+    /// The object that is its `/Annots`, if it has one of its own.
+    pub(crate) annots: Option<Id>,
 }
 
 #[derive(Clone, Default)]
@@ -145,25 +147,32 @@ fn page(reader: &Reader<'_>, id: Id, node: &Dict, inherited: &Inherited) -> Resu
             visible
         }
     };
+    let (annots, annotations) = annotations(reader, node)?;
     Ok(Page {
         id,
         visible,
         rotate: inherited.rotate.unwrap_or(0),
-        annotations: annotations(reader, node)?,
+        annotations,
+        annots,
     })
 }
 
-fn annotations(reader: &Reader<'_>, node: &Dict) -> Result<Vec<Id>, PdfError> {
-    match reader.lookup(node, "Annots")?.as_deref() {
-        None => Ok(Vec::new()),
-        Some(Object::Array(items)) => Ok(items
-            .iter()
-            .filter_map(|item| match item {
+/// The object that is the `/Annots`, if it has one of its own, and the annotations in it that do.
+fn annotations(reader: &Reader<'_>, node: &Dict) -> Result<(Option<Id>, Vec<Id>), PdfError> {
+    let Some(entry) = node.get("Annots")? else {
+        return Ok((None, Vec::new()));
+    };
+    let (id, array) = reader.locate(entry)?;
+    match &*array {
+        Object::Null => Ok((None, Vec::new())),
+        Object::Array(items) => {
+            let ids = items.iter().filter_map(|item| match item {
                 Object::Ref(id) => Some(*id),
                 _ => None,
-            })
-            .collect()),
-        Some(_) => Err(PdfError::InvalidEntry("/Annots")),
+            });
+            Ok((id, ids.collect()))
+        }
+        _ => Err(PdfError::InvalidEntry("/Annots")),
     }
 }
 

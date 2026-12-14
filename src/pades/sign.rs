@@ -165,7 +165,8 @@ impl Document<'_> {
                     reason: options.reason.as_deref(),
                     certification: options.certification,
                 };
-                self.sign_existing(&mut update, name, signature, &seed, options.stamp.as_ref())?
+                let target = self.target(&update, name, Some(&seed))?;
+                self.sign_existing(&mut update, target, signature, options.stamp.as_ref())?
             }
             choice => {
                 let given = match choice {
@@ -178,7 +179,8 @@ impl Document<'_> {
                     None => (Look::invisible(&update)?, Vec::new()),
                     Some(stamp) => {
                         let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
-                        let (drawn, copies) = stamp.draw(&mut update, &pages)?;
+                        update.split_shared_arrays(&pages)?;
+                        let (drawn, copies) = stamp.draw(&mut update, &pages, None)?;
                         (drawn.into(), copies)
                     }
                 };

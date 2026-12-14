@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::ops::Range;
 
@@ -14,7 +14,7 @@ use super::parser::Parser;
 use super::reader::Reader;
 use super::write::hex;
 use super::xref::{MAX_OBJECT, Section};
-use super::{Pdf, PdfError, pages};
+use super::{Page, Pdf, PdfError, pages};
 use crate::DigestAlgorithm;
 
 /// The widest `/ByteRange` of a file whose offsets fit a cross-reference table.
@@ -43,6 +43,8 @@ pub(crate) struct Update<'p> {
     pdf: &'p Pdf<'p>,
     reader: Reader<'p>,
     objects: BTreeMap<u32, (u16, Object)>,
+    /// The arrays that [`Update::append`] leaves as they are.
+    shared: HashSet<Id>,
     next: u64,
 }
 
@@ -66,6 +68,7 @@ impl<'p> Update<'p> {
             pdf,
             reader: pdf.reader(),
             objects: BTreeMap::new(),
+            shared: HashSet::new(),
             next: free.max(size),
         })
     }
@@ -99,9 +102,23 @@ impl<'p> Update<'p> {
         Ok((id, object.into_owned()))
     }
 
+    /// Makes [`Update::append`] copy an array that `pages` share as `/Annots`, with each other or
+    /// with the `/Fields` of the form, so that a visible annotation is only where it is added.
+    pub(crate) fn split_shared_arrays(&mut self, pages: &[Page]) -> Result<(), PdfError> {
+        let form = self.catalog_dict("/AcroForm")?;
+        let fields = match form.get("Fields")? {
+            Some(fields) => self.locate(fields)?.0,
+            None => None,
+        };
+        let mut seen = HashSet::new();
+        let arrays = pages.iter().filter_map(|page| page.annots).chain(fields);
+        self.shared = arrays.filter(|id| !seen.insert(*id)).collect();
+        Ok(())
+    }
+
     /// Adds `item` to the array in an entry such as `/Annots` of `dict`, which the caller puts back:
     /// the array may be in it, an object of its own or missing. `/Fields` and `/Annots` may share
-    /// one, which gets the item once.
+    /// one, which gets the item once unless [`Update::split_shared_arrays`] separates them.
     pub(crate) fn append(
         &mut self,
         dict: &mut Dict,
@@ -121,7 +138,7 @@ impl<'p> Update<'p> {
         if !items.contains(&item) {
             items.push(item);
         }
-        match id {
+        match id.filter(|id| !self.shared.contains(id)) {
             Some(id) => self.put(id, Object::Array(items)),
             None => dict.set(key, Object::Array(items)),
         }

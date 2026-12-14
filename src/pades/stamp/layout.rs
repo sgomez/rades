@@ -32,9 +32,10 @@ impl Layout {
 
     /// `text` at `size`, or at the one that fits a box this wide and high.
     pub(super) fn new(text: &str, size: Option<f64>, width: f64, height: f64) -> Self {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut layout = match size {
-            Some(size) => Self::at(size, text, width, height),
-            None => Self::fitted(text, width, height),
+            Some(size) => Self::at(size, &text, width, height),
+            None => Self::fitted(&text, width, height),
         };
         layout.lines.truncate(whole(height, LEADING, layout.size));
         layout

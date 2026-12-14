@@ -234,6 +234,96 @@ fn a_copy_that_cannot_be_drawn_is_refused() {
     }
 }
 
+/// Two pages, the objects 3 and 4, a field in the object 5 and the array 6, which holds it.
+fn sharing(fields: &str, first: &str, second: &str) -> Vec<u8> {
+    let page = |annotations: &str| {
+        format!("<< /Type /Page /Parent 2 0 R /Resources << >> /Annots {annotations} >>")
+    };
+    PdfBuilder::new("1.7")
+        .object(
+            1,
+            &format!("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields {fields} >> >>"),
+        )
+        .object(
+            2,
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 300] >>",
+        )
+        .object(3, &page(first))
+        .object(4, &page(second))
+        .object(
+            5,
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
+             /Rect [10 20 110 70] /P 4 0 R >>",
+        )
+        .object(6, "[5 0 R]")
+        .table("/Root 1 0 R")
+        .build()
+}
+
+/// The array in the entry `key` of a dictionary, in it or in the object 6.
+fn array(pdf: &[u8], dict: &str, key: &str) -> String {
+    let rest = dict.split_once(&format!("{key} ")).unwrap().1;
+    if rest.starts_with("6 0 R") {
+        return object(pdf, "6");
+    }
+    format!("{}]", rest.split_once(']').unwrap().0)
+}
+
+/// Signs, and gives the `/Fields`, the `/Annots` of both pages, the new widget and the copies.
+fn shared_after(pdf: &[u8], options: &Options) -> ([String; 3], Vec<String>, Vec<String>) {
+    let signed = sign(pdf, options);
+    Document::open(&signed).unwrap();
+    let arrays = [("1", "/Fields"), ("3", "/Annots"), ("4", "/Annots")];
+    (
+        arrays.map(|(number, key)| array(&signed, &object(&signed, number), key)),
+        numbers(&signed, pdf, "/Rect [20 100 180 160] /P 3 0 R /V"),
+        numbers(&signed, pdf, "/Subtype /Stamp"),
+    )
+}
+
+#[test]
+fn a_copy_does_not_enter_the_fields_of_a_form_that_shares_its_array() {
+    let pdf = sharing("6 0 R", "[]", "6 0 R");
+    let (arrays, widgets, copies) = shared_after(&pdf, &in_new_field(&[0, 1]));
+    let (widget, copy) = (&widgets[0], &copies[0]);
+    assert_eq!(
+        arrays,
+        [
+            format!("[5 0 R {widget} 0 R]"),
+            format!("[{widget} 0 R]"),
+            format!("[5 0 R {copy} 0 R]"),
+        ]
+    );
+
+    let pdf = sharing("6 0 R", "6 0 R", "[5 0 R]");
+    let (arrays, _, copies) = shared_after(&pdf, &in_approval(&[0]));
+    let copy = format!("[5 0 R {} 0 R]", copies[0]);
+    assert_eq!(arrays, ["[5 0 R]", &copy, "[5 0 R]"]);
+}
+
+#[test]
+fn a_stamp_shows_only_on_its_page_when_pages_share_their_array() {
+    let pdf = sharing("[5 0 R]", "6 0 R", "6 0 R");
+    let (arrays, widgets, copies) = shared_after(&pdf, &in_new_field(&[0, 1]));
+    let with = |id: &str| format!("[5 0 R {id} 0 R]");
+    let (widget, copy) = (with(&widgets[0]), with(&copies[0]));
+    assert_eq!(arrays, [widget.clone(), widget, copy]);
+
+    let (arrays, widgets, _) = shared_after(&pdf, &in_new_field(&[0]));
+    let widget = with(&widgets[0]);
+    assert_eq!(arrays, [widget.clone(), widget, "[5 0 R]".to_owned()]);
+}
+
+#[test]
+fn a_new_field_does_not_show_on_another_page_that_shares_the_array_of_the_form() {
+    for first in ["[5 0 R]", "6 0 R"] {
+        let pdf = sharing("6 0 R", first, "6 0 R");
+        let (arrays, widgets, _) = shared_after(&pdf, &in_new_field(&[0]));
+        let widget = format!("[5 0 R {} 0 R]", widgets[0]);
+        assert_eq!(arrays, [widget.clone(), widget, "[5 0 R]".to_owned()]);
+    }
+}
+
 #[test]
 fn a_certification_with_p_2_refuses_copies_and_one_with_p_3_allows_them() {
     let pdf = four_pages();

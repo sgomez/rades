@@ -167,39 +167,28 @@ impl Stamp {
         self.places.len() > usize::from(!existing_field)
     }
 
-    /// Draws the stamp for the widget of a new field, and its copies.
+    /// The place of the widget, which is that of `field` if it goes in an existing one, and those of
+    /// the copies.
+    fn places(&self, field: Option<&SignatureField>) -> Result<(Place, &[Place]), PdfError> {
+        let Some(field) = field else {
+            let (first, copies) = self.places.split_first().ok_or(PdfError::NoStampPlace)?;
+            return Ok((*first, copies));
+        };
+        match field.position() {
+            Ok(Some(position)) => Ok((Place::new(position.page(), position.rect()), &self.places)),
+            Ok(None) => Err(PdfError::FieldWithoutBox(field.name().to_owned())),
+            Err(error) => Err(error.clone()),
+        }
+    }
+
+    /// Draws the stamp for the widget of the existing `field`, or of a new one, and its copies.
     pub(super) fn draw(
         &self,
         update: &mut Update<'_>,
         pages: &[Page],
+        field: Option<&SignatureField>,
     ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
-        let (first, copies) = self.places.split_first().ok_or(PdfError::NoStampPlace)?;
-        self.draw_at(update, pages, *first, copies)
-    }
-
-    /// Draws the stamp in the box of the widget of an existing field, and its copies.
-    pub(super) fn draw_in(
-        &self,
-        update: &mut Update<'_>,
-        pages: &[Page],
-        field: &SignatureField,
-    ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
-        let position = match field.position() {
-            Ok(Some(position)) => position,
-            Ok(None) => return Err(PdfError::FieldWithoutBox(field.name().to_owned())),
-            Err(error) => return Err(error.clone()),
-        };
-        let own = Place::new(position.page(), position.rect());
-        self.draw_at(update, pages, own, &self.places)
-    }
-
-    fn draw_at(
-        &self,
-        update: &mut Update<'_>,
-        pages: &[Page],
-        own: Place,
-        copies: &[Place],
-    ) -> Result<(Drawn, Vec<Drawn>), PdfError> {
+        let (own, copies) = self.places(field)?;
         let (own, copies) = resolve(pages, own, copies)?;
         let drawing = Drawing::new(update, self)?;
         let mut draw = |(page, (rect, width, height)): (&Page, _)| {
@@ -223,17 +212,7 @@ impl Stamp {
         pages: &[Page],
         field: Option<&SignatureField>,
     ) -> Result<Vec<StampWarning>, PdfError> {
-        let (own, copies) = match field {
-            None => {
-                let (first, copies) = self.places.split_first().ok_or(PdfError::NoStampPlace)?;
-                (*first, copies)
-            }
-            Some(field) => match field.position() {
-                Ok(Some(position)) => (Place::new(position.page(), position.rect()), &*self.places),
-                Ok(None) => return Err(PdfError::FieldWithoutBox(field.name().to_owned())),
-                Err(error) => return Err(error.clone()),
-            },
-        };
+        let (own, copies) = self.places(field)?;
         let places: Vec<Place> = std::iter::once(own).chain(copies.iter().copied()).collect();
         let (head, tail) = resolve(pages, own, copies)?;
         let drawing = Drawing::new(update, self)?;
@@ -269,7 +248,7 @@ impl Stamp {
     }
 }
 
-/// What a page and a box give once checked, as `draw_at` needs them.
+/// What a page and a box give once checked, as `draw` needs them.
 type Resolved<'p> = (&'p Page, ([f64; 4], f64, f64));
 
 /// Finds the page of each place and measures its box; an error for what phase 1 refuses.

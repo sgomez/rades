@@ -26,7 +26,7 @@ pub(super) fn frame(file: &[u8]) -> Result<Frame, PdfError> {
     let cut = PdfError::DamagedRubric("a segment is cut short");
     let mut found = None;
     let mut at = 2;
-    loop {
+    let rest = loop {
         let [0xff, marker] = *file
             .get(at..at + 2)
             .ok_or(PdfError::DamagedRubric("it has no start of scan"))?
@@ -40,7 +40,7 @@ pub(super) fn frame(file: &[u8]) -> Result<Frame, PdfError> {
             // Fill bytes, and markers with no segment.
             0xff => at -= 1,
             0x00 | 0x01 | 0xd0..=0xd8 => {}
-            END_OF_IMAGE => break,
+            END_OF_IMAGE => break &file[at - 2..],
             _ => {
                 let length = file.get(at..at + 2).ok_or_else(|| cut.clone())?;
                 let length = usize::from(u16::from_be_bytes([length[0], length[1]]));
@@ -54,16 +54,16 @@ pub(super) fn frame(file: &[u8]) -> Result<Frame, PdfError> {
                     0xc9..=0xcb => {
                         return Err(PdfError::UnsupportedRubric("uses arithmetic coding"));
                     }
-                    START_OF_SCAN => break,
+                    START_OF_SCAN => break &file[at - 2..],
                     _ => {}
                 }
                 at += length;
             }
         }
-    }
+    };
     let frame = found.ok_or(PdfError::DamagedRubric("it has no frame header"))?;
     // Entropy-coded data has no `FF D9`: its `FF` bytes are followed by `00`.
-    if !file.windows(2).any(|pair| pair == [0xff, END_OF_IMAGE]) {
+    if !rest.windows(2).any(|pair| pair == [0xff, END_OF_IMAGE]) {
         return Err(PdfError::DamagedRubric("it has no end of image"));
     }
     frame.check()

@@ -25,6 +25,22 @@ fn the_frame_is_found_after_other_segments_and_fill_bytes() {
 }
 
 #[test]
+fn the_end_of_a_thumbnail_is_not_that_of_the_image() {
+    let mut thumbnail = vec![0xff, 0xe1, 0, 0];
+    thumbnail.extend(file(&[GRAY, SCAN]));
+    thumbnail[3] = u8::try_from(thumbnail.len() - 2).unwrap();
+    let mut whole = file(&[&thumbnail, GRAY, SCAN, &[1, 2, 3]]);
+    assert!(frame(&whole).is_ok());
+    for cut in [2, 3] {
+        whole.truncate(whole.len() - cut);
+        assert_eq!(
+            frame(&whole),
+            Err(PdfError::DamagedRubric("it has no end of image"))
+        );
+    }
+}
+
+#[test]
 fn a_kind_that_a_pdf_lacks_says_which() {
     for (marker, why) in [
         (0xc3, "is lossless"),

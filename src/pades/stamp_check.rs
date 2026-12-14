@@ -17,7 +17,9 @@ impl Document<'_> {
     /// # Errors
     /// What phase 1 of [`Document::sign`] refuses for this stamp and field, the same error: the
     /// permissions of the PDF, the earlier signatures that forbid it, the field, the pages and
-    /// boxes, and a stamp that cannot be drawn.
+    /// boxes, and a stamp that cannot be drawn. Of the seed values of the field, the reason, the
+    /// digest and the certification that it asks for are left out: they depend on the
+    /// [`Options`](super::Options).
     pub fn check_stamp(
         &self,
         stamp: &Stamp,
@@ -40,14 +42,18 @@ impl Document<'_> {
         if stamp.has_copies(field.is_some()) {
             self.check_stamp_copies()?;
         }
-        let existing = field.map(|name| self.empty_field(name)).transpose()?;
-        let name = match field {
-            Some(name) => name.to_owned(),
-            None => new_field::name(self, None)?,
-        };
-        self.check_locks(&name)?;
-        let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
         let mut update = Update::new(&self.pdf)?;
-        stamp.check(&mut update, &pages, existing)
+        let target = field.map(|name| self.target(&update, name, None));
+        let target = target.transpose()?;
+        if target.is_none() {
+            self.check_locks(&new_field::name(self, None)?)?;
+        }
+        let pages = pdf::pages(&self.pdf.reader(), &self.pdf.catalog)?;
+        let existing = target.as_ref().map(|target| target.field);
+        let warnings = stamp.check(&mut update, &pages, existing)?;
+        if let Some(target) = target {
+            target.widget(&update)?;
+        }
+        Ok(warnings)
     }
 }

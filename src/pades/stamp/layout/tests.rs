@@ -19,6 +19,8 @@ fn lines_wrap_between_words_and_keep_the_breaks_and_spaces_of_the_text() {
     assert_eq!(lines("one two three", 42.0), ["one two", "three"]);
     assert_eq!(lines("one two three", 41.9), ["one", "two", "three"]);
     assert_eq!(lines("one\r\n\ntwo\n\n", 60.0), ["one", "", "two"]);
+    assert_eq!(lines("a\rb", 60.0), ["a", "b"]);
+    assert_eq!(lines("a\r\r\nb", 60.0), ["a", "", "b"]);
     assert_eq!(lines("  a:  b", 60.0), ["  a:  b"]);
     assert_eq!(lines("  one   two ", 24.0), ["one", "two"]);
     assert_eq!(lines("one      ", 24.0), ["one"]);

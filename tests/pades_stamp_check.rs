@@ -11,6 +11,11 @@ use rades::pades::{
 
 /// Two pages of 200 by 300, the second one turned 90 degrees, and an empty field `Approval` in it.
 fn pdf() -> Vec<u8> {
+    with_field("")
+}
+
+/// The same, with these entries in the field.
+fn with_field(entries: &str) -> Vec<u8> {
     PdfBuilder::new("1.7")
         .object(
             1,
@@ -27,8 +32,10 @@ fn pdf() -> Vec<u8> {
         )
         .object(
             5,
-            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
-             /Rect [10 20 110 70] /P 4 0 R >>",
+            &format!(
+                "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /F 4 \
+                 /Rect [10 20 110 70] /P 4 0 R {entries} >>"
+            ),
         )
         .table("/Root 1 0 R")
         .build()
@@ -173,6 +180,91 @@ fn what_phase_1_refuses_is_the_same_error() {
             continue;
         };
         assert_eq!(check(&stamp, field), Err(refused), "{stamp:?} in {field:?}");
+    }
+}
+
+#[test]
+fn what_phase_1_refuses_of_the_field_is_the_same_error() {
+    let unknown = |entry: &str| PdfError::SeedValueUnknown(entry.to_owned());
+    let not_met = |entry: &str| PdfError::SeedValueNotMet(entry.to_owned());
+    for (entries, error) in [
+        ("/SV << /Cert << /Ff 1 >> >>", unknown("/Cert")),
+        ("/SV << /Ff 256 >>", unknown("/Ff bit 9")),
+        ("/SV << /Filter /Other /Ff 1 >>", not_met("/Filter")),
+        ("/SV << /TimeStamp << /Ff 1 >> >>", not_met("/TimeStamp")),
+        ("/SV 5", PdfError::InvalidEntry("/SV")),
+        (
+            "/SV << /Reason 5 /Ff 8 >>",
+            PdfError::InvalidEntry("/Reason"),
+        ),
+        (
+            "/SV << /DigestMethod 5 /Ff 64 >>",
+            PdfError::InvalidEntry("a seed value"),
+        ),
+        ("/SV << /MDP 5 >>", PdfError::InvalidEntry("/MDP")),
+        ("/SV << /MDP << /P /No >> >>", PdfError::InvalidEntry("/P")),
+        (
+            "/Lock << /Action /Bogus >>",
+            PdfError::InvalidEntry("/Action"),
+        ),
+        (
+            "/Lock << /Action /Include >>",
+            PdfError::MissingEntry("/Fields"),
+        ),
+        ("/Lock 5", PdfError::InvalidEntry("/Lock")),
+        ("/AP 5", PdfError::InvalidEntry("/AP")),
+    ] {
+        let pdf = with_field(entries);
+        assert_refused(&pdf, error, entries);
+    }
+}
+
+#[test]
+fn the_appearances_of_a_widget_that_is_a_kid_are_checked() {
+    let pdf = PdfBuilder::new("1.7")
+        .object(
+            1,
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+        )
+        .object(
+            2,
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>",
+        )
+        .object(3, "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>")
+        .object(4, "<< /FT /Sig /T (Approval) /Kids [5 0 R] >>")
+        .object(
+            5,
+            "<< /Type /Annot /Subtype /Widget /Parent 4 0 R /Rect [10 20 110 70] /P 3 0 R /AP 5 >>",
+        )
+        .table("/Root 1 0 R")
+        .build();
+    assert_refused(&pdf, PdfError::InvalidEntry("/AP"), "a kid");
+}
+
+#[track_caller]
+fn assert_refused(pdf: &[u8], error: PdfError, case: &str) {
+    let stamp = Stamp::new([]).text("Ana");
+    let found = Document::open(pdf)
+        .unwrap()
+        .check_stamp(&stamp, Some("Approval"));
+    let options = options(stamp, Some("Approval"));
+    let signing = pending(pdf, "signer-rsa", RSA_SHA256, &options);
+    assert_eq!(signing.unwrap_err(), Error::Pdf(error.clone()), "{case}");
+    assert_eq!(found, Err(Error::Pdf(error)), "{case}");
+}
+
+#[test]
+fn seed_values_that_depend_on_the_options_are_left_out() {
+    for seed in [
+        "/Reason [(Approved)] /Ff 8",
+        "/DigestMethod [/SHA512] /Ff 64",
+        "/MDP << /P 2 >>",
+    ] {
+        let pdf = with_field(&format!("/SV << {seed} >>"));
+        let document = Document::open(&pdf).unwrap();
+        let stamp = Stamp::new([]).text("Ana");
+        let found = document.check_stamp(&stamp, Some("Approval"));
+        assert_eq!(found, Ok(vec![]), "{seed}");
     }
 }
 
