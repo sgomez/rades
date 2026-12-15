@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestones in the order they are built: from easiest to hardest, with PAdES (M7 to M9) moved ahead of ASiC and JAdES (ADR-0001). Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
+Milestones in the order they are built: from easiest to hardest, with PAdES (M7 to M9) and XAdES (M10 and M11) moved ahead of ASiC and JAdES (ADR-0001). Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
 
 ## Done means
 
@@ -79,6 +79,18 @@ O-18, O-21, B-28
 
 Done: opening encrypted PDFs with the password of the user or of the owner and signing them under their own encryption and permissions (O-21); visible signatures with text, a rubric or both, on one or several pages, upright on turned pages, with the checks, the preview and the PDF/A query before signing (O-18, B-28). Left out on purpose: revision 5 and public-key handlers, SASLprep, CMYK rubrics, the EXIF orientation and fonts other than Courier. Its requirements are in [the PAdES matrix](pades-bb-matrix.md) and [the encrypted matrix](pades-encrypted-matrix.md).
 
+### M10. XML engine
+
+Second wall: a parser that keeps what C14N needs, the C14N variants and the transforms.
+
+B-19, B-20, B-21, B-22
+
+### M11. XAdES B-B and B-T
+
+Every packaging, co-signatures and countersignatures.
+
+F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
+
 ### M5. ASiC with CAdES
 
 The ZIP container and its manifests. rFirma can move CAdES-ASiC-S here.
@@ -92,18 +104,6 @@ F-40 covers B-B and B-T here; B-LT and B-LTA come with M14 and M15.
 JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
 
 B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
-
-### M10. XML engine
-
-Second wall: a parser that keeps what C14N needs, the C14N variants and the transforms.
-
-B-19, B-20, B-21, B-22
-
-### M11. XAdES B-B and B-T
-
-Every packaging, co-signatures and countersignatures.
-
-F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
 
 ### M12. FacturaE and ASiC with XAdES
 
