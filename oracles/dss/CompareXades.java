@@ -40,7 +40,14 @@ import org.w3c.dom.Element;
  */
 public class CompareXades extends XadesSigner {
     /** Field (a regular expression over its name) to the reason rades and DSS may differ in it. */
-    static final Map<String, String> EXPECTED = Map.of();
+    // Keyed by a regular expression over "<case>: <field>".
+    static final Map<String, String> EXPECTED = Map.of(
+            ".*: xml declaration", "DSS serializes the document again and adds standalone; rades keeps the input bytes (ADR-0004)",
+            ".*/xades:IssuerSerialV2.*", "EN 319 132-1 says IssuerSerialV2 should not be present",
+            ".*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description.*", "rades writes the commitment URI only",
+            "(opt-keyinfo|opt-content-ts-keyinfo|opt-all|opt-all-ening|t-int|t-all): .*/(ds:Reference|xades:DataObjectFormat)\\b.*", "rades puts the SignedProperties reference last; DSS the KeyInfo one",
+            "(cs-options|cs-nested): .*ds:Reference\\[1\\]/ds:DigestValue.*", "DSS 6.5.1 countersigns with inclusive C14N wrongly under a default namespace: its own countersignature fails its validation",
+            "in-xml-attrs-.*: .*ds:DigestValue.*", "Santuario mishandles inherited xml: attributes; rades matches libxml2 and the C14N specs");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
@@ -183,7 +190,7 @@ public class CompareXades extends XadesSigner {
                 if (a.equals(b)) {
                     continue;
                 }
-                String reason = EXPECTED.entrySet().stream().filter(e -> field.matches(e.getKey()))
+                String reason = EXPECTED.entrySet().stream().filter(e -> (c.name() + ": " + field).matches(e.getKey()))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
                 if (reason != null) {
                     System.out.println("EXPECTED " + c.name() + ": " + field + " (" + reason + ")");

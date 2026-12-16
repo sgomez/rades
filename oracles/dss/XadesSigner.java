@@ -122,7 +122,10 @@ class XadesSigner extends XadesCases {
         XAdESService service = new XAdESService(new CommonCertificateVerifier());
         service.setTspSource(tsa);
         byte[] input = input(dir, c);
-        DSSDocument document = input == null ? null : new InMemoryDocument(input, c.name() + ".xml");
+        DSSDocument document = input == null ? null : new InMemoryDocument(input, c.input().endsWith(".bin") ? c.input() : c.name() + ".xml");
+        if (document != null && c.input().endsWith(".bin")) {
+            document.setMimeType(eu.europa.esig.dss.enumerations.MimeTypeEnum.BINARY);
+        }
         try (Pkcs12SignatureToken token = new Pkcs12SignatureToken(store.toFile(), new PasswordProtection("rades".toCharArray()))) {
             DSSPrivateKeyEntry key = token.getKeys().get(0);
             boolean counter = o.containsKey("countersign-of");
@@ -186,8 +189,8 @@ class XadesSigner extends XadesCases {
             }
             if (counter) {
                 XAdESCounterSignatureParameters cp = (XAdESCounterSignatureParameters) p;
-                List<Element> top = topLevel(DomUtils.buildDOM(input));
-                cp.setSignatureIdToCounterSign(top.get(top.size() - 1).getAttribute("Id"));
+                List<Element> all = elements(DomUtils.buildDOM(input), DS, "Signature");
+                cp.setSignatureIdToCounterSign(all.get(all.size() - 1).getAttribute("Id"));
                 cp.setCounterSignatureCanonicalizationMethod(c.c14n());
                 ToBeSigned data = service.getDataToBeCounterSigned(document, cp);
                 return DSSUtils.toByteArray(service.counterSignSignature(document, cp, token.sign(data, algorithm, key)));

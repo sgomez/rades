@@ -61,3 +61,14 @@ jbang oracles/dss/CompareXades.java compare  tests/pki <out>
 `compare` also leaves DSS's signatures in `<out>/dss`. `jbang oracles/dss/CompareXades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes a case directory whose files DSS signs itself, with `Id` values of their own, then runs both modes over it.
 
 `compare`: DSS signs each case of `cases.tsv` with the same key, time, input and options, then both signatures are compared field by field, ignoring `Id` values, values derived from them and the signature value. Prints every difference and the total of cases with none.
+
+## Running it
+
+```sh
+cargo run --release --example xades_cases <out>
+cargo run --release --example xades_corpus <DSS checkout>/dss-xades/src/test/resources
+jbang oracles/dss/CompareXades.java validate tests/pki oracles/dss/policy.xml <out>
+jbang oracles/dss/CompareXades.java compare tests/pki <out>
+```
+
+The output directory must exist. The test TSA needs `openssl`.
