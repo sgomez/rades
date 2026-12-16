@@ -29,7 +29,7 @@ name  packaging  level  signer  digest  c14n  time  input  options
 - `level`: `B` or `T`: what the file should reach.
 - `signer`: `rsa`, `rsa-pss` or `ecdsa`: key and certificate `tests/pki/signer-<rsa|ecdsa>.{key,crt,p12}` (PKCS#12 password in `tests/pki/README.md`); `rsa-pss` uses the RSA key.
 - `digest`: `SHA-256`, `SHA-384` or `SHA-512`, for references, properties and the signature.
-- `c14n`: the canonicalization URI used for `ds:SignedInfo` and every same-document reference.
+- `c14n`: the canonicalization URI used for `ds:SignedInfo` and every same-document reference to content. What rades writes itself (`SignedProperties`, a signed `KeyInfo`, time stamps) always uses exclusive C14N 1.0 (resolution of issue 242).
 - `time`: the signing time, Unix seconds (UTC).
 - `input`: the input file name, or `-`; detached files are found by the `<name>.detached-` prefix.
 - `options`: comma-separated, or `-`. Each is `key` or `key=value`:

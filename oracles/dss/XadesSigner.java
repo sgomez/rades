@@ -137,13 +137,13 @@ class XadesSigner extends XadesCases {
             p.setEncryptionAlgorithm(encryption);
             p.setSigningCertificateDigestMethod(digest);
             p.setSignedInfoCanonicalizationMethod(c.c14n());
-            p.setSignedPropertiesCanonicalizationMethod(c.c14n());
-            p.setKeyInfoCanonicalizationMethod(c.c14n());
+            p.setSignedPropertiesCanonicalizationMethod("http://www.w3.org/2001/10/xml-exc-c14n#");
+            p.setKeyInfoCanonicalizationMethod("http://www.w3.org/2001/10/xml-exc-c14n#");
             p.setSignKeyInfo(o.containsKey("keyinfo-signed"));
             p.getSignatureTimestampParameters().setDigestAlgorithm(digest);
-            p.getSignatureTimestampParameters().setCanonicalizationMethod(c.c14n());
+            p.getSignatureTimestampParameters().setCanonicalizationMethod("http://www.w3.org/2001/10/xml-exc-c14n#");
             p.getContentTimestampParameters().setDigestAlgorithm(digest);
-            p.getContentTimestampParameters().setCanonicalizationMethod(c.c14n());
+            p.getContentTimestampParameters().setCanonicalizationMethod("http://www.w3.org/2001/10/xml-exc-c14n#");
             p.getContext().setDeterministicId("id-" + idSeed + "-" + c.name());
             if (o.containsKey("policy")) {
                 Policy policy = new Policy();
