@@ -38,6 +38,20 @@ impl SigningTime {
         )
     }
 
+    /// An `xsd:dateTime` in UTC.
+    pub(crate) fn to_xml(self) -> String {
+        let t = self.0;
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+            t.year(),
+            t.month(),
+            t.day(),
+            t.hour(),
+            t.minutes(),
+            t.seconds()
+        )
+    }
+
     pub(crate) fn from_time(time: Time) -> Self {
         Self(time.to_date_time())
     }

@@ -41,3 +41,16 @@ pub(crate) fn longest(order_len: usize) -> Result<Vec<u8>, Error> {
     }
     .to_der()?)
 }
+
+/// The `r || s` form of a checked `ECDSA-Sig-Value`, each integer `order_len` bytes long.
+pub(crate) fn to_raw(value: &[u8], order_len: usize) -> Result<Vec<u8>, Error> {
+    check(value, order_len)?;
+    let signature = EcdsaSigValue::from_der(value)?;
+    let mut out = Vec::with_capacity(2 * order_len);
+    for integer in [signature.r, signature.s] {
+        let bytes = integer.as_bytes();
+        out.extend(std::iter::repeat_n(0, order_len - bytes.len()));
+        out.extend_from_slice(bytes);
+    }
+    Ok(out)
+}
