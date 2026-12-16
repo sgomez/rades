@@ -15,6 +15,7 @@ mod signature_policy;
 mod signer_attributes;
 mod signing;
 pub mod time_stamp;
+mod xml;
 
 pub use der::asn1::ObjectIdentifier;
 pub use rand_core;
