@@ -119,6 +119,7 @@ pub struct Options {
     chain: Vec<Certificate>,
     sign_key_info: bool,
     policy: Option<ExplicitPolicy>,
+    policy_uri: Option<String>,
     commitment: Option<CommitmentType>,
     signer_attributes: Option<SignerAttributesV2>,
     location: Option<SignerLocation>,
@@ -151,6 +152,13 @@ impl Options {
     #[must_use]
     pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
         self.policy = Some(policy);
+        self
+    }
+
+    /// Names the policy by this URI instead of its OID, as FacturaE does.
+    #[must_use]
+    pub fn policy_uri(mut self, uri: impl Into<String>) -> Self {
+        self.policy_uri = Some(uri.into());
         self
     }
 

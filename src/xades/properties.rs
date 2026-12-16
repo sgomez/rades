@@ -2,7 +2,7 @@
 
 use der::Encode;
 
-use super::write::{digest, escape};
+use super::write::{base64, digest, escape};
 use super::{Options, Signer, XadesError};
 use crate::signature_policy::PolicyHashAlgorithm;
 use crate::{CommitmentType, DigestAlgorithm, Error, PolicyQualifier};
@@ -22,10 +22,24 @@ pub(super) fn signature_properties(
         digest(algorithm, &algorithm.digest(&certificate)),
     );
     if let Some(policy) = &options.policy {
-        let PolicyHashAlgorithm::Digest(hash) = policy.hash_algorithm() else {
-            return Err(XadesError::Unsupported("a sha-1 policy hash").into());
+        let hash = match policy.hash_algorithm() {
+            PolicyHashAlgorithm::Digest(hash) => {
+                hash.check_length(policy.hash())?;
+                digest(hash, policy.hash())
+            }
+            PolicyHashAlgorithm::Sha1 => format!(
+                "<ds:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/>\
+                 <ds:DigestValue>{}</ds:DigestValue>",
+                base64(policy.hash())
+            ),
         };
-        hash.check_length(policy.hash())?;
+        let identifier = match &options.policy_uri {
+            Some(uri) => format!("<xades:Identifier>{}</xades:Identifier>", escape(uri)),
+            None => format!(
+                "<xades:Identifier Qualifier=\"OIDAsURN\">urn:oid:{}</xades:Identifier>",
+                policy.identifier()
+            ),
+        };
         let mut qualifiers = String::new();
         for qualifier in policy.qualifiers() {
             let PolicyQualifier::Spuri(uri) = qualifier else {
@@ -42,11 +56,9 @@ pub(super) fn signature_properties(
         }
         out.push_str(&format!(
             "<xades:SignaturePolicyIdentifier><xades:SignaturePolicyId><xades:SigPolicyId>\
-             <xades:Identifier Qualifier=\"OIDAsURN\">urn:oid:{}</xades:Identifier></xades:SigPolicyId>\
-             <xades:SigPolicyHash>{}</xades:SigPolicyHash>{qualifiers}</xades:SignaturePolicyId>\
-             </xades:SignaturePolicyIdentifier>",
-            policy.identifier(),
-            digest(hash, policy.hash()),
+             {identifier}</xades:SigPolicyId>\
+             <xades:SigPolicyHash>{hash}</xades:SigPolicyHash>{qualifiers}</xades:SignaturePolicyId>\
+             </xades:SignaturePolicyIdentifier>"
         ));
     }
     if let Some(location) = &options.location {
