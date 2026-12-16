@@ -58,4 +58,6 @@ jbang oracles/dss/CompareXades.java compare  tests/pki <out>
 
 `validate`: every signature in every `<name>.xml`, countersignatures included, with its DSS indication and level; a line per file and the total that pass at the expected level.
 
+`compare` also leaves DSS's signatures in `<out>/dss`. `jbang oracles/dss/CompareXades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes a case directory whose files DSS signs itself, with `Id` values of their own, then runs both modes over it.
+
 `compare`: DSS signs each case of `cases.tsv` with the same key, time, input and options, then both signatures are compared field by field, ignoring `Id` values, values derived from them and the signature value. Prints every difference and the total of cases with none.
