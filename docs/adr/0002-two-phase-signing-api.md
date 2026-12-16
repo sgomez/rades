@@ -8,6 +8,7 @@ The signing key never enters the crate, so every format signs in two phases. Pha
 - **`PendingSignature` lives in memory and is not serializable.** `complete` consumes it, so a signature value cannot be applied twice.
 - **One operation can need several signature values**, e.g. countersigning several signatures. They match the data to sign by position, and the count is checked.
 - **Options are typed per format**, built from shared value types named after the ETSI attributes (policy, commitment type, signer location, signer role). Co-signing and countersigning are operations on an existing signature. A countersignature takes explicit targets from the signer tree the existing signature exposes.
+- **A commitment type carries an OID, a URI or both** (2026-12-16): CAdES and PAdES write the OID, XAdES only the URI (EN 319 132-1, §5.2.3). The named types of TS 119 172-1 have both, and a format refuses a type it cannot express.
 - **Augmentation is sans-IO.** rades builds the time-stamp request and checks the response; the caller moves the bytes.
 - **In PAdES a content time stamp is added to the pending signature**, not passed as an option (2026-12-13): it covers the bytes around the reserved space, which exist only once phase 1 has laid out the revision. It changes the data to sign, so it goes before signing.
 - **No trait shared by every format yet.** Formats share the types above; a trait is extracted once CAdES and JAdES show what they really have in common.
