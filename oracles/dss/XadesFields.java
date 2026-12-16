@@ -103,7 +103,7 @@ class XadesFields {
     }
 
     static String name(Element e) {
-        String label = LABELS.get(e.getNamespaceURI());
+        String label = (e.getNamespaceURI() == null ? null : LABELS.get(e.getNamespaceURI()));
         return label != null ? label + ":" + e.getLocalName()
                 : (e.getNamespaceURI() == null ? "" : "{" + e.getNamespaceURI() + "}") + e.getLocalName();
     }
@@ -206,7 +206,7 @@ class XadesFields {
 
     static void walk(Element e, Element signature, Map<String, Element> ids, Map<String, String> fields, String prefix,
             Map<String, Set<String>> prefixes) {
-        String label = LABELS.get(e.getNamespaceURI());
+        String label = (e.getNamespaceURI() == null ? null : LABELS.get(e.getNamespaceURI()));
         if (label != null) {
             prefixes.computeIfAbsent(label, k -> new TreeSet<>()).add(String.valueOf(e.getPrefix()));
         }

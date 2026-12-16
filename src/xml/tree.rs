@@ -226,6 +226,11 @@ impl Document {
         found.ok_or_else(|| XmlError::MissingId(value.to_owned()))
     }
 
+    /// The characters of a node exactly as in the file.
+    pub(crate) fn source_text(&self, id: NodeId) -> String {
+        self.encoding.decode(self.source(id))
+    }
+
     /// The bytes of a node exactly as in the file.
     pub(crate) fn source(&self, id: NodeId) -> &[u8] {
         &self.bytes[self.nodes[id.0].span.clone()]
