@@ -8,7 +8,7 @@ XAdES needs to read and write XML, and ADR-0001 rules out an XML crate. As with 
 - The one change to foreign bytes: an empty root `<r/>` becomes `<r></r>` to receive a signature.
 - The caller names the element to sign, and the element the signature goes in, by the value of an identifier (`xml:id` or an attribute whose local name is `id`), refused if missing or repeated. By default the signature is the last child of the root. An element with no identifier cannot be named, since adding one would change foreign bytes.
 - `Id` values are derived by a digest from the signing inputs, and derived again if the value is already in the document. Signing takes no randomness, so the same inputs give the same signature.
-- Co-signing an enveloping signature wraps both in a new root the caller names. It may not declare a default namespace, which the first signature's unprefixed content would inherit.
+- Co-signing an enveloping signature wraps both in a new root the caller names. It may not declare a default namespace, which the first signature's unprefixed content would inherit. The co-signature references the first signature's `ds:Object` with no `Type`: DSS takes `Type="…#Object"` outside its own signature for signature wrapping and refuses it.
 
 ## Considered Options
 
