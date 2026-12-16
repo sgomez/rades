@@ -56,6 +56,24 @@ fn filter_2_and_xpath_leave_out_every_signature() {
 }
 
 #[test]
+fn filter_2_by_name_leaves_out_the_elements_of_that_qualified_name() {
+    let by_name = |name: &str| {
+        transform(
+            FILTER2,
+            &format!(
+                "<f:XPath xmlns:f=\"{FILTER2}\" Filter=\"subtract\">/descendant::*[name()='{name}']</f:XPath>"
+            ),
+        )
+    };
+    assert_eq!(
+        octets(&signed(&by_name("ds:Signature"), "")).unwrap(),
+        NO_SIGNATURES
+    );
+    let out = octets(&signed(&by_name("sig:Signature"), "")).unwrap();
+    assert!(out.contains("old") && out.contains("mine"), "{out}");
+}
+
+#[test]
 fn filter_2_over_root_children_keeps_nested_signatures() {
     let t = transform(
         FILTER2,

@@ -24,6 +24,9 @@ pub(crate) enum Transform {
     /// Filter 2.0 subtract `/*/ds:Signature`: leaves out the signatures that are children of the
     /// root.
     OmitRootSignatures,
+    /// Filter 2.0 subtract `/descendant::*[name()='qname']`: leaves out the elements with that
+    /// qualified name.
+    OmitNamed(String),
 }
 
 /// What flows between transforms.
@@ -82,6 +85,9 @@ impl Transform {
                 }
             }
             FILTER2 => {
+                if let Some(name) = named_subtraction(doc, transform) {
+                    return Ok(Self::OmitNamed(name));
+                }
                 let mut every = false;
                 let mut found = false;
                 for path in doc.child_elements(transform, FILTER2, "XPath") {
@@ -115,6 +121,24 @@ impl Transform {
             _ => Err(unknown()),
         }
     }
+}
+
+fn named_subtraction(doc: &Document, transform: NodeId) -> Option<String> {
+    let mut paths = doc.child_elements(transform, FILTER2, "XPath");
+    let (Some(path), None) = (paths.next(), paths.next()) else {
+        return None;
+    };
+    if doc.element(path)?.attribute(None, "Filter") != Some("subtract") {
+        return None;
+    }
+    let expression = compact(&doc.text(path));
+    let quoted = expression
+        .strip_prefix("/descendant::*[name()=")?
+        .strip_suffix(']')?;
+    let name = ['\'', '"']
+        .iter()
+        .find_map(|&q| quoted.strip_prefix(q)?.strip_suffix(q))?;
+    Some(name.to_owned())
 }
 
 fn compact(expression: &str) -> String {
@@ -209,6 +233,9 @@ fn apply_to_nodes<'a>(
             .iter()
             .copied()
             .filter(|&n| doc.is_signature(n))
+            .collect(),
+        Transform::OmitNamed(name) => Document::descendants(&doc, Document::document_node())
+            .filter(|&n| doc.element(n).is_some_and(|e| e.qname() == *name))
             .collect(),
     };
     Ok(Data::Nodes(doc, set.without(excluded)))
