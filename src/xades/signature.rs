@@ -118,6 +118,16 @@ impl Draft<'_> {
     }
 
     fn signed_properties(&self) -> Result<String, Error> {
+        let mut commitments = String::new();
+        for uri in self.signer.options.commitment_uris()? {
+            let _ = write!(
+                commitments,
+                "<xades:CommitmentTypeIndication><xades:CommitmentTypeId><xades:Identifier>{}\
+                 </xades:Identifier></xades:CommitmentTypeId><xades:AllSignedDataObjects>\
+                 </xades:AllSignedDataObjects></xades:CommitmentTypeIndication>",
+                escape(uri, false)
+            );
+        }
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {
@@ -134,7 +144,7 @@ impl Draft<'_> {
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
              <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
              </xades:SigningCertificateV2></xades:SignedSignatureProperties>\
-             <xades:SignedDataObjectProperties>{formats}</xades:SignedDataObjectProperties>\
+             <xades:SignedDataObjectProperties>{formats}{commitments}</xades:SignedDataObjectProperties>\
              </xades:SignedProperties>",
             id = self.id,
             time = self.signer.time.to_xml(),

@@ -26,3 +26,6 @@ enveloping-two.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-tampered-digest.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt
 detached-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt
 detached-bytes.xml	TOTAL_FAILED	XAdES-BASELINE-B	data.bin
+enveloping-commitments.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-commitment-other.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-commitments-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B

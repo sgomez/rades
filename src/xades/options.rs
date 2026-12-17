@@ -1,18 +1,20 @@
 //! What the caller chooses beyond the certificate, the algorithm and the signing time.
 
 use super::Canonicalization;
-use crate::{Error, xml};
+use crate::{CommitmentTypeIndication, Error, xml};
 
 /// `XAdES` options; none of them writes a property EN 319 132-1 forbids at baseline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     signature_canonicalization: Canonicalization,
+    commitment_types: Vec<CommitmentTypeIndication>,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             signature_canonicalization: Canonicalization::Exclusive,
+            commitment_types: Vec::new(),
         }
     }
 }
@@ -24,6 +26,31 @@ impl Options {
     pub fn signature_canonicalization(mut self, canonicalization: Canonicalization) -> Self {
         self.signature_canonicalization = canonicalization;
         self
+    }
+
+    /// Adds a commitment type, written by its URI alone; may be called more than once.
+    ///
+    /// A type with no URI and any qualifier are refused when signing.
+    #[must_use]
+    pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
+        self.commitment_types.push(indication);
+        self
+    }
+
+    /// The URIs of the commitment types, in the order given.
+    pub(super) fn commitment_uris(&self) -> Result<Vec<&str>, Error> {
+        self.commitment_types
+            .iter()
+            .map(|indication| {
+                if !indication.qualifiers().is_empty() {
+                    return Err(Error::CommitmentQualifierInXades);
+                }
+                indication
+                    .commitment_type()
+                    .uri()
+                    .ok_or(Error::CommitmentTypeWithoutUri)
+            })
+            .collect()
     }
 
     /// The canonicalization of what rades writes; the ones with comments are never created.
