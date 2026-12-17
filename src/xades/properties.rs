@@ -1,4 +1,4 @@
-//! The signed qualifying properties (EN 319 132-1 clause 5.2), V2 forms only.
+//! The signed qualifying properties (EN 319 132-1 clause 5.2), and their v1 forms for the trial.
 
 use der::Encode;
 
@@ -80,9 +80,8 @@ pub(super) fn signature_properties(
         if place.is_empty() {
             return Err(Error::EmptySignerLocation);
         }
-        out.push_str(&format!(
-            "<xades:SignatureProductionPlaceV2>{place}</xades:SignatureProductionPlaceV2>"
-        ));
+        let name = versioned(options, "SignatureProductionPlace");
+        out.push_str(&format!("<xades:{name}>{place}</xades:{name}>"));
     }
     if let Some(attributes) = &options.signer_attributes {
         if attributes.certified_attributes().is_some()
@@ -101,8 +100,9 @@ pub(super) fn signature_properties(
                 text(role, "role")?
             ));
         }
+        let name = versioned(options, "SignerRole");
         out.push_str(&format!(
-            "<xades:SignerRoleV2><xades:ClaimedRoles>{roles}</xades:ClaimedRoles></xades:SignerRoleV2>"
+            "<xades:{name}><xades:ClaimedRoles>{roles}</xades:ClaimedRoles></xades:{name}>"
         ));
     }
     out.push_str("</xades:SignedSignatureProperties>");
@@ -111,7 +111,7 @@ pub(super) fn signature_properties(
 
 /// `SigningCertificateV2`, or `SigningCertificate` with `IssuerSerial` for the trial.
 fn signing_certificate(signer: Signer<'_>, cert_digest: &str, options: &Options) -> String {
-    if options.signing_certificate_v1 {
+    if options.v1_properties {
         let tbs = &signer.certificate.inner().tbs_certificate();
         format!(
             "<xades:SigningCertificate><xades:Cert><xades:CertDigest>{cert_digest}</xades:CertDigest>\
@@ -126,6 +126,14 @@ fn signing_certificate(signer: Signer<'_>, cert_digest: &str, options: &Options)
             "<xades:SigningCertificateV2><xades:Cert><xades:CertDigest>{cert_digest}</xades:CertDigest>\
              </xades:Cert></xades:SigningCertificateV2>"
         )
+    }
+}
+
+fn versioned(options: &Options, name: &str) -> String {
+    if options.v1_properties {
+        name.to_owned()
+    } else {
+        format!("{name}V2")
     }
 }
 

@@ -10,8 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rades::xades::{Canonicalization, Document, Enveloped, Options, Signer};
 use rades::{
-    Certificate, DigestAlgorithm, ExplicitPolicy, ObjectIdentifier, PolicyHashAlgorithm,
-    SignatureAlgorithm, SignatureValue, SignerAttributesV2, SigningTime,
+    Certificate, CommitmentType, DigestAlgorithm, ExplicitPolicy, ObjectIdentifier,
+    PolicyHashAlgorithm, SignatureAlgorithm, SignatureValue, SignerAttributesV2, SignerLocation,
+    SigningTime,
 };
 
 const FACTURAE_V3_1: &str = "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf";
@@ -24,7 +25,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [kind, cert, input, output, flags @ ..] = args.as_slice() else {
         return Err(
-            "usage: face_valide <facturae|age> <cert> <in.xml> <out.xml> [--c14n10] [--role r] [--v1]"
+            "usage: face_valide <facturae|age> <cert> <in.xml> <out.xml> [--c14n10] [--role r] \
+             [--place city/country] [--commitment proof-of-origin] [--v1] [--open | --target id]"
                 .into(),
         );
     };
@@ -38,12 +40,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         options = options.canonicalization(Canonicalization::Inclusive10);
     }
     if flags.iter().any(|f| f == "--v1") {
-        options = options.signing_certificate_v1();
+        options = options.v1_properties();
     }
-    if let Some(i) = flags.iter().position(|f| f == "--role") {
-        let role = flags.get(i + 1).ok_or("--role needs a value")?;
-        options = options.signer_attributes(SignerAttributesV2::claimed_roles([role.as_str()]));
+    if let Some(role) = value(flags, "--role")? {
+        options = options.signer_attributes(SignerAttributesV2::claimed_roles([role]));
     }
+    if let Some(place) = value(flags, "--place")? {
+        let (city, country) = place.split_once('/').ok_or("--place is city/country")?;
+        options = options.signer_location(SignerLocation::new().locality(city).country(country));
+    }
+    if let Some(commitment) = value(flags, "--commitment")? {
+        if commitment != "proof-of-origin" {
+            return Err("--commitment takes proof-of-origin".into());
+        }
+        options = options.commitment_type(CommitmentType::ProofOfOrigin);
+    }
+    let form = match value(flags, "--target")? {
+        Some(id) => Enveloped::Element(id),
+        None if flags.iter().any(|f| f == "--open") => Enveloped::Open,
+        None => Enveloped::Alone,
+    };
     options = match kind.as_str() {
         "facturae" => options
             // The OID is never written: policy_uri replaces it.
@@ -64,7 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?,
     };
     let document = Document::open(&std::fs::read(input)?)?;
-    let pending = document.sign(Enveloped::Alone, signer, &options)?;
+    let pending = document.sign(form, signer, &options)?;
     let tbs = format!("{output}.tbs");
     let sig = format!("{output}.sig");
     std::fs::write(&tbs, pending.data_to_sign()[0].bytes())?;
@@ -79,4 +95,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::remove_file(&sig)?;
     println!("Signed: {output}");
     Ok(())
+}
+
+fn value<'a>(flags: &'a [String], name: &str) -> Result<Option<&'a str>, String> {
+    match flags.iter().position(|f| f == name) {
+        None => Ok(None),
+        Some(i) => flags
+            .get(i + 1)
+            .map(|v| Some(v.as_str()))
+            .ok_or_else(|| format!("{name} needs a value")),
+    }
 }

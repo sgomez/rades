@@ -124,7 +124,7 @@ pub struct Options {
     signer_attributes: Option<SignerAttributesV2>,
     location: Option<SignerLocation>,
     parent: Option<String>,
-    signing_certificate_v1: bool,
+    v1_properties: bool,
 }
 
 impl Options {
@@ -184,10 +184,11 @@ impl Options {
         self
     }
 
-    /// `SigningCertificate` (v1) instead of `SigningCertificateV2`, only for the `VALIDe` trial.
+    /// `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` (v1) instead of their V2
+    /// forms, only for the `VALIDe` trial.
     #[must_use]
-    pub fn signing_certificate_v1(mut self) -> Self {
-        self.signing_certificate_v1 = true;
+    pub fn v1_properties(mut self) -> Self {
+        self.v1_properties = true;
         self
     }
 
