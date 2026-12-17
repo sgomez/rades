@@ -15,6 +15,7 @@ import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
+import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
@@ -49,7 +50,15 @@ public class CompareXades {
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only");
 
-    private record Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {}
+    /** A signed object: DSS names the reference of a detached one by `name`, and sees only its digest when `digestOnly`. */
+    private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
+
+    private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+            String c14n) {
+        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
+            this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 && args.length != 3) {
@@ -97,13 +106,21 @@ public class CompareXades {
     }
 
     private static List<Case> cases(Path dir) throws Exception {
+        SignatureAlgorithm rsa = SignatureAlgorithm.RSA_SHA256;
         byte[] hello = Files.readAllBytes(dir.resolve("hello.txt"));
         byte[] binary = new byte[256];
         for (int i = 0; i < binary.length; i++) {
             binary[i] = (byte) i;
         }
-        SignatureAlgorithm rsa = SignatureAlgorithm.RSA_SHA256;
+        byte[] data = Files.readAllBytes(dir.resolve("data.bin"));
+        Doc text = new Doc("hello.txt", hello, MimeTypeEnum.TEXT, false);
+        Doc bin = new Doc("data.bin", data, MimeTypeEnum.BINARY, false);
         List<Case> cases = new ArrayList<>(List.of(
+                new Case("detached-bytes", SignaturePackaging.DETACHED, List.of(text), rsa, EXCLUSIVE),
+                new Case("detached-digest", SignaturePackaging.DETACHED,
+                        List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), rsa, EXCLUSIVE),
+                new Case("detached-two", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
                 new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11")));
@@ -130,7 +147,7 @@ public class CompareXades {
             DSSPrivateKeyEntry key = token.getKeys().get(0);
             XAdESSignatureParameters parameters = new XAdESSignatureParameters();
             parameters.setSignatureLevel(SignatureLevel.XAdES_BASELINE_B);
-            parameters.setSignaturePackaging(SignaturePackaging.ENVELOPING);
+            parameters.setSignaturePackaging(c.packaging());
             parameters.setSigningCertificate(key.getCertificate());
             parameters.setDigestAlgorithm(c.algorithm().getDigestAlgorithm());
             parameters.setSigningCertificateDigestMethod(c.algorithm().getDigestAlgorithm());
@@ -139,9 +156,20 @@ public class CompareXades {
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
-            DSSDocument document = new InMemoryDocument(c.content(), c.name(), c.mimeType());
-            ToBeSigned data = service.getDataToSign(document, parameters);
-            return DSSUtils.toByteArray(service.signDocument(document, parameters, token.sign(data, c.algorithm(), key)));
+            List<DSSDocument> documents = new ArrayList<>();
+            for (Doc d : c.documents()) {
+                if (d.digestOnly()) {
+                    DigestDocument digest = new DigestDocument(c.algorithm().getDigestAlgorithm(),
+                            new InMemoryDocument(d.content()).getDigestValue(c.algorithm().getDigestAlgorithm()));
+                    digest.setName(d.name());
+                    digest.setMimeType(d.mimeType());
+                    documents.add(digest);
+                } else {
+                    documents.add(new InMemoryDocument(d.content(), d.name(), d.mimeType()));
+                }
+            }
+            ToBeSigned data = service.getDataToSign(documents, parameters);
+            return DSSUtils.toByteArray(service.signDocument(documents, parameters, token.sign(data, c.algorithm(), key)));
         }
     }
 }

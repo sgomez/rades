@@ -87,6 +87,10 @@ pub enum Error {
     },
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
+    /// A signature with no signed object.
+    NoSignedObjects,
+    /// A detached reference whose URI is empty or points inside the signature's own document.
+    NotAnExternalUri,
     /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
     CommitmentTypeWithoutOid,
     /// A `signer-location` has no country, locality or postal address.
@@ -222,6 +226,10 @@ impl fmt::Display for Error {
             }
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
+            }
+            Self::NoSignedObjects => f.write_str("signature has no signed object"),
+            Self::NotAnExternalUri => {
+                f.write_str("detached reference uri is empty or points into the document")
             }
             Self::CommitmentTypeWithoutOid => {
                 f.write_str("commitment type has no object identifier, which a cms signature needs")
