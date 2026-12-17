@@ -1,6 +1,7 @@
 //! Signatures to countersign, and countersigning them through `xades::Document`.
 
-use rades::xades::{self, CountersignatureForm, Document, EnvelopedForm, Options, SignaturePath};
+use rades::cades::SignerPath;
+use rades::xades::{self, CountersignatureForm, Document, EnvelopedForm, Options};
 use rades::{DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue, SigningTime};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -47,7 +48,7 @@ pub fn enveloping() -> Vec<u8> {
 
 pub fn countersign_with(
     xml: &[u8],
-    targets: &[SignaturePath],
+    targets: &[SignerPath],
     form: CountersignatureForm,
     options: &Options,
 ) -> Result<Vec<u8>, Error> {
@@ -68,10 +69,5 @@ pub fn countersign_with(
 }
 
 pub fn countersign(xml: &[u8], form: CountersignatureForm) -> Result<Vec<u8>, Error> {
-    countersign_with(
-        xml,
-        &[SignaturePath::signature(0)],
-        form,
-        &Options::default(),
-    )
+    countersign_with(xml, &[SignerPath::signer(0)], form, &Options::default())
 }

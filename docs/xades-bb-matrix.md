@@ -26,13 +26,13 @@ Obligation is that of a generator at the level of the row.
 | `SignerRoleV2` with certified roles or signed assertions | may | Excluded: attribute certificates and signed assertions cannot be expressed, only read raw; `xades_place_roles::certified_attributes_and_signed_assertions_cannot_be_expressed` (#255) |
 | `CommitmentTypeIndication`, the URI only | may | `xades_commitment::each_named_type_is_written_by_its_uri_alone_after_the_data_object_formats`, `xades_commitment::another_type_by_uri_is_written_and_escaped`, `dss_xades_bb::commitment_types_match_their_golden_vectors`, `dss_xades_bb::a_tampered_commitment_matches_its_golden_vector`; `Description` is an accepted difference of the DSS comparison |
 | `CommitmentTypeIndication` with an OID alone or with qualifiers | may | Excluded: XAdES names a commitment type by URI, and its qualifiers are free XML that no consumer uses (#243); refused before any data to sign (`xades_commitment::a_type_with_an_oid_alone_is_refused_before_any_data_to_sign`, `xades_commitment::a_qualifier_is_refused_before_any_data_to_sign`) |
-| `CounterSignature` and detached countersignatures, over the whole canonicalized `ds:SignatureValue` element, with the countersigned signature `Type` | may | `xades_countersign`, `dss_xades_countersign` (*Several signers* below) |
+| `CounterSignature` and detached countersignatures, over the whole canonicalized `ds:SignatureValue` element, with the countersigned signature `Type` | may | `xades_countersign`, `dss_xades_countersign` ([several signers](xades-signers-matrix.md)) |
 | No `DataObjectFormat` in a countersignature that signs only the countersigned signature, (k) | shall not | `xades_countersign::a_countersignature_has_no_signed_data_object_properties`; DSS labels a detached countersignature `XAdES-BES`, not seeing it as one (`tests/xades/manifest-countersign.tsv`) |
 | `AllDataObjectsTimeStamp` | may | `xades_content_time_stamp::the_pending_signature_exposes_the_output_of_each_reference_concatenated`, `xades_content_time_stamp::the_token_is_written_with_its_canonicalization_after_the_data_object_formats`, `xades_content_time_stamp::the_data_to_sign_changes_once_the_time_stamp_is_added`, `xades_content_time_stamp::a_token_over_other_data_is_refused`, `dss_xades_bb::content_time_stamps_match_their_golden_vectors`, `dss_xades_bb::a_tampered_content_time_stamp_matches_its_golden_vector`; a signature over a digest alone has nothing to stamp (`xades_content_time_stamp::a_detached_digest_alone_has_nothing_to_stamp`) |
 | `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
 | `SignaturePolicyIdentifier`, implied | may | Excluded: read, never created (#255) |
 | `SignaturePolicyStore`, (m) | conditional | Excluded: the options name a policy by identifier, hash and qualifiers; embedding its document is not in spec #255 |
-| `SignatureTimeStamp`, one token each, (n) | shall at B-T | #274 |
+| `SignatureTimeStamp`, one token each, (n) | shall at B-T | `xades_bt::the_time_stamp_goes_in_new_unsigned_properties_after_the_signed_ones`, `xades_bt::the_request_covers_the_canonical_signature_value_element`, `xades_bt::the_time_stamp_names_the_chosen_canonicalization`, `xades_bt::a_second_time_stamp_goes_after_the_first`, `xades_bt::existing_unsigned_properties_get_signature_properties_first`, `dss_xades_bt::each_packaging_matches_its_golden_vector`; DSS adds the same tokens to the same B-B signatures and every field matches |
 
 ## Algorithms
 
@@ -72,33 +72,7 @@ Obligation is that of a generator at the level of the row.
 
 ## Several signers
 
-| Item | Covered by |
-| --- | --- |
-| Co-signing the open enveloped form, with the co-signer's own algorithm, time, canonicalizations and form | `xades_co_sign::a_second_signer_co_signs_the_open_form_with_their_own_options`, `xades_co_sign::the_co_signer_may_close_the_document_with_the_alone_form`, `dss_xades_co_sign::co_signatures_of_the_open_form_match_their_golden_vectors`; DSS validates every signature and co-signs the same to compare |
-| A document signed with `enveloped-signature` alone | Refused before any data to sign (`xades_co_sign::a_document_signed_with_enveloped_signature_alone_is_refused`) |
-| Every earlier reference covers the same octets before and after the addition | `xades_co_sign::any_change_to_what_an_earlier_reference_covers_is_refused` |
-| An earlier reference rades cannot evaluate: unknown transform, ambiguous or external target | Refused (`xades_co_sign::an_earlier_reference_that_cannot_be_evaluated_is_refused`) |
-| A signature with an archive time stamp | Refused until M15 (`xades_co_sign::a_signature_with_an_archive_time_stamp_is_refused`) |
-| Earlier signatures keep their bytes | `xades_co_sign::a_second_signer_co_signs_the_open_form_with_their_own_options` and every test that co-signs |
-| A document with no enveloped signature | Refused (`xades_co_sign::a_document_without_an_enveloped_signature_is_refused`) |
-| Co-signing an enveloping signature: both in a new root the caller names, the XML declaration first, each `ds:Object` referenced as `#<id>` with no `Type` | `xades_co_sign_enveloping::both_signatures_are_wrapped_in_the_new_root_after_the_declaration`, `xades_co_sign_enveloping::the_co_signature_references_the_first_object_without_a_type`, `dss_xades_co_sign::co_signatures_of_enveloping_signatures_match_their_golden_vectors`; DSS validates every signature and AutoFirma verifies them. DSS cannot wrap them in a new root, so they are not compared |
-| A new root that declares a default namespace, or is not one element name | Refused before any data to sign (`xades_co_sign_enveloping::a_new_root_that_declares_a_default_namespace_is_refused`, `xades_co_sign_enveloping::a_root_name_that_is_not_one_name_is_refused`) |
-| A new root that would change an earlier `ds:SignedInfo`, such as a prefixed one under inclusive C14N | Refused by the same before-and-after rule (`xades_co_sign_enveloping::a_root_that_would_change_an_earlier_signed_info_is_refused`) |
-| A later co-signer joins the root that holds the signatures | `xades_co_sign_enveloping::a_third_signer_joins_the_root_that_holds_the_signatures` |
-| Co-signing a detached signature over the same content, by its bytes or its digest | `xades_co_sign_detached::a_co_signature_over_the_bytes_covers_the_same_content`, `xades_co_sign_detached::a_co_signature_over_a_digest_covers_the_same_content`, `dss_xades_co_sign::co_signatures_of_detached_signatures_match_their_golden_vectors`; DSS validates every signature and signs the same content to compare with the co-signature |
-| Detached references to other content, or a document with no detached signature | Refused (`xades_co_sign_detached::references_to_other_content_are_refused`, `xades_co_sign_detached::a_document_without_a_detached_signature_is_refused`) |
-| AutoFirma's enveloping and externally detached signatures | `xades_co_sign_enveloping::autofirmas_enveloping_signature_is_co_signed`, `xades_co_sign_detached::autofirmas_detached_signature_is_co_signed_in_its_root`; DSS validates both signatures, AutoFirma verifies the enveloping one and takes no content for the detached one |
-| AutoFirma's enveloped signatures, with its XPath 1.0 filter after `enveloped-signature` | `xades_co_sign::autofirmas_enveloped_signatures_are_co_signed`, `dss_xades_co_sign::co_signatures_of_autofirmas_enveloped_signatures_match_their_golden_vectors`; AutoFirma and DSS verify both signatures. DSS refuses to co-sign them, so they are not compared |
-| A tampered copy fails | `dss_xades_co_sign`: the content changed fails both signatures, the co-signer's `SigningTime` changed fails the co-signature alone |
-| Countersignatures, enveloped in the target's `UnsignedSignatureProperties` (inserted when missing) or detached last in the root | `xades_countersign`: `an_enveloped_countersignature_goes_in_the_targets_unsigned_signature_properties`, `unsigned_properties_without_signature_properties_get_them_first`, `a_second_enveloped_countersignature_goes_after_the_first`, `a_detached_countersignature_goes_last_in_the_root`, `a_foreign_prefix_for_the_xades_namespace_is_declared_on_what_rades_inserts`; `dss_xades_countersign`, which DSS validates and, enveloped, countersigns to compare |
-| Targets from the signer tree, countersignatures included, one data to sign each, by position | `xades_countersign::several_targets_are_countersigned_in_one_operation_matched_by_position`, `xades_countersign::a_countersignature_is_countersigned`, `xades_countersign_refusals::targets_are_checked_before_any_data_to_sign` |
-| A target whose `ds:SignatureValue` has no `Id`, or a repeated one | Refused for both forms: rades never adds an `Id` to a foreign element, and with no XPath nothing else names it (`xades_countersign_refusals`) |
-| No place for it: a target without qualifying properties (enveloped), a root that is a signature (detached), an empty-element tag | Refused (`xades_countersign_refusals`) |
-| Earlier signatures, by the before-and-after rule; an archive time stamp; an inherited `xml:` attribute over the value unless exclusive | Refused (`xades_countersign_refusals`) |
-| A detached signature, whose content is outside the document | Countersigned without it: no insertion changes what an external reference covers (`xades_countersign::a_detached_signature_is_countersigned_without_its_content`) |
-| AutoFirma's and DSS's signatures and countersignatures | `xades_countersign::autofirmas_and_dsss_signatures_are_countersigned`, `dss_xades_countersign`; DSS validates every signature, AutoFirma verifies them |
-| A tampered countersignature fails | `dss_xades_countersign`: the countersigner's `SigningTime` changed fails the countersignatures alone |
-| DSS's inclusive countersignatures | DSS 6.5.1 digests the countersigned value wrongly when namespaces other than `ds` are in scope and fails its own countersignature: recorded in `oracles/dss/XadesCountersigns.java`, no workaround in rades |
+Co-signatures, countersignatures and time stamps on signatures already in a document: [their own matrix](xades-signers-matrix.md).
 
 ## TS 119 134-2
 
@@ -106,6 +80,6 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land; `/13` with a claimed role: `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `XAdES/BB/6`, `/8`, `/9` | Excluded: attribute certificates and signed assertions, read raw (#255) |
-| `XAdES/BT/1..4` | #274 |
+| `XAdES/BT/1..4` | `dss_xades_bt::each_packaging_matches_its_golden_vector` (enveloping, enveloped, detached over a digest), `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector`; `/4` with a claimed role: `dss_xades_bt::a_signature_with_a_claimed_role_matches_its_golden_vector`. DSS validates each at `XAdES-BASELINE-T` and fails `bt-enveloping-tampered.xml`; with the token of another signature, `bt-enveloping-tampered-stamp.xml` drops to B-B |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
 | Negative cases | About validating a foreign signature: M13 (`docs/roadmap.md`) |

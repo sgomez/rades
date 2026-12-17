@@ -6,8 +6,9 @@ use common::countersign::{
     CANONICAL, COUNTERSIGNED, DSIG, ECDSA_SHA384, countersign, countersign_with, sign, time,
 };
 use rades::Error;
+use rades::cades::SignerPath;
 use rades::xades::{
-    self, Canonicalization, CountersignatureForm, Document, EnvelopedForm, Options, SignaturePath,
+    self, Canonicalization, CountersignatureForm, Document, EnvelopedForm, Options,
 };
 
 fn sha384(bytes: &[u8]) -> Vec<u8> {
@@ -56,7 +57,7 @@ fn an_enveloped_countersignature_goes_in_the_targets_unsigned_signature_properti
     let options = Options::default().content_canonicalization(Canonicalization::Exclusive);
     let signed = countersign_with(
         &first,
-        &[SignaturePath::signature(0)],
+        &[SignerPath::signer(0)],
         CountersignatureForm::Enveloped,
         &options,
     )
@@ -180,7 +181,7 @@ fn several_targets_are_countersigned_in_one_operation_matched_by_position() {
         CountersignatureForm::Enveloped,
         CountersignatureForm::Detached,
     ] {
-        let targets = [SignaturePath::signature(1), SignaturePath::signature(0)];
+        let targets = [SignerPath::signer(1), SignerPath::signer(0)];
         let pending = Document::open(&both)
             .unwrap()
             .countersign(
@@ -246,7 +247,7 @@ fn a_countersignature_is_countersigned() {
         let once = countersign(&first, inner).unwrap();
         let twice = countersign_with(
             &once,
-            &[SignaturePath::signature(0).countersignature(0)],
+            &[SignerPath::signer(0).countersignature(0)],
             outer,
             &Options::default(),
         )
@@ -369,7 +370,7 @@ fn autofirmas_and_dsss_signatures_are_countersigned() {
     ] {
         let signed = countersign_with(
             &common::read(fixture),
-            &[SignaturePath::signature(0).countersignature(0)],
+            &[SignerPath::signer(0).countersignature(0)],
             CountersignatureForm::Enveloped,
             &Options::default(),
         )

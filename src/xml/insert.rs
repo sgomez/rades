@@ -31,18 +31,19 @@ impl Splice {
         }
     }
 
-    /// The same place, where every fragment goes between `open` and `close`, which bind
-    /// `prefix` to `namespace` if given.
+    /// The same place, where every fragment goes between `open` and `close`, in whose scope each
+    /// prefix of `bindings` is bound to its namespace.
     pub(crate) fn wrapped(
         mut self,
         open: String,
         close: String,
-        binding: Option<(&str, &str)>,
+        bindings: &[(&str, &str)],
     ) -> Self {
         self.open = open;
         self.close = close;
-        if let Some((prefix, namespace)) = binding {
-            self.scope.insert(prefix.to_owned(), namespace.to_owned());
+        for (prefix, namespace) in bindings {
+            self.scope
+                .insert((*prefix).to_owned(), (*namespace).to_owned());
         }
         self
     }
@@ -103,7 +104,7 @@ impl Document {
     /// After the last child of the root; an empty-element root gets an end tag.
     pub(crate) fn last_child_of_root(&self) -> Splice {
         let root = self.root();
-        if let Some(splice) = self.before_end_tag(root) {
+        if let Some(splice) = self.last_child_of(root) {
             return splice;
         }
         let element = self.element(root).expect("the root is an element");
@@ -116,17 +117,25 @@ impl Document {
         self.splice_at(root, bytes, at)
     }
 
-    /// After the last child of `element`; `None` for an empty-element tag.
-    pub(crate) fn before_end_tag(&self, element: NodeId) -> Option<Splice> {
-        let end = self.element(element)?.end_tag.as_ref()?;
-        Some(self.splice_at(element, self.bytes.clone(), self.byte(end.start)))
+    /// Right after the node `id`.
+    pub(crate) fn after(&self, id: NodeId) -> Splice {
+        let parent = self.parent(id).unwrap_or(Self::NODE);
+        let at = self.byte(self.nodes[id.0].span.end);
+        self.splice_at(parent, self.bytes.clone(), at)
     }
 
-    /// Before the first child of `element`; `None` for an empty-element tag.
-    pub(crate) fn after_start_tag(&self, element: NodeId) -> Option<Splice> {
-        let at = self.element(element)?;
-        at.end_tag.as_ref()?;
-        Some(self.splice_at(element, self.bytes.clone(), self.byte(at.start_tag.end)))
+    /// After the start tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn first_child_of(&self, id: NodeId) -> Option<Splice> {
+        let element = self.element(id)?;
+        element.end_tag.as_ref()?;
+        let at = self.byte(element.start_tag.end);
+        Some(self.splice_at(id, self.bytes.clone(), at))
+    }
+
+    /// Before the end tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn last_child_of(&self, id: NodeId) -> Option<Splice> {
+        let end = self.element(id)?.end_tag.as_ref()?;
+        Some(self.splice_at(id, self.bytes.clone(), self.byte(end.start)))
     }
 
     /// The document's bytes with its root between `start_tag` and `end_tag`.

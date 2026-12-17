@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.w3c.dom.Attr;
@@ -186,5 +187,36 @@ class XadesFields {
                 walk(child, signature, ids, fields, prefix);
             }
         }
+    }
+
+    /**
+     * The differences between DSS' fields and rades' for the case `name` that no regular expression of `expected`
+     * over `<case>: <field>` accepts, printed.
+     */
+    static int compare(String name, byte[] theirs, byte[] ours, Map<String, String> expected) {
+        Map<String, String> dss = XadesFields.of(theirs);
+        Map<String, String> rades = name.matches(".*detached.*-cosign") ? XadesFields.ofLast(ours) : XadesFields.of(ours);
+        TreeSet<String> names = new TreeSet<>(dss.keySet());
+        names.addAll(rades.keySet());
+        int unexpected = 0;
+        for (String field : names) {
+            String a = dss.getOrDefault(field, "absent");
+            String b = rades.getOrDefault(field, "absent");
+            if (a.equals(b)) {
+                continue;
+            }
+            String reason = expected.entrySet().stream().filter(e -> (name + ": " + field).matches(e.getKey()))
+                    .map(Map.Entry::getValue).findFirst().orElse(null);
+            if (reason != null) {
+                System.out.println("EXPECTED " + name + ": " + field + " (" + reason + ")");
+            } else {
+                unexpected++;
+                System.out.println("DIFFERS  " + name + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+            }
+        }
+        if (unexpected == 0) {
+            System.out.println("ok       " + name + ": " + names.size() + " fields");
+        }
+        return unexpected;
     }
 }

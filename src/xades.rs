@@ -9,11 +9,13 @@ mod policy;
 mod protect;
 mod read;
 mod signature;
+mod signature_time_stamp;
+mod unsigned;
 mod uri;
 
 pub use crate::xml::XmlError;
 pub use co_sign::Root;
-pub use countersign::{CountersignatureForm, SignaturePath};
+pub use countersign::CountersignatureForm;
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
 };
@@ -46,6 +48,7 @@ pub enum EnvelopedForm {
 pub struct Document {
     xml: xml::Document,
     signatures: Vec<Signature>,
+    located: Vec<read::Located>,
     uncovered: Vec<UncoveredElement>,
 }
 
@@ -60,8 +63,10 @@ impl Document {
     /// fixed limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
         let xml = xml::Document::parse(bytes)?;
+        let (signatures, located) = read::signatures(&xml);
         Ok(Self {
-            signatures: read::signatures(&xml),
+            signatures,
+            located,
             uncovered: read::uncovered(&xml),
             xml,
         })

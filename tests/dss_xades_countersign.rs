@@ -3,7 +3,8 @@
 
 mod common;
 
-use rades::xades::{Canonicalization, CountersignatureForm, Document, Options, SignaturePath};
+use rades::cades::SignerPath;
+use rades::xades::{Canonicalization, CountersignatureForm, Document, Options};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
 
 /// 2026-10-21T15:00:00Z, three hours after the first signatures.
@@ -14,7 +15,7 @@ const RSA_SHA384: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlg
 fn countersign(
     name: &str,
     input: &str,
-    targets: &[SignaturePath],
+    targets: &[SignerPath],
     form: CountersignatureForm,
     algorithm: SignatureAlgorithm,
     options: &Options,
@@ -47,8 +48,8 @@ fn countersign(
     countersigned
 }
 
-fn first() -> [SignaturePath; 1] {
-    [SignaturePath::signature(0)]
+fn first() -> [SignerPath; 1] {
+    [SignerPath::signer(0)]
 }
 
 fn tampered(name: &str, signed: &[u8]) {
@@ -93,7 +94,7 @@ fn countersignatures_of_rades_signatures_match_their_golden_vectors() {
     countersign(
         "enveloped-open-countersign-nested",
         "xades/enveloped-open-countersign-exclusive.xml",
-        &[SignaturePath::signature(0).countersignature(0)],
+        &[SignerPath::signer(0).countersignature(0)],
         enveloped,
         RSA_SHA384,
         &Options::default().content_canonicalization(Canonicalization::Exclusive),
@@ -126,7 +127,7 @@ fn several_targets_in_one_operation_match_their_golden_vectors() {
         let signed = countersign(
             &format!("enveloped-open-cosign-countersign-{name}"),
             "xades/enveloped-open-cosign.xml",
-            &[SignaturePath::signature(0), SignaturePath::signature(1)],
+            &[SignerPath::signer(0), SignerPath::signer(1)],
             form,
             RSA_SHA384,
             &Options::default(),
@@ -164,7 +165,7 @@ fn countersignatures_of_autofirmas_and_dsss_signatures_match_their_golden_vector
         (
             "autofirma-countersigned-rsa-countersign",
             "autofirma/xades-countersigned-rsa.xml",
-            vec![SignaturePath::signature(0).countersignature(0)],
+            vec![SignerPath::signer(0).countersignature(0)],
             enveloped,
         ),
         (
@@ -188,7 +189,7 @@ fn countersignatures_of_autofirmas_and_dsss_signatures_match_their_golden_vector
         (
             "dss-countersigned-countersign",
             "xades-foreign/dss-countersigned.xml",
-            vec![SignaturePath::signature(0).countersignature(0)],
+            vec![SignerPath::signer(0).countersignature(0)],
             enveloped,
         ),
     ] {

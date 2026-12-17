@@ -114,6 +114,16 @@ pub enum Error {
         /// Why the reference cannot be evaluated.
         reason: String,
     },
+    /// The signature has no XAdES 1.3.2 `QualifyingProperties` to hold an unsigned property.
+    NoQualifyingProperties,
+    /// The signature has no `ds:SignatureValue`.
+    NoSignatureValue,
+    /// rades would insert into an element written as an empty-element tag, which it does not
+    /// write again.
+    EmptyElement {
+        /// Its name, as written.
+        element: String,
+    },
     /// An earlier signature's `ds:SignedInfo` would canonicalize differently after an addition.
     EarlierSignedInfoBroken {
         /// The earlier signature, from 1 in document order.
@@ -189,25 +199,15 @@ pub enum Error {
     RepeatedCountersignatureTarget,
     /// The new countersignature would nest deeper than rades decodes.
     CountersignatureTooDeep,
-    /// The countersigned `ds:SignatureValue` has no `Id` to reference, and rades never adds one
-    /// to a foreign element.
+    /// The countersigned `ds:SignatureValue` has no `Id`; rades never adds one.
     SignatureValueWithoutId,
-    /// More than one element has the identifier a new reference would point at.
+    /// Several elements have the `Id` a reference would point at.
     RepeatedId {
-        /// The identifier.
+        /// The `Id`.
         id: String,
     },
-    /// The countersigned signature has no `XAdES` qualifying properties to hold a
-    /// `CounterSignature`.
-    NoQualifyingProperties,
-    /// The root of the document is a signature, which cannot hold another.
+    /// The root is a signature and cannot hold another.
     RootIsSignature,
-    /// An empty-element tag that is not the root would have to be written again to receive what
-    /// rades inserts.
-    EmptyElement {
-        /// Its qualified name.
-        name: String,
-    },
     /// The attribute describes the content, which a countersignature does not sign.
     NotInCountersignature {
         /// The attribute the options ask for.
@@ -338,6 +338,13 @@ impl fmt::Display for Error {
                 "cannot tell whether the addition changes reference {reference} of signature \
                  {signature}: {reason}"
             ),
+            Self::NoQualifyingProperties => {
+                f.write_str("signature has no xades 1.3.2 qualifying properties")
+            }
+            Self::NoSignatureValue => f.write_str("signature has no signature value"),
+            Self::EmptyElement { element } => {
+                write!(f, "cannot insert into the empty-element tag of {element}")
+            }
             Self::EarlierSignedInfoBroken { signature } => write!(
                 f,
                 "the addition changes the canonical signed info of signature {signature}"
@@ -402,17 +409,9 @@ impl fmt::Display for Error {
             Self::CountersignatureTooDeep => {
                 f.write_str("countersignature would be nested too deep to decode")
             }
-            Self::SignatureValueWithoutId => {
-                f.write_str("the countersigned signature value has no id")
-            }
-            Self::RepeatedId { id } => write!(f, "several elements have the identifier {id:?}"),
-            Self::NoQualifyingProperties => {
-                f.write_str("the countersigned signature has no qualifying properties")
-            }
-            Self::RootIsSignature => f.write_str("the root of the document is a signature"),
-            Self::EmptyElement { name } => {
-                write!(f, "empty element {name} cannot receive an insertion")
-            }
+            Self::SignatureValueWithoutId => f.write_str("countersigned signature value has no id"),
+            Self::RepeatedId { id } => write!(f, "several elements have id {id:?}"),
+            Self::RootIsSignature => f.write_str("document root is a signature"),
             Self::NotInCountersignature { attribute } => {
                 write!(f, "a countersignature cannot carry {attribute}")
             }

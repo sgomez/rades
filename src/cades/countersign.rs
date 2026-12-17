@@ -40,7 +40,16 @@ impl SignerPath {
     }
 
     pub(super) fn find<'a>(&self, signers: &'a [Signer]) -> Result<&'a Signer, Error> {
-        let at = |level: &'a [Signer], signer: usize| {
+        self.find_in(signers, Signer::countersignatures)
+    }
+
+    /// The node at this path of a tree whose roots are `roots`.
+    pub(crate) fn find_in<'a, T>(
+        &self,
+        roots: &'a [T],
+        countersignatures: impl Fn(&'a T) -> &'a [T],
+    ) -> Result<&'a T, Error> {
+        let at = |level: &'a [T], signer: usize| {
             level.get(signer).ok_or(Error::SignerNotFound {
                 signer,
                 signers: level.len(),
@@ -48,8 +57,8 @@ impl SignerPath {
         };
         self.countersignatures
             .iter()
-            .try_fold(at(signers, self.signer)?, |signer, &position| {
-                at(signer.countersignatures(), position)
+            .try_fold(at(roots, self.signer)?, |node, &position| {
+                at(countersignatures(node), position)
             })
     }
 }

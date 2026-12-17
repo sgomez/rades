@@ -23,7 +23,7 @@ use crate::{
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const XADES_111: &str = "http://uri.etsi.org/01903/v1.1.1#";
 const XADES_122: &str = "http://uri.etsi.org/01903/v1.2.2#";
-const XADES_132: &str = "http://uri.etsi.org/01903/v1.3.2#";
+pub(super) const XADES_132: &str = "http://uri.etsi.org/01903/v1.3.2#";
 /// Levels of countersignatures under a signature, which keeps hostile chains off the stack.
 const MAX_NESTING: usize = 100;
 
@@ -202,24 +202,45 @@ impl Signature {
     }
 }
 
+/// The element of a signature of the signer tree, and those of its countersignatures.
+#[derive(Debug, Clone)]
+pub(super) struct Located {
+    pub(super) node: NodeId,
+    pub(super) countersignatures: Vec<Located>,
+}
+
+impl Located {
+    pub(super) fn countersignatures(&self) -> &[Located] {
+        &self.countersignatures
+    }
+}
+
+/// A node of the signer tree.
+trait Nested: Sized {
+    fn nest(&mut self, countersignatures: Vec<Self>);
+}
+
+impl Nested for Signature {
+    fn nest(&mut self, countersignatures: Vec<Self>) {
+        self.countersignatures = countersignatures;
+    }
+}
+
+impl Nested for Located {
+    fn nest(&mut self, countersignatures: Vec<Self>) {
+        self.countersignatures = countersignatures;
+    }
+}
+
 /// Base64 with any white space in it.
 fn base64(text: &str) -> Option<Vec<u8>> {
     let compact: String = text.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     Base64::decode_vec(&compact).ok()
 }
 
-/// The signatures of `xml`, countersignatures under the signature they countersign.
-pub(super) fn signatures(xml: &xml::Document) -> Vec<Signature> {
-    let (nodes, parents) = signer_tree(xml);
-    tree(
-        nodes.iter().map(|&node| signature(xml, node)).collect(),
-        &parents,
-    )
-}
-
-/// Every `ds:Signature` of `xml` in document order, each with the position of the one it
-/// countersigns, in no more than [`MAX_NESTING`] levels: one deeper than that has none.
-pub(super) fn signer_tree(xml: &xml::Document) -> (Vec<NodeId>, Vec<Option<usize>>) {
+/// The signatures of `xml`, countersignatures under the signature they countersign, and where
+/// each one is.
+pub(super) fn signatures(xml: &xml::Document) -> (Vec<Signature>, Vec<Located>) {
     let nodes: Vec<NodeId> = xml
         .elements()
         .filter(|&id| xml.is(id, DSIG, "Signature"))
@@ -246,29 +267,37 @@ pub(super) fn signer_tree(xml: &xml::Document) -> (Vec<NodeId>, Vec<Option<usize
             roots[index] = target;
         }
     }
-    cap(&mut parents);
-    (nodes, parents)
+    let located = nodes
+        .iter()
+        .map(|&node| Located {
+            node,
+            countersignatures: Vec::new(),
+        })
+        .collect();
+    (
+        tree(
+            nodes.iter().map(|&node| signature(xml, node)).collect(),
+            parents.clone(),
+        ),
+        tree(located, parents),
+    )
 }
 
-/// The positions of the signatures whose parent is `parent`, in document order.
-pub(super) fn children_of(parents: &[Option<usize>], parent: Option<usize>) -> Vec<usize> {
-    (0..parents.len())
-        .filter(|&index| parents[index] == parent)
-        .collect()
-}
-
-/// Makes a root of each signature deeper than [`MAX_NESTING`] levels.
-fn cap(parents: &mut [Option<usize>]) {
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); parents.len()];
+/// Nests each signature under its parent, keeping document order, in no more than
+/// [`MAX_NESTING`] levels: a countersignature deeper than that is listed as a root.
+fn tree<T: Nested>(signatures: Vec<T>, mut parents: Vec<Option<usize>>) -> Vec<T> {
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); signatures.len()];
     for (index, parent) in parents.iter().enumerate() {
         if let Some(parent) = parent {
             children[*parent].push(index);
         }
     }
-    let mut pending: Vec<(usize, usize)> = (0..parents.len())
+    let mut pending: Vec<(usize, usize)> = (0..signatures.len())
+        .rev()
         .filter(|&index| parents[index].is_none())
         .map(|index| (index, 0))
         .collect();
+    let mut order = Vec::with_capacity(signatures.len());
     while let Some((index, depth)) = pending.pop() {
         let depth = if depth > MAX_NESTING {
             parents[index] = None;
@@ -276,34 +305,23 @@ fn cap(parents: &mut [Option<usize>]) {
         } else {
             depth
         };
-        pending.extend(children[index].iter().map(|&child| (child, depth + 1)));
-    }
-}
-
-/// Nests each signature under its parent, keeping document order.
-fn tree(signatures: Vec<Signature>, parents: &[Option<usize>]) -> Vec<Signature> {
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); signatures.len()];
-    for (index, parent) in parents.iter().enumerate() {
-        if let Some(parent) = parent {
-            children[*parent].push(index);
-        }
-    }
-    let mut pending: Vec<usize> = (0..signatures.len())
-        .filter(|&index| parents[index].is_none())
-        .collect();
-    let mut order = Vec::with_capacity(signatures.len());
-    while let Some(index) = pending.pop() {
         order.push(index);
-        pending.extend(&children[index]);
+        pending.extend(
+            children[index]
+                .iter()
+                .rev()
+                .map(|&child| (child, depth + 1)),
+        );
     }
-    let mut built: Vec<Option<Signature>> = signatures.into_iter().map(Some).collect();
+    let mut built: Vec<Option<T>> = signatures.into_iter().map(Some).collect();
     for &index in order.iter().rev() {
         let nested = children[index]
             .iter()
+            .filter(|&&child| parents[child] == Some(index))
             .filter_map(|&child| built[child].take())
             .collect();
         if let Some(signature) = built[index].as_mut() {
-            signature.countersignatures = nested;
+            signature.nest(nested);
         }
     }
     built.into_iter().flatten().collect()

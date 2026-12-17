@@ -11,7 +11,7 @@ const ARCHIVE_NAMESPACES: [&str; 4] = [
     "http://uri.etsi.org/01903/v1.1.1#",
 ];
 
-/// Checks `after`, which is `before` with the signatures whose `Id` is in `added` inserted, and
+/// Checks `after`, which is `before` with the elements whose `Id` is in `added` inserted, and
 /// maybe a new root: every earlier `ds:SignedInfo` has to canonicalize, and every earlier reference
 /// to cover, the same octets in both. A reference to one of the external URIs in `untouched`, whose
 /// content the addition signs as it is, is left alone.

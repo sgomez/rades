@@ -1,13 +1,12 @@
 //! Countersignatures (EN 319 132-1, section 5.2.7): of the `ds:SignatureValue` of signatures
 //! already in a document, enveloped in their unsigned properties or detached beside them.
 
-use std::fmt::Write as _;
-
 use der::Encode;
 
 use super::signature::{self, Draft, PendingSignature, Signer, derive_id};
-use super::{Document, Options, protect, read, uri};
-use crate::xml::{self, DSIG, NodeId, Splice};
+use super::{Document, Options, protect, uri};
+use crate::cades::SignerPath;
+use crate::xml::{self, DSIG};
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
 /// Where a countersignature goes; there is no default.
@@ -18,48 +17,6 @@ pub enum CountersignatureForm {
     Enveloped,
     /// A `ds:Signature` last in the root of the document, beside the target.
     Detached,
-}
-
-/// Where a signature is in the signer tree of a [`Document`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SignaturePath {
-    signature: usize,
-    countersignatures: Vec<usize>,
-}
-
-impl SignaturePath {
-    /// The signature at this position of [`Document::signatures`].
-    #[must_use]
-    pub fn signature(position: usize) -> Self {
-        Self {
-            signature: position,
-            countersignatures: Vec::new(),
-        }
-    }
-
-    /// The one at this position of its
-    /// [`Signature::countersignatures`](super::Signature::countersignatures).
-    #[must_use]
-    pub fn countersignature(mut self, position: usize) -> Self {
-        self.countersignatures.push(position);
-        self
-    }
-
-    /// The position of the signature in the order of `parents`.
-    fn find(&self, parents: &[Option<usize>]) -> Result<usize, Error> {
-        let at = |parent: Option<usize>, position: usize| {
-            let level = read::children_of(parents, parent);
-            level.get(position).copied().ok_or(Error::SignerNotFound {
-                signer: position,
-                signers: level.len(),
-            })
-        };
-        self.countersignatures
-            .iter()
-            .try_fold(at(None, self.signature)?, |index, &position| {
-                at(Some(index), position)
-            })
-    }
 }
 
 impl Document {
@@ -84,7 +41,8 @@ impl Document {
     /// - [`Error::RepeatedId`] if another element has that `Id` too.
     /// - [`Error::InheritedXmlAttribute`] if a target or an ancestor carries `xml:base`,
     ///   `xml:lang` or `xml:space` and the content canonicalization is not exclusive.
-    /// - [`Error::NoQualifyingProperties`] if an enveloped countersignature's target has none.
+    /// - [`Error::NoQualifyingProperties`] if an enveloped countersignature's target has no XAdES 1.3.2
+    ///   ones.
     /// - [`Error::EmptyElement`] if the element that would hold it is an empty-element tag.
     /// - [`Error::RootIsSignature`] for a detached countersignature in a document whose root is a
     ///   signature.
@@ -93,7 +51,7 @@ impl Document {
     ///   algorithm and the options.
     pub fn countersign(
         &self,
-        targets: &[SignaturePath],
+        targets: &[SignerPath],
         form: CountersignatureForm,
         certificate: &Certificate,
         algorithm: SignatureAlgorithm,
@@ -103,7 +61,6 @@ impl Document {
         if targets.is_empty() {
             return Err(Error::NoCountersignatureTarget);
         }
-        let (nodes, parents) = read::signer_tree(&self.xml);
         let content = options.content_c14n()?;
         let identifiers = self.xml.identifiers();
         let der = certificate.inner().to_der()?;
@@ -113,7 +70,9 @@ impl Document {
             if targets[..position].contains(target) {
                 return Err(Error::RepeatedCountersignatureTarget);
             }
-            let node = nodes[target.find(&parents)?];
+            let node = target
+                .find_in(&self.located, |l| l.countersignatures())?
+                .node;
             let value_id = self
                 .xml
                 .child(node, DSIG, "SignatureValue")
@@ -149,7 +108,11 @@ impl Document {
                 content.uri().as_bytes(),
             ]);
             let splice = match form {
-                CountersignatureForm::Enveloped => self.unsigned_signature_properties(node, &id)?,
+                CountersignatureForm::Enveloped => {
+                    let place = self.unsigned_signature_property(node)?;
+                    let open = format!("<xades:CounterSignature{} Id=\"cs-{id}\">", place.declare);
+                    place.wrapped(&open, "</xades:CounterSignature>")
+                }
                 CountersignatureForm::Detached => self.xml.last_child_of_root(),
             };
             pending.push(
@@ -185,7 +148,8 @@ impl Document {
         Ok(pending)
     }
 
-    /// The URIs of `ds:SignedInfo` references outside the document, which no insertion changes.
+    /// The URIs of `ds:SignedInfo` references outside the document, which cannot be this document:
+    /// it holds their signature values.
     fn external_uris(&self) -> Vec<&str> {
         self.xml
             .elements()
@@ -198,59 +162,5 @@ impl Document {
             .filter_map(|e| self.xml.attribute(e, "URI"))
             .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
             .collect()
-    }
-
-    /// The place of the `CounterSignature` of the countersignature `id` in the unsigned signature
-    /// properties of `signature`, wrapped in whatever of them is missing.
-    fn unsigned_signature_properties(&self, signature: NodeId, id: &str) -> Result<Splice, Error> {
-        let xml = &self.xml;
-        let properties =
-            read::qualifying_properties(xml, signature).ok_or(Error::NoQualifyingProperties)?;
-        let namespace = xml
-            .element(properties)
-            .and_then(|e| e.namespace.clone())
-            .expect("qualifying properties are in a XAdES namespace");
-        let unsigned = xml.child(properties, &namespace, "UnsignedProperties");
-        let signature_properties =
-            unsigned.and_then(|u| xml.child(u, &namespace, "UnsignedSignatureProperties"));
-        let (holder, splice, missing): (_, _, &[&str]) = match (unsigned, signature_properties) {
-            (_, Some(holder)) => (holder, xml.before_end_tag(holder), &[]),
-            (Some(holder), None) => (
-                holder,
-                xml.after_start_tag(holder),
-                &["UnsignedSignatureProperties"],
-            ),
-            (None, None) => (
-                properties,
-                xml.before_end_tag(properties),
-                &["UnsignedProperties", "UnsignedSignatureProperties"],
-            ),
-        };
-        let splice = splice.ok_or_else(|| Error::EmptyElement {
-            name: xml
-                .element(holder)
-                .map(xml::Element::qname)
-                .unwrap_or_default(),
-        })?;
-        let declaration = if splice.binds("xades", &namespace) {
-            String::new()
-        } else {
-            format!(" xmlns:xades=\"{}\"", signature::escape(&namespace, true))
-        };
-        let mut open = String::new();
-        let mut close = String::new();
-        for (i, name) in missing.iter().enumerate() {
-            let declared = if i == 0 { declaration.as_str() } else { "" };
-            let _ = write!(open, "<xades:{name}{declared}>");
-            close.insert_str(0, &format!("</xades:{name}>"));
-        }
-        let declared = if missing.is_empty() {
-            declaration.as_str()
-        } else {
-            ""
-        };
-        let _ = write!(open, "<xades:CounterSignature{declared} Id=\"cs-{id}\">");
-        close.insert_str(0, "</xades:CounterSignature>");
-        Ok(splice.wrapped(open, close, Some(("xades", &namespace))))
     }
 }

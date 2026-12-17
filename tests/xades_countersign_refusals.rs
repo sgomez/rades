@@ -6,9 +6,8 @@ use common::countersign::{
     CANONICAL, DSIG, ECDSA_SHA384, countersign, countersign_with, enveloping, sign, time,
 };
 use rades::Error;
-use rades::xades::{
-    Canonicalization, CountersignatureForm, Document, EnvelopedForm, Options, SignaturePath,
-};
+use rades::cades::SignerPath;
+use rades::xades::{Canonicalization, CountersignatureForm, Document, EnvelopedForm, Options};
 
 #[test]
 fn an_empty_unsigned_properties_element_is_refused() {
@@ -20,7 +19,7 @@ fn an_empty_unsigned_properties_element_is_refused() {
     assert_eq!(
         countersign(empty.as_bytes(), CountersignatureForm::Enveloped).unwrap_err(),
         Error::EmptyElement {
-            name: "xades:UnsignedProperties".to_owned()
+            element: "xades:UnsignedProperties".to_owned()
         }
     );
 }
@@ -103,7 +102,7 @@ fn targets_are_checked_before_any_data_to_sign() {
     assert_eq!(
         countersign_with(
             &first,
-            &[SignaturePath::signature(0), SignaturePath::signature(0)],
+            &[SignerPath::signer(0), SignerPath::signer(0)],
             form,
             &options
         )
@@ -111,7 +110,7 @@ fn targets_are_checked_before_any_data_to_sign() {
         Error::RepeatedCountersignatureTarget
     );
     assert_eq!(
-        countersign_with(&first, &[SignaturePath::signature(1)], form, &options).unwrap_err(),
+        countersign_with(&first, &[SignerPath::signer(1)], form, &options).unwrap_err(),
         Error::SignerNotFound {
             signer: 1,
             signers: 1
@@ -120,7 +119,7 @@ fn targets_are_checked_before_any_data_to_sign() {
     assert_eq!(
         countersign_with(
             &first,
-            &[SignaturePath::signature(0).countersignature(0)],
+            &[SignerPath::signer(0).countersignature(0)],
             form,
             &options
         )
@@ -133,7 +132,7 @@ fn targets_are_checked_before_any_data_to_sign() {
     assert_eq!(
         countersign_with(
             CANONICAL.as_bytes(),
-            &[SignaturePath::signature(0)],
+            &[SignerPath::signer(0)],
             form,
             &options
         )
@@ -189,7 +188,7 @@ fn a_signature_with_an_archive_time_stamp_is_refused() {
 fn an_inherited_xml_attribute_over_the_value_is_refused_unless_exclusive() {
     let lang = "<doc xmlns=\"urn:example\" xml:lang=\"en\"><line>Hello</line></doc>";
     let first = sign(lang.as_bytes(), EnvelopedForm::Open);
-    let target = [SignaturePath::signature(0)];
+    let target = [SignerPath::signer(0)];
     let form = CountersignatureForm::Enveloped;
     assert_eq!(
         countersign_with(&first, &target, form, &Options::default()).unwrap_err(),
@@ -207,7 +206,7 @@ fn a_countersignature_has_no_content_to_time_stamp() {
     let pending = Document::open(&first)
         .unwrap()
         .countersign(
-            &[SignaturePath::signature(0)],
+            &[SignerPath::signer(0)],
             CountersignatureForm::Enveloped,
             &common::certificate("signer-ecdsa"),
             ECDSA_SHA384,
