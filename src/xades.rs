@@ -1,6 +1,7 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
 mod options;
+mod policy;
 mod read;
 mod signature;
 mod uri;
@@ -28,6 +29,7 @@ use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, xml};
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if `mime_type` is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
+/// - [`Error::PolicyHashLength`] if the hash of the policy does not fit its algorithm.
 pub fn sign_enveloping(
     content: &[u8],
     mime_type: &str,
@@ -39,15 +41,24 @@ pub fn sign_enveloping(
     if mime_type.trim().is_empty() {
         return Err(Error::EmptyText { field: "mime type" });
     }
-    let id = derive_id(&[
+    let policy = options.policy_property()?;
+    let certificate_der = certificate.inner().to_der()?;
+    let algorithm_name = algorithm.to_string();
+    let time = signing_time.to_xml();
+    let c14n = options.written_canonicalization()?;
+    let mut parts: Vec<&[u8]> = vec![
         b"enveloping",
         content,
         mime_type.as_bytes(),
-        &certificate.inner().to_der()?,
-        algorithm.to_string().as_bytes(),
-        signing_time.to_xml().as_bytes(),
-        options.written_canonicalization()?.uri().as_bytes(),
-    ]);
+        &certificate_der,
+        algorithm_name.as_bytes(),
+        time.as_bytes(),
+        c14n.uri().as_bytes(),
+    ];
+    if !policy.is_empty() {
+        parts.push(policy.as_bytes());
+    }
+    let id = derive_id(&parts);
     let object = format!("o-{id}");
     Draft {
         objects: format!(

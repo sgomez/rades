@@ -3,7 +3,10 @@
 mod common;
 
 use rades::xades::{self, Canonicalization, Options};
-use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
+use rades::{
+    DataToSign, DigestAlgorithm, ExplicitPolicy, PolicyHashAlgorithm, PolicyIdentifier,
+    SignatureAlgorithm, SignatureValue, SigningTime,
+};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
@@ -124,4 +127,42 @@ fn tampered_copies_match_their_golden_vectors() {
     common::assert_golden("xades/enveloping-tampered-content.xml", &content);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/enveloping-tampered-properties.xml", &properties);
+}
+
+/// `FacturaE`'s policy v3.1 has a URI and a SHA-1 hash, and no OID.
+fn policy_by_uri() -> ExplicitPolicy {
+    ExplicitPolicy::new(
+        PolicyIdentifier::Uri(
+            "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf"
+                .to_owned(),
+        ),
+        PolicyHashAlgorithm::Sha1,
+        vec![
+            0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0,
+            0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13,
+        ],
+    )
+}
+
+#[test]
+fn signature_policies_match_their_golden_vectors() {
+    let age = Options::default().signature_policy(ExplicitPolicy::age_v1_9());
+    let signature = enveloping(
+        "enveloping-policy-age",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &age,
+    );
+    let uri = Options::default().signature_policy(policy_by_uri());
+    enveloping(
+        "enveloping-policy-uri",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &uri,
+    );
+    // The first byte of the policy hash changes.
+    let tampered = common::replace(&signature, b">G7rou", b">H7rou");
+    common::assert_golden("xades/enveloping-policy-tampered.xml", &tampered);
 }

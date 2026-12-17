@@ -16,6 +16,7 @@ import eu.europa.esig.dss.enumerations.SignatureLevel;
 import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -49,7 +50,20 @@ public class CompareXades {
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only");
 
-    private record Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {}
+    private record Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
+        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
+            this(name, content, mimeType, algorithm, c14n, null);
+        }
+    }
+
+    private static Policy policy(String id, String spuri, String sha1) {
+        Policy policy = new Policy();
+        policy.setId(id);
+        policy.setSpuri(spuri);
+        policy.setDigestAlgorithm(DigestAlgorithm.SHA1);
+        policy.setDigestValue(java.util.Base64.getDecoder().decode(sha1));
+        return policy;
+    }
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 && args.length != 3) {
@@ -106,7 +120,13 @@ public class CompareXades {
         List<Case> cases = new ArrayList<>(List.of(
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
-                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11")));
+                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11"),
+                new Case("enveloping-policy-age", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("urn:oid:2.16.724.1.3.1.1.2.1.9", "https://sede.administracion.gob.es/politica_de_firma_anexo_1.pdf",
+                                "G7roucf600+f03r/o0bAOQ6WAs0=")),
+                new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
+                                null, "Ohixl6upD6av8N7pEvDABhEL6hM="))));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -138,6 +158,9 @@ public class CompareXades {
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            if (c.policy() != null) {
+                parameters.bLevel().setSignaturePolicy(c.policy());
+            }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             DSSDocument document = new InMemoryDocument(c.content(), c.name(), c.mimeType());
             ToBeSigned data = service.getDataToSign(document, parameters);

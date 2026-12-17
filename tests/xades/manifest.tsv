@@ -19,3 +19,6 @@ enveloping-rsa-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-rsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-tampered-content.xml	TOTAL_FAILED	XAdES-BASELINE-B
 enveloping-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-policy-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-policy-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-policy-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
