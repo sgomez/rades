@@ -3,7 +3,7 @@
 
 mod common;
 
-use rades::xades::{Canonicalization, Document, EnvelopedForm, Options};
+use rades::xades::{Canonicalization, Detached, Document, EnvelopedForm, Options, Root};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 /// 2026-10-21T13:00:00Z, an hour after the first signatures.
@@ -79,5 +79,81 @@ fn co_signatures_of_autofirmas_enveloped_signatures_match_their_golden_vectors()
             &format!("xades/autofirma-enveloped-rsa-{fixture}-cosign-tampered.xml"),
             &tampered,
         );
+    }
+}
+
+fn co_sign_wrapped(name: &str, input: &str, root: Root, references: &[Detached]) -> Vec<u8> {
+    let document = Document::open(&common::read(input)).unwrap();
+    let certificate = common::certificate("signer-ecdsa");
+    let algorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256);
+    let time = SigningTime::from_unix_seconds(SIGNING_TIME).unwrap();
+    let options = Options::default();
+    let pending = if references.is_empty() {
+        document.co_sign_enveloping(root, &certificate, algorithm, time, &options)
+    } else {
+        document.co_sign_detached(root, references, &certificate, algorithm, time, &options)
+    }
+    .unwrap();
+    let value = common::sign_ecdsa("signer-ecdsa", &pending.data_to_sign()[0]);
+    let both = pending.complete(&[value]).unwrap();
+    common::assert_golden(&format!("xades/{name}.xml"), &both);
+    both
+}
+
+#[test]
+fn co_signatures_of_enveloping_signatures_match_their_golden_vectors() {
+    for (name, input, root, content) in [
+        (
+            "enveloping-cosign",
+            "xades/enveloping-rsa-sha256.xml",
+            "signers",
+            &b"SGVsbG8sIFhBZEVTIQo="[..],
+        ),
+        (
+            "autofirma-enveloping-rsa-cosign",
+            "autofirma/xades-enveloping-rsa.xml",
+            "AFIRMA",
+            b"cmFkZXMgdGVzdCBjb250ZW50Cg==",
+        ),
+    ] {
+        let signed = co_sign_wrapped(name, input, Root::new(root), &[]);
+        let tampered = common::replace(&signed, content, b"SmVsbG8sIFhBZEVTIQo=");
+        common::assert_golden(&format!("xades/{name}-tampered.xml"), &tampered);
+        let second = common::replace(&signed, b"T13:00:00Z<", b"T14:00:00Z<");
+        common::assert_golden(&format!("xades/{name}-tampered-second.xml"), &second);
+    }
+}
+
+#[test]
+fn co_signatures_of_detached_signatures_match_their_golden_vectors() {
+    let hello = common::read("xades/hello.txt");
+    let digest = {
+        use sha2::Digest as _;
+        sha2::Sha256::digest(&hello).to_vec()
+    };
+    let content = common::read("pki/content.txt");
+    for (name, input, root, reference) in [
+        (
+            "detached-bytes-cosign",
+            "xades/detached-bytes.xml",
+            "signers",
+            Detached::from_bytes("hello.txt", "text/plain", &hello),
+        ),
+        (
+            "detached-digest-cosign",
+            "xades/detached-digest.xml",
+            "signers",
+            Detached::from_digest("hello.txt", "text/plain", &digest),
+        ),
+        (
+            "autofirma-externally-detached-rsa-cosign",
+            "autofirma/xades-externally-detached-rsa.xml",
+            "AFIRMA",
+            Detached::from_bytes("content.txt", "text/plain", &content),
+        ),
+    ] {
+        let signed = co_sign_wrapped(name, input, Root::new(root), &[reference]);
+        let second = common::replace(&signed, b"T13:00:00Z<", b"T14:00:00Z<");
+        common::assert_golden(&format!("xades/{name}-tampered-second.xml"), &second);
     }
 }

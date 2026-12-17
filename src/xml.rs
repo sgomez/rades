@@ -15,7 +15,7 @@ mod tree;
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use insert::Splice;
-pub(crate) use tree::{Document, NodeId};
+pub(crate) use tree::{Document, Element, NodeId};
 
 /// The namespace of XMLDSig.
 pub(crate) const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
