@@ -2,6 +2,8 @@
 //!
 //! `just dss-xades <DSS checkout>` prints the totals and the reason of each failure.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -50,7 +52,7 @@ fn the_xml_files_of_a_dss_checkout_are_opened() {
         match Document::open(&bytes) {
             Ok(_) => opened += 1,
             Err(error) => {
-                println!("not opened {}: {error}", hex(&digest[..4]));
+                println!("not opened {}: {error}", common::hex(&digest[..4]));
                 *refused.entry(error.to_string()).or_default() += 1;
             }
         }
@@ -68,8 +70,4 @@ fn the_xml_files_of_a_dss_checkout_are_opened() {
         DISTINCT,
         "the checkout is not the oracles' version"
     );
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
