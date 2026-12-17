@@ -144,7 +144,25 @@ impl Draft<'_> {
         format!("r-{}-{}", self.id, index + 1)
     }
 
+    fn key_info_id(&self) -> String {
+        format!("key-{}", self.id)
+    }
+
+    fn key_info_reference_id(&self) -> String {
+        format!("r-key-{}", self.id)
+    }
+
     fn signed_properties(&self) -> Result<String, Error> {
+        let mut commitments = String::new();
+        for uri in self.signer.options.commitment_uris()? {
+            let _ = write!(
+                commitments,
+                "<xades:CommitmentTypeIndication><xades:CommitmentTypeId><xades:Identifier>{}\
+                 </xades:Identifier></xades:CommitmentTypeId><xades:AllSignedDataObjects>\
+                 </xades:AllSignedDataObjects></xades:CommitmentTypeIndication>",
+                escape(uri, false)
+            );
+        }
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {
@@ -156,20 +174,34 @@ impl Draft<'_> {
                 escape(&r.mime_type, false)
             );
         }
+        if self.signer.options.signs_key_info() {
+            let _ = write!(
+                formats,
+                "<xades:DataObjectFormat ObjectReference=\"#{}\"><xades:MimeType>text/xml\
+                 </xades:MimeType></xades:DataObjectFormat>",
+                self.key_info_reference_id()
+            );
+        }
         Ok(format!(
             "<xades:SignedProperties Id=\"xades-{id}\"><xades:SignedSignatureProperties>\
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
              <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
-             </xades:SigningCertificateV2></xades:SignedSignatureProperties>\
-             <xades:SignedDataObjectProperties>{formats}</xades:SignedDataObjectProperties>\
+             </xades:SigningCertificateV2>{policy}</xades:SignedSignatureProperties>\
+             <xades:SignedDataObjectProperties>{formats}{commitments}</xades:SignedDataObjectProperties>\
              </xades:SignedProperties>",
             id = self.id,
+            policy = self.signer.options.policy_property()?,
             time = self.signer.time.to_xml(),
             certificate = digest_element(self.digest(), &self.digest().digest(&certificate)),
         ))
     }
 
-    fn signed_info(&self, digests: &[Vec<u8>], properties_digest: &[u8]) -> Result<String, Error> {
+    fn signed_info(
+        &self,
+        digests: &[Vec<u8>],
+        properties_digest: &[u8],
+        key_info_digest: &[u8],
+    ) -> Result<String, Error> {
         let c14n = self.c14n()?.uri();
         let mut out = format!(
             "<ds:SignedInfo><ds:CanonicalizationMethod Algorithm=\"{c14n}\">\
@@ -192,6 +224,17 @@ impl Draft<'_> {
             out.push_str(&digest_element(self.digest(), digest));
             out.push_str("</ds:Reference>");
         }
+        if self.signer.options.signs_key_info() {
+            let _ = write!(
+                out,
+                "<ds:Reference Id=\"{}\" URI=\"#{}\"><ds:Transforms>{}</ds:Transforms>{}\
+                 </ds:Reference>",
+                self.key_info_reference_id(),
+                self.key_info_id(),
+                transform(c14n),
+                digest_element(self.digest(), key_info_digest)
+            );
+        }
         let _ = write!(
             out,
             "<ds:Reference Type=\"{}\" URI=\"#xades-{}\"><ds:Transforms>{}</ds:Transforms>{}\
@@ -208,13 +251,18 @@ impl Draft<'_> {
     fn render(&self, signed_info: &str, properties: &str) -> Result<(String, String), Error> {
         let certificate = Base64::encode_string(&self.signer.certificate.inner().to_der()?);
         let id = &self.id;
+        let key_info = if self.signer.options.signs_key_info() {
+            format!("<ds:KeyInfo Id=\"{}\">", self.key_info_id())
+        } else {
+            String::from("<ds:KeyInfo>")
+        };
         Ok((
             format!(
                 "<ds:Signature xmlns:ds=\"{DSIG}\" Id=\"{id}\">{signed_info}\
                  <ds:SignatureValue Id=\"value-{id}\">"
             ),
             format!(
-                "</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>{certificate}\
+                "</ds:SignatureValue>{key_info}<ds:X509Data><ds:X509Certificate>{certificate}\
                  </ds:X509Certificate></ds:X509Data></ds:KeyInfo><ds:Object>\
                  <xades:QualifyingProperties xmlns:xades=\"{xades}\" Target=\"#{id}\">{properties}\
                  </xades:QualifyingProperties></ds:Object>{objects}</ds:Signature>",
@@ -231,7 +279,7 @@ impl Draft<'_> {
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholders = vec![Vec::new(); self.references.len()];
-        let (head, tail) = self.render(&self.signed_info(&placeholders, &[])?, &properties)?;
+        let (head, tail) = self.render(&self.signed_info(&placeholders, &[], &[])?, &properties)?;
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
         if c14n.method != xml::Method::Exclusive {
             if let Some(attribute) = document.inheritable_attribute(written(&document, &self.id)) {
@@ -256,7 +304,15 @@ impl Draft<'_> {
         let properties_digest = self
             .digest()
             .digest(&document.canonicalize(&NodeSet::subtree(properties_node), &c14n));
-        let signed_info = self.signed_info(&digests, &properties_digest)?;
+        let key_info_digest = if self.signer.options.signs_key_info() {
+            self.digest().digest(&document.canonicalize(
+                &NodeSet::subtree(written(&document, &self.key_info_id())),
+                &c14n,
+            ))
+        } else {
+            Vec::new()
+        };
+        let signed_info = self.signed_info(&digests, &properties_digest, &key_info_digest)?;
         let (head, tail) = self.render(&signed_info, &properties)?;
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
         let node = document

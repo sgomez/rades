@@ -3,7 +3,11 @@
 mod common;
 
 use rades::xades::{self, Canonicalization, Document, EnvelopedForm, Options};
-use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
+use rades::{
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, ExplicitPolicy,
+    OtherCommitmentType, PolicyHashAlgorithm, PolicyIdentifier, SignatureAlgorithm, SignatureValue,
+    SigningTime,
+};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
@@ -340,4 +344,147 @@ fn an_enveloped_copy_with_tampered_properties_matches_its_golden_vector() {
     );
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/enveloped-tampered-properties.xml", &properties);
+}
+
+fn six_commitments() -> Options {
+    [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfReceipt,
+        CommitmentType::ProofOfDelivery,
+        CommitmentType::ProofOfSender,
+        CommitmentType::ProofOfApproval,
+        CommitmentType::ProofOfCreation,
+    ]
+    .into_iter()
+    .fold(Options::default(), |options, commitment| {
+        options.commitment_type(CommitmentTypeIndication::new(commitment))
+    })
+}
+
+#[test]
+fn commitment_types_match_their_golden_vectors() {
+    enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let other = OtherCommitmentType::from_uri("urn:rades:test:commitment");
+    let options = Options::default()
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::Other(other)));
+    enveloping(
+        "enveloping-commitment-other",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &options,
+    );
+}
+
+#[test]
+fn a_tampered_commitment_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
+    common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
+}
+
+fn signed_key_info(c14n: Canonicalization) -> Options {
+    Options::default()
+        .sign_key_info(true)
+        .signature_canonicalization(c14n)
+}
+
+#[test]
+fn a_signed_key_info_matches_its_golden_vectors() {
+    enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    enveloping(
+        "enveloping-keyinfo-c14n10",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Inclusive10),
+    );
+    let pending = xades::sign_detached(
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &hello(),
+        )],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &signed_key_info(Canonicalization::Exclusive),
+    )
+    .unwrap();
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden("xades/detached-keyinfo.xml", &signature);
+}
+
+#[test]
+fn a_tampered_key_info_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    let tampered = common::replace(
+        &signature,
+        b"<ds:X509Data>",
+        b"<ds:KeyName>x</ds:KeyName><ds:X509Data>",
+    );
+    common::assert_golden("xades/enveloping-keyinfo-tampered.xml", &tampered);
+}
+
+/// `FacturaE`'s policy v3.1 has a URI and a SHA-1 hash, and no OID.
+fn policy_by_uri() -> ExplicitPolicy {
+    ExplicitPolicy::new(
+        PolicyIdentifier::Uri(
+            "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf"
+                .to_owned(),
+        ),
+        PolicyHashAlgorithm::Sha1,
+        vec![
+            0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0,
+            0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13,
+        ],
+    )
+}
+
+#[test]
+fn signature_policies_match_their_golden_vectors() {
+    let age = Options::default().signature_policy(ExplicitPolicy::age_v1_9());
+    let signature = enveloping(
+        "enveloping-policy-age",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &age,
+    );
+    let uri = Options::default().signature_policy(policy_by_uri());
+    enveloping(
+        "enveloping-policy-uri",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &uri,
+    );
+    // The first byte of the policy hash changes.
+    let tampered = common::replace(&signature, b">G7rou", b">H7rou");
+    common::assert_golden("xades/enveloping-policy-tampered.xml", &tampered);
 }

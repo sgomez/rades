@@ -7,6 +7,8 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesFields.java
 
+import eu.europa.esig.dss.enumerations.CommitmentType;
+import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.MimeType;
@@ -17,6 +19,7 @@ import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -63,14 +66,38 @@ public class CompareXades {
 
     /** `form` is null but for enveloped, `alone` or `open`, whose content is canonicalized with `contentC14n`. */
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, String form, String contentC14n) {
+            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n) {
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, null, null);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null);
+        }
+
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+                String c14n, List<CommitmentType> commitments) {
+            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null);
+        }
+
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+                String c14n, String form, String contentC14n) {
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n);
+        }
+
+        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
+            this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm,
+                    c14n, List.of(), policy, null, null);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
+    }
+
+    private static Policy policy(String id, String spuri, String sha1) {
+        Policy policy = new Policy();
+        policy.setId(id);
+        policy.setSpuri(spuri);
+        policy.setDigestAlgorithm(DigestAlgorithm.SHA1);
+        policy.setDigestValue(java.util.Base64.getDecoder().decode(sha1));
+        return policy;
     }
 
     public static void main(String[] args) throws Exception {
@@ -136,7 +163,21 @@ public class CompareXades {
                 new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, C14N10),
-                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, C14N11)));
+                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, C14N11),
+                new Case("detached-keyinfo", SignaturePackaging.DETACHED, List.of(text), rsa, EXCLUSIVE),
+                new Case("enveloping-keyinfo", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE),
+                new Case("enveloping-keyinfo-c14n10", hello, MimeTypeEnum.TEXT, rsa, C14N10),
+                new Case("enveloping-commitments", SignaturePackaging.ENVELOPING,
+                        List.of(new Doc("enveloping-commitments", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE,
+                        List.of(CommitmentTypeEnum.ProofOfOrigin, CommitmentTypeEnum.ProofOfReceipt,
+                                CommitmentTypeEnum.ProofOfDelivery, CommitmentTypeEnum.ProofOfSender,
+                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation)),
+                new Case("enveloping-policy-age", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("urn:oid:2.16.724.1.3.1.1.2.1.9", "https://sede.administracion.gob.es/politica_de_firma_anexo_1.pdf",
+                                "G7roucf600+f03r/o0bAOQ6WAs0=")),
+                new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
+                                null, "Ohixl6upD6av8N7pEvDABhEL6hM="))));
         String[][] enveloped = {
             {"enveloped-alone", "document.xml", "alone", C14N11},
             {"enveloped-open", "document.xml", "open", C14N11},
@@ -187,7 +228,15 @@ public class CompareXades {
             parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
+            parameters.setSignKeyInfo(c.name().contains("keyinfo"));
+            parameters.setKeyInfoCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            if (!c.commitments().isEmpty()) {
+                parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.policy() != null) {
+                parameters.bLevel().setSignaturePolicy(c.policy());
+            }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
             for (Doc d : c.documents()) {

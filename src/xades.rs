@@ -2,6 +2,7 @@
 
 mod objects;
 mod options;
+mod policy;
 mod read;
 mod signature;
 mod uri;
