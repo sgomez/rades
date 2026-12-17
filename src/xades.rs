@@ -1,8 +1,69 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
-pub use crate::xml::XmlError;
+mod options;
+mod signature;
+mod uri;
 
-use crate::{Error, xml};
+pub use crate::xml::XmlError;
+pub use options::{Canonicalization, Options};
+pub use signature::PendingSignature;
+
+use der::Encode;
+
+use self::signature::{Draft, Reference, Signer, Transform, derive_id};
+use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, base64, xml};
+
+/// Phase 1 of a B-B signature that envelops `content`, any bytes, in a base64 `ds:Object`.
+///
+/// `mime_type` becomes the `DataObjectFormat` of the content.
+///
+/// # Errors
+/// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
+/// - [`Error::EmptyText`] if `mime_type` is blank.
+pub fn sign_enveloping(
+    content: &[u8],
+    mime_type: &str,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    if mime_type.trim().is_empty() {
+        return Err(Error::EmptyText { field: "mime type" });
+    }
+    let id = derive_id(&[
+        b"enveloping",
+        content,
+        mime_type.as_bytes(),
+        &certificate.inner().to_der()?,
+        algorithm.to_string().as_bytes(),
+        signing_time.to_xml().as_bytes(),
+        options.signature_canonicalization.engine().uri().as_bytes(),
+    ]);
+    let object = format!("o-{id}");
+    Draft {
+        objects: format!(
+            "<ds:Object Id=\"{object}\">{}</ds:Object>",
+            base64::encode(content)
+        ),
+        references: vec![Reference {
+            uri: format!("#{object}"),
+            kind: Some(uri::OBJECT),
+            transforms: vec![Transform::Base64],
+            digest: algorithm.digest_algorithm().digest(content),
+            mime_type: mime_type.to_owned(),
+        }],
+        signer: Signer {
+            certificate,
+            algorithm,
+            time: signing_time,
+            options,
+        },
+        id,
+    }
+    .pending()
+}
 
 /// An XML document, read once.
 #[derive(Debug, Clone)]

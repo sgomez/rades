@@ -161,6 +161,27 @@ impl Document {
         scope
     }
 
+    /// The first element with `value` as an identifier.
+    pub(crate) fn element_by_id(&self, value: &str) -> Option<NodeId> {
+        (0..self.nodes.len()).map(NodeId).find(|&n| {
+            self.element(n)
+                .is_some_and(|e| e.identifiers().any(|v| v == value))
+        })
+    }
+
+    /// The first child element of `parent` with this namespace and local name.
+    pub(crate) fn child_element(
+        &self,
+        parent: NodeId,
+        namespace: &str,
+        local: &str,
+    ) -> Option<NodeId> {
+        self.children(parent).iter().copied().find(|&c| {
+            self.element(c)
+                .is_some_and(|e| e.local == local && e.namespace.as_deref() == Some(namespace))
+        })
+    }
+
     /// Reads a whole file, refusing what two conforming readers could see differently.
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self, XmlError> {
         if bytes.len() > MAX_SIZE {

@@ -41,3 +41,18 @@ pub(crate) fn longest(order_len: usize) -> Result<Vec<u8>, Error> {
     }
     .to_der()?)
 }
+
+/// `r ‖ s`, each left-padded to `order_len` bytes, as XML Signature writes an ECDSA value.
+pub(crate) fn to_raw(value: &[u8], order_len: usize) -> Result<Vec<u8>, Error> {
+    check(value, order_len)?;
+    let signature = EcdsaSigValue::from_der(value)?;
+    let mut raw = vec![0; 2 * order_len];
+    for (integer, half) in [signature.r, signature.s]
+        .iter()
+        .zip(raw.chunks_mut(order_len))
+    {
+        let bytes = integer.as_bytes();
+        half[order_len - bytes.len()..].copy_from_slice(bytes);
+    }
+    Ok(raw)
+}
