@@ -421,13 +421,18 @@ fn a_tampered_commitment_matches_its_golden_vector() {
     common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
 }
 
-fn content_time_stamped(name: &str, objects: &[xades::Object], token: &str) -> Vec<u8> {
+fn content_time_stamped(
+    name: &str,
+    objects: &[xades::Object],
+    token: &str,
+    options: &Options,
+) -> Vec<u8> {
     let pending = xades::sign_enveloping_all(
         objects,
         &common::certificate("signer-rsa"),
         RSA_SHA256,
         SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
-        &Options::default(),
+        options,
     )
     .unwrap();
     let request = pending
@@ -460,6 +465,7 @@ fn content_time_stamps_match_their_golden_vectors() {
         "enveloping-content-time-stamp",
         &[xades::Object::new("text/plain", &text)],
         "bt-xades-ct-content",
+        &Options::default(),
     );
     content_time_stamped(
         "enveloping-two-content-time-stamp",
@@ -468,6 +474,13 @@ fn content_time_stamps_match_their_golden_vectors() {
             xades::Object::new("application/octet-stream", &bytes),
         ],
         "bt-xades-ct-two",
+        &Options::default(),
+    );
+    content_time_stamped(
+        "enveloping-keyinfo-content-time-stamp",
+        &[xades::Object::new("text/plain", &text)],
+        "bt-xades-ct-keyinfo",
+        &Options::default().sign_key_info(true),
     );
 }
 
@@ -478,6 +491,7 @@ fn a_tampered_content_time_stamp_matches_its_golden_vector() {
         "enveloping-content-time-stamp",
         &[xades::Object::new("text/plain", &text)],
         "bt-xades-ct-content",
+        &Options::default(),
     );
     let content = common::replace(&signature, b">SGVsbG8s", b">SmVsbG8s");
     common::assert_golden("xades/enveloping-content-time-stamp-tampered.xml", &content);

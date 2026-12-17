@@ -55,6 +55,8 @@ enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 #dss-content-time-stamp enveloping-content-time-stamp.xml intact
 #dss-content-time-stamp enveloping-two-content-time-stamp.xml intact
 #dss-content-time-stamp enveloping-content-time-stamp-tampered.xml broken
+enveloping-keyinfo-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-content-time-stamp enveloping-keyinfo-content-time-stamp.xml intact
 manifest-two.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
 manifest-tampered-member.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin
 manifest-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin

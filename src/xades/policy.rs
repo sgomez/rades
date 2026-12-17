@@ -82,13 +82,14 @@ pub(super) fn property(policy: &ExplicitPolicy) -> Result<String, Error> {
         PolicyHashAlgorithm::Digest(digest) => super::uri::digest(digest),
     };
     let mut qualifiers: Vec<String> = Vec::new();
-    if let Some(uri) = extra_uri
-        && !policy
+    if let Some(uri) = extra_uri {
+        if !policy
             .qualifiers()
             .iter()
             .any(|q| matches!(q, PolicyQualifier::Spuri(given) if given == uri))
-    {
-        qualifiers.push(qualifier(&PolicyQualifier::Spuri(uri.to_owned())));
+        {
+            qualifiers.push(qualifier(&PolicyQualifier::Spuri(uri.to_owned())));
+        }
     }
     qualifiers.extend(policy.qualifiers().iter().map(qualifier));
     let qualifiers = if qualifiers.is_empty() {

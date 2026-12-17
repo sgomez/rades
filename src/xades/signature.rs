@@ -74,6 +74,8 @@ pub struct PendingSignature {
 pub(super) struct Part {
     pub(super) draft: Draft,
     shape: ValueShape,
+    /// The canonical `ds:KeyInfo` when it is signed.
+    pub(super) key_info: Option<Vec<u8>>,
     /// The signature up to its value, and from it on.
     head: String,
     tail: String,
@@ -387,14 +389,15 @@ impl Draft {
         let properties_digest = self
             .digest()
             .digest(&document.canonicalize(&NodeSet::subtree(properties_node), &c14n));
-        let key_info_digest = if self.signer.options.signs_key_info() {
-            self.digest().digest(&document.canonicalize(
+        let key_info = self.signer.options.signs_key_info().then(|| {
+            document.canonicalize(
                 &NodeSet::subtree(written(&document, &self.key_info_id())),
                 &c14n,
-            ))
-        } else {
-            Vec::new()
-        };
+            )
+        });
+        let key_info_digest = key_info
+            .as_deref()
+            .map_or_else(Vec::new, |key_info| self.digest().digest(key_info));
         let signed_info = self.signed_info(&digests, &properties_digest, &key_info_digest)?;
         let (head, tail) = self.render(&signed_info, &properties)?;
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
@@ -407,6 +410,7 @@ impl Draft {
             parts: vec![Part {
                 draft: self,
                 shape,
+                key_info,
                 head,
                 tail,
             }],

@@ -28,3 +28,9 @@
 #autofirma-skip detached-bytes-countersign-tampered.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip autofirma-externally-detached-rsa-countersign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip autofirma-externally-detached-rsa-countersign-tampered.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip internally-detached.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-tampered.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-insertion.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-insertion-tampered.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-cosign.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-cosign-tampered-second.xml AutoFirma 1.8.2 does not resolve an xml:id target

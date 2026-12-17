@@ -7,7 +7,7 @@ use crate::time_stamp::{TimeStampRequest, TimeStampToken};
 use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 
 impl PendingSignature {
-    /// What a content time stamp covers: the output of each reference's transforms, concatenated.
+    /// What a content time stamp covers: the output of every reference but the signed properties'.
     ///
     /// `None` if a signed object is known by its digest alone, and for countersignatures.
     #[must_use]
@@ -19,6 +19,7 @@ impl PendingSignature {
             .references
             .iter()
             .map(|reference| reference.output.as_deref())
+            .chain(part.key_info.as_deref().map(Some))
             .collect::<Option<Vec<_>>>()
             .map(|outputs| outputs.concat())
     }

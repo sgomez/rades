@@ -175,3 +175,16 @@ fn a_second_token_replaces_the_first() {
     let xml = complete(&first.content_time_stamp(&token).unwrap());
     assert_eq!(xml.matches("<xades:AllDataObjectsTimeStamp ").count(), 1);
 }
+
+#[test]
+fn a_signed_key_info_is_stamped_after_the_content() {
+    let pending = sign(
+        &[Object::new("text/plain", &hello())],
+        &Options::default().sign_key_info(true),
+    );
+    let data = pending.content_time_stamp_data().unwrap();
+    let key_info = String::from_utf8(data[hello().len()..].to_vec()).unwrap();
+    assert!(data.starts_with(&hello()));
+    assert!(key_info.starts_with("<ds:KeyInfo "), "{key_info}");
+    assert!(key_info.ends_with("</ds:KeyInfo>"), "{key_info}");
+}
