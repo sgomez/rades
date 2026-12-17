@@ -162,7 +162,6 @@ pub fn sign_enveloping_all(
     }
     Draft {
         objects: markup,
-        member_formats: Vec::new(),
         references,
         signer: Signer {
             certificate: certificate.clone(),
@@ -265,7 +264,6 @@ pub fn sign_detached(
     let id = derive_id(&parts);
     Draft {
         objects: String::new(),
-        member_formats: Vec::new(),
         references: signed,
         signer: Signer {
             certificate: certificate.clone(),
@@ -283,8 +281,9 @@ pub fn sign_detached(
 /// Phase 1 of a B-B signature over a `ds:Manifest` that lists `members`, each by its URI.
 ///
 /// The signature has one reference, to the manifest, and the manifest one for each member, so a
-/// manifest cannot hold another. Each member has its `DataObjectFormat`, and the manifest one of
-/// its own, `text/xml`.
+/// manifest cannot hold another. Only the manifest's reference has a `DataObjectFormat`, `text/xml`
+/// (EN 319 132-1 ties it to the references of the signature); a member's MIME type is checked
+/// and then not written.
 ///
 /// # Errors
 /// As [`sign_detached`].
@@ -321,7 +320,6 @@ pub fn sign_manifest(
     }
     let id = derive_id(&parts);
     let mut markup = format!("<ds:Object><ds:Manifest Id=\"m-{id}\">");
-    let mut member_formats = Vec::new();
     for (i, member) in listed.iter().enumerate() {
         let name = format!("m-{id}-{}", i + 1);
         let _ = write!(
@@ -333,12 +331,10 @@ pub fn sign_manifest(
                 member.digest.as_deref().unwrap_or_default()
             )
         );
-        member_formats.push((name, member.mime_type.clone().unwrap_or_default()));
     }
     markup.push_str("</ds:Manifest></ds:Object>");
     Draft {
         objects: markup,
-        member_formats,
         references: vec![signature::Reference {
             uri: format!("#m-{id}"),
             kind: Some(uri::MANIFEST),

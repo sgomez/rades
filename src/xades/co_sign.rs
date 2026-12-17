@@ -261,7 +261,6 @@ impl Document {
         let id = derive_id(&parts);
         let pending = Draft {
             objects: String::new(),
-            member_formats: Vec::new(),
             references,
             signer,
             content_time_stamp: None,
