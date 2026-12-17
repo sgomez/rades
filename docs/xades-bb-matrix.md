@@ -20,7 +20,7 @@ Obligation is that of a generator at the level of the row.
 | `ds:KeyInfo` signed, with its own `DataObjectFormat`, `SignedProperties` last | may | `xades_key_info::the_key_info_is_not_signed_by_default`, `xades_key_info::a_signed_key_info_has_an_id_its_own_reference_and_its_own_data_object_format`, `xades_key_info::the_signed_properties_reference_stays_last`, `xades_key_info::the_key_info_reference_digests_its_canonical_form_in_the_chosen_canonicalization`, `dss_xades_bb::a_signed_key_info_matches_its_golden_vectors`, `dss_xades_bb::a_tampered_key_info_matches_its_golden_vector`; DSS puts the `KeyInfo` reference last, an accepted difference (#239) |
 | `SigningTime` in UTC, (h) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type` |
 | `SigningCertificateV2`, without `URI` (i) or `IssuerSerialV2` (j) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`; DSS writes `IssuerSerialV2`, an accepted difference of the comparison |
-| `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` v1 | shall not | No option writes them; only the AGE 1.9 recipe will, outside baseline (#276) |
+| `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` v1 | shall not | No baseline option writes them; only the AGE 1.9 recipe does, outside baseline ([below](#the-age-19-recipe), ADR-0005) |
 | `DataObjectFormat` with `MimeType` for every signed data object, (k) | conditional | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`, `xades_enveloping::an_empty_mime_type_is_refused`, `xades_enveloping::the_mime_type_is_escaped` |
 | `SignerRoleV2`, `SignatureProductionPlaceV2` | may | `xades_place_roles::the_production_place_is_written_in_v2_form_before_the_roles`, `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `SignerRoleV2` with certified roles or signed assertions | may | Excluded: attribute certificates and signed assertions cannot be expressed, only read raw; `xades_place_roles::certified_attributes_and_signed_assertions_cannot_be_expressed` (#255) |
@@ -69,6 +69,22 @@ Obligation is that of a generator at the level of the row.
 | Fetching external URIs or style sheets | Excluded for good (#255) |
 | DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII and ISO-8859-1 | Excluded: refused on opening (#255) |
 | XAdES 1.1.1 and 1.2.2, plain XMLDSig | Excluded: read, never created (#255) |
+
+## The AGE 1.9 recipe
+
+Not baseline: the one exception to EN 319 132-1, for `@firma`'s validators (ADR-0005). DSS validates its vectors (`tests/xades/manifest-age.tsv`); their level is what DSS reports, not a claim.
+
+| Item | Covered by |
+| --- | --- |
+| `SigningCertificate` v1 with `CertDigest` and `IssuerSerial`, RFC 4514 issuer and decimal serial | `xades_age::the_signing_certificate_is_v1_with_an_rfc_4514_issuer_and_a_decimal_serial` |
+| `ExplicitPolicy::age_v1_9` always, no other policy and no V2 property expressible | `xades_age::the_policy_is_always_age_1_9`; `AgeOptions` has no setter for either |
+| A `DataObjectFormat` always | `xades_age::the_document_has_its_data_object_format`, `xades_age::a_baseline_signature_is_countersigned_under_the_recipe` |
+| `SignerRole` and `SignatureProductionPlace` v1 when given; a postal address refused, v1 has no street | `xades_age::place_and_roles_are_written_in_v1_form_when_given`, `xades_age::a_postal_address_is_refused_since_v1_has_no_street` |
+| Enveloped, alone or open, and internally detached | `xades_age::the_enveloped_forms_are_those_of_baseline`, `xades_age::an_element_is_signed_internally_detached`, `dss_xades_age::an_enveloped_signature_with_role_place_and_commitment_matches_its_golden_vectors`, `dss_xades_age::an_internally_detached_signature_matches_its_golden_vectors` |
+| Enveloping and externally detached refused, never switched | `xades_age::enveloping_and_externally_detached_are_refused_never_switched` |
+| Canonicalizations, signed `KeyInfo`, commitments and content time stamps as in baseline | `xades_age::canonicalizations_key_info_and_commitments_are_those_of_baseline`, `xades_age::a_content_time_stamp_is_added_as_in_baseline` |
+| Co-signed, countersigned and time-stamped through the same operations, each way | `xades_age::a_recipe_signature_is_co_signed_by_baseline_and_under_the_recipe`, `xades_age::a_baseline_signature_is_countersigned_under_the_recipe`, `xades_age::a_recipe_signature_is_countersigned_by_baseline`, `xades_age::a_recipe_signature_is_time_stamped_as_in_baseline`, `dss_xades_age` |
+| Baseline keeps signing under AGE 1.9 with V2 properties | `xades_age::baseline_keeps_signing_under_age_1_9_with_v2_properties` |
 
 ## Several signers
 

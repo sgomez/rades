@@ -21,6 +21,8 @@ pub struct Options {
     sign_key_info: bool,
     signature_policy: Option<ExplicitPolicy>,
     insertion_point: Option<String>,
+    /// Set only by [`AgeOptions`](super::AgeOptions): v1 properties outside baseline.
+    age: bool,
 }
 
 impl Default for Options {
@@ -34,6 +36,7 @@ impl Default for Options {
             sign_key_info: false,
             signature_policy: None,
             insertion_point: None,
+            age: false,
         }
     }
 }
@@ -68,12 +71,16 @@ impl Options {
 
     /// The `SignatureProductionPlaceV2` and `SignerRoleV2` elements, as the options ask.
     pub(super) fn signer_properties(&self) -> Result<String, Error> {
+        let version = if self.age { "" } else { "V2" };
         let mut out = String::new();
         if let Some(location) = &self.production_place {
             // The DER form of the shared type holds the checks every format applies.
             location.to_der()?;
-            out.push_str("<xades:SignatureProductionPlaceV2>");
+            let _ = write!(out, "<xades:SignatureProductionPlace{version}>");
             let lines = location.postal_address_lines().unwrap_or_default();
+            if self.age && !lines.is_empty() {
+                return Err(Error::AgePostalAddress);
+            }
             if lines.len() > POSTAL_LINES.len() {
                 return Err(Error::XadesPostalAddressLines {
                     actual: lines.len(),
@@ -89,11 +96,11 @@ impl Options {
                 field(name, Some(line));
             }
             field("CountryName", location.country_name());
-            out.push_str("</xades:SignatureProductionPlaceV2>");
+            let _ = write!(out, "</xades:SignatureProductionPlace{version}>");
         }
         if let Some(attributes) = &self.signer_attributes {
             attributes.to_der()?;
-            out.push_str("<xades:SignerRoleV2><xades:ClaimedRoles>");
+            let _ = write!(out, "<xades:SignerRole{version}><xades:ClaimedRoles>");
             for role in attributes.roles() {
                 let _ = write!(
                     out,
@@ -101,7 +108,7 @@ impl Options {
                     escape(role, false)
                 );
             }
-            out.push_str("</xades:ClaimedRoles></xades:SignerRoleV2>");
+            let _ = write!(out, "</xades:ClaimedRoles></xades:SignerRole{version}>");
         }
         Ok(out)
     }
@@ -139,7 +146,9 @@ impl Options {
 
     /// Signs under an explicit signature policy; the implied one cannot be chosen.
     ///
-    /// SHA-1 is accepted as the hash of the policy document, which only identifies it.
+    /// SHA-1 is accepted as the hash of the policy document, which only identifies it. Under the
+    /// AGE policy 1.9, `VALIDe` wants v1 properties instead: see
+    /// [`Document::sign_age`](super::Document::sign_age).
     #[must_use]
     pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
         self.signature_policy = Some(policy);
@@ -172,6 +181,18 @@ impl Options {
 
     pub(super) fn signs_key_info(&self) -> bool {
         self.sign_key_info
+    }
+
+    /// The options of the AGE 1.9 recipe, which only [`AgeOptions`](super::AgeOptions) builds.
+    pub(super) fn age() -> Self {
+        Self {
+            age: true,
+            ..Self::default().signature_policy(ExplicitPolicy::age_v1_9())
+        }
+    }
+
+    pub(super) fn is_age(&self) -> bool {
+        self.age
     }
 
     /// The URIs of the commitment types, in the order given.

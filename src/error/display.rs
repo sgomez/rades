@@ -146,6 +146,10 @@ impl fmt::Display for Error {
             Self::CommitmentQualifierInXades => {
                 f.write_str("commitment qualifiers are not supported in xades")
             }
+            Self::AgePackaging => {
+                f.write_str("the age 1.9 recipe signs enveloped or internally detached only")
+            }
+            Self::AgePostalAddress => f.write_str("the age 1.9 recipe writes no postal address"),
             Self::EmptySignerLocation => {
                 f.write_str("signer location needs a country, a locality or a postal address")
             }

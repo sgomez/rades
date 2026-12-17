@@ -71,6 +71,26 @@ fn the_pending_signature_exposes_the_output_of_each_reference_concatenated() {
 }
 
 #[test]
+fn an_enveloped_signature_exposes_the_canonical_document_without_it() {
+    let canonical = "<doc xmlns=\"urn:example\"><line>Hello, world</line></doc>";
+    let pending = xades::Document::open(canonical.as_bytes())
+        .unwrap()
+        .sign_enveloped(
+            xades::EnvelopedForm::Alone,
+            "text/xml",
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            &Options::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        pending.content_time_stamp_data().as_deref(),
+        Some(canonical.as_bytes())
+    );
+}
+
+#[test]
 fn a_detached_digest_alone_has_nothing_to_stamp() {
     let digest = sha2::Sha256::digest(hello());
     let pending = xades::sign_detached(
