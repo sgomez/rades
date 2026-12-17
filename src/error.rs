@@ -80,6 +80,13 @@ pub enum Error {
         /// Text length in characters.
         actual: usize,
     },
+    /// The signature algorithm has no identifier in XML Signature.
+    NoXmlSignatureMethod {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+    },
+    /// A canonicalization with comments, which rades never creates.
+    CanonicalizationWithComments,
     /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
     CommitmentTypeWithoutOid,
     /// A `signer-location` has no country, locality or postal address.
@@ -210,6 +217,12 @@ impl fmt::Display for Error {
                 f,
                 "policy notice text is {actual} characters long, expected 1 to 200"
             ),
+            Self::NoXmlSignatureMethod { algorithm } => {
+                write!(f, "{algorithm} has no xml signature method")
+            }
+            Self::CanonicalizationWithComments => {
+                f.write_str("a canonicalization with comments is never created")
+            }
             Self::CommitmentTypeWithoutOid => {
                 f.write_str("commitment type has no object identifier, which a cms signature needs")
             }

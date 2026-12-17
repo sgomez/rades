@@ -1,14 +1,76 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod options;
 mod read;
+mod signature;
+mod uri;
 
 pub use crate::xml::XmlError;
+pub use options::Options;
 pub use read::{
     Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
     Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
 };
+pub use signature::PendingSignature;
 
-use crate::{Error, xml};
+use base64ct::{Base64, Encoding};
+use der::Encode;
+
+use self::signature::{Draft, Signer, derive_id};
+use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, xml};
+
+/// Phase 1 of a B-B signature that envelops `content`, any bytes, in a base64 `ds:Object`.
+///
+/// `mime_type` becomes the `DataObjectFormat` of the content.
+///
+/// # Errors
+/// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
+/// - [`Error::EmptyText`] if `mime_type` is blank.
+/// - [`Error::CanonicalizationWithComments`] if the options choose one.
+pub fn sign_enveloping(
+    content: &[u8],
+    mime_type: &str,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    if mime_type.trim().is_empty() {
+        return Err(Error::EmptyText { field: "mime type" });
+    }
+    let id = derive_id(&[
+        b"enveloping",
+        content,
+        mime_type.as_bytes(),
+        &certificate.inner().to_der()?,
+        algorithm.to_string().as_bytes(),
+        signing_time.to_xml().as_bytes(),
+        options.written_canonicalization()?.uri().as_bytes(),
+    ]);
+    let object = format!("o-{id}");
+    Draft {
+        objects: format!(
+            "<ds:Object Id=\"{object}\">{}</ds:Object>",
+            Base64::encode_string(content)
+        ),
+        references: vec![signature::Reference {
+            uri: format!("#{object}"),
+            kind: Some(uri::OBJECT),
+            transforms: vec![signature::Transform::Base64],
+            digest: algorithm.digest_algorithm().digest(content),
+            mime_type: mime_type.to_owned(),
+        }],
+        signer: Signer {
+            certificate,
+            algorithm,
+            time: signing_time,
+            options,
+        },
+        id,
+    }
+    .pending()
+}
 
 /// An XML document, read once.
 #[derive(Debug, Clone)]

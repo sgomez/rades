@@ -1,10 +1,6 @@
 //! The least of XML that XAdES needs: read a whole file from memory, refusing what conforming
 //! readers could see differently (ADR-0004).
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "signing and reading canonicalize through it")
-)]
 mod base;
 #[cfg_attr(
     not(test),
@@ -26,11 +22,12 @@ mod reader;
 mod transform;
 mod tree;
 
+pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use tree::{Document, NodeId};
 
 /// The namespace of XMLDSig.
-const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
+pub(crate) const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 
 /// The namespace bound to the `xml` prefix.
 const XML: &str = "http://www.w3.org/XML/1998/namespace";

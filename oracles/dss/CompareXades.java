@@ -1,0 +1,147 @@
+///usr/bin/env jbang "$0" "$@" ; exit $?
+//JAVA 17+
+//DEPS eu.europa.ec.joinup.sd-dss:dss-xades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-validation:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
+//DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES XadesFields.java
+
+import eu.europa.esig.dss.enumerations.DigestAlgorithm;
+import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
+import eu.europa.esig.dss.enumerations.MimeType;
+import eu.europa.esig.dss.enumerations.MimeTypeEnum;
+import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
+import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.SignaturePackaging;
+import eu.europa.esig.dss.model.DSSDocument;
+import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.ToBeSigned;
+import eu.europa.esig.dss.spi.DSSUtils;
+import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
+import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
+import eu.europa.esig.dss.token.Pkcs12SignatureToken;
+import eu.europa.esig.dss.xades.XAdESSignatureParameters;
+import eu.europa.esig.dss.xades.signature.XAdESService;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore.PasswordProtection;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/** Signs the cases of `tests/dss_xades_bb.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
+public class CompareXades {
+    private static final long SIGNING_TIME = 1_792_584_000L;
+    private static final String EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
+
+    /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */
+    private static final Map<String, String> EXPECTED = Map.of(
+            ".*: xml declaration",
+            "DSS serializes the document again, with standalone=\"no\"; rades keeps the input's bytes (ADR-0004)",
+            ".*: .*/xades:IssuerSerialV2\\[\\d+\\].*",
+            "EN 319 132-1 says IssuerSerialV2 should not be present",
+            ".*keyinfo.*: .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
+            "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
+            ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
+            "rades writes the commitment type's URI only");
+
+    private record Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {}
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 2 && args.length != 3) {
+            System.err.println("usage: CompareXades <test PKI directory> <rades signatures> [directory for DSS' signatures]");
+            System.exit(2);
+        }
+        Path pki = Path.of(args[0]);
+        Path rades = Path.of(args[1]);
+        int unexpected = 0;
+        List<Case> cases = cases(rades);
+        for (Case c : cases) {
+            byte[] theirs = sign(pki, c);
+            if (args.length == 3) {
+                Files.write(Path.of(args[2]).resolve(c.name() + ".xml"), theirs);
+            }
+            Map<String, String> dss = XadesFields.of(theirs);
+            Map<String, String> ours = XadesFields.of(Files.readAllBytes(rades.resolve(c.name() + ".xml")));
+            TreeSet<String> names = new TreeSet<>(dss.keySet());
+            names.addAll(ours.keySet());
+            int before = unexpected;
+            for (String field : names) {
+                String a = dss.getOrDefault(field, "absent");
+                String b = ours.getOrDefault(field, "absent");
+                if (a.equals(b)) {
+                    continue;
+                }
+                String reason = EXPECTED.entrySet().stream().filter(e -> (c.name() + ": " + field).matches(e.getKey()))
+                        .map(Map.Entry::getValue).findFirst().orElse(null);
+                if (reason != null) {
+                    System.out.println("EXPECTED " + c.name() + ": " + field + " (" + reason + ")");
+                } else {
+                    unexpected++;
+                    System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+                }
+            }
+            if (before == unexpected) {
+                System.out.println("ok       " + c.name() + ": " + names.size() + " fields");
+            }
+        }
+        if (unexpected > 0) {
+            System.err.println(unexpected + " unexpected differences with DSS");
+            System.exit(1);
+        }
+        System.out.println("rades signs like DSS on " + cases.size() + " XAdES cases");
+    }
+
+    private static List<Case> cases(Path dir) throws Exception {
+        byte[] hello = Files.readAllBytes(dir.resolve("hello.txt"));
+        byte[] binary = new byte[256];
+        for (int i = 0; i < binary.length; i++) {
+            binary[i] = (byte) i;
+        }
+        SignatureAlgorithm rsa = SignatureAlgorithm.RSA_SHA256;
+        List<Case> cases = new ArrayList<>(List.of(
+                new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
+                new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
+                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11")));
+        Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
+                "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
+        for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
+            for (String digest : List.of("sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512")) {
+                if (scheme.getKey().equals("rsa") && digest.startsWith("sha3-")) {
+                    continue;
+                }
+                DigestAlgorithm algorithm = DigestAlgorithm.valueOf(digest.toUpperCase().replace('-', '_'));
+                cases.add(new Case("enveloping-" + scheme.getKey() + "-" + digest, hello, MimeTypeEnum.TEXT,
+                        SignatureAlgorithm.getAlgorithm(scheme.getValue(), algorithm), EXCLUSIVE));
+            }
+        }
+        return cases;
+    }
+
+    private static byte[] sign(Path pki, Case c) throws Exception {
+        boolean ec = c.algorithm().getEncryptionAlgorithm() == EncryptionAlgorithm.ECDSA;
+        Path store = pki.resolve(ec ? "signer-ecdsa.p12" : "signer-rsa.p12");
+        try (Pkcs12SignatureToken token =
+                new Pkcs12SignatureToken(store.toFile(), new PasswordProtection("rades".toCharArray()))) {
+            DSSPrivateKeyEntry key = token.getKeys().get(0);
+            XAdESSignatureParameters parameters = new XAdESSignatureParameters();
+            parameters.setSignatureLevel(SignatureLevel.XAdES_BASELINE_B);
+            parameters.setSignaturePackaging(SignaturePackaging.ENVELOPING);
+            parameters.setSigningCertificate(key.getCertificate());
+            parameters.setDigestAlgorithm(c.algorithm().getDigestAlgorithm());
+            parameters.setSigningCertificateDigestMethod(c.algorithm().getDigestAlgorithm());
+            parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
+            parameters.setSignedInfoCanonicalizationMethod(c.c14n());
+            parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
+            parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            XAdESService service = new XAdESService(new CommonCertificateVerifier());
+            DSSDocument document = new InMemoryDocument(c.content(), c.name(), c.mimeType());
+            ToBeSigned data = service.getDataToSign(document, parameters);
+            return DSSUtils.toByteArray(service.signDocument(document, parameters, token.sign(data, c.algorithm(), key)));
+        }
+    }
+}

@@ -1,0 +1,21 @@
+# XAdES B-B golden vectors of tests/dss_xades_bb.rs: file, indication, level.
+enveloping-binary.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-c14n11.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha3-256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha3-384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha3-512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-ecdsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha3-256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha3-384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha3-512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-pss-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-rsa-sha256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-rsa-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-rsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-tampered-content.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B

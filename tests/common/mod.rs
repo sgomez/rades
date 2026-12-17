@@ -83,6 +83,11 @@ pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
 
 /// A DER `ECDSA-Sig-Value` on the curve of the signer's key, with an RFC 6979 nonce.
 pub fn sign_ecdsa(signer: &str, data: &DataToSign) -> SignatureValue {
+    SignatureValue::new(sign_ecdsa_der(signer, data))
+}
+
+/// The bytes of [`sign_ecdsa`].
+pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
     macro_rules! rfc6979 {
         ($curve:ident, $curve_type:ty, $hash:ty, $pem:expr) => {{
             use $curve::pkcs8::DecodePrivateKey;
@@ -96,14 +101,13 @@ pub fn sign_ecdsa(signer: &str, data: &DataToSign) -> SignatureValue {
         }};
     }
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
-    let value = if signer.ends_with("p384") {
+    if signer.ends_with("p384") {
         rfc6979!(p384, p384::NistP384, sha2::Sha384, &pem)
     } else if signer.ends_with("p521") {
         rfc6979!(p521, p521::NistP521, sha2::Sha512, &pem)
     } else {
         rfc6979!(p256, p256::NistP256, sha2::Sha256, &pem)
-    };
-    SignatureValue::new(value)
+    }
 }
 
 /// RSA-PSS with a seeded RNG, so the salt and the signature are the same on every run.

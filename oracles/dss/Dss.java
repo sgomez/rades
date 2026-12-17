@@ -2,6 +2,7 @@
 //JAVA 17+
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-xades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades-pdfbox:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-validation:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-policy-jaxb:6.5.1
