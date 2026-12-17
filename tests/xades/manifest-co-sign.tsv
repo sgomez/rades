@@ -39,3 +39,11 @@ autofirma-externally-detached-rsa-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B	../pk
 #dss-signatures autofirma-externally-detached-rsa-cosign.xml 2 0
 autofirma-externally-detached-rsa-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B	../pki/content.txt
 #dss-signatures autofirma-externally-detached-rsa-cosign-tampered-second.xml 1 1
+internally-detached-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures internally-detached-cosign.xml 2 0
+internally-detached-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures internally-detached-cosign-tampered-second.xml 1 1
+autofirma-detached-rsa-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-detached-rsa-cosign.xml 2 0
+autofirma-detached-rsa-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-detached-rsa-cosign-tampered-second.xml 1 1

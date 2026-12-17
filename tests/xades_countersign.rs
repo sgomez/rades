@@ -393,3 +393,23 @@ fn a_detached_signature_is_countersigned_without_its_content() {
         assert_countersigns(&target.countersignatures()[0], target);
     }
 }
+
+#[test]
+fn a_detached_countersignature_goes_last_in_the_insertion_point() {
+    let xml =
+        "<doc xmlns=\"urn:example\"><line>Hello</line><signatures id=\"here\"></signatures></doc>";
+    let first = sign(xml.as_bytes(), EnvelopedForm::Open);
+    let signed = countersign_with(
+        &first,
+        &[SignerPath::signer(0)],
+        CountersignatureForm::Detached,
+        &Options::default().insertion_point("here"),
+    )
+    .unwrap();
+    assert_inserted_before(&first, &signed, "</signatures>", "<ds:Signature ");
+    let document = Document::open(&signed).unwrap();
+    assert_countersigns(
+        &document.signatures()[0].countersignatures()[0],
+        &document.signatures()[0],
+    );
+}

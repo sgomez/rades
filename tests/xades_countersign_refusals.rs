@@ -216,3 +216,19 @@ fn a_countersignature_has_no_content_to_time_stamp() {
         .unwrap();
     assert_eq!(pending.content_time_stamp_data(), None);
 }
+
+#[test]
+fn an_enveloped_countersignature_has_no_insertion_point() {
+    let xml = "<doc xmlns=\"urn:example\"><signatures id=\"here\"></signatures></doc>";
+    let first = sign(xml.as_bytes(), EnvelopedForm::Open);
+    assert_eq!(
+        countersign_with(
+            &first,
+            &[SignerPath::signer(0)],
+            CountersignatureForm::Enveloped,
+            &Options::default().insertion_point("here"),
+        )
+        .unwrap_err(),
+        Error::InsertionPointNotSupported
+    );
+}

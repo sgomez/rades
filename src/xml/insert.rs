@@ -154,8 +154,16 @@ impl Document {
     /// The first `xml:base`, `xml:lang` or `xml:space` on `id` or an ancestor that an inclusive
     /// canonicalization of a subtree below `id` would carry over, as `xml:lang`.
     pub(crate) fn inheritable_attribute(&self, id: NodeId) -> Option<String> {
-        std::iter::once(id)
-            .chain(self.ancestors(id))
+        self.inherited_from(std::iter::once(id).chain(self.ancestors(id)))
+    }
+
+    /// The same, for what an inclusive canonicalization of the subtree `id` itself inherits.
+    pub(crate) fn inherited_attribute(&self, id: NodeId) -> Option<String> {
+        self.inherited_from(self.ancestors(id))
+    }
+
+    fn inherited_from(&self, nodes: impl Iterator<Item = NodeId>) -> Option<String> {
+        nodes
             .filter_map(|n| self.element(n))
             .flat_map(|e| &e.attributes)
             .find(|a| {

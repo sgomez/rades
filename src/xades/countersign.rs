@@ -15,7 +15,8 @@ pub enum CountersignatureForm {
     /// A `CounterSignature` in the target's `UnsignedSignatureProperties`, which are inserted
     /// when missing.
     Enveloped,
-    /// A `ds:Signature` last in the root of the document, beside the target.
+    /// A `ds:Signature` last in the root of the document, or in the element
+    /// [`Options::insertion_point`] names.
     Detached,
 }
 
@@ -41,11 +42,11 @@ impl Document {
     /// - [`Error::RepeatedId`] if another element has that `Id` too.
     /// - [`Error::InheritedXmlAttribute`] if a target or an ancestor carries `xml:base`,
     ///   `xml:lang` or `xml:space` and the content canonicalization is not exclusive.
-    /// - [`Error::NoQualifyingProperties`] if an enveloped countersignature's target has no XAdES 1.3.2
-    ///   ones.
+    /// - [`Error::NoQualifyingProperties`] if an enveloped countersignature's target has no
+    ///   XAdES 1.3.2 ones, and [`Error::InsertionPointNotSupported`] if its options name a place.
     /// - [`Error::EmptyElement`] if the element that would hold it is an empty-element tag.
     /// - [`Error::RootIsSignature`] for a detached countersignature in a document whose root is a
-    ///   signature.
+    ///   signature, and those of [`Document::sign_internally_detached`] about its insertion point.
     /// - The errors of [`Document::co_sign_enveloped`] about earlier signatures.
     /// - The errors of [`sign_enveloping`](super::sign_enveloping) about the certificate, the
     ///   algorithm and the options.
@@ -60,6 +61,9 @@ impl Document {
     ) -> Result<PendingSignature, Error> {
         if targets.is_empty() {
             return Err(Error::NoCountersignatureTarget);
+        }
+        if form == CountersignatureForm::Enveloped {
+            options.no_insertion_point()?;
         }
         let content = options.content_c14n()?;
         let identifiers = self.xml.identifiers();
@@ -113,7 +117,7 @@ impl Document {
                     let open = format!("<xades:CounterSignature{} Id=\"cs-{id}\">", place.declare);
                     place.wrapped(&open, "</xades:CounterSignature>")
                 }
-                CountersignatureForm::Detached => self.xml.last_child_of_root(),
+                CountersignatureForm::Detached => self.place(options, None)?,
             };
             pending.push(
                 Draft {

@@ -20,6 +20,7 @@ pub struct Options {
     commitment_types: Vec<CommitmentTypeIndication>,
     sign_key_info: bool,
     signature_policy: Option<ExplicitPolicy>,
+    insertion_point: Option<String>,
 }
 
 impl Default for Options {
@@ -32,6 +33,7 @@ impl Default for Options {
             commitment_types: Vec::new(),
             sign_key_info: false,
             signature_policy: None,
+            insertion_point: None,
         }
     }
 }
@@ -110,6 +112,29 @@ impl Options {
     pub fn content_canonicalization(mut self, canonicalization: Canonicalization) -> Self {
         self.content_canonicalization = canonicalization;
         self
+    }
+
+    /// Puts the signature as the last child of the element whose `xml:id` or `id` attribute has
+    /// the value `id`, instead of the root; never inside what it signs.
+    ///
+    /// Only a signature made through [`Document`](super::Document) in an open XML has a place to
+    /// choose; the other packagings refuse it.
+    #[must_use]
+    pub fn insertion_point(mut self, id: impl Into<String>) -> Self {
+        self.insertion_point = Some(id.into());
+        self
+    }
+
+    pub(super) fn insertion_id(&self) -> Option<&str> {
+        self.insertion_point.as_deref()
+    }
+
+    /// For the packagings that write a new document.
+    pub(super) fn no_insertion_point(&self) -> Result<(), Error> {
+        match self.insertion_point {
+            None => Ok(()),
+            Some(_) => Err(Error::InsertionPointNotSupported),
+        }
     }
 
     /// Signs under an explicit signature policy; the implied one cannot be chosen.

@@ -65,3 +65,7 @@ enveloping-keyinfo-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 enveloping-policy-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-policy-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-policy-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+internally-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B
+internally-detached-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+internally-detached-insertion.xml	TOTAL_PASSED	XAdES-BASELINE-B
+internally-detached-insertion-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B

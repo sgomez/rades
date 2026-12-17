@@ -207,6 +207,7 @@ impl Document {
         kind: &[u8],
         signer: Signer,
     ) -> Result<PendingSignature, Error> {
+        signer.options.no_insertion_point()?;
         let (start, end) = root.tags()?;
         let host = if self.xml.is(self.xml.root(), DSIG, "Signature") {
             let wrapped = xml::Document::parse(&self.xml.wrap_root(&start, &end))
@@ -308,7 +309,7 @@ impl Document {
             .collect()
     }
 
-    fn only_transform_is_base64(&self, reference: NodeId) -> bool {
+    pub(super) fn only_transform_is_base64(&self, reference: NodeId) -> bool {
         let mut transforms = self
             .xml
             .child(reference, DSIG, "Transforms")
