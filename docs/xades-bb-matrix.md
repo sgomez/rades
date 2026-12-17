@@ -1,8 +1,10 @@
 # XAdES B-B and B-T requirements matrix
 
-The creation side of XAdES B-B and B-T, from EN 319 132-1 V1.3.1 §6.3 Table 2 and its requirements (a) to (n), as ADR-0001 asks. Each row names the test that covers it, the ticket of spec #255 that will, or the reason it is excluded. Tests are `file::test` under `tests/`; DSS validates every golden vector of `tests/xades` and signs the same cases to compare them (`oracles/README.md`).
+The creation side of XAdES B-B and B-T, from EN 319 132-1 V1.3.1 §6.3 Table 2 and its requirements (a) to (n), as ADR-0001 asks. Each row names the test that covers it, the issue that will, or the reason it is excluded. Tests are `file::test` under `tests/`; DSS validates every golden vector of `tests/xades` and signs the same cases to compare them (`oracles/README.md`).
 
 Obligation is that of a generator at the level of the row.
+
+Every *shall* row is covered. Cases of TS 119 134-2 that rades does not yet create are open issues, named in the last table; until they close, the README does not mark XAdES B-B and B-T as complete (⭐).
 
 ## EN 319 132-1 §6.3
 
@@ -31,7 +33,7 @@ Obligation is that of a generator at the level of the row.
 | `AllDataObjectsTimeStamp` | may | `xades_content_time_stamp::the_pending_signature_exposes_the_output_of_each_reference_concatenated`, `xades_content_time_stamp::the_token_is_written_with_its_canonicalization_after_the_data_object_formats`, `xades_content_time_stamp::the_data_to_sign_changes_once_the_time_stamp_is_added`, `xades_content_time_stamp::a_token_over_other_data_is_refused`, `dss_xades_bb::content_time_stamps_match_their_golden_vectors`, `dss_xades_bb::a_tampered_content_time_stamp_matches_its_golden_vector`; a signature over a digest alone has nothing to stamp (`xades_content_time_stamp::a_detached_digest_alone_has_nothing_to_stamp`) |
 | `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
 | `SignaturePolicyIdentifier`, implied | may | Excluded: read, never created (#255) |
-| `SignaturePolicyStore`, (m) | conditional | Excluded: the options name a policy by identifier, hash and qualifiers; embedding its document is not in spec #255 |
+| `SignaturePolicyStore`, (m) | conditional | Not covered: the options name a policy by identifier, hash and qualifiers, and no store is written (#309) |
 | `SignatureTimeStamp`, one token each, (n) | shall at B-T | `xades_bt::the_time_stamp_goes_in_new_unsigned_properties_after_the_signed_ones`, `xades_bt::the_request_covers_the_canonical_signature_value_element`, `xades_bt::the_time_stamp_names_the_chosen_canonicalization`, `xades_bt::a_second_time_stamp_goes_after_the_first`, `xades_bt::existing_unsigned_properties_get_signature_properties_first`, `dss_xades_bt::each_packaging_matches_its_golden_vector`; DSS adds the same tokens to the same B-B signatures and every field matches |
 
 ## Algorithms
@@ -92,10 +94,24 @@ Co-signatures, countersignatures and time stamps on signatures already in a docu
 
 ## TS 119 134-2
 
-| Cases | Covered by |
+| Case | Covered by |
 | --- | --- |
-| `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land; `/13` with a claimed role: `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
+| `XAdES/BB/1` | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`, `dss_xades_bb::each_algorithm_matches_its_golden_vector` |
+| `XAdES/BB/2` | `xades_detached::several_detached_references_each_have_their_data_object_format`, `xades_detached::several_objects_are_enveloped_each_with_its_reference_and_format`, `dss_xades_bb::several_detached_references_match_their_golden_vector` |
+| `XAdES/BB/3` | `xades_commitment::each_named_type_is_written_by_its_uri_alone_after_the_data_object_formats`, `dss_xades_bb::commitment_types_match_their_golden_vectors` |
+| `XAdES/BB/4` | Not covered: a commitment for one signed data object, only `AllSignedDataObjects` is written (#307) |
+| `XAdES/BB/5` | `xades_place_roles::the_production_place_is_written_in_v2_form_before_the_roles`, `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `XAdES/BB/6`, `/8`, `/9` | Excluded: attribute certificates and signed assertions, read raw (#255) |
-| `XAdES/BT/1..4` | `dss_xades_bt::each_packaging_matches_its_golden_vector` (enveloping, enveloped, detached over a digest), `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector`; `/4` with a claimed role: `dss_xades_bt::a_signature_with_a_claimed_role_matches_its_golden_vector`. DSS validates each at `XAdES-BASELINE-T` and fails `bt-enveloping-tampered.xml`; with the token of another signature, `bt-enveloping-tampered-stamp.xml` drops to B-B |
+| `XAdES/BB/7` | `xades_place_roles::the_production_place_is_written_in_v2_form_before_the_roles`, `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
+| `XAdES/BB/10` | `xades_countersign`, `dss_xades_countersign` ([several signers](xades-signers-matrix.md)) |
+| `XAdES/BB/11` | `xades_content_time_stamp::the_token_is_written_with_its_canonicalization_after_the_data_object_formats`, `dss_xades_bb::content_time_stamps_match_their_golden_vectors` |
+| `XAdES/BB/12` | Not covered: only `AllDataObjectsTimeStamp` is written (#308) |
+| `XAdES/BB/13` | Not covered: it needs a commitment for one object (#307) and an `IndividualDataObjectsTimeStamp` (#308), and a signed assertion and a certified role, excluded above; the claimed role, place and countersignature it also lists are covered by `/5`, `/7` and `/10` |
+| `XAdES/BB/14`, `/15` | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `dss_xades_bb::signature_policies_match_their_golden_vectors` |
+| `XAdES/BB/16`, `/17` | Not covered: no `SignaturePolicyStore` (#309) |
+| `XAdES/BT/1` | `xades_bt::the_time_stamp_goes_in_new_unsigned_properties_after_the_signed_ones`, `dss_xades_bt::each_packaging_matches_its_golden_vector`: DSS validates each at `XAdES-BASELINE-T` and fails `bt-enveloping-tampered.xml`; with the token of another signature, `bt-enveloping-tampered-stamp.xml` drops to B-B |
+| `XAdES/BT/2` | Not covered: it needs an `IndividualDataObjectsTimeStamp` (#308) |
+| `XAdES/BT/3` | `xades_bt::a_second_time_stamp_goes_after_the_first`, `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector` |
+| `XAdES/BT/4` | Not covered: it needs a commitment for one object (#307) and an `IndividualDataObjectsTimeStamp` (#308), and a certified role, excluded above; with a claimed role: `dss_xades_bt::a_signature_with_a_claimed_role_matches_its_golden_vector` |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
 | Negative cases | About validating a foreign signature: M13 (`docs/roadmap.md`) |

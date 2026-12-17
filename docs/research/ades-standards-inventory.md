@@ -344,8 +344,8 @@ The admitted-formats list predates the EN 319 1x2 baselines; how the AGE reconci
 | --- | --- | --- |
 | Policy v3.1 identifier | `http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf` | [FE-pol]; [AF-facturae] |
 | Hash v3.1 | SHA-1 `Ohixl6upD6av8N7pEvDABhEL6hM=` (AutoFirma) | [AF-facturae] |
-| **Surprise** | The PDF served today (redirect to `facturae.gob.es/.../Politica_Firma_formato_facturae_v3_1.pdf`) hashes to SHA-1 `f/LPQFpMc/ha+1dJ+Y5y11OPVnM=`, not the value above, and the example inside it shows `xmfh8D/Ec/hHeE1IB4zPd61zHIY=` (the v3.0 hash). The policy hash must be a constant, not computed from a download | computed 2026-10-21 |
-| Policy v3.0 | identifier `http://www.facturae.es/politica de firma formato facturae/politica de firma formato facturae v3_0.pdf` (with spaces), SHA-1 `xmfh8D/Ec/hHeE1IB4zPd61zHIY=` | [AF-facturae] |
+| **Surprise** | The PDF served today (redirect to `facturae.gob.es/.../Politica_Firma_formato_facturae_v3_1.pdf`) hashes to SHA-1 `f/LPQFpMc/ha+1dJ+Y5y11OPVnM=`, not the value above, and the example inside it shows `xmfh8D/Ec/hHeE1IB4zPd61zHIY=`, which is only that example, not a policy hash. The policy hash must be a constant, not computed from a download | computed 2026-10-21 |
+| Policy v3.0 | identifier `http://www.facturae.es/politica de firma formato facturae/politica de firma formato facturae v3_0.pdf` (with spaces), SHA-1 `HQvPemjDslVpcNmaJPpbHzhdZ50=` as the site publishes it (#240); AutoFirma has `xmfh8D…`, the example inside the PDFs | [AF-facturae] |
 | Profile | XAdES-EPES (TS 101 903 v1.2.2) **enveloped**. References: whole document (`URI=""` + enveloped transform), `#SignedProperties`, `#KeyInfo` (signed). `KeyInfo` carries the cert. `SignerRole/ClaimedRoles` ∈ {`supplier`/`emisor`, `customer`/`receptor`, `third party`/`tercero`}. Long-term form: XAdES-X-L (CompleteCertificateRefs, CertificateValues, CompleteRevocationRefs, RevocationValues), with a TST "close to" SigningTime | [FE-pol] §1.2–1.3, §2 |
 | AutoFirma enforcement | Only policies 3.0/3.1 accepted; no cosign; rejects already-signed invoices; restricted extraParams | [AF-facturae] |
 
@@ -392,12 +392,12 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-06 CAdES-B-LTA (`archive-time-stamp-v3` + `ats-hash-index-v3`) — EN 319 122-1 §5.5, §6.3
 - [ ] F-07 CAdES-E-BES / E-EPES / E-T / E-A — EN 319 122-2 §4.3
 - [ ] F-08 CAdES-E-C / E-X (T1, T2) / E-X-Long / E-X-L — EN 319 122-2 Annex A
-- [ ] F-09 XAdES-B-B enveloped — EN 319 132-1 §6.3; XMLDSig 1.1
-- [ ] F-10 XAdES-B-B enveloping — EN 319 132-1 §6.3
-- [ ] F-11 XAdES-B-B detached (external) — EN 319 132-1 §6.3
-- [ ] F-12 XAdES-B-B internally detached — DSS doc §4.1.4; XMLDSig 1.1
-- [ ] F-13 XAdES with signed `ds:Manifest` — EN 319 132-1 §6.3 (bb)
-- [ ] F-14 XAdES-B-T — EN 319 132-1 §6.3
+- [x] F-09 XAdES-B-B enveloped — EN 319 132-1 §6.3; XMLDSig 1.1
+- [x] F-10 XAdES-B-B enveloping — EN 319 132-1 §6.3
+- [x] F-11 XAdES-B-B detached (external) — EN 319 132-1 §6.3
+- [x] F-12 XAdES-B-B internally detached — DSS doc §4.1.4; XMLDSig 1.1
+- [x] F-13 XAdES with signed `ds:Manifest` — EN 319 132-1 §6.3 (bb)
+- [x] F-14 XAdES-B-T — EN 319 132-1 §6.3
 - [ ] F-15 XAdES-B-LT (incl. `TimeStampValidationData`) — EN 319 132-1 §5.5.1, §6.3
 - [ ] F-16 XAdES-B-LTA (`ArchiveTimeStamp` v1.4.1, not-distributed and distributed cases) — EN 319 132-1 §5.5.2
 - [ ] F-17 XAdES `RenewedDigestsV2` — EN 319 132-1 §5.5.3
@@ -435,7 +435,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-49 CB-AdES (CBOR/COSE) baseline — TS 119 152-1 (new, 2026-03)
 - [ ] F-50 FacturaE (XAdES-EPES enveloped, policy v3.1/3.0, roles) — FacturaE policy v3.1 §1
 - [ ] F-51 FacturaE long-term (XAdES-X-L) — FacturaE policy v3.1 §2
-- [ ] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES (M2) and PAdES (M7) are done; XAdES comes in M11
+- [x] F-52 AGE policy EPES (XAdES, CAdES, PAdES) with OID `…2.1.9` and its hash — AGE policy v1.9 §2.6, §3.1. CAdES (M2), PAdES (M7) and XAdES (M11) are done
 - [x] F-53 Bare CMS/PKCS#7 and raw PKCS#1 (`NONE`) as in AutoFirma — AutoFirma `AOSignConstants`
 
 ### Legacy forms (validation and augmentation)
@@ -453,13 +453,13 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 - [x] O-01 Two-phase signing: data-to-sign out, signature value in, for every format — ADR-0001; EN 319 102-1 §4.2.6–4.2.8 (DTBS, DTBSF, DTBSR)
 - [x] O-02 CAdES co-sign (parallel SignerInfo) — EN 319 122-1 §4.4
-- [ ] O-03 XAdES co-sign (sibling signatures) — EN 319 162-1 §4.3.3.2
+- [x] O-03 XAdES co-sign (sibling signatures) — EN 319 162-1 §4.3.3.2
 - [ ] O-04 JAdES co-sign (general JSON) — RFC 7515 §7.2
 - [x] O-05 PAdES additional signature (new field, incremental update) — EN 319 142-1 §4.1(a)
 - [ ] O-06 ASiC co-sign (more signatures in -S, more signature files in -E) — EN 319 162-1 §4.3–4.4
 - [x] O-07 CAdES countersignature (recursive; of any signatures the caller picks from the signer tree) — EN 319 122-1 §5.2.7
-- [ ] O-08 XAdES enveloped countersignature (`CounterSignature`) — EN 319 132-1 §5.2.7.2
-- [ ] O-09 XAdES detached countersignature (`ds:Reference/@Type`) — EN 319 132-1 §5.2.7.1
+- [x] O-08 XAdES enveloped countersignature (`CounterSignature`) — EN 319 132-1 §5.2.7.2
+- [x] O-09 XAdES detached countersignature (`ds:Reference/@Type`) — EN 319 132-1 §5.2.7.1
 - [ ] O-10 JAdES `cSig` — TS 119 182-1 §5.3.2
 - [ ] O-11 Augment B-B→B-T (all formats; done for CAdES and PAdES) — EN 319 102-1 §4.3.3
 - [ ] O-12 Augment →B-LT (all formats) — EN 319 102-1 §4.3.4
@@ -482,13 +482,13 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] B-02 ESS signing-certificate v1/v2 — RFC 5035; EN 319 122-1 §5.2.2
 - [x] B-03 CMS algorithm protection — RFC 6211
 - [x] B-04 content-hints, mime-type, content-reference, content-identifier — EN 319 122-1 §5.2.4, §5.2.11–12
-- [ ] B-05 signer-location / SignatureProductionPlaceV2 / sigPl (done only for CAdES) — 122-1 §5.2.5; 132-1 §5.2.5; 182-1 §5.2.4
+- [ ] B-05 signer-location / SignatureProductionPlaceV2 / sigPl (done for CAdES and XAdES) — 122-1 §5.2.5; 132-1 §5.2.5; 182-1 §5.2.4
 - [ ] B-06 Signer attributes: claimed, certified (attribute certs), signed assertions (incl. SAML) (CAdES: claimed only, the rest is excluded and read as raw bytes) — 122-1 §5.2.6; 132-1 §5.2.6; 182-1 §5.2.5
-- [ ] B-07 Commitment types (6 ETSI OIDs and URIs, plus qualifiers) (done only for CAdES) — TS 119 172-1 Annex B
+- [ ] B-07 Commitment types (6 ETSI OIDs and URIs, plus qualifiers) (done for CAdES; XAdES by URI, with no qualifiers) — TS 119 172-1 Annex B
 - [x] B-08 Signature policy identifier, hash and qualifiers (SPURI, user notice, doc spec); the implied policy is read, never created — 122-1 §5.2.9; 132-1 §5.2.9; 182-1 §5.2.7
 - [x] B-09 Signature policy store (done only for CAdES) — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
-- [ ] B-11 Content / data-object time stamps (done only for CAdES) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
+- [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
 - [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading is done; validating is not) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
@@ -496,10 +496,10 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
 - [ ] B-17 Certificate path building (AIA fetch, included certs, TL anchors) — RFC 5280 §4.2.2.1; EN 319 122-1 §6.3 (b–d)
 - [ ] B-18 X.509 path validation — RFC 5280 §6; EN 319 102-1 §5.2.6
-- [ ] B-19 XML parser preserving the bytes needed for C14N — XMLDSig 1.1
-- [ ] B-20 C14N 1.0, C14N 1.1, Exclusive C14N (± comments) — EN 319 132-1 (d)
+- [x] B-19 XML parser preserving the bytes needed for C14N — XMLDSig 1.1
+- [x] B-20 C14N 1.0, C14N 1.1, Exclusive C14N (± comments) — EN 319 132-1 (d)
 - [ ] B-21 Transforms: enveloped-signature, base64, XPath, XPath Filter 2.0, XSLT, OOXML relationship — EN 319 132-1 (g)
-- [ ] B-22 XML algorithm URIs — RFC 6931, RFC 9231; TS 119 312 §10.3
+- [x] B-22 XML algorithm URIs — RFC 6931, RFC 9231; TS 119 312 §10.3
 - [x] B-23 PDF parser and writer: xref and xref streams, object streams, incremental updates — ISO 32000-1 §7.5
 - [x] B-24 PDF signature dictionary, ByteRange, `/Contents` placeholder — ISO 32000-1 §12.8.1; EN 319 142-1 Table 1
 - [ ] B-25 PDF DSS and VRI dictionaries — EN 319 142-1 §5.4.2
