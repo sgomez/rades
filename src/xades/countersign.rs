@@ -128,7 +128,7 @@ impl Document {
                         kind: Some(uri::COUNTERSIGNED),
                         transforms: vec![signature::Transform::Canonicalize(content.clone())],
                         digest: None,
-                        mime_type: None,
+                        mime_type: options.is_age().then(|| String::from("text/xml")),
                         output: None,
                     }],
                     signer: Signer {

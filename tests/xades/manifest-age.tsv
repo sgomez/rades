@@ -1,0 +1,20 @@
+# The AGE 1.9 recipe of tests/dss_xades_age.rs: file, indication, level. Not baseline: EN 319 132-1 forbids its v1 properties in a new signature; the level is what DSS reports, not a claim.
+age-enveloped-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B
+age-enveloped-alone-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+age-enveloped-alone-tampered-role.xml	TOTAL_FAILED	XAdES-BASELINE-B
+age-internally-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B
+age-internally-detached-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+age-enveloped-open.xml	TOTAL_PASSED	XAdES-BASELINE-B
+age-enveloped-open-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures age-enveloped-open-cosign.xml 2 0
+age-enveloped-open-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures age-enveloped-open-cosign-tampered-second.xml 1 1
+enveloped-open-countersign-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-age.xml 2 0
+enveloped-open-countersign-age-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-age-tampered.xml 1 1
+age-enveloped-open-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures age-enveloped-open-countersign.xml 2 0
+age-enveloped-open-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures age-enveloped-open-countersign-tampered.xml 1 1
+bt-age.xml	TOTAL_PASSED	XAdES-BASELINE-T

@@ -118,6 +118,27 @@ pub(super) fn escape(text: &str, attribute: bool) -> String {
     out
 }
 
+/// An unsigned big-endian integer in decimal.
+fn decimal(bytes: &[u8]) -> String {
+    let mut digits = vec![0u8];
+    for &byte in bytes {
+        let mut carry = u32::from(byte);
+        for digit in &mut digits {
+            let value = u32::from(*digit) * 256 + carry;
+            *digit = u8::try_from(value % 10).expect("a digit");
+            carry = value / 10;
+        }
+        while carry > 0 {
+            digits.push(u8::try_from(carry % 10).expect("a digit"));
+            carry /= 10;
+        }
+    }
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop();
+    }
+    digits.iter().rev().map(|d| char::from(b'0' + d)).collect()
+}
+
 pub(super) fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
     format!(
         "<ds:DigestMethod Algorithm=\"{}\"></ds:DigestMethod><ds:DigestValue>{}</ds:DigestValue>",
@@ -224,12 +245,27 @@ impl Draft {
                 self.key_info_reference_id()
             );
         }
+        let digest = digest_element(self.digest(), &self.digest().digest(&certificate));
+        let signing_certificate = if self.signer.options.is_age() {
+            let tbs = self.signer.certificate.inner().tbs_certificate();
+            format!(
+                "<xades:SigningCertificate><xades:Cert><xades:CertDigest>{digest}\
+                 </xades:CertDigest><xades:IssuerSerial><ds:X509IssuerName>{}\
+                 </ds:X509IssuerName><ds:X509SerialNumber>{}</ds:X509SerialNumber>\
+                 </xades:IssuerSerial></xades:Cert></xades:SigningCertificate>",
+                escape(&tbs.issuer().to_string(), false),
+                decimal(tbs.serial_number().as_bytes())
+            )
+        } else {
+            format!(
+                "<xades:SigningCertificateV2><xades:Cert><xades:CertDigest>{digest}\
+                 </xades:CertDigest></xades:Cert></xades:SigningCertificateV2>"
+            )
+        };
         Ok(format!(
             "<xades:SignedProperties Id=\"xades-{id}\"><xades:SignedSignatureProperties>\
-             <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
-             <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
-             </xades:SigningCertificateV2>{policy}{signer}</xades:SignedSignatureProperties>\
-             {objects}</xades:SignedProperties>",
+             <xades:SigningTime>{time}</xades:SigningTime>{signing_certificate}{policy}{signer}\
+             </xades:SignedSignatureProperties>{objects}</xades:SignedProperties>",
             id = self.id,
             objects = if formats.is_empty() && commitments.is_empty() && stamp.is_empty() {
                 String::new()
@@ -242,7 +278,6 @@ impl Draft {
             policy = self.signer.options.policy_property()?,
             signer = self.signer.options.signer_properties()?,
             time = self.signer.time.to_xml(),
-            certificate = digest_element(self.digest(), &self.digest().digest(&certificate)),
         ))
     }
 
@@ -331,7 +366,7 @@ impl Draft {
 
     /// Puts the signature in its place, then digests the references and the signed properties
     /// and canonicalizes `ds:SignedInfo` where they stand.
-    pub(super) fn pending(self) -> Result<PendingSignature, Error> {
+    pub(super) fn pending(mut self) -> Result<PendingSignature, Error> {
         let shape = value_shape(&self.signer.certificate, self.signer.algorithm)?;
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
@@ -343,20 +378,22 @@ impl Draft {
                 return Err(Error::InheritedXmlAttribute { attribute });
             }
         }
-        let digests: Vec<Vec<u8>> = self
-            .references
-            .iter()
-            .enumerate()
-            .map(|(i, r)| {
-                r.digest.clone().unwrap_or_else(|| {
-                    let reference = written(&document, &self.reference_id(i));
-                    let output = document
-                        .reference_output(reference)
-                        .expect("rades writes only references it evaluates");
-                    self.digest().digest(&output)
-                })
-            })
-            .collect();
+        let mut digests = Vec::with_capacity(self.references.len());
+        for i in 0..self.references.len() {
+            if let Some(digest) = &self.references[i].digest {
+                digests.push(digest.clone());
+                continue;
+            }
+            let reference = written(&document, &self.reference_id(i));
+            let output = document
+                .reference_output(reference)
+                .expect("rades writes only references it evaluates");
+            digests.push(self.digest().digest(&output));
+            // A countersigned value is not content a content time stamp covers.
+            if self.references[i].kind != Some(uri::COUNTERSIGNED) {
+                self.references[i].output = Some(output);
+            }
+        }
         let properties_node = written(&document, &format!("xades-{}", self.id));
         let properties_digest = self
             .digest()

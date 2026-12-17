@@ -1,5 +1,6 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod age;
 mod co_sign;
 mod content_time_stamp;
 mod countersign;
@@ -15,6 +16,7 @@ mod unsigned;
 mod uri;
 
 pub use crate::xml::XmlError;
+pub use age::{AgeOptions, AgePackaging};
 pub use co_sign::Root;
 pub use countersign::CountersignatureForm;
 pub use objects::{

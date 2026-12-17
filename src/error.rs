@@ -178,6 +178,11 @@ pub enum Error {
     CommitmentTypeWithoutUri,
     /// A commitment qualifier, which XAdES does not write.
     CommitmentQualifierInXades,
+    /// The AGE 1.9 recipe signs enveloped or internally detached only.
+    AgePackaging,
+    /// A postal address, which the v1 `SignatureProductionPlace` of the AGE 1.9 recipe has no
+    /// street for.
+    AgePostalAddress,
     /// A `signer-location` has no country, locality or postal address.
     EmptySignerLocation,
     /// A postal address does not have one to six lines.
