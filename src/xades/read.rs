@@ -210,6 +210,16 @@ fn base64(text: &str) -> Option<Vec<u8>> {
 
 /// The signatures of `xml`, countersignatures under the signature they countersign.
 pub(super) fn signatures(xml: &xml::Document) -> Vec<Signature> {
+    let (nodes, parents) = signer_tree(xml);
+    tree(
+        nodes.iter().map(|&node| signature(xml, node)).collect(),
+        &parents,
+    )
+}
+
+/// Every `ds:Signature` of `xml` in document order, each with the position of the one it
+/// countersigns, in no more than [`MAX_NESTING`] levels: one deeper than that has none.
+pub(super) fn signer_tree(xml: &xml::Document) -> (Vec<NodeId>, Vec<Option<usize>>) {
     let nodes: Vec<NodeId> = xml
         .elements()
         .filter(|&id| xml.is(id, DSIG, "Signature"))
@@ -236,27 +246,29 @@ pub(super) fn signatures(xml: &xml::Document) -> Vec<Signature> {
             roots[index] = target;
         }
     }
-    tree(
-        nodes.iter().map(|&node| signature(xml, node)).collect(),
-        parents,
-    )
+    cap(&mut parents);
+    (nodes, parents)
 }
 
-/// Nests each signature under its parent, keeping document order, in no more than
-/// [`MAX_NESTING`] levels: a countersignature deeper than that is listed as a root.
-fn tree(signatures: Vec<Signature>, mut parents: Vec<Option<usize>>) -> Vec<Signature> {
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); signatures.len()];
+/// The positions of the signatures whose parent is `parent`, in document order.
+pub(super) fn children_of(parents: &[Option<usize>], parent: Option<usize>) -> Vec<usize> {
+    (0..parents.len())
+        .filter(|&index| parents[index] == parent)
+        .collect()
+}
+
+/// Makes a root of each signature deeper than [`MAX_NESTING`] levels.
+fn cap(parents: &mut [Option<usize>]) {
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); parents.len()];
     for (index, parent) in parents.iter().enumerate() {
         if let Some(parent) = parent {
             children[*parent].push(index);
         }
     }
-    let mut pending: Vec<(usize, usize)> = (0..signatures.len())
-        .rev()
+    let mut pending: Vec<(usize, usize)> = (0..parents.len())
         .filter(|&index| parents[index].is_none())
         .map(|index| (index, 0))
         .collect();
-    let mut order = Vec::with_capacity(signatures.len());
     while let Some((index, depth)) = pending.pop() {
         let depth = if depth > MAX_NESTING {
             parents[index] = None;
@@ -264,19 +276,30 @@ fn tree(signatures: Vec<Signature>, mut parents: Vec<Option<usize>>) -> Vec<Sign
         } else {
             depth
         };
+        pending.extend(children[index].iter().map(|&child| (child, depth + 1)));
+    }
+}
+
+/// Nests each signature under its parent, keeping document order.
+fn tree(signatures: Vec<Signature>, parents: &[Option<usize>]) -> Vec<Signature> {
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); signatures.len()];
+    for (index, parent) in parents.iter().enumerate() {
+        if let Some(parent) = parent {
+            children[*parent].push(index);
+        }
+    }
+    let mut pending: Vec<usize> = (0..signatures.len())
+        .filter(|&index| parents[index].is_none())
+        .collect();
+    let mut order = Vec::with_capacity(signatures.len());
+    while let Some(index) = pending.pop() {
         order.push(index);
-        pending.extend(
-            children[index]
-                .iter()
-                .rev()
-                .map(|&child| (child, depth + 1)),
-        );
+        pending.extend(&children[index]);
     }
     let mut built: Vec<Option<Signature>> = signatures.into_iter().map(Some).collect();
     for &index in order.iter().rev() {
         let nested = children[index]
             .iter()
-            .filter(|&&child| parents[child] == Some(index))
             .filter_map(|&child| built[child].take())
             .collect();
         if let Some(signature) = built[index].as_mut() {
@@ -369,7 +392,7 @@ fn signature(xml: &xml::Document, node: NodeId) -> Signature {
 }
 
 /// The `QualifyingProperties` in a `ds:Object` of the signature, the one that targets it first.
-fn qualifying_properties(xml: &xml::Document, signature: NodeId) -> Option<NodeId> {
+pub(super) fn qualifying_properties(xml: &xml::Document, signature: NodeId) -> Option<NodeId> {
     let target = xml.attribute(signature, "Id").map(|id| format!("#{id}"));
     let candidates: Vec<NodeId> = xml
         .children_named(signature, DSIG, "Object")

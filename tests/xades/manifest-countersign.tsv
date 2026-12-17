@@ -1,0 +1,46 @@
+# XAdES countersignatures of tests/dss_xades_countersign.rs: file, indication, level; DSS judges every signature of each file, countersignatures included.
+# DSS labels a detached countersignature XAdES-BES: it does not see it as a countersignature, which EN 319 132-1 6.3 (k) exempts from DataObjectFormat.
+autofirma-countersigned-rsa-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-countersigned-rsa-countersign.xml 3 0
+autofirma-countersigned-rsa-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-countersigned-rsa-countersign-tampered.xml 2 1
+autofirma-enveloped-rsa-sha512-countersign-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BES
+autofirma-enveloped-rsa-sha512-countersign-detached-tampered.xml	TOTAL_FAILED,TOTAL_PASSED	XAdES-BES,XAdES-BASELINE-B
+autofirma-enveloped-rsa-sha512-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-sha512-countersign.xml 2 0
+autofirma-enveloped-rsa-sha512-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-sha512-countersign-tampered.xml 1 1
+autofirma-enveloping-rsa-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloping-rsa-countersign.xml 2 0
+autofirma-enveloping-rsa-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloping-rsa-countersign-tampered.xml 1 1
+dss-countersigned-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures dss-countersigned-countersign.xml 3 0
+dss-countersigned-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures dss-countersigned-countersign-tampered.xml 2 1
+dss-enveloped-ecdsa-countersign-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BES
+dss-enveloped-ecdsa-countersign-detached-tampered.xml	TOTAL_FAILED,TOTAL_PASSED	XAdES-BES,XAdES-BASELINE-B
+dss-enveloping-rsa-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures dss-enveloping-rsa-countersign.xml 2 0
+dss-enveloping-rsa-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures dss-enveloping-rsa-countersign-tampered.xml 1 1
+enveloped-open-cosign-countersign-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B,XAdES-BES,XAdES-BES
+enveloped-open-cosign-countersign-detached-tampered.xml	TOTAL_FAILED,TOTAL_FAILED,TOTAL_PASSED,TOTAL_PASSED	XAdES-BES,XAdES-BES,XAdES-BASELINE-B,XAdES-BASELINE-B
+enveloped-open-cosign-countersign-enveloped.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign-countersign-enveloped.xml 4 0
+enveloped-open-cosign-countersign-enveloped-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign-countersign-enveloped-tampered.xml 2 2
+enveloped-open-countersign-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-c14n10.xml 2 0
+enveloped-open-countersign-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BES
+enveloped-open-countersign-detached-tampered.xml	TOTAL_FAILED,TOTAL_PASSED	XAdES-BES,XAdES-BASELINE-B
+enveloped-open-countersign-exclusive.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-exclusive.xml 2 0
+enveloped-open-countersign-nested.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-nested.xml 3 0
+enveloped-open-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign.xml 2 0
+enveloped-open-countersign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-countersign-tampered.xml 1 1
+enveloping-rsa-sha256-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloping-rsa-sha256-countersign.xml 2 0

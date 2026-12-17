@@ -155,7 +155,7 @@ pub fn sign_enveloping_all(
             kind: Some(uri::OBJECT),
             transforms: vec![signature::Transform::Base64],
             digest: Some(algorithm.digest_algorithm().digest(object.content)),
-            mime_type: object.mime_type.to_owned(),
+            mime_type: Some(object.mime_type.to_owned()),
             output: Some(object.content.to_vec()),
         });
     }
@@ -203,7 +203,7 @@ fn external_references(
                 kind: None,
                 transforms: Vec::new(),
                 digest: Some(digest),
-                mime_type: reference.mime_type.to_owned(),
+                mime_type: Some(reference.mime_type.to_owned()),
                 output: match reference.source {
                     Source::Bytes(content) => Some(content.to_vec()),
                     Source::Digest(_) => None,
@@ -249,7 +249,11 @@ pub fn sign_detached(
     for reference in &signed {
         parts.extend([
             reference.uri.as_bytes(),
-            reference.mime_type.as_bytes(),
+            reference
+                .mime_type
+                .as_deref()
+                .unwrap_or_default()
+                .as_bytes(),
             reference.digest.as_deref().unwrap_or_default(),
         ]);
     }
@@ -305,7 +309,7 @@ pub fn sign_manifest(
     for member in &listed {
         parts.extend([
             member.uri.as_bytes(),
-            member.mime_type.as_bytes(),
+            member.mime_type.as_deref().unwrap_or_default().as_bytes(),
             member.digest.as_deref().unwrap_or_default(),
         ]);
     }
@@ -326,7 +330,7 @@ pub fn sign_manifest(
                 member.digest.as_deref().unwrap_or_default()
             )
         );
-        member_formats.push((name, member.mime_type.clone()));
+        member_formats.push((name, member.mime_type.clone().unwrap_or_default()));
     }
     markup.push_str("</ds:Manifest></ds:Object>");
     Draft {
@@ -337,7 +341,7 @@ pub fn sign_manifest(
             kind: Some(uri::MANIFEST),
             transforms: vec![signature::Transform::Canonicalize(written)],
             digest: None,
-            mime_type: "text/xml".to_owned(),
+            mime_type: Some("text/xml".to_owned()),
             output: None,
         }],
         signer: Signer {

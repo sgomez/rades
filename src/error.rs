@@ -159,6 +159,25 @@ pub enum Error {
     RepeatedCountersignatureTarget,
     /// The new countersignature would nest deeper than rades decodes.
     CountersignatureTooDeep,
+    /// The countersigned `ds:SignatureValue` has no `Id` to reference, and rades never adds one
+    /// to a foreign element.
+    SignatureValueWithoutId,
+    /// More than one element has the identifier a new reference would point at.
+    RepeatedId {
+        /// The identifier.
+        id: String,
+    },
+    /// The countersigned signature has no `XAdES` qualifying properties to hold a
+    /// `CounterSignature`.
+    NoQualifyingProperties,
+    /// The root of the document is a signature, which cannot hold another.
+    RootIsSignature,
+    /// An empty-element tag that is not the root would have to be written again to receive what
+    /// rades inserts.
+    EmptyElement {
+        /// Its qualified name.
+        name: String,
+    },
     /// The attribute describes the content, which a countersignature does not sign.
     NotInCountersignature {
         /// The attribute the options ask for.
@@ -328,6 +347,17 @@ impl fmt::Display for Error {
             }
             Self::CountersignatureTooDeep => {
                 f.write_str("countersignature would be nested too deep to decode")
+            }
+            Self::SignatureValueWithoutId => {
+                f.write_str("the countersigned signature value has no id")
+            }
+            Self::RepeatedId { id } => write!(f, "several elements have the identifier {id:?}"),
+            Self::NoQualifyingProperties => {
+                f.write_str("the countersigned signature has no qualifying properties")
+            }
+            Self::RootIsSignature => f.write_str("the root of the document is a signature"),
+            Self::EmptyElement { name } => {
+                write!(f, "empty element {name} cannot receive an insertion")
             }
             Self::NotInCountersignature { attribute } => {
                 write!(f, "a countersignature cannot carry {attribute}")

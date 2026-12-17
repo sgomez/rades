@@ -1,58 +1,132 @@
 //! Insertion into a document's bytes, which never serializes what is already there (ADR-0004).
 
+use std::collections::BTreeMap;
+
 use super::XML;
 use super::encoding::Encoding;
 use super::tree::{Document, NodeId};
 
-/// A place in a document's bytes, and the encoding of what goes there.
+/// A place in a document's bytes, the encoding of what goes there and what wraps it.
 #[derive(Debug, Clone)]
 pub(crate) struct Splice {
-    before: Vec<u8>,
-    after: Vec<u8>,
+    bytes: Vec<u8>,
+    at: usize,
     encoding: Encoding,
+    open: String,
+    close: String,
+    /// The namespaces in scope inside the wrapping, by prefix.
+    scope: BTreeMap<String, String>,
 }
 
 impl Splice {
     /// A new UTF-8 document that starts with `declaration`.
     pub(crate) fn new_document(declaration: &str) -> Self {
         Self {
-            before: declaration.as_bytes().to_vec(),
-            after: Vec::new(),
+            bytes: declaration.as_bytes().to_vec(),
+            at: declaration.len(),
             encoding: Encoding::Utf8,
+            open: String::new(),
+            close: String::new(),
+            scope: BTreeMap::new(),
         }
+    }
+
+    /// The same place, where every fragment goes between `open` and `close`, which bind
+    /// `prefix` to `namespace` if given.
+    pub(crate) fn wrapped(
+        mut self,
+        open: String,
+        close: String,
+        binding: Option<(&str, &str)>,
+    ) -> Self {
+        self.open = open;
+        self.close = close;
+        if let Some((prefix, namespace)) = binding {
+            self.scope.insert(prefix.to_owned(), namespace.to_owned());
+        }
+        self
+    }
+
+    /// Whether `prefix` is bound to `namespace` where fragments go.
+    pub(crate) fn binds(&self, prefix: &str, namespace: &str) -> bool {
+        self.scope
+            .get(prefix)
+            .is_some_and(|bound| bound == namespace)
+    }
+
+    fn encoded(&self, fragment: &str) -> Vec<u8> {
+        self.encoding
+            .encode(&format!("{}{fragment}{}", self.open, self.close))
     }
 
     /// The document with `fragment` in its place.
     pub(crate) fn with(&self, fragment: &str) -> Vec<u8> {
-        let mut out = self.before.clone();
-        out.extend(self.encoding.encode(fragment));
-        out.extend(&self.after);
+        Self::with_all(&[(self, fragment)])
+    }
+
+    /// The document with each fragment in the place of its splice, all made from the same bytes;
+    /// fragments at the same place keep their order.
+    pub(crate) fn with_all(parts: &[(&Self, &str)]) -> Vec<u8> {
+        let mut order: Vec<&(&Self, &str)> = parts.iter().collect();
+        order.sort_by_key(|(splice, _)| splice.at);
+        let bytes = &order.first().expect("at least one fragment").0.bytes;
+        let mut out = Vec::new();
+        let mut from = 0;
+        for (splice, fragment) in order {
+            assert_eq!(&splice.bytes, bytes, "splices of one document");
+            out.extend(&bytes[from..splice.at]);
+            out.extend(splice.encoded(fragment));
+            from = splice.at;
+        }
+        out.extend(&bytes[from..]);
         out
     }
 }
 
 impl Document {
+    /// A place in `bytes` inside `parent`.
+    fn splice_at(&self, parent: NodeId, bytes: Vec<u8>, at: usize) -> Splice {
+        Splice {
+            bytes,
+            at,
+            encoding: self.encoding,
+            open: String::new(),
+            close: String::new(),
+            scope: self.namespaces(parent),
+        }
+    }
+
+    fn byte(&self, at: usize) -> usize {
+        self.encoding.offset(&self.text[..at], self.mark)
+    }
+
     /// After the last child of the root; an empty-element root gets an end tag.
     pub(crate) fn last_child_of_root(&self) -> Splice {
         let root = self.root();
-        let element = self.element(root).expect("the root is an element");
-        let byte = |at: usize| self.encoding.offset(&self.text[..at], self.mark);
-        let (before, after) = if let Some(end) = &element.end_tag {
-            let at = byte(end.start);
-            (self.bytes[..at].to_vec(), self.bytes[at..].to_vec())
-        } else {
-            let tag = &element.start_tag;
-            let mut before = self.bytes[..byte(tag.end - 2)].to_vec();
-            before.extend(self.encoding.encode(">"));
-            let mut after = self.encoding.encode(&format!("</{}>", element.qname()));
-            after.extend(&self.bytes[byte(tag.end)..]);
-            (before, after)
-        };
-        Splice {
-            before,
-            after,
-            encoding: self.encoding,
+        if let Some(splice) = self.before_end_tag(root) {
+            return splice;
         }
+        let element = self.element(root).expect("the root is an element");
+        let tag = &element.start_tag;
+        let mut bytes = self.bytes[..self.byte(tag.end - 2)].to_vec();
+        bytes.extend(self.encoding.encode(">"));
+        let at = bytes.len();
+        bytes.extend(self.encoding.encode(&format!("</{}>", element.qname())));
+        bytes.extend(&self.bytes[self.byte(tag.end)..]);
+        self.splice_at(root, bytes, at)
+    }
+
+    /// After the last child of `element`; `None` for an empty-element tag.
+    pub(crate) fn before_end_tag(&self, element: NodeId) -> Option<Splice> {
+        let end = self.element(element)?.end_tag.as_ref()?;
+        Some(self.splice_at(element, self.bytes.clone(), self.byte(end.start)))
+    }
+
+    /// Before the first child of `element`; `None` for an empty-element tag.
+    pub(crate) fn after_start_tag(&self, element: NodeId) -> Option<Splice> {
+        let at = self.element(element)?;
+        at.end_tag.as_ref()?;
+        Some(self.splice_at(element, self.bytes.clone(), self.byte(at.start_tag.end)))
     }
 
     /// The first `xml:base`, `xml:lang` or `xml:space` on `id` or an ancestor that an inclusive
