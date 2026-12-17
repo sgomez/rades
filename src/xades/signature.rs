@@ -17,38 +17,47 @@ use crate::{
 const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 
 /// What the signer brings to every signature.
-pub(super) struct Signer<'a> {
-    pub(super) certificate: &'a Certificate,
+#[derive(Debug, Clone)]
+pub(super) struct Signer {
+    pub(super) certificate: Certificate,
     pub(super) algorithm: SignatureAlgorithm,
     pub(super) time: SigningTime,
-    pub(super) options: &'a Options,
+    pub(super) options: Options,
 }
 
+#[derive(Debug, Clone)]
 pub(super) enum Transform {
     Base64,
 }
 
 /// A `ds:Reference` to a signed data object, with its digest already computed.
+#[derive(Debug, Clone)]
 pub(super) struct Reference {
     pub(super) uri: String,
     pub(super) kind: Option<&'static str>,
     pub(super) transforms: Vec<Transform>,
     pub(super) digest: Vec<u8>,
     pub(super) mime_type: String,
+    /// What the transforms yield; none for an object known by its digest alone.
+    pub(super) output: Option<Vec<u8>>,
 }
 
 /// A signature without its value, as the root of a new document.
-pub(super) struct Draft<'a> {
+#[derive(Debug, Clone)]
+pub(super) struct Draft {
     pub(super) id: String,
-    pub(super) signer: Signer<'a>,
+    pub(super) signer: Signer,
     pub(super) references: Vec<Reference>,
     /// `ds:Object` elements after the qualifying properties.
     pub(super) objects: String,
+    /// The DER of the `AllDataObjectsTimeStamp` token.
+    pub(super) content_time_stamp: Option<Vec<u8>>,
 }
 
 /// Phase 1 done: the data to sign, waiting for its signature value.
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
+    pub(super) draft: Draft,
     data_to_sign: Vec<DataToSign>,
     shape: ValueShape,
     /// The document up to the signature value, and from it on.
@@ -104,7 +113,7 @@ fn transform(algorithm: &str) -> String {
     format!("<ds:Transform Algorithm=\"{algorithm}\"></ds:Transform>")
 }
 
-impl Draft<'_> {
+impl Draft {
     fn digest(&self) -> DigestAlgorithm {
         self.signer.algorithm.digest_algorithm()
     }
@@ -128,6 +137,19 @@ impl Draft<'_> {
                 escape(uri, false)
             );
         }
+        let mut stamp = String::new();
+        if let Some(token) = &self.content_time_stamp {
+            let _ = write!(
+                stamp,
+                "<xades:AllDataObjectsTimeStamp Id=\"time-stamp-{id}\"><ds:CanonicalizationMethod \
+                 Algorithm=\"{}\"></ds:CanonicalizationMethod><xades:EncapsulatedTimeStamp \
+                 Id=\"time-stamp-token-{id}\">{}</xades:EncapsulatedTimeStamp>\
+                 </xades:AllDataObjectsTimeStamp>",
+                self.c14n()?.uri(),
+                Base64::encode_string(token),
+                id = self.id
+            );
+        }
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {
@@ -144,7 +166,8 @@ impl Draft<'_> {
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
              <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
              </xades:SigningCertificateV2></xades:SignedSignatureProperties>\
-             <xades:SignedDataObjectProperties>{formats}{commitments}</xades:SignedDataObjectProperties>\
+             <xades:SignedDataObjectProperties>{formats}{commitments}{stamp}\
+             </xades:SignedDataObjectProperties>\
              </xades:SignedProperties>",
             id = self.id,
             time = self.signer.time.to_xml(),
@@ -211,7 +234,7 @@ impl Draft<'_> {
 
     /// Canonicalizes the signed properties and then `ds:SignedInfo` where they stand.
     pub(super) fn pending(self) -> Result<PendingSignature, Error> {
-        let shape = value_shape(self.signer.certificate, self.signer.algorithm)?;
+        let shape = value_shape(&self.signer.certificate, self.signer.algorithm)?;
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholder = self.signed_info(&[])?;
@@ -236,8 +259,10 @@ impl Draft<'_> {
             .child(document.root(), DSIG, "SignedInfo")
             .expect("the signed info was just written");
         let bytes = document.canonicalize(&NodeSet::subtree(node), &c14n);
+        let data_to_sign = vec![DataToSign::new(bytes, self.signer.algorithm)];
         Ok(PendingSignature {
-            data_to_sign: vec![DataToSign::new(bytes, self.signer.algorithm)],
+            draft: self,
+            data_to_sign,
             shape,
             head,
             tail,

@@ -150,17 +150,19 @@ pub fn sign_enveloping_all(
             transforms: vec![signature::Transform::Base64],
             digest: algorithm.digest_algorithm().digest(object.content),
             mime_type: object.mime_type.to_owned(),
+            output: Some(object.content.to_vec()),
         });
     }
     Draft {
         objects: markup,
         references,
         signer: Signer {
-            certificate,
+            certificate: certificate.clone(),
             algorithm,
             time: signing_time,
-            options,
+            options: options.clone(),
         },
+        content_time_stamp: None,
         id,
     }
     .pending()
@@ -208,6 +210,10 @@ pub fn sign_detached(
             transforms: Vec::new(),
             digest,
             mime_type: reference.mime_type.to_owned(),
+            output: match reference.source {
+                Source::Bytes(content) => Some(content.to_vec()),
+                Source::Digest(_) => None,
+            },
         });
     }
     let der = certificate.inner().to_der()?;
@@ -233,11 +239,12 @@ pub fn sign_detached(
         objects: String::new(),
         references: signed,
         signer: Signer {
-            certificate,
+            certificate: certificate.clone(),
             algorithm,
             time: signing_time,
-            options,
+            options: options.clone(),
         },
+        content_time_stamp: None,
         id,
     }
     .pending()

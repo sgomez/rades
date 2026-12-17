@@ -29,3 +29,9 @@ detached-bytes.xml	TOTAL_FAILED	XAdES-BASELINE-B	data.bin
 enveloping-commitments.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitment-other.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitments-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-two-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-content-time-stamp enveloping-content-time-stamp.xml intact
+#dss-content-time-stamp enveloping-two-content-time-stamp.xml intact
+#dss-content-time-stamp enveloping-content-time-stamp-tampered.xml broken

@@ -1,5 +1,6 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod content_time_stamp;
 mod objects;
 mod options;
 mod read;

@@ -15,12 +15,15 @@ import eu.europa.esig.dss.enumerations.MimeType;
 import eu.europa.esig.dss.enumerations.MimeTypeEnum;
 import eu.europa.esig.dss.enumerations.SignatureAlgorithm;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
+import eu.europa.esig.dss.spi.x509.tsp.TimestampToken;
+import org.bouncycastle.tsp.TimeStampResponse;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
 import eu.europa.esig.dss.token.DSSPrivateKeyEntry;
 import eu.europa.esig.dss.token.Pkcs12SignatureToken;
@@ -56,15 +59,22 @@ public class CompareXades {
     private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
 
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments) {
+            String c14n, List<CommitmentType> commitments, String contentTimeStamp) {
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of());
+            this(name, packaging, documents, algorithm, c14n, List.of(), null);
+        }
+
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n,
+                List<CommitmentType> commitments) {
+            this(name, packaging, documents, algorithm, c14n, commitments, null);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
     }
+
+    private static Path tsa;
 
     public static void main(String[] args) throws Exception {
         if (args.length != 2 && args.length != 3) {
@@ -75,6 +85,7 @@ public class CompareXades {
         Path rades = Path.of(args[1]);
         int unexpected = 0;
         List<Case> cases = cases(rades);
+        tsa = rades.resolveSibling("tsa");
         for (Case c : cases) {
             byte[] theirs = sign(pki, c);
             if (args.length == 3) {
@@ -134,7 +145,12 @@ public class CompareXades {
                         List.of(new Doc("enveloping-commitments", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE,
                         List.of(CommitmentTypeEnum.ProofOfOrigin, CommitmentTypeEnum.ProofOfReceipt,
                                 CommitmentTypeEnum.ProofOfDelivery, CommitmentTypeEnum.ProofOfSender,
-                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation))));
+                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation)),
+                new Case("enveloping-content-time-stamp", SignaturePackaging.ENVELOPING,
+                        List.of(new Doc("enveloping-content-time-stamp", hello, MimeTypeEnum.TEXT, false)), rsa,
+                        EXCLUSIVE, List.of(), "bt-xades-ct-content"),
+                new Case("enveloping-two-content-time-stamp", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa,
+                        EXCLUSIVE, List.of(), "bt-xades-ct-two")));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -168,6 +184,14 @@ public class CompareXades {
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.contentTimeStamp() != null) {
+                byte[] response = Files.readAllBytes(tsa.resolve(c.contentTimeStamp() + ".tsr"));
+                TimestampToken stamp = new TimestampToken(
+                        new TimeStampResponse(response).getTimeStampToken().getEncoded(),
+                        TimestampType.ALL_DATA_OBJECTS_TIMESTAMP);
+                stamp.setCanonicalizationMethod(c.c14n());
+                parameters.setContentTimestamps(List.of(stamp));
             }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
