@@ -122,7 +122,6 @@ impl Document {
             pending.push(
                 Draft {
                     objects: String::new(),
-                    member_formats: Vec::new(),
                     references: vec![signature::Reference {
                         uri: format!("#{value_id}"),
                         kind: Some(uri::COUNTERSIGNED),

@@ -68,8 +68,6 @@ public class CompareXades {
             "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only",
-            "manifest.*: .*/xades:DataObjectFormat\\[[2-9]\\].*",
-            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)",
             "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
             "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
                     + "keeps the input's bytes (ADR-0004)",

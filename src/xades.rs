@@ -190,7 +190,6 @@ impl Document {
         ]);
         Draft {
             objects: String::new(),
-            member_formats: Vec::new(),
             references: vec![signature::Reference {
                 uri: String::new(),
                 kind: None,

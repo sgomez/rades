@@ -92,31 +92,20 @@ fn the_manifest_reference_digests_the_canonical_manifest() {
 }
 
 #[test]
-fn the_manifest_and_each_reference_inside_have_a_data_object_format() {
+fn only_the_manifest_reference_has_a_data_object_format() {
     let xml = complete(two());
-    let id = between(&xml, "<ds:Manifest Id=\"m-", "\"");
     let properties = between(
         &xml,
         "<xades:SignedDataObjectProperties>",
         "</xades:SignedDataObjectProperties>",
     );
-    let format = |reference: String, mime: &str| {
-        format!(
-            "<xades:DataObjectFormat ObjectReference=\"#{reference}\"><xades:MimeType>{mime}\
-             </xades:MimeType></xades:DataObjectFormat>"
-        )
-    };
+    let reference = between(&xml, "<ds:Reference Id=\"", "\"");
     assert_eq!(
         properties,
-        [
-            format(
-                between(&xml, "<ds:Reference Id=\"", "\"").to_owned(),
-                "text/xml"
-            ),
-            format(format!("m-{id}-1"), "text/plain"),
-            format(format!("m-{id}-2"), "application/pdf"),
-        ]
-        .concat()
+        format!(
+            "<xades:DataObjectFormat ObjectReference=\"#{reference}\"><xades:MimeType>text/xml\
+             </xades:MimeType></xades:DataObjectFormat>"
+        )
     );
 }
 

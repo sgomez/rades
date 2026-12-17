@@ -56,9 +56,6 @@ pub(super) struct Draft {
     pub(super) references: Vec<Reference>,
     /// `ds:Object` elements after the qualifying properties.
     pub(super) objects: String,
-    /// `DataObjectFormat` of what the references inside a `ds:Manifest` point at: reference `Id`
-    /// and MIME type.
-    pub(super) member_formats: Vec<(String, String)>,
     pub(super) splice: Splice,
     /// The DER of the `AllDataObjectsTimeStamp` token.
     pub(super) content_time_stamp: Option<Vec<u8>>,
@@ -228,14 +225,6 @@ impl Draft {
                     escape(mime_type, false)
                 );
             }
-        }
-        for (id, mime_type) in &self.member_formats {
-            let _ = write!(
-                formats,
-                "<xades:DataObjectFormat ObjectReference=\"#{id}\"><xades:MimeType>{}\
-                 </xades:MimeType></xades:DataObjectFormat>",
-                escape(mime_type, false)
-            );
         }
         if self.signer.options.signs_key_info() {
             let _ = write!(
