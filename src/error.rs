@@ -97,6 +97,20 @@ pub enum Error {
     AlreadySigned,
     /// Co-signing an enveloped signature needs one whose reference covers the whole document.
     NoEnvelopedSignature,
+    /// No element has the identifier named.
+    IdentifierMissing(String),
+    /// More than one element has the identifier named.
+    IdentifierRepeated(String),
+    /// The signature would be inside what it signs.
+    SignatureInsideSigned,
+    /// The insertion point is empty and is not the root.
+    EmptyInsertionPoint(String),
+    /// This packaging has no insertion point.
+    InsertionPointNotSupported,
+    /// No signature references the element to co-sign.
+    NoInternallyDetachedSignature,
+    /// The element to sign or to hold the signature is in a signature.
+    TargetInsideSignature,
     /// An addition would change what a reference of an earlier signature covers.
     EarlierSignatureBroken {
         /// The earlier signature, from 1 in document order.
@@ -303,6 +317,17 @@ impl fmt::Display for Error {
             Self::NoEnvelopedSignature => {
                 f.write_str("the document holds no enveloped signature to co-sign")
             }
+            Self::IdentifierMissing(id) => write!(f, "no element has identifier {id:?}"),
+            Self::IdentifierRepeated(id) => {
+                write!(f, "several elements have identifier {id:?}")
+            }
+            Self::SignatureInsideSigned => f.write_str("the signature would be in what it signs"),
+            Self::EmptyInsertionPoint(id) => write!(f, "{id:?} is empty, not the root"),
+            Self::InsertionPointNotSupported => f.write_str("no insertion point in this packaging"),
+            Self::NoInternallyDetachedSignature => {
+                f.write_str("no signature references that element")
+            }
+            Self::TargetInsideSignature => f.write_str("the element is in a signature"),
             Self::EarlierSignatureBroken {
                 signature,
                 reference,

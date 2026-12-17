@@ -116,6 +116,7 @@ pub fn sign_enveloping_all(
     objects
         .iter()
         .try_for_each(|o| check_mime_type(o.mime_type))?;
+    options.no_insertion_point()?;
     let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();
@@ -234,6 +235,7 @@ pub fn sign_detached(
     options: &Options,
 ) -> Result<PendingSignature, Error> {
     let signed = external_references(references, algorithm)?;
+    options.no_insertion_point()?;
     let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();
@@ -290,6 +292,7 @@ pub fn sign_manifest(
     options: &Options,
 ) -> Result<PendingSignature, Error> {
     let listed = external_references(members, algorithm)?;
+    options.no_insertion_point()?;
     let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();

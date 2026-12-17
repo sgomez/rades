@@ -34,8 +34,17 @@ impl Splice {
 impl Document {
     /// After the last child of the root; an empty-element root gets an end tag.
     pub(crate) fn last_child_of_root(&self) -> Splice {
-        let root = self.root();
-        let element = self.element(root).expect("the root is an element");
+        self.last_child_of(self.root())
+            .expect("the root can always receive a child")
+    }
+
+    /// After the last child of `id`; an empty-element root gets an end tag, and any other
+    /// empty element has no place to receive one without changing bytes that are not ours.
+    pub(crate) fn last_child_of(&self, id: NodeId) -> Option<Splice> {
+        let element = self.element(id)?;
+        if element.end_tag.is_none() && id != self.root() {
+            return None;
+        }
         let byte = |at: usize| self.encoding.offset(&self.text[..at], self.mark);
         let (before, after) = if let Some(end) = &element.end_tag {
             let at = byte(end.start);
@@ -48,11 +57,11 @@ impl Document {
             after.extend(&self.bytes[byte(tag.end)..]);
             (before, after)
         };
-        Splice {
+        Some(Splice {
             before,
             after,
             encoding: self.encoding,
-        }
+        })
     }
 
     /// The document's bytes with its root between `start_tag` and `end_tag`.
@@ -71,8 +80,16 @@ impl Document {
     /// The first `xml:base`, `xml:lang` or `xml:space` on `id` or an ancestor that an inclusive
     /// canonicalization of a subtree below `id` would carry over, as `xml:lang`.
     pub(crate) fn inheritable_attribute(&self, id: NodeId) -> Option<String> {
-        std::iter::once(id)
-            .chain(self.ancestors(id))
+        self.inherited_from(std::iter::once(id).chain(self.ancestors(id)))
+    }
+
+    /// The same, for what an inclusive canonicalization of the subtree `id` itself inherits.
+    pub(crate) fn inherited_attribute(&self, id: NodeId) -> Option<String> {
+        self.inherited_from(self.ancestors(id))
+    }
+
+    fn inherited_from(&self, nodes: impl Iterator<Item = NodeId>) -> Option<String> {
+        nodes
             .filter_map(|n| self.element(n))
             .flat_map(|e| &e.attributes)
             .find(|a| {
