@@ -1,7 +1,9 @@
 //! Tests of the XML engine.
 
 mod c14n;
+mod corpus;
 mod spec;
+mod transform;
 mod vectors;
 
 use super::Document;
