@@ -12,6 +12,11 @@ impl NodeId {
 }
 
 impl Document {
+    /// The file as read.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub(crate) fn node_count(&self) -> usize {
         self.nodes.len()
     }

@@ -2,7 +2,7 @@
 
 mod common;
 
-use rades::xades::{self, Canonicalization, Options};
+use rades::xades::{self, Canonicalization, Document, EnvelopedForm, Options};
 use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -124,4 +124,116 @@ fn tampered_copies_match_their_golden_vectors() {
     common::assert_golden("xades/enveloping-tampered-content.xml", &content);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/enveloping-tampered-properties.xml", &properties);
+}
+
+fn enveloped(name: &str, input: &str, form: EnvelopedForm, options: &Options) -> Vec<u8> {
+    let pending = Document::open(&common::read(&format!("xades/{input}")))
+        .unwrap()
+        .sign_enveloped(
+            form,
+            "text/xml",
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            options,
+        )
+        .unwrap();
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden(&format!("xades/{name}.xml"), &signature);
+    signature
+}
+
+fn utf16le(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// An enveloped vector, its input, and a change to its content that a verifier must catch.
+type EnvelopedCase = (&'static str, &'static str, EnvelopedForm, Options, Tamper);
+type Tamper = (Vec<u8>, Vec<u8>);
+
+fn enveloped_cases() -> Vec<EnvelopedCase> {
+    let content = |c14n| Options::default().content_canonicalization(c14n);
+    let hello = || (b"Hello".to_vec(), b"Jello".to_vec());
+    let alone = EnvelopedForm::Alone;
+    let open = EnvelopedForm::Open;
+    vec![
+        (
+            "enveloped-alone",
+            "document.xml",
+            alone,
+            Options::default(),
+            hello(),
+        ),
+        (
+            "enveloped-open",
+            "document.xml",
+            open,
+            Options::default(),
+            hello(),
+        ),
+        (
+            "enveloped-content-c14n10",
+            "document.xml",
+            open,
+            content(Canonicalization::Inclusive10),
+            hello(),
+        ),
+        (
+            "enveloped-content-exclusive",
+            "document.xml",
+            open,
+            content(Canonicalization::Exclusive),
+            hello(),
+        ),
+        (
+            "enveloped-utf16",
+            "document-utf16.xml",
+            open,
+            Options::default(),
+            (utf16le("Hola"), utf16le("Bola")),
+        ),
+        (
+            "enveloped-latin1",
+            "document-latin1.xml",
+            alone,
+            Options::default(),
+            (b"Hola".to_vec(), b"Bola".to_vec()),
+        ),
+        (
+            "enveloped-empty-root",
+            "empty-root.xml",
+            alone,
+            Options::default(),
+            (b"\"><ds:Signature".to_vec(), b"\">x<ds:Signature".to_vec()),
+        ),
+        (
+            "enveloped-xml-lang",
+            "xml-lang.xml",
+            open,
+            Options::default(),
+            (b"\"es\"".to_vec(), b"\"en\"".to_vec()),
+        ),
+    ]
+}
+
+#[test]
+fn each_enveloped_case_and_its_tampered_copy_match_their_golden_vectors() {
+    for (name, input, form, options, (from, to)) in enveloped_cases() {
+        let signature = enveloped(name, input, form, &options);
+        let tampered = common::replace(&signature, &from, &to);
+        common::assert_golden(&format!("xades/{name}-tampered.xml"), &tampered);
+    }
+}
+
+#[test]
+fn an_enveloped_copy_with_tampered_properties_matches_its_golden_vector() {
+    let signature = enveloped(
+        "enveloped-alone",
+        "document.xml",
+        EnvelopedForm::Alone,
+        &Options::default(),
+    );
+    let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
+    common::assert_golden("xades/enveloped-tampered-properties.xml", &properties);
 }

@@ -87,6 +87,14 @@ pub enum Error {
     },
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
+    /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization
+    /// inherits, which Santuario-based verifiers canonicalize differently.
+    InheritedXmlAttribute {
+        /// Its name, such as `xml:lang`.
+        attribute: String,
+    },
+    /// The document already holds a signature, which signing it again could break.
+    AlreadySigned,
     /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
     CommitmentTypeWithoutOid,
     /// A `signer-location` has no country, locality or postal address.
@@ -223,6 +231,11 @@ impl fmt::Display for Error {
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }
+            Self::InheritedXmlAttribute { attribute } => write!(
+                f,
+                "an ancestor of what is signed carries {attribute}, which the canonicalization inherits"
+            ),
+            Self::AlreadySigned => f.write_str("the document already holds a signature"),
             Self::CommitmentTypeWithoutOid => {
                 f.write_str("commitment type has no object identifier, which a cms signature needs")
             }
