@@ -12,14 +12,23 @@ mod encoding;
 mod error;
 mod navigate;
 mod reader;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "protecting earlier signatures evaluates their references"
+    )
+)]
+mod transform;
 mod tree;
 
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use tree::{Document, NodeId};
 
-/// The namespace of XML Signature.
+/// The namespace of XMLDSig.
 pub(crate) const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
+
 /// The namespace bound to the `xml` prefix.
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 /// The namespace of namespace declarations.
