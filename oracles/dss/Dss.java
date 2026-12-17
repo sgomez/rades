@@ -26,6 +26,7 @@ import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
 import eu.europa.esig.dss.validation.reports.Reports;
+import eu.europa.esig.dss.xades.validation.XMLDocumentValidator;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -184,7 +185,10 @@ public class Dss {
 
     private static Verdict verdict(File signature, String password, List<DSSDocument> content, File policy,
             CommonCertificateVerifier verifier) {
-        SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(signature));
+        FileDocument document = new FileDocument(signature);
+        // DSS recognizes XML by its first bytes, which in UTF-16 it does not.
+        SignedDocumentValidator validator = signature.getName().endsWith(".xml")
+                ? new XMLDocumentValidator(document) : SignedDocumentValidator.fromDocument(document);
         validator.setCertificateVerifier(verifier);
         if (password != null) {
             ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());

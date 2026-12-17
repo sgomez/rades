@@ -12,23 +12,25 @@ Obligation is that of a generator at the level of the row.
 | `ds:SignedInfo/ds:CanonicalizationMethod`, (d) and (e): "with comments" should not be used | shall | `xades_enveloping::the_data_to_sign_is_the_canonical_signed_info_in_each_canonicalization`, `dss_xades_bb::each_signature_canonicalization_matches_its_golden_vector`; the three with comments are refused (`xades_enveloping::a_canonicalization_with_comments_is_refused_before_any_data_to_sign`) |
 | `ds:Reference`, at least two, the `SignedProperties` one with its `Type` | shall | `xades_enveloping::the_signed_properties_reference_names_its_type_and_its_canonicalization_last`, `xades_enveloping::the_signed_properties_reference_digests_their_exclusive_canonical_form` |
 | `ds:Transforms`, (g): base64 | may | `xades_enveloping::the_content_is_enveloped_in_base64_and_its_reference_digests_it`, `xades_enveloping::any_bytes_are_enveloped` |
-| `ds:Transforms`, (g): `enveloped-signature` and the fixed XPath Filter 2.0 filter | may | #262 |
+| `ds:Transforms`, (g): `enveloped-signature` and the fixed XPath Filter 2.0 filter | may | `xades_enveloped::the_alone_form_goes_last_in_the_root_and_digests_the_document_without_it`, `xades_enveloped::the_open_form_leaves_out_every_signature_with_the_fixed_filter`, `dss_xades_bb::each_enveloped_case_and_its_tampered_copy_match_their_golden_vectors` |
 | `ds:Transforms`, (g): general XPath and general XPath Filter 2.0 | should be supported | Excluded until M13: no XPath engine and no caller-supplied XPath (#255). What rades creates still conforms: (g) is a *should* on a signature's content |
 | `ds:Transforms`, (g): XSLT | should be supported | Excluded for good: rades never runs a style sheet (#255) |
 | `ds:Transforms`, (g): OOXML relationship transform | should be supported | Excluded until rades handles OOXML (#255) |
-| Every reference that ends in a node-set names its canonicalization last | (spec #255) | `xades_enveloping::the_signed_properties_reference_names_its_type_and_its_canonicalization_last` |
+| Every reference that ends in a node-set names its canonicalization last | (spec #255) | `xades_enveloping::the_signed_properties_reference_names_its_type_and_its_canonicalization_last`, `xades_enveloped::the_content_canonicalization_is_one_of_the_three_without_comments` |
+| `ds:KeyInfo` signed, with its own `DataObjectFormat`, `SignedProperties` last | may | `xades_key_info::the_key_info_is_not_signed_by_default`, `xades_key_info::a_signed_key_info_has_an_id_its_own_reference_and_its_own_data_object_format`, `xades_key_info::the_signed_properties_reference_stays_last`, `xades_key_info::the_key_info_reference_digests_its_canonical_form_in_the_chosen_canonicalization`, `dss_xades_bb::a_signed_key_info_matches_its_golden_vectors`, `dss_xades_bb::a_tampered_key_info_matches_its_golden_vector`; DSS puts the `KeyInfo` reference last, an accepted difference (#239) |
 | `SigningTime` in UTC, (h) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type` |
 | `SigningCertificateV2`, without `URI` (i) or `IssuerSerialV2` (j) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`; DSS writes `IssuerSerialV2`, an accepted difference of the comparison |
 | `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` v1 | shall not | No option writes them; only the AGE 1.9 recipe will, outside baseline (#276) |
 | `DataObjectFormat` with `MimeType` for every signed data object, (k) | conditional | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`, `xades_enveloping::an_empty_mime_type_is_refused`, `xades_enveloping::the_mime_type_is_escaped` |
-| `SignerRoleV2`, `SignatureProductionPlaceV2` | may | #267 |
+| `SignerRoleV2`, `SignatureProductionPlaceV2` | may | `xades_place_roles::the_production_place_is_written_in_v2_form_before_the_roles`, `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
+| `SignerRoleV2` with certified roles or signed assertions | may | Excluded: attribute certificates and signed assertions cannot be expressed, only read raw; `xades_place_roles::certified_attributes_and_signed_assertions_cannot_be_expressed` (#255) |
 | `CommitmentTypeIndication`, the URI only | may | `xades_commitment::each_named_type_is_written_by_its_uri_alone_after_the_data_object_formats`, `xades_commitment::another_type_by_uri_is_written_and_escaped`, `dss_xades_bb::commitment_types_match_their_golden_vectors`, `dss_xades_bb::a_tampered_commitment_matches_its_golden_vector`; `Description` is an accepted difference of the DSS comparison |
 | `CommitmentTypeIndication` with an OID alone or with qualifiers | may | Excluded: XAdES names a commitment type by URI, and its qualifiers are free XML that no consumer uses (#243); refused before any data to sign (`xades_commitment::a_type_with_an_oid_alone_is_refused_before_any_data_to_sign`, `xades_commitment::a_qualifier_is_refused_before_any_data_to_sign`) |
 | `CounterSignature` and detached countersignatures | may | #273 |
 | `AllDataObjectsTimeStamp` | may | `xades_content_time_stamp::the_pending_signature_exposes_the_output_of_each_reference_concatenated`, `xades_content_time_stamp::the_token_is_written_with_its_canonicalization_after_the_data_object_formats`, `xades_content_time_stamp::the_data_to_sign_changes_once_the_time_stamp_is_added`, `xades_content_time_stamp::a_token_over_other_data_is_refused`, `dss_xades_bb::content_time_stamps_match_their_golden_vectors`, `dss_xades_bb::a_tampered_content_time_stamp_matches_its_golden_vector`; a signature over a digest alone has nothing to stamp (`xades_content_time_stamp::a_detached_digest_alone_has_nothing_to_stamp`) |
-| `SignaturePolicyIdentifier`, explicit | may | #266 |
+| `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
 | `SignaturePolicyIdentifier`, implied | may | Excluded: read, never created (#255) |
-| `SignaturePolicyStore`, (m) | conditional | #266 |
+| `SignaturePolicyStore`, (m) | conditional | Excluded: the options name a policy by identifier, hash and qualifiers; embedding its document is not in spec #255 |
 | `SignatureTimeStamp`, one token each, (n) | shall at B-T | #274 |
 
 ## Algorithms
@@ -47,8 +49,13 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | Enveloping any bytes | `xades_enveloping::any_bytes_are_enveloped`, `dss_xades_bb::binary_content_matches_its_golden_vector` |
 | The same inputs give the same bytes | `xades_enveloping::the_same_inputs_give_the_same_bytes_and_other_content_other_ids` |
-| A tampered copy fails | `dss_xades_bb::tampered_copies_match_their_golden_vectors`: DSS fails a copy with the content changed and one with `SigningTime` changed; for a detached signature, one with a reference digest changed, one with `SigningTime` changed and the signature given the wrong content (`dss_xades_bb::tampered_detached_copies_match_their_golden_vectors`) |
-| Enveloped | #262 |
+| A tampered copy fails | `dss_xades_bb::tampered_copies_match_their_golden_vectors`: DSS fails a copy with the content changed and one with `SigningTime` changed; for a detached signature, one with a reference digest changed, one with `SigningTime` changed and the signature given the wrong content (`dss_xades_bb::tampered_detached_copies_match_their_golden_vectors`); for enveloped, `dss_xades_bb::each_enveloped_case_and_its_tampered_copy_match_their_golden_vectors` and `dss_xades_bb::an_enveloped_copy_with_tampered_properties_matches_its_golden_vector` |
+| Enveloped, alone or open, with no default for either | `xades_enveloped::the_alone_form_goes_last_in_the_root_and_digests_the_document_without_it`, `xades_enveloped::the_open_form_leaves_out_every_signature_with_the_fixed_filter`, `dss_xades_bb::each_enveloped_case_and_its_tampered_copy_match_their_golden_vectors` |
+| Content canonicalization, one of the three without comments, C14N 1.1 by default | `xades_enveloped::the_content_canonicalization_is_one_of_the_three_without_comments`, `xades_enveloped::the_content_is_canonicalized_after_leaving_the_signature_out` |
+| An ancestor of what is signed with `xml:base`, `xml:lang` or `xml:space`, which an inclusive canonicalization inherits | Refused by name (`xades_enveloped::an_inherited_xml_attribute_is_refused_by_name_unless_the_canonicalization_is_exclusive`); exclusive still signs it (`dss_xades_bb`, `enveloped-xml-lang`) |
+| Insert only: the rest of the bytes kept, an empty root `<r/>` becomes `<r></r>` | `xades_enveloped::the_alone_form_goes_last_in_the_root_and_digests_the_document_without_it`, `xades_enveloped::an_empty_root_gets_a_start_and_an_end_tag` |
+| What rades inserts in the document's encoding, character references where it cannot hold a character | `xades_enveloped::what_rades_inserts_is_in_the_documents_encoding` (UTF-16), `xades_enveloped::what_an_eight_bit_encoding_cannot_hold_is_written_as_a_character_reference` (ISO-8859-1, US-ASCII) |
+| Signature wrapping: a document that already holds a `ds:Signature` | Refused until co-signing protects earlier signatures (`xades_enveloped::a_document_that_already_holds_a_signature_is_refused`, #271) |
 | Detached over bytes | `xades_detached::a_detached_reference_names_its_uri_and_digests_the_bytes_as_they_are`, `dss_xades_bb::detached_over_bytes_matches_its_golden_vector` |
 | Detached over a digest alone | `xades_detached::a_digest_alone_stands_for_the_content`, `xades_detached::a_digest_of_the_wrong_length_is_refused_before_any_data_to_sign`, `dss_xades_bb::detached_over_a_digest_matches_its_golden_vector` |
 | Several references, detached and enveloping, each with its `DataObjectFormat` | `xades_detached::several_detached_references_each_have_their_data_object_format`, `xades_detached::several_objects_are_enveloped_each_with_its_reference_and_format`, `dss_xades_bb::several_detached_references_match_their_golden_vector`, `dss_xades_bb::several_enveloped_objects_match_their_golden_vector` |
@@ -56,7 +63,8 @@ Obligation is that of a generator at the level of the row.
 | A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
 | Internally detached and the insertion point | #279 |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
-| `ds:Manifest` one level deep | #275; deeper excluded (#255) |
+| `ds:Manifest` one level deep, with a `DataObjectFormat` for it and one for each reference inside | `xades_manifest::the_manifest_lists_each_reference_inside_an_object`, `xades_manifest::the_signature_references_the_manifest_and_canonicalizes_it`, `xades_manifest::the_manifest_reference_digests_the_canonical_manifest`, `xades_manifest::the_manifest_and_each_reference_inside_have_a_data_object_format`, `dss_xades_bb::a_manifest_matches_its_golden_vector`, `dss_xades_bb::tampered_manifest_copies_match_their_golden_vectors`; DSS writes no `DataObjectFormat` for the references inside, an accepted difference of the comparison |
+| A `ds:Manifest` deeper than one level | Excluded: a manifest lists `Detached` references only, so no type holds a second one (`xades::sign_manifest`) |
 | Fetching external URIs or style sheets | Excluded for good (#255) |
 | DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII and ISO-8859-1 | Excluded: refused on opening (#255) |
 | XAdES 1.1.1 and 1.2.2, plain XMLDSig | Excluded: read, never created (#255) |
@@ -65,7 +73,7 @@ Obligation is that of a generator at the level of the row.
 
 | Cases | Covered by |
 | --- | --- |
-| `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land |
+| `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land; `/13` with a claimed role: `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `XAdES/BB/6`, `/8`, `/9` | Excluded: attribute certificates and signed assertions, read raw (#255) |
 | `XAdES/BT/1..4` | #274 |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |

@@ -3,12 +3,15 @@
 mod content_time_stamp;
 mod objects;
 mod options;
+mod policy;
 mod read;
 mod signature;
 mod uri;
 
 pub use crate::xml::XmlError;
-pub use objects::{Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all};
+pub use objects::{
+    Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
+};
 pub use options::Options;
 pub use read::{
     Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
@@ -16,7 +19,22 @@ pub use read::{
 };
 pub use signature::PendingSignature;
 
-use crate::{Error, xml};
+use der::Encode;
+
+use self::objects::check_mime_type;
+use self::signature::{Draft, Signer, derive_id};
+use crate::xml::DSIG;
+use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, xml};
+
+/// What an enveloped signature leaves out of the document it signs; there is no default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EnvelopedForm {
+    /// `enveloped-signature`: only this signature, so it also protects every signature already in
+    /// the content, and a later co-signature would break it.
+    Alone,
+    /// An XPath Filter 2.0 that leaves out every `ds:Signature`, open to later co-signatures.
+    Open,
+}
 
 /// An XML document, read once.
 #[derive(Debug, Clone)]
@@ -42,6 +60,77 @@ impl Document {
             uncovered: read::uncovered(&xml),
             xml,
         })
+    }
+
+    /// Phase 1 of a B-B signature of the whole document, inserted as the last child of its root.
+    ///
+    /// `mime_type` becomes the `DataObjectFormat` of the document. Nothing else in the document
+    /// changes, except that an empty-element root gets an end tag; what rades inserts is in the
+    /// document's encoding, with characters it cannot hold as character references.
+    ///
+    /// # Errors
+    /// - [`Error::AlreadySigned`] if the document holds a `ds:Signature`.
+    /// - [`Error::InheritedXmlAttribute`] if the root carries `xml:base`, `xml:lang` or
+    ///   `xml:space` and the options' signature canonicalization is not exclusive.
+    /// - The errors of [`sign_enveloping`].
+    pub fn sign_enveloped(
+        &self,
+        form: EnvelopedForm,
+        mime_type: &str,
+        certificate: &Certificate,
+        algorithm: SignatureAlgorithm,
+        signing_time: SigningTime,
+        options: &Options,
+    ) -> Result<PendingSignature, Error> {
+        check_mime_type(mime_type)?;
+        if self
+            .xml
+            .elements()
+            .any(|e| self.xml.is(e, DSIG, "Signature"))
+        {
+            return Err(Error::AlreadySigned);
+        }
+        let content = options.content_c14n()?;
+        let leave_out = match form {
+            EnvelopedForm::Alone => signature::Transform::Enveloped,
+            EnvelopedForm::Open => signature::Transform::SubtractSignatures,
+        };
+        let id = derive_id(&[
+            b"enveloped",
+            match form {
+                EnvelopedForm::Alone => b"alone",
+                EnvelopedForm::Open => b"open",
+            },
+            self.xml.bytes(),
+            mime_type.as_bytes(),
+            &certificate.inner().to_der()?,
+            algorithm.to_string().as_bytes(),
+            signing_time.to_xml().as_bytes(),
+            options.written_canonicalization()?.uri().as_bytes(),
+            content.uri().as_bytes(),
+        ]);
+        Draft {
+            objects: String::new(),
+            member_formats: Vec::new(),
+            references: vec![signature::Reference {
+                uri: String::new(),
+                kind: None,
+                transforms: vec![leave_out, signature::Transform::Canonicalize(content)],
+                digest: None,
+                mime_type: mime_type.to_owned(),
+                output: None,
+            }],
+            signer: Signer {
+                certificate: certificate.clone(),
+                algorithm,
+                time: signing_time,
+                options: options.clone(),
+            },
+            content_time_stamp: None,
+            id,
+            splice: self.xml.last_child_of_root(),
+        }
+        .pending()
     }
 
     /// The identifier values that more than one element has, in the order they first appear.

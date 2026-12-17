@@ -1,20 +1,37 @@
 //! What the caller chooses beyond the certificate, the algorithm and the signing time.
 
+use std::fmt::Write as _;
+
 use super::Canonicalization;
-use crate::{CommitmentTypeIndication, Error, xml};
+use super::signature::escape;
+use crate::{
+    CommitmentTypeIndication, Error, ExplicitPolicy, SignerAttributesV2, SignerLocation, xml,
+};
+
+const POSTAL_LINES: [&str; 3] = ["StreetAddress", "StateOrProvince", "PostalCode"];
 
 /// `XAdES` options; none of them writes a property EN 319 132-1 forbids at baseline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     signature_canonicalization: Canonicalization,
+    production_place: Option<SignerLocation>,
+    signer_attributes: Option<SignerAttributesV2>,
+    content_canonicalization: Canonicalization,
     commitment_types: Vec<CommitmentTypeIndication>,
+    sign_key_info: bool,
+    signature_policy: Option<ExplicitPolicy>,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             signature_canonicalization: Canonicalization::Exclusive,
+            production_place: None,
+            signer_attributes: None,
+            content_canonicalization: Canonicalization::Inclusive11,
             commitment_types: Vec::new(),
+            sign_key_info: false,
+            signature_policy: None,
         }
     }
 }
@@ -28,6 +45,89 @@ impl Options {
         self
     }
 
+    /// Where the signer signs, written as `SignatureProductionPlaceV2`: the locality as `City`,
+    /// the country as `CountryName` and up to three postal address lines as `StreetAddress`,
+    /// `StateOrProvince` and `PostalCode`, in that order.
+    #[must_use]
+    pub fn production_place(mut self, location: SignerLocation) -> Self {
+        self.production_place = Some(location);
+        self
+    }
+
+    /// The signer's claimed roles, written as `SignerRoleV2`.
+    ///
+    /// Certified attributes and signed assertions cannot be written; signing with them is an
+    /// error.
+    #[must_use]
+    pub fn signer_attributes(mut self, attributes: SignerAttributesV2) -> Self {
+        self.signer_attributes = Some(attributes);
+        self
+    }
+
+    /// The `SignatureProductionPlaceV2` and `SignerRoleV2` elements, as the options ask.
+    pub(super) fn signer_properties(&self) -> Result<String, Error> {
+        let mut out = String::new();
+        if let Some(location) = &self.production_place {
+            // The DER form of the shared type holds the checks every format applies.
+            location.to_der()?;
+            out.push_str("<xades:SignatureProductionPlaceV2>");
+            let lines = location.postal_address_lines().unwrap_or_default();
+            if lines.len() > POSTAL_LINES.len() {
+                return Err(Error::XadesPostalAddressLines {
+                    actual: lines.len(),
+                });
+            }
+            let mut field = |name: &str, text: Option<&str>| {
+                if let Some(text) = text {
+                    let _ = write!(out, "<xades:{name}>{}</xades:{name}>", escape(text, false));
+                }
+            };
+            field("City", location.locality_name());
+            for (name, line) in POSTAL_LINES.iter().zip(lines) {
+                field(name, Some(line));
+            }
+            field("CountryName", location.country_name());
+            out.push_str("</xades:SignatureProductionPlaceV2>");
+        }
+        if let Some(attributes) = &self.signer_attributes {
+            attributes.to_der()?;
+            out.push_str("<xades:SignerRoleV2><xades:ClaimedRoles>");
+            for role in attributes.roles() {
+                let _ = write!(
+                    out,
+                    "<xades:ClaimedRole>{}</xades:ClaimedRole>",
+                    escape(role, false)
+                );
+            }
+            out.push_str("</xades:ClaimedRoles></xades:SignerRoleV2>");
+        }
+        Ok(out)
+    }
+
+    /// Canonicalization of the caller's XML content: one of the three without comments, C14N 1.1
+    /// by default.
+    #[must_use]
+    pub fn content_canonicalization(mut self, canonicalization: Canonicalization) -> Self {
+        self.content_canonicalization = canonicalization;
+        self
+    }
+
+    /// Signs under an explicit signature policy; the implied one cannot be chosen.
+    ///
+    /// SHA-1 is accepted as the hash of the policy document, which only identifies it.
+    #[must_use]
+    pub fn signature_policy(mut self, policy: ExplicitPolicy) -> Self {
+        self.signature_policy = Some(policy);
+        self
+    }
+
+    /// The `SignaturePolicyIdentifier` property, empty without a policy.
+    pub(super) fn policy_property(&self) -> Result<String, Error> {
+        self.signature_policy
+            .as_ref()
+            .map_or_else(|| Ok(String::new()), super::policy::property)
+    }
+
     /// Adds a commitment type, written by its URI alone; may be called more than once.
     ///
     /// A type with no URI and any qualifier are refused when signing.
@@ -35,6 +135,18 @@ impl Options {
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
         self.commitment_types.push(indication);
         self
+    }
+
+    /// Signs the `ds:KeyInfo`: it gets an `Id`, its own reference and its own `DataObjectFormat`,
+    /// and the `SignedProperties` reference stays last. Off by default.
+    #[must_use]
+    pub fn sign_key_info(mut self, sign: bool) -> Self {
+        self.sign_key_info = sign;
+        self
+    }
+
+    pub(super) fn signs_key_info(&self) -> bool {
+        self.sign_key_info
     }
 
     /// The URIs of the commitment types, in the order given.
@@ -53,14 +165,24 @@ impl Options {
             .collect()
     }
 
-    /// The canonicalization of what rades writes; the ones with comments are never created.
+    /// The canonicalization of what rades writes.
     pub(super) fn written_canonicalization(&self) -> Result<xml::Canonicalization, Error> {
-        let method = match self.signature_canonicalization {
-            Canonicalization::Inclusive10 => xml::Method::Inclusive10,
-            Canonicalization::Inclusive11 => xml::Method::Inclusive11,
-            Canonicalization::Exclusive => xml::Method::Exclusive,
-            _ => return Err(Error::CanonicalizationWithComments),
-        };
-        Ok(xml::Canonicalization::new(method, false))
+        created(self.signature_canonicalization)
     }
+
+    /// The canonicalization of the caller's XML content.
+    pub(super) fn content_c14n(&self) -> Result<xml::Canonicalization, Error> {
+        created(self.content_canonicalization)
+    }
+}
+
+/// The ones with comments are never created.
+fn created(canonicalization: Canonicalization) -> Result<xml::Canonicalization, Error> {
+    let method = match canonicalization {
+        Canonicalization::Inclusive10 => xml::Method::Inclusive10,
+        Canonicalization::Inclusive11 => xml::Method::Inclusive11,
+        Canonicalization::Exclusive => xml::Method::Exclusive,
+        _ => return Err(Error::CanonicalizationWithComments),
+    };
+    Ok(xml::Canonicalization::new(method, false))
 }

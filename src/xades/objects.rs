@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 use base64ct::{Base64, Encoding};
 use der::Encode;
 
-use super::signature::{self, Draft, PendingSignature, Signer, derive_id};
+use super::signature::{self, DECLARATION, Draft, PendingSignature, Signer, derive_id};
 use super::{Options, uri};
+use crate::xml::Splice;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
 /// Bytes to envelop in a base64 `ds:Object`, with the MIME type of its `DataObjectFormat`.
@@ -61,7 +62,7 @@ impl<'a> Detached<'a> {
     }
 }
 
-fn check_mime_type(mime_type: &str) -> Result<(), Error> {
+pub(super) fn check_mime_type(mime_type: &str) -> Result<(), Error> {
     if mime_type.trim().is_empty() {
         return Err(Error::EmptyText { field: "mime type" });
     }
@@ -101,6 +102,7 @@ pub fn sign_enveloping(
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
+/// - [`Error::PolicyHashLength`] if the hash of the policy does not fit its algorithm.
 pub fn sign_enveloping_all(
     objects: &[Object],
     certificate: &Certificate,
@@ -114,6 +116,7 @@ pub fn sign_enveloping_all(
     objects
         .iter()
         .try_for_each(|o| check_mime_type(o.mime_type))?;
+    let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();
     let written = options.written_canonicalization()?.uri();
@@ -129,6 +132,9 @@ pub fn sign_enveloping_all(
     ];
     for object in &objects[1..] {
         parts.extend([object.content, object.mime_type.as_bytes()]);
+    }
+    if !policy.is_empty() {
+        parts.push(policy.as_bytes());
     }
     let id = derive_id(&parts);
     let mut markup = String::new();
@@ -148,13 +154,14 @@ pub fn sign_enveloping_all(
             uri: format!("#{name}"),
             kind: Some(uri::OBJECT),
             transforms: vec![signature::Transform::Base64],
-            digest: algorithm.digest_algorithm().digest(object.content),
+            digest: Some(algorithm.digest_algorithm().digest(object.content)),
             mime_type: object.mime_type.to_owned(),
             output: Some(object.content.to_vec()),
         });
     }
     Draft {
         objects: markup,
+        member_formats: Vec::new(),
         references,
         signer: Signer {
             certificate: certificate.clone(),
@@ -164,8 +171,46 @@ pub fn sign_enveloping_all(
         },
         content_time_stamp: None,
         id,
+        splice: Splice::new_document(DECLARATION),
     }
     .pending()
+}
+
+fn external_references(
+    references: &[Detached],
+    algorithm: SignatureAlgorithm,
+) -> Result<Vec<signature::Reference>, Error> {
+    if references.is_empty() {
+        return Err(Error::NoSignedObjects);
+    }
+    let digest_algorithm = algorithm.digest_algorithm();
+    references
+        .iter()
+        .map(|reference| {
+            check_mime_type(reference.mime_type)?;
+            if reference.uri.is_empty() || reference.uri.starts_with('#') {
+                return Err(Error::NotAnExternalUri);
+            }
+            let digest = match reference.source {
+                Source::Bytes(content) => digest_algorithm.digest(content),
+                Source::Digest(digest) => {
+                    digest_algorithm.check_length(digest)?;
+                    digest.to_vec()
+                }
+            };
+            Ok(signature::Reference {
+                uri: reference.uri.to_owned(),
+                kind: None,
+                transforms: Vec::new(),
+                digest: Some(digest),
+                mime_type: reference.mime_type.to_owned(),
+                output: match reference.source {
+                    Source::Bytes(content) => Some(content.to_vec()),
+                    Source::Digest(_) => None,
+                },
+            })
+        })
+        .collect()
 }
 
 /// Phase 1 of a B-B signature over objects that stay outside it, each by its URI.
@@ -180,6 +225,7 @@ pub fn sign_enveloping_all(
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
+/// - [`Error::PolicyHashLength`] if the hash of the policy does not fit its algorithm.
 pub fn sign_detached(
     references: &[Detached],
     certificate: &Certificate,
@@ -187,35 +233,8 @@ pub fn sign_detached(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    if references.is_empty() {
-        return Err(Error::NoSignedObjects);
-    }
-    let digest_algorithm = algorithm.digest_algorithm();
-    let mut signed = Vec::new();
-    for reference in references {
-        check_mime_type(reference.mime_type)?;
-        if reference.uri.is_empty() || reference.uri.starts_with('#') {
-            return Err(Error::NotAnExternalUri);
-        }
-        let digest = match reference.source {
-            Source::Bytes(content) => digest_algorithm.digest(content),
-            Source::Digest(digest) => {
-                digest_algorithm.check_length(digest)?;
-                digest.to_vec()
-            }
-        };
-        signed.push(signature::Reference {
-            uri: reference.uri.to_owned(),
-            kind: None,
-            transforms: Vec::new(),
-            digest,
-            mime_type: reference.mime_type.to_owned(),
-            output: match reference.source {
-                Source::Bytes(content) => Some(content.to_vec()),
-                Source::Digest(_) => None,
-            },
-        });
-    }
+    let signed = external_references(references, algorithm)?;
+    let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();
     let written = options.written_canonicalization()?.uri();
@@ -231,12 +250,16 @@ pub fn sign_detached(
         parts.extend([
             reference.uri.as_bytes(),
             reference.mime_type.as_bytes(),
-            &reference.digest,
+            reference.digest.as_deref().unwrap_or_default(),
         ]);
+    }
+    if !policy.is_empty() {
+        parts.push(policy.as_bytes());
     }
     let id = derive_id(&parts);
     Draft {
         objects: String::new(),
+        member_formats: Vec::new(),
         references: signed,
         signer: Signer {
             certificate: certificate.clone(),
@@ -246,6 +269,86 @@ pub fn sign_detached(
         },
         content_time_stamp: None,
         id,
+        splice: Splice::new_document(DECLARATION),
+    }
+    .pending()
+}
+
+/// Phase 1 of a B-B signature over a `ds:Manifest` that lists `members`, each by its URI.
+///
+/// The signature has one reference, to the manifest, and the manifest one for each member, so a
+/// manifest cannot hold another. Each member has its `DataObjectFormat`, and the manifest one of
+/// its own, `text/xml`.
+///
+/// # Errors
+/// As [`sign_detached`].
+pub fn sign_manifest(
+    members: &[Detached],
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    let listed = external_references(members, algorithm)?;
+    let policy = options.policy_property()?;
+    let der = certificate.inner().to_der()?;
+    let time = signing_time.to_xml();
+    let written = options.written_canonicalization()?;
+    let algorithm_name = algorithm.to_string();
+    let mut parts: Vec<&[u8]> = vec![
+        b"manifest",
+        &der,
+        algorithm_name.as_bytes(),
+        time.as_bytes(),
+        written.uri().as_bytes(),
+    ];
+    for member in &listed {
+        parts.extend([
+            member.uri.as_bytes(),
+            member.mime_type.as_bytes(),
+            member.digest.as_deref().unwrap_or_default(),
+        ]);
+    }
+    if !policy.is_empty() {
+        parts.push(policy.as_bytes());
+    }
+    let id = derive_id(&parts);
+    let mut markup = format!("<ds:Object><ds:Manifest Id=\"m-{id}\">");
+    let mut member_formats = Vec::new();
+    for (i, member) in listed.iter().enumerate() {
+        let name = format!("m-{id}-{}", i + 1);
+        let _ = write!(
+            markup,
+            "<ds:Reference Id=\"{name}\" URI=\"{}\">{}</ds:Reference>",
+            signature::escape(&member.uri, true),
+            signature::digest_element(
+                algorithm.digest_algorithm(),
+                member.digest.as_deref().unwrap_or_default()
+            )
+        );
+        member_formats.push((name, member.mime_type.clone()));
+    }
+    markup.push_str("</ds:Manifest></ds:Object>");
+    Draft {
+        objects: markup,
+        member_formats,
+        references: vec![signature::Reference {
+            uri: format!("#m-{id}"),
+            kind: Some(uri::MANIFEST),
+            transforms: vec![signature::Transform::Canonicalize(written)],
+            digest: None,
+            mime_type: "text/xml".to_owned(),
+            output: None,
+        }],
+        signer: Signer {
+            certificate: certificate.clone(),
+            algorithm,
+            time: signing_time,
+            options: options.clone(),
+        },
+        content_time_stamp: None,
+        id,
+        splice: Splice::new_document(DECLARATION),
     }
     .pending()
 }
