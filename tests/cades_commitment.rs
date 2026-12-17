@@ -7,8 +7,8 @@ use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
 use rades::cades::{self, Content, Options};
 use rades::{
-    CommitmentQualifier, CommitmentType, CommitmentTypeIndication, DigestAlgorithm,
-    SignatureAlgorithm, SigningTime,
+    CommitmentQualifier, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
+    OtherCommitmentType, SignatureAlgorithm, SigningTime,
 };
 use sha2::Digest;
 use x509_cert::attr::Attribute;
@@ -18,6 +18,11 @@ const SIGNING_TIME: u64 = 1_792_584_000;
 const ID_COMMITMENT_TYPE: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.16");
 const OTHER: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.3.4.5");
+const OTHER_URI: &str = "urn:example:commitment";
+
+fn other() -> CommitmentType {
+    CommitmentType::Other(OtherCommitmentType::from_oid(OTHER))
+}
 
 fn pending(content: Content<'_>, options: &Options) -> cades::PendingSignature {
     cades::sign(
@@ -72,27 +77,106 @@ fn a_type_alone_is_a_sequence_with_its_identifier() {
 #[test]
 fn the_named_types_are_those_of_ts_119_172_1_annex_b() {
     let named = [
-        (CommitmentType::ProofOfOrigin, "1.2.840.113549.1.9.16.6.1"),
-        (CommitmentType::ProofOfReceipt, "1.2.840.113549.1.9.16.6.2"),
-        (CommitmentType::ProofOfDelivery, "1.2.840.113549.1.9.16.6.3"),
-        (CommitmentType::ProofOfSender, "1.2.840.113549.1.9.16.6.4"),
-        (CommitmentType::ProofOfApproval, "1.2.840.113549.1.9.16.6.5"),
-        (CommitmentType::ProofOfCreation, "1.2.840.113549.1.9.16.6.6"),
+        (
+            CommitmentType::ProofOfOrigin,
+            "1.2.840.113549.1.9.16.6.1",
+            "ProofOfOrigin",
+        ),
+        (
+            CommitmentType::ProofOfReceipt,
+            "1.2.840.113549.1.9.16.6.2",
+            "ProofOfReceipt",
+        ),
+        (
+            CommitmentType::ProofOfDelivery,
+            "1.2.840.113549.1.9.16.6.3",
+            "ProofOfDelivery",
+        ),
+        (
+            CommitmentType::ProofOfSender,
+            "1.2.840.113549.1.9.16.6.4",
+            "ProofOfSender",
+        ),
+        (
+            CommitmentType::ProofOfApproval,
+            "1.2.840.113549.1.9.16.6.5",
+            "ProofOfApproval",
+        ),
+        (
+            CommitmentType::ProofOfCreation,
+            "1.2.840.113549.1.9.16.6.6",
+            "ProofOfCreation",
+        ),
     ];
-    for (commitment, oid) in named {
-        let der = indication_der(&with(CommitmentTypeIndication::new(commitment))).unwrap();
+    for (commitment, oid, fragment) in named {
+        let der = indication_der(&with(CommitmentTypeIndication::new(commitment.clone()))).unwrap();
         let decoded = CommitmentTypeIndication::from_der(&der).unwrap();
-        assert_eq!(decoded.commitment_type(), commitment);
-        assert_eq!(commitment.oid().to_string(), oid);
+        assert_eq!(decoded.commitment_type(), &commitment);
+        assert_eq!(commitment.oid().unwrap().to_string(), oid);
+        assert_eq!(
+            commitment.uri(),
+            Some(format!("http://uri.etsi.org/01903/v1.2.2#{fragment}").as_str())
+        );
     }
 }
 
 #[test]
+fn another_type_carries_an_oid_a_uri_or_both() {
+    let by_oid = OtherCommitmentType::from_oid(OTHER);
+    assert_eq!((by_oid.oid(), by_oid.uri()), (Some(OTHER), None));
+    let by_uri = OtherCommitmentType::from_uri(OTHER_URI);
+    assert_eq!((by_uri.oid(), by_uri.uri()), (None, Some(OTHER_URI)));
+    let both = OtherCommitmentType::from_oid(OTHER).with_uri(OTHER_URI);
+    assert_eq!((both.oid(), both.uri()), (Some(OTHER), Some(OTHER_URI)));
+    assert_eq!(
+        OtherCommitmentType::from_uri(OTHER_URI).with_oid(OTHER),
+        both
+    );
+    let commitment = CommitmentType::Other(both);
+    assert_eq!(
+        (commitment.oid(), commitment.uri()),
+        (Some(OTHER), Some(OTHER_URI))
+    );
+}
+
+#[test]
+fn another_type_with_a_uri_too_writes_only_its_oid() {
+    let both = CommitmentType::Other(OtherCommitmentType::from_oid(OTHER).with_uri(OTHER_URI));
+    let der = indication_der(&with(CommitmentTypeIndication::new(both))).unwrap();
+    assert_eq!(der, b"\x30\x06\x06\x04\x2a\x03\x04\x05");
+}
+
+#[test]
+fn a_type_with_a_uri_alone_is_refused_before_any_data_to_sign() {
+    let by_uri = CommitmentType::Other(OtherCommitmentType::from_uri(OTHER_URI));
+    let content = common::read("cades/content.txt");
+    let result = cades::sign(
+        Content::Detached(&content),
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &with(CommitmentTypeIndication::new(by_uri)),
+    );
+    assert_eq!(result.err(), Some(Error::CommitmentTypeWithoutOid));
+}
+
+#[test]
+fn decoding_a_named_oid_gives_the_named_type() {
+    let named_oid = CommitmentType::Other(OtherCommitmentType::from_oid(
+        CommitmentType::ProofOfSender.oid().unwrap(),
+    ));
+    let der = indication_der(&with(CommitmentTypeIndication::new(named_oid))).unwrap();
+    let decoded = CommitmentTypeIndication::from_der(&der).unwrap();
+    assert_eq!(decoded.commitment_type(), &CommitmentType::ProofOfSender);
+    assert_eq!(
+        CommitmentType::from_oid(OTHER),
+        CommitmentType::Other(OtherCommitmentType::from_oid(OTHER))
+    );
+}
+
+#[test]
 fn any_other_oid_is_accepted() {
-    let der = indication_der(&with(CommitmentTypeIndication::new(CommitmentType::Other(
-        OTHER,
-    ))))
-    .unwrap();
+    let der = indication_der(&with(CommitmentTypeIndication::new(other()))).unwrap();
     assert_eq!(der, b"\x30\x06\x06\x04\x2a\x03\x04\x05");
 }
 
@@ -151,7 +235,7 @@ fn the_attribute_appears_only_when_set() {
 
 #[test]
 fn decoding_returns_the_type_and_its_qualifiers() {
-    let indication = CommitmentTypeIndication::new(CommitmentType::Other(OTHER))
+    let indication = CommitmentTypeIndication::new(other())
         .qualifier(CommitmentQualifier::new(ObjectIdentifier::new_unwrap(
             "1.2.3.9",
         )))
@@ -234,7 +318,7 @@ fn it_matches_the_golden_vectors() {
         "cades/bb-detached-rsa-sha256-commitment.p7m",
         &signature(Content::Detached(&content), &options),
     );
-    let qualified = CommitmentTypeIndication::new(CommitmentType::Other(OTHER))
+    let qualified = CommitmentTypeIndication::new(other())
         .qualifier(CommitmentQualifier::new(ObjectIdentifier::new_unwrap(
             "1.2.3.9",
         )))

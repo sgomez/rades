@@ -6,7 +6,7 @@ use der::{Decode, Encode, Sequence};
 use crate::Error;
 
 /// What the signer commits to: a type of TS 119 172-1 Annex B, or any other identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum CommitmentType {
     /// The signer proves the origin of the content.
@@ -22,7 +22,7 @@ pub enum CommitmentType {
     /// The signer proves having created the content.
     ProofOfCreation,
     /// Any other commitment type.
-    Other(ObjectIdentifier),
+    Other(OtherCommitmentType),
 }
 
 impl CommitmentType {
@@ -35,9 +35,9 @@ impl CommitmentType {
         Self::ProofOfCreation,
     ];
 
-    /// The type's object identifier.
+    /// The type's object identifier, which CAdES and PAdES write; `None` for a URI alone.
     #[must_use]
-    pub fn oid(self) -> ObjectIdentifier {
+    pub fn oid(&self) -> Option<ObjectIdentifier> {
         let arc = match self {
             Self::ProofOfOrigin => "1.2.840.113549.1.9.16.6.1",
             Self::ProofOfReceipt => "1.2.840.113549.1.9.16.6.2",
@@ -45,9 +45,23 @@ impl CommitmentType {
             Self::ProofOfSender => "1.2.840.113549.1.9.16.6.4",
             Self::ProofOfApproval => "1.2.840.113549.1.9.16.6.5",
             Self::ProofOfCreation => "1.2.840.113549.1.9.16.6.6",
-            Self::Other(oid) => return oid,
+            Self::Other(other) => return other.oid,
         };
-        ObjectIdentifier::new_unwrap(arc)
+        Some(ObjectIdentifier::new_unwrap(arc))
+    }
+
+    /// The type's URI, which XAdES writes; `None` for an OID alone.
+    #[must_use]
+    pub fn uri(&self) -> Option<&str> {
+        Some(match self {
+            Self::ProofOfOrigin => "http://uri.etsi.org/01903/v1.2.2#ProofOfOrigin",
+            Self::ProofOfReceipt => "http://uri.etsi.org/01903/v1.2.2#ProofOfReceipt",
+            Self::ProofOfDelivery => "http://uri.etsi.org/01903/v1.2.2#ProofOfDelivery",
+            Self::ProofOfSender => "http://uri.etsi.org/01903/v1.2.2#ProofOfSender",
+            Self::ProofOfApproval => "http://uri.etsi.org/01903/v1.2.2#ProofOfApproval",
+            Self::ProofOfCreation => "http://uri.etsi.org/01903/v1.2.2#ProofOfCreation",
+            Self::Other(other) => return other.uri(),
+        })
     }
 
     /// The named type for `oid`, or [`Other`](Self::Other).
@@ -55,8 +69,61 @@ impl CommitmentType {
     pub fn from_oid(oid: ObjectIdentifier) -> Self {
         Self::NAMED
             .into_iter()
-            .find(|named| named.oid() == oid)
-            .unwrap_or(Self::Other(oid))
+            .find(|named| named.oid() == Some(oid))
+            .unwrap_or_else(|| Self::Other(OtherCommitmentType::from_oid(oid)))
+    }
+}
+
+/// A commitment type outside TS 119 172-1, named by an OID, a URI or both.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OtherCommitmentType {
+    oid: Option<ObjectIdentifier>,
+    uri: Option<String>,
+}
+
+impl OtherCommitmentType {
+    /// A type named by its object identifier.
+    #[must_use]
+    pub fn from_oid(oid: ObjectIdentifier) -> Self {
+        Self {
+            oid: Some(oid),
+            uri: None,
+        }
+    }
+
+    /// A type named by its URI.
+    #[must_use]
+    pub fn from_uri(uri: impl Into<String>) -> Self {
+        Self {
+            oid: None,
+            uri: Some(uri.into()),
+        }
+    }
+
+    /// Sets the object identifier.
+    #[must_use]
+    pub fn with_oid(mut self, oid: ObjectIdentifier) -> Self {
+        self.oid = Some(oid);
+        self
+    }
+
+    /// Sets the URI.
+    #[must_use]
+    pub fn with_uri(mut self, uri: impl Into<String>) -> Self {
+        self.uri = Some(uri.into());
+        self
+    }
+
+    /// The object identifier, `None` when absent.
+    #[must_use]
+    pub fn oid(&self) -> Option<ObjectIdentifier> {
+        self.oid
+    }
+
+    /// The URI, `None` when absent.
+    #[must_use]
+    pub fn uri(&self) -> Option<&str> {
+        self.uri.as_deref()
     }
 }
 
@@ -123,8 +190,8 @@ impl CommitmentTypeIndication {
 
     /// The commitment type.
     #[must_use]
-    pub fn commitment_type(&self) -> CommitmentType {
-        self.commitment_type
+    pub fn commitment_type(&self) -> &CommitmentType {
+        &self.commitment_type
     }
 
     /// The qualifiers, in the order they are encoded.
@@ -134,6 +201,10 @@ impl CommitmentTypeIndication {
     }
 
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
+        let id = self
+            .commitment_type
+            .oid()
+            .ok_or(Error::CommitmentTypeWithoutOid)?;
         let qualifiers = self
             .qualifiers
             .iter()
@@ -145,7 +216,7 @@ impl CommitmentTypeIndication {
             })
             .collect::<Result<Vec<_>, der::Error>>()?;
         Ok(DerIndication {
-            id: self.commitment_type.oid(),
+            id,
             qualifiers: (!qualifiers.is_empty()).then_some(qualifiers),
         }
         .to_der()?)

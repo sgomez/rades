@@ -77,6 +77,8 @@ pub enum Error {
         /// Text length in characters.
         actual: usize,
     },
+    /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
+    CommitmentTypeWithoutOid,
     /// A `signer-location` has no country, locality or postal address.
     EmptySignerLocation,
     /// A postal address does not have one to six lines.
@@ -202,6 +204,9 @@ impl fmt::Display for Error {
                 f,
                 "policy notice text is {actual} characters long, expected 1 to 200"
             ),
+            Self::CommitmentTypeWithoutOid => {
+                f.write_str("commitment type has no object identifier, which a cms signature needs")
+            }
             Self::EmptySignerLocation => {
                 f.write_str("signer location needs a country, a locality or a postal address")
             }

@@ -207,3 +207,13 @@ fn tampered_copies_match_their_golden_vectors() {
         );
     }
 }
+
+#[test]
+fn a_commitment_type_with_a_uri_alone_is_refused_before_any_data_to_sign() {
+    let by_uri = CommitmentType::Other(rades::OtherCommitmentType::from_uri(
+        "urn:example:commitment",
+    ));
+    let options = Options::default().commitment_type(CommitmentTypeIndication::new(by_uri));
+    let error = pending(&blank(), "signer-rsa", RSA_SHA256, &options).unwrap_err();
+    assert_eq!(error, Error::CommitmentTypeWithoutOid);
+}
