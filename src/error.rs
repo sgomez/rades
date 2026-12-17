@@ -213,6 +213,15 @@ pub enum Error {
     RepeatedCountersignatureTarget,
     /// The new countersignature would nest deeper than rades decodes.
     CountersignatureTooDeep,
+    /// The countersigned `ds:SignatureValue` has no `Id`; rades never adds one.
+    SignatureValueWithoutId,
+    /// Several elements have the `Id` a reference would point at.
+    RepeatedId {
+        /// The `Id`.
+        id: String,
+    },
+    /// The root is a signature and cannot hold another.
+    RootIsSignature,
     /// The attribute describes the content, which a countersignature does not sign.
     NotInCountersignature {
         /// The attribute the options ask for.

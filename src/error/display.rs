@@ -173,6 +173,9 @@ impl fmt::Display for Error {
             Self::CountersignatureTooDeep => {
                 f.write_str("countersignature would be nested too deep to decode")
             }
+            Self::SignatureValueWithoutId => f.write_str("countersigned signature value has no id"),
+            Self::RepeatedId { id } => write!(f, "several elements have id {id:?}"),
+            Self::RootIsSignature => f.write_str("document root is a signature"),
             Self::NotInCountersignature { attribute } => {
                 write!(f, "a countersignature cannot carry {attribute}")
             }

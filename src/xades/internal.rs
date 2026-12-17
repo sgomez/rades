@@ -158,7 +158,7 @@ impl Document {
                     signature::Transform::Canonicalize(content)
                 }],
                 digest: None,
-                mime_type: mime_type.to_owned(),
+                mime_type: Some(mime_type.to_owned()),
                 output: None,
             }],
             signer,

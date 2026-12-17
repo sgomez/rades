@@ -7,6 +7,7 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesCase.java
 //SOURCES XadesContentStamps.java
+//SOURCES XadesCountersigns.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFields.java
 
@@ -35,6 +36,7 @@ import eu.europa.esig.dss.xades.reference.DSSReference;
 import eu.europa.esig.dss.xades.reference.DSSTransform;
 import eu.europa.esig.dss.xades.reference.EnvelopedSignatureTransform;
 import eu.europa.esig.dss.xades.reference.XPath2FilterEnvelopedSignatureTransform;
+import eu.europa.esig.dss.xades.signature.XAdESCounterSignatureParameters;
 import eu.europa.esig.dss.xades.signature.XAdESService;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -52,9 +54,9 @@ import java.util.TreeMap;
  */
 public class CompareXades {
     private static final long SIGNING_TIME = 1_792_584_000L;
-    private static final String EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
-    private static final String C14N10 = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
-    private static final String C14N11 = "http://www.w3.org/2006/12/xml-c14n11";
+    static final String EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
+    static final String C14N10 = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+    static final String C14N11 = "http://www.w3.org/2006/12/xml-c14n11";
 
     /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */
     private static final Map<String, String> EXPECTED = Map.of(
@@ -107,7 +109,7 @@ public class CompareXades {
                 Files.write(Path.of(args[2]).resolve(theirs.getKey() + ".xml"), theirs.getValue());
             }
             unexpected += XadesFields.compare(theirs.getKey(), theirs.getValue(),
-                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), EXPECTED);
+                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), XadesCountersigns.expected(EXPECTED));
         }
         if (unexpected > 0) {
             System.err.println(unexpected + " unexpected differences with DSS");
@@ -197,6 +199,7 @@ public class CompareXades {
                 List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), ecdsa, EXCLUSIVE));
         cases.add(new Case("autofirma-externally-detached-rsa-cosign", SignaturePackaging.DETACHED,
                 List.of(new Doc("content.txt", content, MimeTypeEnum.TEXT, false)), ecdsa, EXCLUSIVE));
+        cases.addAll(XadesCountersigns.cases(dir));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -232,9 +235,12 @@ public class CompareXades {
         try (Pkcs12SignatureToken token =
                 new Pkcs12SignatureToken(store.toFile(), new PasswordProtection("rades".toCharArray()))) {
             DSSPrivateKeyEntry key = token.getKeys().get(0);
-            XAdESSignatureParameters parameters = new XAdESSignatureParameters();
+            boolean counter = "countersign".equals(c.form());
+            XAdESSignatureParameters parameters = counter ? new XAdESCounterSignatureParameters() : new XAdESSignatureParameters();
             parameters.setSignatureLevel(SignatureLevel.XAdES_BASELINE_B);
-            parameters.setSignaturePackaging(c.packaging());
+            if (!counter) {
+                parameters.setSignaturePackaging(c.packaging());
+            }
             parameters.setSigningCertificate(key.getCertificate());
             parameters.setDigestAlgorithm(c.algorithm().getDigestAlgorithm());
             parameters.setSigningCertificateDigestMethod(c.algorithm().getDigestAlgorithm());
@@ -243,7 +249,8 @@ public class CompareXades {
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.setSignKeyInfo(c.name().contains("keyinfo"));
             parameters.setKeyInfoCanonicalizationMethod(c.c14n());
-            long time = c.name().contains("cosign") ? SIGNING_TIME + 3600 : SIGNING_TIME;
+            long time = c.name().contains("countersign") ? SIGNING_TIME + 3 * 3600
+                    : c.name().contains("cosign") ? SIGNING_TIME + 3600 : SIGNING_TIME;
             parameters.bLevel().setSigningDate(new Date(time * 1000));
             parameters.setManifestSignature(c.manifest());
             if (c.placeAndRoles()) {
@@ -280,6 +287,10 @@ public class CompareXades {
                 } else {
                     documents.add(new InMemoryDocument(d.content(), d.name(), d.mimeType()));
                 }
+            }
+            if (counter) {
+                return XadesCountersigns.sign(service, (XAdESCounterSignatureParameters) parameters, documents.get(0), c,
+                        token, key);
             }
             if (c.form() != null) {
                 DSSDocument document = documents.get(0);

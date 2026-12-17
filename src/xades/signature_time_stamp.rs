@@ -1,17 +1,14 @@
 //! Augmentation to B-T: a `SignatureTimeStamp` over the canonical `ds:SignatureValue` element
 //! (EN 319 132-1, section 5.3).
 
-use std::fmt::Write as _;
-
 use base64ct::{Base64, Encoding};
 use rand_core::CryptoRng;
 
-use super::read::{XADES_132, qualifying_properties};
 use super::signature::derive_id;
-use super::{Canonicalization, Document, options, protect, uri};
+use super::{Canonicalization, Document, options, protect};
 use crate::cades::SignerPath;
 use crate::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
-use crate::xml::{self, DSIG, NodeId, NodeSet, Splice};
+use crate::xml::{self, DSIG, NodeId, NodeSet};
 use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 
 /// The signature to stamp, and what its time stamp covers.
@@ -109,51 +106,18 @@ impl Document {
     /// The document with a `SignatureTimeStamp` holding `token` in the target's properties.
     fn stamped(&self, target: &Target, token: &[u8]) -> Result<Vec<u8>, Error> {
         let xml = &self.xml;
-        let qualifying = qualifying_properties(xml, target.node)
-            .filter(|&qp| xml.is(qp, XADES_132, "QualifyingProperties"))
-            .ok_or(Error::NoQualifyingProperties)?;
+        let place = self.unsigned_signature_property(target.node)?;
         let id = self.time_stamp_id(target, token);
-        let stamp = |declare: &str| {
-            format!(
-                "<xades:SignatureTimeStamp{declare} Id=\"signature-time-stamp-{id}\">\
-                 <ds:CanonicalizationMethod Algorithm=\"{}\"></ds:CanonicalizationMethod>\
-                 <xades:EncapsulatedTimeStamp Id=\"signature-time-stamp-token-{id}\">{}\
-                 </xades:EncapsulatedTimeStamp></xades:SignatureTimeStamp>",
-                target.c14n.uri(),
-                Base64::encode_string(token),
-            )
-        };
-        let open =
-            |name: &str, parent: NodeId| format!("<xades:{name}{}>", self.declarations(parent));
-        let unsigned = xml.child(qualifying, XADES_132, "UnsignedProperties");
-        let holder = unsigned.and_then(|u| xml.child(u, XADES_132, "UnsignedSignatureProperties"));
-        let (splice, fragment) = match (unsigned, holder) {
-            (_, Some(holder)) => (
-                self.inside(holder, false)?,
-                stamp(&self.declarations(holder)),
-            ),
-            (Some(unsigned), None) => (
-                self.inside(unsigned, true)?,
-                format!(
-                    "{}{}</xades:UnsignedSignatureProperties>",
-                    open("UnsignedSignatureProperties", unsigned),
-                    stamp("")
-                ),
-            ),
-            (None, None) => (
-                match xml.child(qualifying, XADES_132, "SignedProperties") {
-                    Some(signed) => xml.after(signed),
-                    None => self.inside(qualifying, true)?,
-                },
-                format!(
-                    "{}<xades:UnsignedSignatureProperties>{}</xades:UnsignedSignatureProperties>\
-                     </xades:UnsignedProperties>",
-                    open("UnsignedProperties", qualifying),
-                    stamp("")
-                ),
-            ),
-        };
-        let bytes = splice.with(&fragment);
+        let stamp = format!(
+            "<xades:SignatureTimeStamp{} Id=\"signature-time-stamp-{id}\">\
+             <ds:CanonicalizationMethod Algorithm=\"{}\"></ds:CanonicalizationMethod>\
+             <xades:EncapsulatedTimeStamp Id=\"signature-time-stamp-token-{id}\">{}\
+             </xades:EncapsulatedTimeStamp></xades:SignatureTimeStamp>",
+            place.declare,
+            target.c14n.uri(),
+            Base64::encode_string(token),
+        );
+        let bytes = place.wrapped("", "").with(&stamp);
         let after = xml::Document::parse(&bytes)?;
         // What the target references outside cannot be this document, which holds its value.
         let external: Vec<&str> = xml
@@ -170,34 +134,6 @@ impl Document {
             &external,
         )?;
         Ok(bytes)
-    }
-
-    /// Where a child of `element` goes, first or last.
-    fn inside(&self, element: NodeId, first: bool) -> Result<Splice, Error> {
-        let splice = if first {
-            self.xml.first_child_of(element)
-        } else {
-            self.xml.last_child_of(element)
-        };
-        splice.ok_or_else(|| Error::EmptyElement {
-            element: self
-                .xml
-                .element(element)
-                .map(xml::Element::qname)
-                .unwrap_or_default(),
-        })
-    }
-
-    /// The declarations of the `xades` and `ds` prefixes a child of `parent` needs.
-    fn declarations(&self, parent: NodeId) -> String {
-        let scope = self.xml.namespaces(parent);
-        let mut out = String::new();
-        for (prefix, namespace) in [("xades", uri::XADES), ("ds", DSIG)] {
-            if scope.get(prefix).map(String::as_str) != Some(namespace) {
-                let _ = write!(out, " xmlns:{prefix}=\"{namespace}\"");
-            }
-        }
-        out
     }
 
     /// An `Id` stem derived from the inputs that no element of the document has.

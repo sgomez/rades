@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod cms;
+pub mod countersign;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;

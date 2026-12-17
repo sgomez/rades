@@ -9,10 +9,13 @@ use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 impl PendingSignature {
     /// What a content time stamp covers: the output of each reference's transforms, concatenated.
     ///
-    /// `None` if a signed object is known by its digest alone.
+    /// `None` if a signed object is known by its digest alone, and for countersignatures.
     #[must_use]
     pub fn content_time_stamp_data(&self) -> Option<Vec<u8>> {
-        self.draft
+        let [part] = self.parts.as_slice() else {
+            return None;
+        };
+        part.draft
             .references
             .iter()
             .map(|reference| reference.output.as_deref())
@@ -26,7 +29,8 @@ impl PendingSignature {
     /// [`PendingSignature::content_time_stamp`].
     ///
     /// # Errors
-    /// - [`Error::NoContentToTimeStamp`] if a signed object is known by its digest alone.
+    /// - [`Error::NoContentToTimeStamp`] if a signed object is known by its digest alone, or the
+    ///   signatures are countersignatures.
     /// - [`Error::DigestLength`] if the request cannot be built.
     pub fn content_time_stamp_request(
         &self,
@@ -44,7 +48,8 @@ impl PendingSignature {
     /// another digest than the signature's. A second token replaces the first.
     ///
     /// # Errors
-    /// - [`Error::NoContentToTimeStamp`] if a signed object is known by its digest alone.
+    /// - [`Error::NoContentToTimeStamp`] if a signed object is known by its digest alone, or the
+    ///   signatures are countersignatures.
     /// - [`Error::ContentTimeStampMismatch`] if the token is not over what the references yield.
     pub fn content_time_stamp(self, token: &TimeStampToken) -> Result<Self, Error> {
         let data = self
@@ -58,7 +63,10 @@ impl PendingSignature {
         if algorithm.digest(&data) != imprint.digest() {
             return Err(Error::ContentTimeStampMismatch);
         }
-        let mut draft = self.draft;
+        let Some(part) = self.parts.into_iter().next() else {
+            return Err(Error::NoContentToTimeStamp);
+        };
+        let mut draft = part.draft;
         draft.content_time_stamp = Some(token.to_der()?);
         draft.pending()
     }

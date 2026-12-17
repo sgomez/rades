@@ -133,7 +133,7 @@ impl Document {
                     signature::Transform::Canonicalize(content.clone())
                 }],
                 digest: None,
-                mime_type: self.mime_type(signature, reference),
+                mime_type: Some(self.mime_type(signature, reference)),
                 output: None,
             });
         }
@@ -250,7 +250,11 @@ impl Document {
         for reference in &references {
             parts.extend([
                 reference.uri.as_bytes(),
-                reference.mime_type.as_bytes(),
+                reference
+                    .mime_type
+                    .as_deref()
+                    .unwrap_or_default()
+                    .as_bytes(),
                 reference.digest.as_deref().unwrap_or_default(),
             ]);
         }

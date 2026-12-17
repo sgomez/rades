@@ -2,6 +2,7 @@
 
 mod co_sign;
 mod content_time_stamp;
+mod countersign;
 mod internal;
 mod objects;
 mod options;
@@ -10,10 +11,12 @@ mod protect;
 mod read;
 mod signature;
 mod signature_time_stamp;
+mod unsigned;
 mod uri;
 
 pub use crate::xml::XmlError;
 pub use co_sign::Root;
+pub use countersign::CountersignatureForm;
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
 };
@@ -191,7 +194,7 @@ impl Document {
                 kind: None,
                 transforms: vec![leave_out, signature::Transform::Canonicalize(content)],
                 digest: None,
-                mime_type: mime_type.to_owned(),
+                mime_type: Some(mime_type.to_owned()),
                 output: None,
             }],
             signer: Signer {

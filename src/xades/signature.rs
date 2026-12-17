@@ -42,7 +42,8 @@ pub(super) struct Reference {
     pub(super) transforms: Vec<Transform>,
     /// `None` when computed from the document once the signature stands in it.
     pub(super) digest: Option<Vec<u8>>,
-    pub(super) mime_type: String,
+    /// `None` for a countersigned `ds:SignatureValue`, which has no `DataObjectFormat`.
+    pub(super) mime_type: Option<String>,
     /// What the transforms yield; none for an object known by its digest alone.
     pub(super) output: Option<Vec<u8>>,
 }
@@ -63,16 +64,22 @@ pub(super) struct Draft {
     pub(super) content_time_stamp: Option<Vec<u8>>,
 }
 
-/// Phase 1 done: the data to sign, waiting for its signature value.
+/// Phase 1 done: the data to sign, waiting for the signature values.
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
-    pub(super) draft: Draft,
+    /// One for each value, in the order of the data to sign.
+    pub(super) parts: Vec<Part>,
     data_to_sign: Vec<DataToSign>,
+}
+
+/// A signature of a [`PendingSignature`], waiting for its value.
+#[derive(Debug, Clone)]
+pub(super) struct Part {
+    pub(super) draft: Draft,
     shape: ValueShape,
     /// The signature up to its value, and from it on.
     head: String,
     tail: String,
-    splice: Splice,
 }
 
 /// An `Id` stem derived from the signing inputs, so the same inputs give the same bytes.
@@ -191,13 +198,15 @@ impl Draft {
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {
-            let _ = write!(
-                formats,
-                "<xades:DataObjectFormat ObjectReference=\"#{}\"><xades:MimeType>{}\
-                 </xades:MimeType></xades:DataObjectFormat>",
-                self.reference_id(i),
-                escape(&r.mime_type, false)
-            );
+            if let Some(mime_type) = &r.mime_type {
+                let _ = write!(
+                    formats,
+                    "<xades:DataObjectFormat ObjectReference=\"#{}\"><xades:MimeType>{}\
+                     </xades:MimeType></xades:DataObjectFormat>",
+                    self.reference_id(i),
+                    escape(mime_type, false)
+                );
+            }
         }
         for (id, mime_type) in &self.member_formats {
             let _ = write!(
@@ -220,9 +229,16 @@ impl Draft {
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
              <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
              </xades:SigningCertificateV2>{policy}{signer}</xades:SignedSignatureProperties>\
-             <xades:SignedDataObjectProperties>{formats}{commitments}{stamp}</xades:SignedDataObjectProperties>\
-             </xades:SignedProperties>",
+             {objects}</xades:SignedProperties>",
             id = self.id,
+            objects = if formats.is_empty() && commitments.is_empty() && stamp.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<xades:SignedDataObjectProperties>{formats}{commitments}{stamp}\
+                     </xades:SignedDataObjectProperties>"
+                )
+            },
             policy = self.signer.options.policy_property()?,
             signer = self.signer.options.signer_properties()?,
             time = self.signer.time.to_xml(),
@@ -290,17 +306,24 @@ impl Draft {
         } else {
             String::from("<ds:KeyInfo>")
         };
+        let declare = |prefix: &str, namespace: &str| {
+            if self.splice.binds(prefix, namespace) {
+                String::new()
+            } else {
+                format!(" xmlns:{prefix}=\"{namespace}\"")
+            }
+        };
         Ok((
             format!(
-                "<ds:Signature xmlns:ds=\"{DSIG}\" Id=\"{id}\">{signed_info}\
-                 <ds:SignatureValue Id=\"value-{id}\">"
+                "<ds:Signature{ds} Id=\"{id}\">{signed_info}<ds:SignatureValue Id=\"value-{id}\">",
+                ds = declare("ds", DSIG),
             ),
             format!(
                 "</ds:SignatureValue>{key_info}<ds:X509Data><ds:X509Certificate>{certificate}\
                  </ds:X509Certificate></ds:X509Data></ds:KeyInfo><ds:Object>\
-                 <xades:QualifyingProperties xmlns:xades=\"{xades}\" Target=\"#{id}\">{properties}\
+                 <xades:QualifyingProperties{xades} Target=\"#{id}\">{properties}\
                  </xades:QualifyingProperties></ds:Object>{objects}</ds:Signature>",
-                xades = uri::XADES,
+                xades = declare("xades", uri::XADES),
                 objects = self.objects,
             ),
         ))
@@ -354,52 +377,85 @@ impl Draft {
             .expect("the signed info was just written");
         let bytes = document.canonicalize(&NodeSet::subtree(node), &c14n);
         let data_to_sign = vec![DataToSign::new(bytes, self.signer.algorithm)];
-        let splice = self.splice.clone();
         Ok(PendingSignature {
-            draft: self,
+            parts: vec![Part {
+                draft: self,
+                shape,
+                head,
+                tail,
+            }],
             data_to_sign,
-            shape,
-            head,
-            tail,
-            splice,
         })
     }
 }
 
 impl PendingSignature {
-    /// The whole document with the signature in place and its value empty.
-    pub(super) fn unsigned(&self) -> Vec<u8> {
-        self.splice.with(&format!("{}{}", self.head, self.tail))
+    /// The signatures of `pending`, in order, as one operation.
+    pub(super) fn all(pending: Vec<Self>) -> Self {
+        let (parts, data_to_sign) = pending
+            .into_iter()
+            .flat_map(|p| p.parts.into_iter().zip(p.data_to_sign))
+            .unzip();
+        Self {
+            parts,
+            data_to_sign,
+        }
     }
 
-    /// The data to sign, one signature value.
+    /// The whole document with each signature in place, `values` in order.
+    fn document(&self, values: &[String]) -> Vec<u8> {
+        let fragments: Vec<String> = self
+            .parts
+            .iter()
+            .zip(values)
+            .map(|(part, value)| format!("{}{value}{}", part.head, part.tail))
+            .collect();
+        let placed: Vec<(&Splice, &str)> = self
+            .parts
+            .iter()
+            .zip(&fragments)
+            .map(|(part, fragment)| (&part.draft.splice, fragment.as_str()))
+            .collect();
+        Splice::with_all(&placed)
+    }
+
+    /// The whole document with the signatures in place and their values empty.
+    pub(super) fn unsigned(&self) -> Vec<u8> {
+        self.document(&vec![String::new(); self.parts.len()])
+    }
+
+    /// The data to sign, one for each signature value.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {
         &self.data_to_sign
     }
 
-    /// Phase 2: the whole XML with the signature value; an ECDSA value is written as `r ‖ s`.
+    /// Phase 2: the whole XML with the signature values, matched to the data to sign by position;
+    /// an ECDSA value is written as `r ‖ s`.
     ///
     /// # Errors
     /// [`Error::SignatureValueCount`], [`Error::SignatureValueLength`] or
-    /// [`Error::InvalidEcdsaSignature`] if the value has the wrong shape.
+    /// [`Error::InvalidEcdsaSignature`] if the values have the wrong count or shape.
     pub fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
-        let [value] = values else {
+        if values.len() != self.parts.len() {
             return Err(Error::SignatureValueCount {
-                expected: 1,
+                expected: self.parts.len(),
                 actual: values.len(),
             });
-        };
-        self.shape.check(value)?;
-        let raw = match self.shape {
-            ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
-            ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
-        };
-        Ok(self.splice.with(&format!(
-            "{}{}{}",
-            self.head,
-            Base64::encode_string(&raw),
-            self.tail
-        )))
+        }
+        let encoded = self
+            .parts
+            .iter()
+            .zip(values)
+            .map(|(part, value)| {
+                part.shape.check(value)?;
+                let raw = match part.shape {
+                    ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
+                    ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
+                };
+                Ok(Base64::encode_string(&raw))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(self.document(&encoded))
     }
 }

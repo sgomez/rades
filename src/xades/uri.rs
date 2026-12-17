@@ -4,6 +4,7 @@ use crate::{DigestAlgorithm, Error, SignatureAlgorithm};
 
 pub(super) const XADES: &str = "http://uri.etsi.org/01903/v1.3.2#";
 pub(super) const SIGNED_PROPERTIES: &str = "http://uri.etsi.org/01903#SignedProperties";
+pub(super) const COUNTERSIGNED: &str = "http://uri.etsi.org/01903#CountersignedSignature";
 pub(super) const OBJECT: &str = "http://www.w3.org/2000/09/xmldsig#Object";
 pub(super) const MANIFEST: &str = "http://www.w3.org/2000/09/xmldsig#Manifest";
 pub(super) const BASE64: &str = "http://www.w3.org/2000/09/xmldsig#base64";
