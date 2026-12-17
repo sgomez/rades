@@ -510,3 +510,59 @@ fn the_signed_properties_reference_digests_their_exclusive_canonical_form() {
     let digest = base64_decode(between(reference, "<ds:DigestValue>", "<"));
     assert_eq!(digest, sha(DigestAlgorithm::Sha256, canonical.as_bytes()));
 }
+
+#[test]
+fn a_canonicalization_with_comments_is_refused_before_any_data_to_sign() {
+    for c14n in [
+        Canonicalization::Inclusive10WithComments,
+        Canonicalization::Inclusive11WithComments,
+        Canonicalization::ExclusiveWithComments,
+    ] {
+        let error = xades::sign_enveloping(
+            b"hello",
+            "text/plain",
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            time(),
+            &Options::default().signature_canonicalization(c14n),
+        )
+        .unwrap_err();
+        assert_eq!(error, Error::CanonicalizationWithComments);
+    }
+}
+
+#[test]
+fn reading_the_signature_returns_what_was_signed() {
+    let algorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha384);
+    let options = Options::default().signature_canonicalization(Canonicalization::Inclusive11);
+    let (xml, _) = sign_with(b"hello", "signer-ecdsa-p384", algorithm, &options);
+    let document = xades::Document::open(&xml).unwrap();
+    let [signature] = document.signatures() else {
+        panic!("one signature expected");
+    };
+    assert_eq!(signature.generation(), xades::Generation::Xades132);
+    assert_eq!(signature.signature_algorithm(), Some(algorithm));
+    assert_eq!(
+        signature.canonicalization(),
+        Some(Canonicalization::Inclusive11)
+    );
+    assert_eq!(signature.signature_value().map(<[u8]>::len), Some(96));
+    assert_eq!(signature.signing_time(), Some(time()));
+    assert_eq!(
+        signature.certificate(),
+        Some(&common::certificate("signer-ecdsa-p384"))
+    );
+    let [content, properties] = signature.references() else {
+        panic!("two references expected");
+    };
+    assert_eq!(content.transforms(), [xades::Transform::Base64]);
+    assert_eq!(
+        content.digest_value(),
+        Some(sha(DigestAlgorithm::Sha384, b"hello").as_slice())
+    );
+    assert_eq!(
+        properties.reference_type(),
+        Some("http://uri.etsi.org/01903#SignedProperties")
+    );
+    assert_eq!(document.uncovered_elements(), []);
+}

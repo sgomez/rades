@@ -1,17 +1,23 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
 mod options;
+mod read;
 mod signature;
 mod uri;
 
 pub use crate::xml::XmlError;
-pub use options::{Canonicalization, Options};
+pub use options::Options;
+pub use read::{
+    Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
+    Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
+};
 pub use signature::PendingSignature;
 
+use base64ct::{Base64, Encoding};
 use der::Encode;
 
-use self::signature::{Draft, Reference, Signer, Transform, derive_id};
-use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, base64, xml};
+use self::signature::{Draft, Signer, derive_id};
+use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, xml};
 
 /// Phase 1 of a B-B signature that envelops `content`, any bytes, in a base64 `ds:Object`.
 ///
@@ -21,6 +27,7 @@ use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, base64, xml};
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if `mime_type` is blank.
+/// - [`Error::CanonicalizationWithComments`] if the options choose one.
 pub fn sign_enveloping(
     content: &[u8],
     mime_type: &str,
@@ -39,18 +46,18 @@ pub fn sign_enveloping(
         &certificate.inner().to_der()?,
         algorithm.to_string().as_bytes(),
         signing_time.to_xml().as_bytes(),
-        options.signature_canonicalization.engine().uri().as_bytes(),
+        options.written_canonicalization()?.uri().as_bytes(),
     ]);
     let object = format!("o-{id}");
     Draft {
         objects: format!(
             "<ds:Object Id=\"{object}\">{}</ds:Object>",
-            base64::encode(content)
+            Base64::encode_string(content)
         ),
-        references: vec![Reference {
+        references: vec![signature::Reference {
             uri: format!("#{object}"),
             kind: Some(uri::OBJECT),
-            transforms: vec![Transform::Base64],
+            transforms: vec![signature::Transform::Base64],
             digest: algorithm.digest_algorithm().digest(content),
             mime_type: mime_type.to_owned(),
         }],
@@ -69,6 +76,8 @@ pub fn sign_enveloping(
 #[derive(Debug, Clone)]
 pub struct Document {
     xml: xml::Document,
+    signatures: Vec<Signature>,
+    uncovered: Vec<UncoveredElement>,
 }
 
 impl Document {
@@ -81,8 +90,11 @@ impl Document {
     /// declaration, is in another version or encoding, has a relative namespace name or exceeds a
     /// fixed limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
+        let xml = xml::Document::parse(bytes)?;
         Ok(Self {
-            xml: xml::Document::parse(bytes)?,
+            signatures: read::signatures(&xml),
+            uncovered: read::uncovered(&xml),
+            xml,
         })
     }
 
@@ -93,5 +105,23 @@ impl Document {
     #[must_use]
     pub fn repeated_ids(&self) -> Vec<&str> {
         self.xml.repeated_ids()
+    }
+
+    /// The signatures that countersign no other, in document order, each with its
+    /// countersignatures: the roots of the signer tree.
+    ///
+    /// Reading runs no transform, fetches nothing and verifies nothing.
+    #[must_use]
+    pub fn signatures(&self) -> &[Signature] {
+        &self.signatures
+    }
+
+    /// The largest elements that no reference of any signature points at, in document order.
+    ///
+    /// A reference covers its target before any transform: a reference to the whole document
+    /// covers every element, even if a transform then leaves some out.
+    #[must_use]
+    pub fn uncovered_elements(&self) -> &[UncoveredElement] {
+        &self.uncovered
     }
 }

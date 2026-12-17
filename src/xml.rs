@@ -10,12 +10,13 @@ mod c14n;
 mod declaration;
 mod encoding;
 mod error;
+mod navigate;
 mod reader;
 mod tree;
 
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
-pub(crate) use tree::Document;
+pub(crate) use tree::{Document, NodeId};
 
 /// The namespace of XML Signature.
 pub(crate) const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";

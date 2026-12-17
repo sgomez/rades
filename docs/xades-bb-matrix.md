@@ -9,7 +9,7 @@ Obligation is that of a generator at the level of the row.
 | Item | Obligation | Covered by |
 | --- | --- | --- |
 | `ds:KeyInfo/ds:X509Data` with the signing certificate, (a) to (c) | shall | `xades_enveloping::key_info_carries_the_signer_certificate` |
-| `ds:SignedInfo/ds:CanonicalizationMethod`, (d) and (e): "with comments" should not be used | shall | `xades_enveloping::the_data_to_sign_is_the_canonical_signed_info_in_each_canonicalization`, `dss_xades_bb::each_signature_canonicalization_matches_its_golden_vector`; only the three without comments can be chosen |
+| `ds:SignedInfo/ds:CanonicalizationMethod`, (d) and (e): "with comments" should not be used | shall | `xades_enveloping::the_data_to_sign_is_the_canonical_signed_info_in_each_canonicalization`, `dss_xades_bb::each_signature_canonicalization_matches_its_golden_vector`; the three with comments are refused (`xades_enveloping::a_canonicalization_with_comments_is_refused_before_any_data_to_sign`) |
 | `ds:Reference`, at least two, the `SignedProperties` one with its `Type` | shall | `xades_enveloping::the_signed_properties_reference_names_its_type_and_its_canonicalization_last`, `xades_enveloping::the_signed_properties_reference_digests_their_exclusive_canonical_form` |
 | `ds:Transforms`, (g): base64 | may | `xades_enveloping::the_content_is_enveloped_in_base64_and_its_reference_digests_it`, `xades_enveloping::any_bytes_are_enveloped` |
 | `ds:Transforms`, (g): `enveloped-signature` and the fixed XPath Filter 2.0 filter | may | #262 |

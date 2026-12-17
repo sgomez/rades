@@ -4,12 +4,14 @@ use std::fmt::Write as _;
 
 use der::Encode;
 
-use super::{Canonicalization, Options, uri};
+use base64ct::{Base64, Encoding};
+
+use super::{Options, uri};
 use crate::signing::{ValueShape, value_shape};
 use crate::xml::{self, DSIG, NodeSet};
 use crate::{
     Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
-    SigningTime, base64, ecdsa,
+    SigningTime, ecdsa,
 };
 
 const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
@@ -94,7 +96,7 @@ fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
     format!(
         "<ds:DigestMethod Algorithm=\"{}\"></ds:DigestMethod><ds:DigestValue>{}</ds:DigestValue>",
         uri::digest(algorithm),
-        base64::encode(value)
+        Base64::encode_string(value)
     )
 }
 
@@ -107,8 +109,8 @@ impl Draft<'_> {
         self.signer.algorithm.digest_algorithm()
     }
 
-    fn c14n(&self) -> Canonicalization {
-        self.signer.options.signature_canonicalization
+    fn c14n(&self) -> Result<xml::Canonicalization, Error> {
+        self.signer.options.written_canonicalization()
     }
 
     fn reference_id(&self, index: usize) -> String {
@@ -141,7 +143,7 @@ impl Draft<'_> {
     }
 
     fn signed_info(&self, properties_digest: &[u8]) -> Result<String, Error> {
-        let c14n = self.c14n().engine().uri();
+        let c14n = self.c14n()?.uri();
         let mut out = format!(
             "<ds:SignedInfo><ds:CanonicalizationMethod Algorithm=\"{c14n}\">\
              </ds:CanonicalizationMethod><ds:SignatureMethod Algorithm=\"{}\"></ds:SignatureMethod>",
@@ -179,7 +181,7 @@ impl Draft<'_> {
 
     /// The document, split around the signature value.
     fn render(&self, signed_info: &str, properties: &str) -> Result<(String, String), Error> {
-        let certificate = base64::encode(&self.signer.certificate.inner().to_der()?);
+        let certificate = Base64::encode_string(&self.signer.certificate.inner().to_der()?);
         let id = &self.id;
         Ok((
             format!(
@@ -200,13 +202,19 @@ impl Draft<'_> {
     /// Canonicalizes the signed properties and then `ds:SignedInfo` where they stand.
     pub(super) fn pending(self) -> Result<PendingSignature, Error> {
         let shape = value_shape(self.signer.certificate, self.signer.algorithm)?;
-        let c14n = self.c14n().engine();
+        let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholder = self.signed_info(&[])?;
         let (head, tail) = self.render(&placeholder, &properties)?;
         let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;
+        let properties_id = format!("xades-{}", self.id);
         let node = document
-            .element_by_id(&format!("xades-{}", self.id))
+            .elements()
+            .find(|&e| {
+                document
+                    .element(e)
+                    .is_some_and(|e| e.identifiers().any(|v| v == properties_id))
+            })
             .expect("the signed properties were just written");
         let properties_digest = self
             .digest()
@@ -215,7 +223,7 @@ impl Draft<'_> {
         let (head, tail) = self.render(&signed_info, &properties)?;
         let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;
         let node = document
-            .child_element(document.root(), DSIG, "SignedInfo")
+            .child(document.root(), DSIG, "SignedInfo")
             .expect("the signed info was just written");
         let bytes = document.canonicalize(&NodeSet::subtree(node), &c14n);
         Ok(PendingSignature {
@@ -251,6 +259,6 @@ impl PendingSignature {
             ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
             ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
         };
-        Ok(format!("{}{}{}", self.head, base64::encode(&raw), self.tail).into_bytes())
+        Ok(format!("{}{}{}", self.head, Base64::encode_string(&raw), self.tail).into_bytes())
     }
 }
