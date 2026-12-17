@@ -56,7 +56,7 @@ oracles:
     jbang oracles/dss/Compare.java tests/pki tests/dss
     jbang oracles/dss/ComparePades.java tests/pki tests/pades tests/pades-copies
     jbang oracles/dss/CompareXades.java tests/pki tests/xades
-    jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies
+    jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies tests/xades
     jbang oracles/verapdf/VeraPdf.java tests/pdfa
 
 # Canonicalizes libxml2's C14N cases and the W3C's C14N 1.1 vectors, fetched pinned into `dir`.

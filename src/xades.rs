@@ -3,6 +3,7 @@
 mod objects;
 mod options;
 mod policy;
+mod protect;
 mod read;
 mod signature;
 mod uri;
@@ -79,14 +80,80 @@ impl Document {
         signing_time: SigningTime,
         options: &Options,
     ) -> Result<PendingSignature, Error> {
-        check_mime_type(mime_type)?;
         if self
             .xml
             .elements()
             .any(|e| self.xml.is(e, DSIG, "Signature"))
         {
+            check_mime_type(mime_type)?;
             return Err(Error::AlreadySigned);
         }
+        self.enveloped(
+            form,
+            mime_type,
+            certificate,
+            algorithm,
+            signing_time,
+            options,
+        )
+        .map(|(pending, _)| pending)
+    }
+
+    /// Phase 1 of a B-B co-signature of a document signed with the open enveloped form, inserted
+    /// as the last child of its root with the co-signer's own form and options.
+    ///
+    /// Every reference of every earlier signature is evaluated before and after the insertion and
+    /// has to cover the same octets, so earlier signatures keep validating; their bytes are kept.
+    ///
+    /// # Errors
+    /// - [`Error::NoEnvelopedSignature`] if no signature references the whole document.
+    /// - [`Error::ArchiveTimeStamp`] if a signature has an archive time stamp.
+    /// - [`Error::EarlierSignatureBroken`] if the co-signature would change what an earlier
+    ///   reference covers, as it does with a signature of the [`EnvelopedForm::Alone`] form.
+    /// - [`Error::EarlierReferenceUnevaluable`] if rades cannot evaluate an earlier reference: an
+    ///   unknown transform, or a target that is ambiguous or outside the document.
+    /// - The errors of [`Document::sign_enveloped`] but [`Error::AlreadySigned`].
+    pub fn co_sign_enveloped(
+        &self,
+        form: EnvelopedForm,
+        mime_type: &str,
+        certificate: &Certificate,
+        algorithm: SignatureAlgorithm,
+        signing_time: SigningTime,
+        options: &Options,
+    ) -> Result<PendingSignature, Error> {
+        let whole = |r: &Reference| matches!(r.uri(), Some("" | "#xpointer(/)"));
+        if !self
+            .signatures
+            .iter()
+            .any(|s| s.references().iter().any(whole))
+        {
+            check_mime_type(mime_type)?;
+            return Err(Error::NoEnvelopedSignature);
+        }
+        let (pending, id) = self.enveloped(
+            form,
+            mime_type,
+            certificate,
+            algorithm,
+            signing_time,
+            options,
+        )?;
+        let after = xml::Document::parse(&pending.unsigned())?;
+        protect::check(&self.xml, &after, &[&id])?;
+        Ok(pending)
+    }
+
+    fn enveloped(
+        &self,
+        form: EnvelopedForm,
+        mime_type: &str,
+        certificate: &Certificate,
+        algorithm: SignatureAlgorithm,
+        signing_time: SigningTime,
+        options: &Options,
+    ) -> Result<(PendingSignature, String), Error> {
+        check_mime_type(mime_type)?;
         let content = options.content_c14n()?;
         let leave_out = match form {
             EnvelopedForm::Alone => signature::Transform::Enveloped,
@@ -121,10 +188,11 @@ impl Document {
                 time: signing_time,
                 options,
             },
-            id,
+            id: id.clone(),
             splice: self.xml.last_child_of_root(),
         }
         .pending()
+        .map(|pending| (pending, id))
     }
 
     /// The identifier values that more than one element has, in the order they first appear.

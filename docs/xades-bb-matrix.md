@@ -54,7 +54,7 @@ Obligation is that of a generator at the level of the row.
 | An ancestor of what is signed with `xml:base`, `xml:lang` or `xml:space`, which an inclusive canonicalization inherits | Refused by name (`xades_enveloped::an_inherited_xml_attribute_is_refused_by_name_unless_the_canonicalization_is_exclusive`); exclusive still signs it (`dss_xades_bb`, `enveloped-xml-lang`) |
 | Insert only: the rest of the bytes kept, an empty root `<r/>` becomes `<r></r>` | `xades_enveloped::the_alone_form_goes_last_in_the_root_and_digests_the_document_without_it`, `xades_enveloped::an_empty_root_gets_a_start_and_an_end_tag` |
 | What rades inserts in the document's encoding, character references where it cannot hold a character | `xades_enveloped::what_rades_inserts_is_in_the_documents_encoding` (UTF-16), `xades_enveloped::what_an_eight_bit_encoding_cannot_hold_is_written_as_a_character_reference` (ISO-8859-1, US-ASCII) |
-| Signature wrapping: a document that already holds a `ds:Signature` | Refused until co-signing protects earlier signatures (`xades_enveloped::a_document_that_already_holds_a_signature_is_refused`, #271) |
+| Signature wrapping: a document that already holds a `ds:Signature` | Refused by `sign_enveloped` (`xades_enveloped::a_document_that_already_holds_a_signature_is_refused`); `co_sign_enveloped` checks every earlier reference instead (below) |
 | Detached over bytes | `xades_detached::a_detached_reference_names_its_uri_and_digests_the_bytes_as_they_are`, `dss_xades_bb::detached_over_bytes_matches_its_golden_vector` |
 | Detached over a digest alone | `xades_detached::a_digest_alone_stands_for_the_content`, `xades_detached::a_digest_of_the_wrong_length_is_refused_before_any_data_to_sign`, `dss_xades_bb::detached_over_a_digest_matches_its_golden_vector` |
 | Several references, detached and enveloping, each with its `DataObjectFormat` | `xades_detached::several_detached_references_each_have_their_data_object_format`, `xades_detached::several_objects_are_enveloped_each_with_its_reference_and_format`, `dss_xades_bb::several_detached_references_match_their_golden_vector`, `dss_xades_bb::several_enveloped_objects_match_their_golden_vector` |
@@ -66,6 +66,21 @@ Obligation is that of a generator at the level of the row.
 | Fetching external URIs or style sheets | Excluded for good (#255) |
 | DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII and ISO-8859-1 | Excluded: refused on opening (#255) |
 | XAdES 1.1.1 and 1.2.2, plain XMLDSig | Excluded: read, never created (#255) |
+
+## Several signers
+
+| Item | Covered by |
+| --- | --- |
+| Co-signing the open enveloped form, with the co-signer's own algorithm, time, canonicalizations and form | `xades_co_sign::a_second_signer_co_signs_the_open_form_with_their_own_options`, `xades_co_sign::the_co_signer_may_close_the_document_with_the_alone_form`, `dss_xades_co_sign::co_signatures_of_the_open_form_match_their_golden_vectors`; DSS validates every signature and co-signs the same to compare |
+| A document signed with `enveloped-signature` alone | Refused before any data to sign (`xades_co_sign::a_document_signed_with_enveloped_signature_alone_is_refused`) |
+| Every earlier reference covers the same octets before and after the addition | `xades_co_sign::any_change_to_what_an_earlier_reference_covers_is_refused` |
+| An earlier reference rades cannot evaluate: unknown transform, ambiguous or external target | Refused (`xades_co_sign::an_earlier_reference_that_cannot_be_evaluated_is_refused`) |
+| A signature with an archive time stamp | Refused until M15 (`xades_co_sign::a_signature_with_an_archive_time_stamp_is_refused`) |
+| Earlier signatures keep their bytes | `xades_co_sign::a_second_signer_co_signs_the_open_form_with_their_own_options` and every test that co-signs |
+| A document with no enveloped signature | Refused (`xades_co_sign::a_document_without_an_enveloped_signature_is_refused`); co-signing enveloping and detached signatures is #272 |
+| AutoFirma's enveloped signatures, with its XPath 1.0 filter after `enveloped-signature` | `xades_co_sign::autofirmas_enveloped_signatures_are_co_signed`, `dss_xades_co_sign::co_signatures_of_autofirmas_enveloped_signatures_match_their_golden_vectors`; AutoFirma and DSS verify both signatures. DSS refuses to co-sign them, so they are not compared |
+| A tampered copy fails | `dss_xades_co_sign`: the content changed fails both signatures, the co-signer's `SigningTime` changed fails the co-signature alone |
+| Countersignatures | #273 |
 
 ## TS 119 134-2
 

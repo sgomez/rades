@@ -198,6 +198,18 @@ public class CompareXades {
             cases.add(new Case(e[0], SignaturePackaging.ENVELOPED, List.of(new Doc(e[1], input, MimeTypeEnum.XML, false)),
                     rsa, EXCLUSIVE, e[2], e[3]));
         }
+        // DSS co-signs the same first signature, an hour later, as the second signer of tests/dss_xades_co_sign.rs.
+        // It refuses to co-sign AutoFirma's, whose enveloped-signature transform it takes for the alone form.
+        Object[][] coSigned = {
+            {"enveloped-open-cosign", "enveloped-open.xml", "open", C14N11, SignatureAlgorithm.ECDSA_SHA256},
+            {"enveloped-open-cosign-alone", "enveloped-open.xml", "alone", EXCLUSIVE, SignatureAlgorithm.ECDSA_SHA256},
+        };
+        for (Object[] e : coSigned) {
+            byte[] input = Files.readAllBytes(dir.resolve((String) e[1]));
+            cases.add(new Case((String) e[0], SignaturePackaging.ENVELOPED,
+                    List.of(new Doc((String) e[1], input, MimeTypeEnum.XML, false)), (SignatureAlgorithm) e[4], EXCLUSIVE,
+                    (String) e[2], (String) e[3]));
+        }
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -230,7 +242,8 @@ public class CompareXades {
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.setSignKeyInfo(c.name().contains("keyinfo"));
             parameters.setKeyInfoCanonicalizationMethod(c.c14n());
-            parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            long time = c.name().contains("cosign") ? SIGNING_TIME + 3600 : SIGNING_TIME;
+            parameters.bLevel().setSigningDate(new Date(time * 1000));
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
             }

@@ -41,6 +41,11 @@ public class GenerateXades {
         write(out, "xades-enveloping-rsa.xml", enveloping);
         write(out, "xades-enveloped-rsa-sha512.xml", xades.sign(XML, rsa512.algorithm(), rsa512.key(), rsa512.chain(), params("XAdES Enveloped")));
         write(out, "xades-detached-rsa.xml", xades.sign(content, rsa.algorithm(), rsa.key(), rsa.chain(), params("XAdES Detached")));
+        Properties external = params("XAdES Externally Detached");
+        external.setProperty("uri", "content.txt");
+        // AutoFirma signs externally detached content by the digest it is given, of its default reference digest algorithm.
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-512").digest(content);
+        save(out, "xades-externally-detached-rsa.xml", xades.sign(digest, rsa.algorithm(), rsa.key(), rsa.chain(), external));
 
         Properties age = params("XAdES Enveloped");
         age.setProperty("expPolicy", "FirmaAGE");
@@ -70,6 +75,11 @@ public class GenerateXades {
         if (validity.getValidity() != SignValidity.SIGN_DETAIL_TYPE.OK) {
             throw new IllegalStateException(file + " does not verify: " + validity.getValidity() + " " + validity.getError() + " " + validity.getErrorException());
         }
+        save(out, file, signature);
+    }
+
+    /** Writes a signature AutoFirma cannot verify itself: an externally detached one, whose content it does not resolve. */
+    private static void save(Path out, String file, byte[] signature) throws Exception {
         Files.createDirectories(out);
         Files.write(out.resolve(file), signature);
         System.out.println("wrote " + out.resolve(file));
