@@ -37,7 +37,7 @@ What the Spanish sites ask for: the AGE policy, commitment types, roles and plac
 
 B-08, B-09
 
-Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too and wait in M6 for the other formats; F-52 waits in M7.
+Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too, for XAdES in M11, and wait in M6 for JAdES; F-52 waits in M7.
 
 ### M3. Time stamps and B-T
 
@@ -45,7 +45,7 @@ The RFC 3161 client, shared by every format from here on.
 
 B-12, F-04
 
-Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 waits in M9 for the other formats, and B-13 in M13.
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for XAdES too and waits in M9 for JAdES and ASiC, and B-13 in M13.
 
 ### M4. CAdES co-signatures and countersignatures
 
@@ -60,8 +60,6 @@ First wall: a PDF parser and incremental writer that survive real-world files. C
 B-23, B-24, F-19, F-52, O-05, O-16, O-17, O-19, O-20, O-22, C-07, C-08
 
 Done for invisible signatures: opening a PDF with any kind of cross-reference section and signing it at B-B in a new invisible field (B-23, B-24, F-19, O-05, O-19, O-20, O-22), certifying it and respecting its certification (O-16, O-17), applying and respecting field locks, and the AGE policy (F-52). The ETSI conformance checker reports no error (C-07, C-08 for B-B and B-T). Its requirements are in [the PAdES matrix](pades-bb-matrix.md). Visible signatures and encrypted PDFs are in M8.
-
-F-52 waits in M11 for XAdES.
 
 ### M9. PAdES B-T
 
@@ -85,11 +83,15 @@ Second wall: a parser that keeps what C14N needs, the C14N variants and the tran
 
 B-19, B-20, B-21, B-22
 
+Done: the reader, the six canonicalizations (B-19, B-20) and the algorithm URIs (B-22). B-21 is done in part: the engine creates canonicalization, base64, `enveloped-signature` and one fixed XPath Filter 2.0 filter, and recognizes the known spellings of "leave out the signatures" in XPath 1.0 and Filter 2.0. General XPath and general Filter 2.0 wait for M13, XSLT is never run, and the OOXML relationship transform waits until rades handles OOXML. Each is a row of [the XAdES matrix](xades-bb-matrix.md).
+
 ### M11. XAdES B-B and B-T
 
 Every packaging, co-signatures and countersignatures.
 
 F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
+
+Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-11 for XAdES, with the certified attributes and the policy store left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names the cases of TS 119 134-2 that wait for an issue (C-05, C-06). Reading signatures is in the same module; deciding whether they are valid is M13.
 
 ### M5. ASiC with CAdES
 
@@ -105,11 +107,17 @@ JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/24
 
 B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
 
-### M12. FacturaE and ASiC with XAdES
+### M12a. FacturaE
 
-rFirma can move XAdES, FacturaE and XAdES-ASiC-S here.
+A recipe over the XAdES API of M11: inclusive C14N 1.0, a policy by URI with a SHA-1 hash, a signed `KeyInfo` and the enveloped form alone. rFirma can move FacturaE here.
 
-F-50, F-41, F-42
+F-50
+
+### M12b. ASiC with XAdES
+
+Needs the container of M5. rFirma can move XAdES-ASiC-S here.
+
+F-41, F-42
 
 ### M13. Basic validation
 
