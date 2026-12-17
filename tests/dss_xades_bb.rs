@@ -4,8 +4,9 @@ mod common;
 
 use rades::xades::{self, Canonicalization, Options};
 use rades::{
-    DataToSign, DigestAlgorithm, ExplicitPolicy, PolicyHashAlgorithm, PolicyIdentifier,
-    SignatureAlgorithm, SignatureValue, SigningTime,
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, ExplicitPolicy,
+    OtherCommitmentType, PolicyHashAlgorithm, PolicyIdentifier, SignatureAlgorithm, SignatureValue,
+    SigningTime,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -127,6 +128,218 @@ fn tampered_copies_match_their_golden_vectors() {
     common::assert_golden("xades/enveloping-tampered-content.xml", &content);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/enveloping-tampered-properties.xml", &properties);
+}
+
+fn find(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .unwrap()
+}
+
+fn binary() -> Vec<u8> {
+    common::read("xades/data.bin")
+}
+
+fn finish(name: &str, pending: xades::PendingSignature) -> Vec<u8> {
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden(&format!("xades/{name}.xml"), &signature);
+    signature
+}
+
+fn detached(name: &str, references: &[xades::Detached]) -> Vec<u8> {
+    let pending = xades::sign_detached(
+        references,
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &Options::default(),
+    )
+    .unwrap();
+    finish(name, pending)
+}
+
+#[test]
+fn detached_over_bytes_matches_its_golden_vector() {
+    let content = hello();
+    detached(
+        "detached-bytes",
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &content,
+        )],
+    );
+}
+
+#[test]
+fn detached_over_a_digest_matches_its_golden_vector() {
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(hello());
+    detached(
+        "detached-digest",
+        &[xades::Detached::from_digest(
+            "hello.txt",
+            "text/plain",
+            &digest,
+        )],
+    );
+}
+
+#[test]
+fn several_detached_references_match_their_golden_vector() {
+    let (text, bytes) = (hello(), binary());
+    detached(
+        "detached-two",
+        &[
+            xades::Detached::from_bytes("hello.txt", "text/plain", &text),
+            xades::Detached::from_bytes("data.bin", "application/octet-stream", &bytes),
+        ],
+    );
+}
+
+#[test]
+fn several_enveloped_objects_match_their_golden_vector() {
+    let (text, bytes) = (hello(), binary());
+    let pending = xades::sign_enveloping_all(
+        &[
+            xades::Object::new("text/plain", &text),
+            xades::Object::new("application/octet-stream", &bytes),
+        ],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &Options::default(),
+    )
+    .unwrap();
+    finish("enveloping-two", pending);
+}
+
+#[test]
+fn tampered_detached_copies_match_their_golden_vectors() {
+    let content = hello();
+    let signature = detached(
+        "detached-bytes",
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &content,
+        )],
+    );
+    // The reference's digest stops being the content's.
+    let mut digest = signature.clone();
+    let at = find(&digest, b"URI=\"hello.txt\"");
+    let at = at + find(&digest[at..], b"<ds:DigestValue>") + "<ds:DigestValue>".len();
+    digest[at] = if digest[at] == b'A' { b'B' } else { b'A' };
+    common::assert_golden("xades/detached-tampered-digest.xml", &digest);
+    let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
+    common::assert_golden("xades/detached-tampered-properties.xml", &properties);
+}
+
+fn six_commitments() -> Options {
+    [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfReceipt,
+        CommitmentType::ProofOfDelivery,
+        CommitmentType::ProofOfSender,
+        CommitmentType::ProofOfApproval,
+        CommitmentType::ProofOfCreation,
+    ]
+    .into_iter()
+    .fold(Options::default(), |options, commitment| {
+        options.commitment_type(CommitmentTypeIndication::new(commitment))
+    })
+}
+
+#[test]
+fn commitment_types_match_their_golden_vectors() {
+    enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let other = OtherCommitmentType::from_uri("urn:rades:test:commitment");
+    let options = Options::default()
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::Other(other)));
+    enveloping(
+        "enveloping-commitment-other",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &options,
+    );
+}
+
+#[test]
+fn a_tampered_commitment_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
+    common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
+}
+
+fn signed_key_info(c14n: Canonicalization) -> Options {
+    Options::default()
+        .sign_key_info(true)
+        .signature_canonicalization(c14n)
+}
+
+#[test]
+fn a_signed_key_info_matches_its_golden_vectors() {
+    enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    enveloping(
+        "enveloping-keyinfo-c14n10",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Inclusive10),
+    );
+    let pending = xades::sign_detached(
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &hello(),
+        )],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &signed_key_info(Canonicalization::Exclusive),
+    )
+    .unwrap();
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden("xades/detached-keyinfo.xml", &signature);
+}
+
+#[test]
+fn a_tampered_key_info_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    let tampered = common::replace(
+        &signature,
+        b"<ds:X509Data>",
+        b"<ds:KeyName>x</ds:KeyName><ds:X509Data>",
+    );
+    common::assert_golden("xades/enveloping-keyinfo-tampered.xml", &tampered);
 }
 
 /// `FacturaE`'s policy v3.1 has a URI and a SHA-1 hash, and no OID.

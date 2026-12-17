@@ -87,8 +87,16 @@ pub enum Error {
     },
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
+    /// A signature with no signed object.
+    NoSignedObjects,
+    /// A detached reference whose URI is empty or points inside the signature's own document.
+    NotAnExternalUri,
     /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
     CommitmentTypeWithoutOid,
+    /// A commitment type named by an OID alone, which XAdES cannot write.
+    CommitmentTypeWithoutUri,
+    /// A commitment qualifier, which XAdES does not write.
+    CommitmentQualifierInXades,
     /// A `signer-location` has no country, locality or postal address.
     EmptySignerLocation,
     /// A postal address does not have one to six lines.
@@ -223,8 +231,18 @@ impl fmt::Display for Error {
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }
+            Self::NoSignedObjects => f.write_str("signature has no signed object"),
+            Self::NotAnExternalUri => {
+                f.write_str("detached reference uri is empty or points into the document")
+            }
             Self::CommitmentTypeWithoutOid => {
                 f.write_str("commitment type has no object identifier, which a cms signature needs")
+            }
+            Self::CommitmentTypeWithoutUri => {
+                f.write_str("commitment type has no uri, which an xades signature needs")
+            }
+            Self::CommitmentQualifierInXades => {
+                f.write_str("commitment qualifiers are not supported in xades")
             }
             Self::EmptySignerLocation => {
                 f.write_str("signer location needs a country, a locality or a postal address")

@@ -17,13 +17,14 @@ Obligation is that of a generator at the level of the row.
 | `ds:Transforms`, (g): XSLT | should be supported | Excluded for good: rades never runs a style sheet (#255) |
 | `ds:Transforms`, (g): OOXML relationship transform | should be supported | Excluded until rades handles OOXML (#255) |
 | Every reference that ends in a node-set names its canonicalization last | (spec #255) | `xades_enveloping::the_signed_properties_reference_names_its_type_and_its_canonicalization_last` |
+| `ds:KeyInfo` signed, with its own `DataObjectFormat`, `SignedProperties` last | may | `xades_key_info::the_key_info_is_not_signed_by_default`, `xades_key_info::a_signed_key_info_has_an_id_its_own_reference_and_its_own_data_object_format`, `xades_key_info::the_signed_properties_reference_stays_last`, `xades_key_info::the_key_info_reference_digests_its_canonical_form_in_the_chosen_canonicalization`, `dss_xades_bb::a_signed_key_info_matches_its_golden_vectors`, `dss_xades_bb::a_tampered_key_info_matches_its_golden_vector`; DSS puts the `KeyInfo` reference last, an accepted difference (#239) |
 | `SigningTime` in UTC, (h) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type` |
 | `SigningCertificateV2`, without `URI` (i) or `IssuerSerialV2` (j) | shall | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`; DSS writes `IssuerSerialV2`, an accepted difference of the comparison |
 | `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` v1 | shall not | No option writes them; only the AGE 1.9 recipe will, outside baseline (#276) |
 | `DataObjectFormat` with `MimeType` for every signed data object, (k) | conditional | `xades_enveloping::signed_properties_carry_the_signing_time_the_certificate_digest_and_the_mime_type`, `xades_enveloping::an_empty_mime_type_is_refused`, `xades_enveloping::the_mime_type_is_escaped` |
 | `SignerRoleV2`, `SignatureProductionPlaceV2` | may | #267 |
-| `CommitmentTypeIndication` | may | #268 |
-| `CommitmentTypeIndication` with an OID alone or with qualifiers | may | Excluded: XAdES names a commitment type by URI, and its qualifiers are free XML that no consumer uses (#243) |
+| `CommitmentTypeIndication`, the URI only | may | `xades_commitment::each_named_type_is_written_by_its_uri_alone_after_the_data_object_formats`, `xades_commitment::another_type_by_uri_is_written_and_escaped`, `dss_xades_bb::commitment_types_match_their_golden_vectors`, `dss_xades_bb::a_tampered_commitment_matches_its_golden_vector`; `Description` is an accepted difference of the DSS comparison |
+| `CommitmentTypeIndication` with an OID alone or with qualifiers | may | Excluded: XAdES names a commitment type by URI, and its qualifiers are free XML that no consumer uses (#243); refused before any data to sign (`xades_commitment::a_type_with_an_oid_alone_is_refused_before_any_data_to_sign`, `xades_commitment::a_qualifier_is_refused_before_any_data_to_sign`) |
 | `CounterSignature` and detached countersignatures | may | #273 |
 | `AllDataObjectsTimeStamp` | may | #270 |
 | `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
@@ -47,9 +48,13 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | Enveloping any bytes | `xades_enveloping::any_bytes_are_enveloped`, `dss_xades_bb::binary_content_matches_its_golden_vector` |
 | The same inputs give the same bytes | `xades_enveloping::the_same_inputs_give_the_same_bytes_and_other_content_other_ids` |
-| A tampered copy fails | `dss_xades_bb::tampered_copies_match_their_golden_vectors`: DSS fails a copy with the content changed and one with `SigningTime` changed |
+| A tampered copy fails | `dss_xades_bb::tampered_copies_match_their_golden_vectors`: DSS fails a copy with the content changed and one with `SigningTime` changed; for a detached signature, one with a reference digest changed, one with `SigningTime` changed and the signature given the wrong content (`dss_xades_bb::tampered_detached_copies_match_their_golden_vectors`) |
 | Enveloped | #262 |
-| Detached, over bytes or a digest, and several references | #261 |
+| Detached over bytes | `xades_detached::a_detached_reference_names_its_uri_and_digests_the_bytes_as_they_are`, `dss_xades_bb::detached_over_bytes_matches_its_golden_vector` |
+| Detached over a digest alone | `xades_detached::a_digest_alone_stands_for_the_content`, `xades_detached::a_digest_of_the_wrong_length_is_refused_before_any_data_to_sign`, `dss_xades_bb::detached_over_a_digest_matches_its_golden_vector` |
+| Several references, detached and enveloping, each with its `DataObjectFormat` | `xades_detached::several_detached_references_each_have_their_data_object_format`, `xades_detached::several_objects_are_enveloped_each_with_its_reference_and_format`, `dss_xades_bb::several_detached_references_match_their_golden_vector`, `dss_xades_bb::several_enveloped_objects_match_their_golden_vector` |
+| A missing MIME type cannot be expressed | Every constructor takes one; a blank one is refused (`xades_detached::a_blank_mime_type_is_refused`) |
+| A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
 | Internally detached and the insertion point | #279 |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
 | `ds:Manifest` one level deep | #275; deeper excluded (#255) |
