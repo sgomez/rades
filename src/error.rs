@@ -100,6 +100,11 @@ pub enum Error {
         /// Lines given.
         actual: usize,
     },
+    /// A postal address has more lines than the three `XAdES` has elements for.
+    XadesPostalAddressLines {
+        /// Lines given.
+        actual: usize,
+    },
     /// A text of `signer-location` or `signer-attributes-v2` is empty.
     EmptyText {
         /// What the text is, such as `country`.
@@ -239,6 +244,12 @@ impl fmt::Display for Error {
             }
             Self::PostalAddressLines { actual } => {
                 write!(f, "postal address has {actual} lines, expected 1 to 6")
+            }
+            Self::XadesPostalAddressLines { actual } => {
+                write!(
+                    f,
+                    "postal address has {actual} lines, xades takes at most 3"
+                )
             }
             Self::EmptyText { field } => write!(f, "{field} is empty"),
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),

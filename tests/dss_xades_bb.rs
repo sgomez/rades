@@ -3,7 +3,10 @@
 mod common;
 
 use rades::xades::{self, Canonicalization, Options};
-use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
+use rades::{
+    DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SignerAttributesV2,
+    SignerLocation, SigningTime,
+};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
@@ -231,4 +234,30 @@ fn tampered_detached_copies_match_their_golden_vectors() {
     common::assert_golden("xades/detached-tampered-digest.xml", &digest);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/detached-tampered-properties.xml", &properties);
+}
+
+fn place_and_roles() -> Options {
+    Options::default()
+        .production_place(
+            SignerLocation::new()
+                .country("ES")
+                .locality("Testville")
+                .postal_address(["1 Test Street", "Test Province", "00000"]),
+        )
+        .signer_attributes(SignerAttributesV2::claimed_roles(["supplier", "tester"]))
+}
+
+#[test]
+fn a_production_place_and_claimed_roles_match_their_golden_vector() {
+    let signature = enveloping(
+        "enveloping-place-roles",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &place_and_roles(),
+    );
+    let place = common::replace(&signature, b">Testville<", b">Testvilla<");
+    common::assert_golden("xades/enveloping-place-roles-tampered-place.xml", &place);
+    let role = common::replace(&signature, b">supplier<", b">suppliez<");
+    common::assert_golden("xades/enveloping-place-roles-tampered-role.xml", &role);
 }

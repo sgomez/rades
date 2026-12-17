@@ -17,6 +17,7 @@ import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.SignerLocation;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -54,7 +55,11 @@ public class CompareXades {
     private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
 
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n) {
+            String c14n, boolean placeAndRoles) {
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
+            this(name, packaging, documents, algorithm, c14n, false);
+        }
+
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
@@ -121,6 +126,8 @@ public class CompareXades {
                         List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), rsa, EXCLUSIVE),
                 new Case("detached-two", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("enveloping-place-roles", SignaturePackaging.ENVELOPING,
+                        List.of(new Doc("enveloping-place-roles", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, true),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
                 new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11")));
@@ -155,6 +162,16 @@ public class CompareXades {
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            if (c.placeAndRoles()) {
+                SignerLocation location = new SignerLocation();
+                location.setCountry("ES");
+                location.setLocality("Testville");
+                location.setStreetAddress("1 Test Street");
+                location.setStateOrProvince("Test Province");
+                location.setPostalCode("00000");
+                parameters.bLevel().setSignerLocation(location);
+                parameters.bLevel().setClaimedSignerRoles(List.of("supplier", "tester"));
+            }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
             for (Doc d : c.documents()) {

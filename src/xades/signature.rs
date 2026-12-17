@@ -133,10 +133,11 @@ impl Draft<'_> {
             "<xades:SignedProperties Id=\"xades-{id}\"><xades:SignedSignatureProperties>\
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
              <xades:CertDigest>{certificate}</xades:CertDigest></xades:Cert>\
-             </xades:SigningCertificateV2></xades:SignedSignatureProperties>\
+             </xades:SigningCertificateV2>{signer}</xades:SignedSignatureProperties>\
              <xades:SignedDataObjectProperties>{formats}</xades:SignedDataObjectProperties>\
              </xades:SignedProperties>",
             id = self.id,
+            signer = self.signer.options.signer_properties()?,
             time = self.signer.time.to_xml(),
             certificate = digest_element(self.digest(), &self.digest().digest(&certificate)),
         ))
