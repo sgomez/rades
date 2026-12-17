@@ -18,6 +18,8 @@ The comparison decodes both CMS structures and lists their fields: version, dige
 
 `dss/ComparePades.java` does the same with the PDFs of `tests/pades`. The last revision of each one is rades' signature; DSS signs what comes before it and the program compares every entry of the signature dictionary and of the field, the `/Fields` and `/SigFlags` of the form, the `/Extensions` and `/Perms` of the catalog, and every field of the CMS but the signature value. What has to differ is checked against its own PDF instead: the `/ByteRange` leaves out only `/Contents`, and the `message-digest` is that of the bytes it covers. Each entry of `EXPECTED`, in `PadesDifferences.java`, has what DSS and rades write, as regular expressions, and the reason; anything else in that field still fails. To add a case, add the golden vector, its line in `tests/pades/manifest.tsv` and its `Case` in `ComparePades.java`, with the options DSS needs to sign the same.
 
+`dss/GenerateXades.java` makes the XAdES signatures of `tests/xades-foreign`, which rades reads; it is run by hand and is not part of `just oracles`.
+
 `dss/Corpus.java` judges what `just dss-pdfs <DSS checkout> <directory>` writes: rades' B-B signature over each PDF of the checkout's `dss-pades/src/test/resources`, and a document time stamp over that. It prints the totals, and every earlier signature whose verdict, level or warnings changed. The encrypted ones are opened with the passwords of DSS's own tests; one whose permissions allow only the fields it has is signed in an empty one, with no document time stamp. DSS's PDFs are never committed, so it is not part of `just oracles`. A level that rises, and the time stamp itself, do not count as changes.
 
 ## veraPDF
@@ -28,7 +30,7 @@ The comparison decodes both CMS structures and lists their fields: version, dige
 
 `autofirma/AutoFirma.java` verifies with AutoFirma 1.8.2 (`es.gob.afirma:afirma-crypto-*`, on Maven Central). Its `verify` checks the signature's cryptography and the certificate's validity dates, not the chain, so DSS stays the validity oracle. It reads the same manifests: `TOTAL_PASSED` expects `OK`, `TOTAL_FAILED` expects `KO`, and the level column is DSS's. Any other indication is skipped, and so is a signature a manifest line `#autofirma-skip <file> <reason>` names: AutoFirma cannot judge it (SHA-3, chunked BER content, a tampered countersignature: it verifies the signers only).
 
-`autofirma/Generate.java` makes the CAdES fixtures in `tests/autofirma` and `autofirma/GeneratePdf.java` its PDFs. In `tests/pades` it verifies every PDF the manifest lets it judge, rades' own and rades' over AutoFirma's; a file it cannot read is listed with `#autofirma-skip` and the reason, and an exception of its own counts as a disagreement.
+`autofirma/Generate.java` makes the CAdES fixtures in `tests/autofirma`, `autofirma/GenerateXades.java` its XAdES ones and `autofirma/GeneratePdf.java` its PDFs. In `tests/pades` it verifies every PDF the manifest lets it judge, rades' own and rades' over AutoFirma's; a file it cannot read is listed with `#autofirma-skip` and the reason, and an exception of its own counts as a disagreement.
 
 ## Encrypted PDFs
 

@@ -13,6 +13,7 @@ categories = ["cryptography"]
 
 [dependencies]
 aes = "0.9"
+base64ct = { version = "1.8", features = ["alloc"] }
 cbc = { version = "0.2", features = ["alloc"] }
 der = { version = "0.8", features = ["derive", "oid", "alloc", "pem"] }
 md-5 = "0.11"
