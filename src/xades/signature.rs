@@ -8,13 +8,13 @@ use base64ct::{Base64, Encoding};
 
 use super::{Options, uri};
 use crate::signing::{ValueShape, value_shape};
-use crate::xml::{self, DSIG, NodeSet};
+use crate::xml::{self, DSIG, NodeId, NodeSet, Splice};
 use crate::{
     Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
     SigningTime, ecdsa,
 };
 
-const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+pub(super) const DECLARATION: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 
 /// What the signer brings to every signature.
 pub(super) struct Signer<'a> {
@@ -26,24 +26,30 @@ pub(super) struct Signer<'a> {
 
 pub(super) enum Transform {
     Base64,
+    Enveloped,
+    /// XPath Filter 2.0 subtracting `/descendant::ds:Signature`.
+    SubtractSignatures,
+    Canonicalize(xml::Canonicalization),
 }
 
-/// A `ds:Reference` to a signed data object, with its digest already computed.
+/// A `ds:Reference` to a signed data object.
 pub(super) struct Reference {
     pub(super) uri: String,
     pub(super) kind: Option<&'static str>,
     pub(super) transforms: Vec<Transform>,
-    pub(super) digest: Vec<u8>,
+    /// `None` when computed from the document once the signature stands in it.
+    pub(super) digest: Option<Vec<u8>>,
     pub(super) mime_type: String,
 }
 
-/// A signature without its value, as the root of a new document.
+/// A signature without its value, and where it goes.
 pub(super) struct Draft<'a> {
     pub(super) id: String,
     pub(super) signer: Signer<'a>,
     pub(super) references: Vec<Reference>,
     /// `ds:Object` elements after the qualifying properties.
     pub(super) objects: String,
+    pub(super) splice: Splice,
 }
 
 /// Phase 1 done: the data to sign, waiting for its signature value.
@@ -51,9 +57,10 @@ pub(super) struct Draft<'a> {
 pub struct PendingSignature {
     data_to_sign: Vec<DataToSign>,
     shape: ValueShape,
-    /// The document up to the signature value, and from it on.
+    /// The signature up to its value, and from it on.
     head: String,
     tail: String,
+    splice: Splice,
 }
 
 /// An `Id` stem derived from the signing inputs, so the same inputs give the same bytes.
@@ -102,6 +109,26 @@ fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
 
 fn transform(algorithm: &str) -> String {
     format!("<ds:Transform Algorithm=\"{algorithm}\"></ds:Transform>")
+}
+
+impl Transform {
+    fn render(&self) -> String {
+        match self {
+            Self::Base64 => transform(uri::BASE64),
+            Self::Enveloped => transform(uri::ENVELOPED),
+            Self::SubtractSignatures => format!(
+                "<ds:Transform Algorithm=\"{f}\"><dsig-filter2:XPath xmlns:dsig-filter2=\"{f}\" \
+                 Filter=\"subtract\">/descendant::ds:Signature</dsig-filter2:XPath></ds:Transform>",
+                f = uri::FILTER2
+            ),
+            Self::Canonicalize(c14n) => transform(c14n.uri()),
+        }
+    }
+}
+
+/// The element with the identifier `id`, which rades just wrote.
+fn written(document: &xml::Document, id: &str) -> NodeId {
+    document.identifiers()[id].expect("rades writes each identifier once")
 }
 
 impl Draft<'_> {
@@ -171,6 +198,7 @@ impl Draft<'_> {
 
     fn signed_info(
         &self,
+        digests: &[Vec<u8>],
         properties_digest: &[u8],
         key_info_digest: &[u8],
     ) -> Result<String, Error> {
@@ -180,7 +208,7 @@ impl Draft<'_> {
              </ds:CanonicalizationMethod><ds:SignatureMethod Algorithm=\"{}\"></ds:SignatureMethod>",
             uri::signature(self.signer.algorithm)?
         );
-        for (i, r) in self.references.iter().enumerate() {
+        for (i, (r, digest)) in self.references.iter().zip(digests).enumerate() {
             let _ = write!(out, "<ds:Reference Id=\"{}\"", self.reference_id(i));
             if let Some(kind) = r.kind {
                 let _ = write!(out, " Type=\"{kind}\"");
@@ -189,13 +217,11 @@ impl Draft<'_> {
             if !r.transforms.is_empty() {
                 out.push_str("<ds:Transforms>");
                 for t in &r.transforms {
-                    out.push_str(&transform(match t {
-                        Transform::Base64 => uri::BASE64,
-                    }));
+                    out.push_str(&t.render());
                 }
                 out.push_str("</ds:Transforms>");
             }
-            out.push_str(&digest_element(self.digest(), &r.digest));
+            out.push_str(&digest_element(self.digest(), digest));
             out.push_str("</ds:Reference>");
         }
         if self.signer.options.signs_key_info() {
@@ -221,7 +247,7 @@ impl Draft<'_> {
         Ok(out)
     }
 
-    /// The document, split around the signature value.
+    /// The signature, split around its value.
     fn render(&self, signed_info: &str, properties: &str) -> Result<(String, String), Error> {
         let certificate = Base64::encode_string(&self.signer.certificate.inner().to_der()?);
         let id = &self.id;
@@ -232,7 +258,7 @@ impl Draft<'_> {
         };
         Ok((
             format!(
-                "{DECLARATION}<ds:Signature xmlns:ds=\"{DSIG}\" Id=\"{id}\">{signed_info}\
+                "<ds:Signature xmlns:ds=\"{DSIG}\" Id=\"{id}\">{signed_info}\
                  <ds:SignatureValue Id=\"value-{id}\">"
             ),
             format!(
@@ -246,37 +272,51 @@ impl Draft<'_> {
         ))
     }
 
-    /// Canonicalizes the signed properties and then `ds:SignedInfo` where they stand.
+    /// Puts the signature in its place, then digests the references and the signed properties
+    /// and canonicalizes `ds:SignedInfo` where they stand.
     pub(super) fn pending(self) -> Result<PendingSignature, Error> {
         let shape = value_shape(self.signer.certificate, self.signer.algorithm)?;
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
-        let placeholder = self.signed_info(&[], &[])?;
-        let (head, tail) = self.render(&placeholder, &properties)?;
-        let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;
-        let digest_of = |id: &str| {
-            let node = document
-                .elements()
-                .find(|&e| {
-                    document
-                        .element(e)
-                        .is_some_and(|e| e.identifiers().any(|v| v == id))
+        let placeholders = vec![Vec::new(); self.references.len()];
+        let (head, tail) = self.render(&self.signed_info(&placeholders, &[], &[])?, &properties)?;
+        let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
+        if c14n.method != xml::Method::Exclusive {
+            if let Some(attribute) = document.inheritable_attribute(written(&document, &self.id)) {
+                return Err(Error::InheritedXmlAttribute { attribute });
+            }
+        }
+        let digests: Vec<Vec<u8>> = self
+            .references
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                r.digest.clone().unwrap_or_else(|| {
+                    let reference = written(&document, &self.reference_id(i));
+                    let output = document
+                        .reference_output(reference)
+                        .expect("rades writes only references it evaluates");
+                    self.digest().digest(&output)
                 })
-                .expect("the element was just written");
-            self.digest()
-                .digest(&document.canonicalize(&NodeSet::subtree(node), &c14n))
-        };
-        let properties_digest = digest_of(&format!("xades-{}", self.id));
+            })
+            .collect();
+        let properties_node = written(&document, &format!("xades-{}", self.id));
+        let properties_digest = self
+            .digest()
+            .digest(&document.canonicalize(&NodeSet::subtree(properties_node), &c14n));
         let key_info_digest = if self.signer.options.signs_key_info() {
-            digest_of(&self.key_info_id())
+            self.digest().digest(&document.canonicalize(
+                &NodeSet::subtree(written(&document, &self.key_info_id())),
+                &c14n,
+            ))
         } else {
             Vec::new()
         };
-        let signed_info = self.signed_info(&properties_digest, &key_info_digest)?;
+        let signed_info = self.signed_info(&digests, &properties_digest, &key_info_digest)?;
         let (head, tail) = self.render(&signed_info, &properties)?;
-        let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;
+        let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
         let node = document
-            .child(document.root(), DSIG, "SignedInfo")
+            .child(written(&document, &self.id), DSIG, "SignedInfo")
             .expect("the signed info was just written");
         let bytes = document.canonicalize(&NodeSet::subtree(node), &c14n);
         Ok(PendingSignature {
@@ -284,6 +324,7 @@ impl Draft<'_> {
             shape,
             head,
             tail,
+            splice: self.splice,
         })
     }
 }
@@ -312,6 +353,11 @@ impl PendingSignature {
             ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
             ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
         };
-        Ok(format!("{}{}{}", self.head, Base64::encode_string(&raw), self.tail).into_bytes())
+        Ok(self.splice.with(&format!(
+            "{}{}{}",
+            self.head,
+            Base64::encode_string(&raw),
+            self.tail
+        )))
     }
 }

@@ -175,3 +175,26 @@ impl Encoding {
 pub(super) fn is_xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
 }
+
+impl Encoding {
+    /// `text` in this encoding; a character it cannot hold becomes a character reference, so
+    /// `text` must hold such characters only in character data and attribute values.
+    pub(crate) fn encode(self, text: &str) -> Vec<u8> {
+        match self {
+            Self::Utf8 => text.as_bytes().to_vec(),
+            Self::Utf16Be => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+            Self::Utf16Le => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            Self::UsAscii | Self::Latin1 => {
+                let last = if self == Self::UsAscii { 0x7F } else { 0xFF };
+                let mut out = Vec::with_capacity(text.len());
+                for c in text.chars() {
+                    match u8::try_from(c) {
+                        Ok(byte) if byte <= last => out.push(byte),
+                        _ => out.extend(format!("&#x{:X};", u32::from(c)).bytes()),
+                    }
+                }
+                out
+            }
+        }
+    }
+}

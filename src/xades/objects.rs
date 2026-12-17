@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 use base64ct::{Base64, Encoding};
 use der::Encode;
 
-use super::signature::{self, Draft, PendingSignature, Signer, derive_id};
+use super::signature::{self, DECLARATION, Draft, PendingSignature, Signer, derive_id};
 use super::{Options, uri};
+use crate::xml::Splice;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
 /// Bytes to envelop in a base64 `ds:Object`, with the MIME type of its `DataObjectFormat`.
@@ -61,7 +62,7 @@ impl<'a> Detached<'a> {
     }
 }
 
-fn check_mime_type(mime_type: &str) -> Result<(), Error> {
+pub(super) fn check_mime_type(mime_type: &str) -> Result<(), Error> {
     if mime_type.trim().is_empty() {
         return Err(Error::EmptyText { field: "mime type" });
     }
@@ -153,7 +154,7 @@ pub fn sign_enveloping_all(
             uri: format!("#{name}"),
             kind: Some(uri::OBJECT),
             transforms: vec![signature::Transform::Base64],
-            digest: algorithm.digest_algorithm().digest(object.content),
+            digest: Some(algorithm.digest_algorithm().digest(object.content)),
             mime_type: object.mime_type.to_owned(),
         });
     }
@@ -167,6 +168,7 @@ pub fn sign_enveloping_all(
             options,
         },
         id,
+        splice: Splice::new_document(DECLARATION),
     }
     .pending()
 }
@@ -212,7 +214,7 @@ pub fn sign_detached(
             uri: reference.uri.to_owned(),
             kind: None,
             transforms: Vec::new(),
-            digest,
+            digest: Some(digest),
             mime_type: reference.mime_type.to_owned(),
         });
     }
@@ -232,7 +234,7 @@ pub fn sign_detached(
         parts.extend([
             reference.uri.as_bytes(),
             reference.mime_type.as_bytes(),
-            &reference.digest,
+            reference.digest.as_deref().unwrap_or_default(),
         ]);
     }
     if !policy.is_empty() {
@@ -249,6 +251,7 @@ pub fn sign_detached(
             options,
         },
         id,
+        splice: Splice::new_document(DECLARATION),
     }
     .pending()
 }

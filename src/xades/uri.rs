@@ -6,6 +6,8 @@ pub(super) const XADES: &str = "http://uri.etsi.org/01903/v1.3.2#";
 pub(super) const SIGNED_PROPERTIES: &str = "http://uri.etsi.org/01903#SignedProperties";
 pub(super) const OBJECT: &str = "http://www.w3.org/2000/09/xmldsig#Object";
 pub(super) const BASE64: &str = "http://www.w3.org/2000/09/xmldsig#base64";
+pub(super) const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
+pub(super) const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 
 /// RFC 6931 and RFC 9231.
 pub(super) fn digest(algorithm: DigestAlgorithm) -> &'static str {
