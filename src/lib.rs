@@ -23,7 +23,9 @@ pub use rand_core;
 
 pub use algorithm::{DigestAlgorithm, SignatureAlgorithm};
 pub use certificate::Certificate;
-pub use commitment::{CommitmentQualifier, CommitmentType, CommitmentTypeIndication};
+pub use commitment::{
+    CommitmentQualifier, CommitmentType, CommitmentTypeIndication, OtherCommitmentType,
+};
 pub use error::Error;
 pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument,
