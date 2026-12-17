@@ -7,6 +7,8 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesFields.java
 
+import eu.europa.esig.dss.enumerations.CommitmentType;
+import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.EncryptionAlgorithm;
 import eu.europa.esig.dss.enumerations.MimeType;
@@ -54,7 +56,11 @@ public class CompareXades {
     private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
 
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n) {
+            String c14n, List<CommitmentType> commitments) {
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
+            this(name, packaging, documents, algorithm, c14n, List.of());
+        }
+
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
@@ -123,7 +129,12 @@ public class CompareXades {
                 new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
-                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11")));
+                new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11"),
+                new Case("enveloping-commitments", SignaturePackaging.ENVELOPING,
+                        List.of(new Doc("enveloping-commitments", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE,
+                        List.of(CommitmentTypeEnum.ProofOfOrigin, CommitmentTypeEnum.ProofOfReceipt,
+                                CommitmentTypeEnum.ProofOfDelivery, CommitmentTypeEnum.ProofOfSender,
+                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation))));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -155,6 +166,9 @@ public class CompareXades {
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            if (!c.commitments().isEmpty()) {
+                parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
             for (Doc d : c.documents()) {

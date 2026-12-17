@@ -3,7 +3,10 @@
 mod common;
 
 use rades::xades::{self, Canonicalization, Options};
-use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
+use rades::{
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, OtherCommitmentType,
+    SignatureAlgorithm, SignatureValue, SigningTime,
+};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
@@ -231,4 +234,53 @@ fn tampered_detached_copies_match_their_golden_vectors() {
     common::assert_golden("xades/detached-tampered-digest.xml", &digest);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/detached-tampered-properties.xml", &properties);
+}
+
+fn six_commitments() -> Options {
+    [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfReceipt,
+        CommitmentType::ProofOfDelivery,
+        CommitmentType::ProofOfSender,
+        CommitmentType::ProofOfApproval,
+        CommitmentType::ProofOfCreation,
+    ]
+    .into_iter()
+    .fold(Options::default(), |options, commitment| {
+        options.commitment_type(CommitmentTypeIndication::new(commitment))
+    })
+}
+
+#[test]
+fn commitment_types_match_their_golden_vectors() {
+    enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let other = OtherCommitmentType::from_uri("urn:rades:test:commitment");
+    let options = Options::default()
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::Other(other)));
+    enveloping(
+        "enveloping-commitment-other",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &options,
+    );
+}
+
+#[test]
+fn a_tampered_commitment_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
+    common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
 }
