@@ -50,13 +50,20 @@ public class CompareXades {
             ".*keyinfo.*: .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
             "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
-            "rades writes the commitment type's URI only");
+            "rades writes the commitment type's URI only",
+            "manifest.*: .*/xades:DataObjectFormat\\[[2-9]\\].*",
+            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)");
 
     /** A signed object: DSS names the reference of a detached one by `name`, and sees only its digest when `digestOnly`. */
     private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
 
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments) {
+            String c14n, List<CommitmentType> commitments, boolean manifest) {
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+                String c14n, List<CommitmentType> commitments) {
+            this(name, packaging, documents, algorithm, c14n, commitments, false);
+        }
+
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
             this(name, packaging, documents, algorithm, c14n, List.of());
         }
@@ -126,6 +133,8 @@ public class CompareXades {
                 new Case("detached-digest", SignaturePackaging.DETACHED,
                         List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), rsa, EXCLUSIVE),
                 new Case("detached-two", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("manifest-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE, List.of(),
+                        true),
                 new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
@@ -150,6 +159,20 @@ public class CompareXades {
         return cases;
     }
 
+    /** DSS signs a manifest it is given as an XML document with an `Id`; it adds no `DataObjectFormat` for the members. */
+    private static DSSDocument manifestDocument(Case c) {
+        StringBuilder xml = new StringBuilder("<ds:Manifest xmlns:ds=\"" + XadesFields.DS + "\" Id=\"manifest\">");
+        for (Doc d : c.documents()) {
+            String digest = java.util.Base64.getEncoder().encodeToString(new InMemoryDocument(d.content()).getDigestValue(DigestAlgorithm.SHA256));
+            xml.append("<ds:Reference Id=\"").append(d.name()).append("\" URI=\"").append(d.name())
+                    .append("\"><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/><ds:DigestValue>")
+                    .append(digest).append("</ds:DigestValue></ds:Reference>");
+        }
+        xml.append("</ds:Manifest>");
+        return new InMemoryDocument(xml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), "manifest.xml",
+                MimeTypeEnum.XML);
+    }
+
     private static byte[] sign(Path pki, Case c) throws Exception {
         boolean ec = c.algorithm().getEncryptionAlgorithm() == EncryptionAlgorithm.ECDSA;
         Path store = pki.resolve(ec ? "signer-ecdsa.p12" : "signer-rsa.p12");
@@ -166,12 +189,16 @@ public class CompareXades {
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            parameters.setManifestSignature(c.manifest());
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
             }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
-            for (Doc d : c.documents()) {
+            if (c.manifest()) {
+                documents.add(manifestDocument(c));
+            }
+            for (Doc d : c.manifest() ? List.<Doc>of() : c.documents()) {
                 if (d.digestOnly()) {
                     DigestDocument digest = new DigestDocument(c.algorithm().getDigestAlgorithm(),
                             new InMemoryDocument(d.content()).getDigestValue(c.algorithm().getDigestAlgorithm()));

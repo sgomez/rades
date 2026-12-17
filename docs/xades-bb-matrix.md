@@ -56,7 +56,8 @@ Obligation is that of a generator at the level of the row.
 | A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
 | Internally detached and the insertion point | #279 |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
-| `ds:Manifest` one level deep | #275; deeper excluded (#255) |
+| `ds:Manifest` one level deep, with a `DataObjectFormat` for it and one for each reference inside | `xades_manifest::the_manifest_lists_each_reference_inside_an_object`, `xades_manifest::the_signature_references_the_manifest_and_canonicalizes_it`, `xades_manifest::the_manifest_reference_digests_the_canonical_manifest`, `xades_manifest::the_manifest_and_each_reference_inside_have_a_data_object_format`, `dss_xades_bb::a_manifest_matches_its_golden_vector`, `dss_xades_bb::tampered_manifest_copies_match_their_golden_vectors`; DSS writes no `DataObjectFormat` for the references inside, an accepted difference of the comparison |
+| A `ds:Manifest` deeper than one level | Excluded: a manifest lists `Detached` references only, so no type holds a second one (`xades::sign_manifest`) |
 | Fetching external URIs or style sheets | Excluded for good (#255) |
 | DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII and ISO-8859-1 | Excluded: refused on opening (#255) |
 | XAdES 1.1.1 and 1.2.2, plain XMLDSig | Excluded: read, never created (#255) |

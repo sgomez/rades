@@ -26,6 +26,9 @@ pub(super) struct Signer<'a> {
 
 pub(super) enum Transform {
     Base64,
+    /// The signature's canonicalization of what rades writes; the digest is filled in once the
+    /// target stands in the document.
+    Canonicalization,
 }
 
 /// A `ds:Reference` to a signed data object, with its digest already computed.
@@ -44,6 +47,9 @@ pub(super) struct Draft<'a> {
     pub(super) references: Vec<Reference>,
     /// `ds:Object` elements after the qualifying properties.
     pub(super) objects: String,
+    /// `DataObjectFormat` of what the references inside a `ds:Manifest` point at: reference `Id`
+    /// and MIME type.
+    pub(super) member_formats: Vec<(String, String)>,
 }
 
 /// Phase 1 done: the data to sign, waiting for its signature value.
@@ -92,7 +98,7 @@ pub(super) fn escape(text: &str, attribute: bool) -> String {
     out
 }
 
-fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
+pub(super) fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
     format!(
         "<ds:DigestMethod Algorithm=\"{}\"></ds:DigestMethod><ds:DigestValue>{}</ds:DigestValue>",
         uri::digest(algorithm),
@@ -139,6 +145,14 @@ impl Draft<'_> {
                 escape(&r.mime_type, false)
             );
         }
+        for (id, mime_type) in &self.member_formats {
+            let _ = write!(
+                formats,
+                "<xades:DataObjectFormat ObjectReference=\"#{id}\"><xades:MimeType>{}\
+                 </xades:MimeType></xades:DataObjectFormat>",
+                escape(mime_type, false)
+            );
+        }
         Ok(format!(
             "<xades:SignedProperties Id=\"xades-{id}\"><xades:SignedSignatureProperties>\
              <xades:SigningTime>{time}</xades:SigningTime><xades:SigningCertificateV2><xades:Cert>\
@@ -170,6 +184,7 @@ impl Draft<'_> {
                 for t in &r.transforms {
                     out.push_str(&transform(match t {
                         Transform::Base64 => uri::BASE64,
+                        Transform::Canonicalization => c14n,
                     }));
                 }
                 out.push_str("</ds:Transforms>");
@@ -210,25 +225,38 @@ impl Draft<'_> {
     }
 
     /// Canonicalizes the signed properties and then `ds:SignedInfo` where they stand.
-    pub(super) fn pending(self) -> Result<PendingSignature, Error> {
+    pub(super) fn pending(mut self) -> Result<PendingSignature, Error> {
         let shape = value_shape(self.signer.certificate, self.signer.algorithm)?;
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholder = self.signed_info(&[])?;
         let (head, tail) = self.render(&placeholder, &properties)?;
         let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;
-        let properties_id = format!("xades-{}", self.id);
-        let node = document
-            .elements()
-            .find(|&e| {
-                document
-                    .element(e)
-                    .is_some_and(|e| e.identifiers().any(|v| v == properties_id))
-            })
-            .expect("the signed properties were just written");
+        let node_of = |id: &str| {
+            document
+                .elements()
+                .find(|&e| {
+                    document
+                        .element(e)
+                        .is_some_and(|e| e.identifiers().any(|v| v == id))
+                })
+                .expect("the target was just written")
+        };
+        let node = node_of(&format!("xades-{}", self.id));
         let properties_digest = self
             .digest()
             .digest(&document.canonicalize(&NodeSet::subtree(node), &c14n));
+        let digest_algorithm = self.digest();
+        for reference in &mut self.references {
+            if matches!(
+                reference.transforms.as_slice(),
+                [Transform::Canonicalization]
+            ) {
+                let target = reference.uri.trim_start_matches('#');
+                reference.digest = digest_algorithm
+                    .digest(&document.canonicalize(&NodeSet::subtree(node_of(target)), &c14n));
+            }
+        }
         let signed_info = self.signed_info(&properties_digest)?;
         let (head, tail) = self.render(&signed_info, &properties)?;
         let document = xml::Document::parse(format!("{head}{tail}").as_bytes())?;

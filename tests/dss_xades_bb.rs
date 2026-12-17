@@ -284,3 +284,37 @@ fn a_tampered_commitment_matches_its_golden_vector() {
     let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
     common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
 }
+
+fn manifest(name: &str) -> Vec<u8> {
+    let (text, bytes) = (hello(), binary());
+    let pending = xades::sign_manifest(
+        &[
+            xades::Detached::from_bytes("hello.txt", "text/plain", &text),
+            xades::Detached::from_bytes("data.bin", "application/octet-stream", &bytes),
+        ],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &Options::default(),
+    )
+    .unwrap();
+    finish(name, pending)
+}
+
+#[test]
+fn a_manifest_matches_its_golden_vector() {
+    manifest("manifest-two");
+}
+
+#[test]
+fn tampered_manifest_copies_match_their_golden_vectors() {
+    let signature = manifest("manifest-two");
+    // A member's digest stops being its content's.
+    let mut digest = signature.clone();
+    let at = find(&digest, b"URI=\"hello.txt\"");
+    let at = at + find(&digest[at..], b"<ds:DigestValue>") + "<ds:DigestValue>".len();
+    digest[at] = if digest[at] == b'A' { b'B' } else { b'A' };
+    common::assert_golden("xades/manifest-tampered-member.xml", &digest);
+    let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
+    common::assert_golden("xades/manifest-tampered-properties.xml", &properties);
+}
