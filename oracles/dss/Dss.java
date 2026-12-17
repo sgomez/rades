@@ -98,7 +98,12 @@ public class Dss {
                     throw new IllegalArgumentException("manifest line is not `file indication level [content]`: " + line);
                 }
                 Path signature = dir.resolve(entry[0]);
-                DSSDocument content = entry.length == 4 ? detachedContent(dir, entry[3]) : null;
+                List<DSSDocument> content = new ArrayList<>();
+                if (entry.length == 4) {
+                    for (String column : entry[3].split(",")) {
+                        content.add(detachedContent(dir, column));
+                    }
+                }
                 Verdict verdict = verdict(signature.toFile(), passwords.get(entry[0]), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
                 String expected = counts == null
@@ -162,7 +167,7 @@ public class Dss {
         return verifier;
     }
 
-    /** A plain file, or `digest:<algorithm>:<file>` for a DigestDocument of that file's digest. */
+    /** A plain file, or `digest:<algorithm>:<file>` for a DigestDocument of that file's digest; a list of them is comma-separated. */
     private static DSSDocument detachedContent(Path dir, String column) throws Exception {
         if (!column.startsWith("digest:")) {
             return new FileDocument(dir.resolve(column).toFile());
@@ -170,13 +175,15 @@ public class Dss {
         String[] parts = column.split(":", 3);
         DigestAlgorithm algorithm = DigestAlgorithm.forName(parts[1].replace("-", ""));
         FileDocument file = new FileDocument(dir.resolve(parts[2]).toFile());
-        return new DigestDocument(algorithm, file.getDigestValue(algorithm));
+        DigestDocument document = new DigestDocument(algorithm, file.getDigestValue(algorithm));
+        document.setName(file.getName());
+        return document;
     }
 
     private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp,
             Map<String, String> warnings) {}
 
-    private static Verdict verdict(File signature, String password, DSSDocument content, File policy,
+    private static Verdict verdict(File signature, String password, List<DSSDocument> content, File policy,
             CommonCertificateVerifier verifier) {
         FileDocument document = new FileDocument(signature);
         // DSS recognizes XML by its first bytes, which in UTF-16 it does not.
@@ -186,8 +193,8 @@ public class Dss {
         if (password != null) {
             ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
         }
-        if (content != null) {
-            validator.setDetachedContents(List.of(content));
+        if (!content.isEmpty()) {
+            validator.setDetachedContents(content);
         }
         Reports reports = validator.validateDocument(policy);
         SimpleReport report = reports.getSimpleReport();
