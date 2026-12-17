@@ -11,6 +11,7 @@ Released as 0.3.0.
 ### Changed
 
 - *(policy)* [**breaking**] `ExplicitPolicy` is named by a `PolicyIdentifier`, an OID, a URI or both: `identifier()` returns it, and CAdES and PAdES refuse a URI alone with `Error::PolicyWithoutOid`
+- **Breaking:** `CommitmentType` carries what each format writes: the six named types of TS 119 172-1 have their OID and their URI, and `Other` takes an `OtherCommitmentType`, named by an OID, a URI or both. `CommitmentType::oid` returns an `Option`, `uri` is new, the type is no longer `Copy`, and `CommitmentTypeIndication::commitment_type` returns a reference. CAdES and PAdES refuse a type with a URI alone with `Error::CommitmentTypeWithoutOid`, before any data to sign.
 
 ## [0.2.0](https://github.com/sgomez/rades/compare/v0.1.0...v0.2.0) - 2026-12-14
 
