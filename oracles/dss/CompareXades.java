@@ -19,6 +19,7 @@ import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.SignerLocation;
 import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
@@ -66,24 +67,29 @@ public class CompareXades {
 
     /** `form` is null but for enveloped, `alone` or `open`, whose content is canonicalized with `contentC14n`. */
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n) {
+            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n, boolean placeAndRoles) {
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, false);
         }
 
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
                 String c14n, List<CommitmentType> commitments) {
-            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null);
+            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null, false);
         }
 
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
                 String c14n, String form, String contentC14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n, false);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm,
-                    c14n, List.of(), policy, null, null);
+                    c14n, List.of(), policy, null, null, false);
+        }
+
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+                String c14n, boolean placeAndRoles) {
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, placeAndRoles);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
@@ -161,6 +167,8 @@ public class CompareXades {
                         List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), rsa, EXCLUSIVE),
                 new Case("detached-two", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
                 new Case("enveloping-two", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("enveloping-place-roles", SignaturePackaging.ENVELOPING,
+                        List.of(new Doc("enveloping-place-roles", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, true),
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, C14N10),
                 new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, C14N11),
@@ -231,6 +239,16 @@ public class CompareXades {
             parameters.setSignKeyInfo(c.name().contains("keyinfo"));
             parameters.setKeyInfoCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            if (c.placeAndRoles()) {
+                SignerLocation location = new SignerLocation();
+                location.setCountry("ES");
+                location.setLocality("Testville");
+                location.setStreetAddress("1 Test Street");
+                location.setStateOrProvince("Test Province");
+                location.setPostalCode("00000");
+                parameters.bLevel().setSignerLocation(location);
+                parameters.bLevel().setClaimedSignerRoles(List.of("supplier", "tester"));
+            }
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
             }
