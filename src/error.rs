@@ -4,6 +4,7 @@ use std::fmt;
 
 use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
+use crate::xades::XmlError;
 use crate::{DigestAlgorithm, PolicyHashAlgorithm, SignatureAlgorithm};
 
 /// Why rades could not produce or read a signature or a time stamp.
@@ -142,6 +143,8 @@ pub enum Error {
     TimeStamp(TimeStampError),
     /// A PDF cannot be read.
     Pdf(PdfError),
+    /// An XML cannot be read.
+    Xml(XmlError),
     /// A DER structure could not be encoded.
     Encoding(String),
 }
@@ -254,6 +257,7 @@ impl fmt::Display for Error {
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
             Self::TimeStamp(error) => error.fmt(f),
             Self::Pdf(error) => error.fmt(f),
+            Self::Xml(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
         }
     }
@@ -276,5 +280,11 @@ impl From<TimeStampError> for Error {
 impl From<PdfError> for Error {
     fn from(error: PdfError) -> Self {
         Self::Pdf(error)
+    }
+}
+
+impl From<XmlError> for Error {
+    fn from(error: XmlError) -> Self {
+        Self::Xml(error)
     }
 }
