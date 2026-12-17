@@ -49,6 +49,15 @@ enveloping-place-roles-tampered-role.xml	TOTAL_FAILED	XAdES-BASELINE-B
 enveloping-commitments.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitment-other.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitments-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-two-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-content-time-stamp enveloping-content-time-stamp.xml intact
+#dss-content-time-stamp enveloping-two-content-time-stamp.xml intact
+#dss-content-time-stamp enveloping-content-time-stamp-tampered.xml broken
+manifest-two.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
+manifest-tampered-member.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin
+manifest-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin
 enveloping-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-keyinfo-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt

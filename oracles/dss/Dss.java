@@ -206,7 +206,7 @@ public class Dss {
                 .map(c -> c.getIdentifier()).toList();
         List<Boolean> intact = ids.stream()
                 .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream())
-                .filter(t -> t.getType() == TimestampType.CONTENT_TIMESTAMP)
+                .filter(t -> t.getType().isContentTimestamp())
                 .map(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact()).toList();
         String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
         return new Verdict(

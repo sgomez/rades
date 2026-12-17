@@ -184,6 +184,8 @@ pub enum Error {
         /// The algorithm of the digest given.
         given: DigestAlgorithm,
     },
+    /// The signed objects are known by their digests alone, so there is nothing to time-stamp.
+    NoContentToTimeStamp,
     /// The signature has an archive time stamp, which a change could break.
     ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.
@@ -353,6 +355,9 @@ impl fmt::Display for Error {
                 "the content time stamp is over {stamp}, so the content is needed: a digest of it \
                  was given with {given}"
             ),
+            Self::NoContentToTimeStamp => {
+                f.write_str("a content time stamp needs the content, not only its digest")
+            }
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),

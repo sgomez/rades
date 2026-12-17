@@ -1,5 +1,6 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod content_time_stamp;
 mod objects;
 mod options;
 mod policy;
@@ -9,7 +10,9 @@ mod signature;
 mod uri;
 
 pub use crate::xml::XmlError;
-pub use objects::{Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all};
+pub use objects::{
+    Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
+};
 pub use options::Options;
 pub use read::{
     Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
@@ -175,19 +178,22 @@ impl Document {
         ]);
         Draft {
             objects: String::new(),
+            member_formats: Vec::new(),
             references: vec![signature::Reference {
                 uri: String::new(),
                 kind: None,
                 transforms: vec![leave_out, signature::Transform::Canonicalize(content)],
                 digest: None,
                 mime_type: mime_type.to_owned(),
+                output: None,
             }],
             signer: Signer {
-                certificate,
+                certificate: certificate.clone(),
                 algorithm,
                 time: signing_time,
-                options,
+                options: options.clone(),
             },
+            content_time_stamp: None,
             id: id.clone(),
             splice: self.xml.last_child_of_root(),
         }
