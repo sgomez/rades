@@ -367,6 +367,11 @@ impl Draft {
 }
 
 impl PendingSignature {
+    /// The whole document with the signature in place and its value empty.
+    pub(super) fn unsigned(&self) -> Vec<u8> {
+        self.splice.with(&format!("{}{}", self.head, self.tail))
+    }
+
     /// The data to sign, one signature value.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {

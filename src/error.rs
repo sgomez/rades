@@ -95,6 +95,25 @@ pub enum Error {
     },
     /// The document already holds a signature, which signing it again could break.
     AlreadySigned,
+    /// Co-signing an enveloped signature needs one whose reference covers the whole document.
+    NoEnvelopedSignature,
+    /// An addition would change what a reference of an earlier signature covers.
+    EarlierSignatureBroken {
+        /// The earlier signature, from 1 in document order.
+        signature: usize,
+        /// Its reference, from 1 in `ds:SignedInfo` order.
+        reference: usize,
+    },
+    /// rades cannot tell whether an addition changes what a reference of an earlier signature
+    /// covers.
+    EarlierReferenceUnevaluable {
+        /// The earlier signature, from 1 in document order.
+        signature: usize,
+        /// Its reference, from 1 in `ds:SignedInfo` order.
+        reference: usize,
+        /// Why the reference cannot be evaluated.
+        reason: String,
+    },
     /// A signature with no signed object.
     NoSignedObjects,
     /// A detached reference whose URI is empty or points inside the signature's own document.
@@ -251,6 +270,25 @@ impl fmt::Display for Error {
                 "an ancestor of what is signed carries {attribute}, which the canonicalization inherits"
             ),
             Self::AlreadySigned => f.write_str("the document already holds a signature"),
+            Self::NoEnvelopedSignature => {
+                f.write_str("the document holds no enveloped signature to co-sign")
+            }
+            Self::EarlierSignatureBroken {
+                signature,
+                reference,
+            } => write!(
+                f,
+                "the addition changes what reference {reference} of signature {signature} covers"
+            ),
+            Self::EarlierReferenceUnevaluable {
+                signature,
+                reference,
+                reason,
+            } => write!(
+                f,
+                "cannot tell whether the addition changes reference {reference} of signature \
+                 {signature}: {reason}"
+            ),
             Self::NoSignedObjects => f.write_str("signature has no signed object"),
             Self::NotAnExternalUri => {
                 f.write_str("detached reference uri is empty or points into the document")

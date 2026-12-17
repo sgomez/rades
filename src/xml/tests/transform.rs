@@ -208,3 +208,23 @@ fn an_external_uri_is_never_fetched() {
         );
     }
 }
+
+#[test]
+fn autofirmas_enveloped_after_a_canonicalization_is_evaluated_when_every_signature_goes() {
+    let c14n = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+    let autofirma = [
+        transform(c14n),
+        transform(ENVELOPED),
+        xpath("not(ancestor-or-self::ds:Signature)"),
+    ]
+    .concat();
+    assert_eq!(
+        evaluate(&document("URI=\"\"", &autofirma)),
+        Ok(WITHOUT_SIGNATURES.into())
+    );
+    let alone = [transform(c14n), transform(ENVELOPED)].concat();
+    assert_eq!(
+        evaluate(&document("URI=\"\"", &alone)),
+        Err(Unevaluable::EnvelopedAfterOctets)
+    );
+}

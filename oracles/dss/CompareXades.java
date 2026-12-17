@@ -5,6 +5,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES XadesCase.java
 //SOURCES XadesContentStamps.java
 //SOURCES XadesFields.java
 
@@ -64,52 +65,6 @@ public class CompareXades {
             "rades writes the commitment type's URI only",
             "manifest.*: .*/xades:DataObjectFormat\\[[2-9]\\].*",
             "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)");
-
-    /** A signed object: DSS names the reference of a detached one by `name`, and sees only its digest when `digestOnly`. */
-    private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
-
-    /** `form` is null but for enveloped, `alone` or `open`, whose content is canonicalized with `contentC14n`. */
-    private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n, boolean placeAndRoles, boolean manifest,
-            String contentTimeStamp) {
-        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, false, false, null);
-        }
-
-        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-                String c14n, List<CommitmentType> commitments) {
-            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null, false, false, null);
-        }
-
-        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-                String c14n, String form, String contentC14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n, false, false, null);
-        }
-
-        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
-            this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm,
-                    c14n, List.of(), policy, null, null, false, false, null);
-        }
-
-        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-                String c14n, boolean placeAndRoles) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, placeAndRoles, false, null);
-        }
-
-        static Case manifest(String name, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            return new Case(name, SignaturePackaging.ENVELOPING, documents, algorithm, c14n, List.of(), null, null, null,
-                    false, true, null);
-        }
-
-        static Case stamped(String name, List<Doc> docs, SignatureAlgorithm alg, String c14n, String stamp) {
-            return new Case(name, SignaturePackaging.ENVELOPING, docs, alg, c14n, List.of(), null, null, null, false, false,
-                    stamp);
-        }
-
-        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
-            this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
-        }
-    }
 
     private static Path tsa;
 
@@ -227,6 +182,18 @@ public class CompareXades {
             cases.add(new Case(e[0], SignaturePackaging.ENVELOPED, List.of(new Doc(e[1], input, MimeTypeEnum.XML, false)),
                     rsa, EXCLUSIVE, e[2], e[3]));
         }
+        // DSS co-signs the same first signature, an hour later, as the second signer of tests/dss_xades_co_sign.rs.
+        // It refuses to co-sign AutoFirma's, whose enveloped-signature transform it takes for the alone form.
+        Object[][] coSigned = {
+            {"enveloped-open-cosign", "enveloped-open.xml", "open", C14N11, SignatureAlgorithm.ECDSA_SHA256},
+            {"enveloped-open-cosign-alone", "enveloped-open.xml", "alone", EXCLUSIVE, SignatureAlgorithm.ECDSA_SHA256},
+        };
+        for (Object[] e : coSigned) {
+            byte[] input = Files.readAllBytes(dir.resolve((String) e[1]));
+            cases.add(new Case((String) e[0], SignaturePackaging.ENVELOPED,
+                    List.of(new Doc((String) e[1], input, MimeTypeEnum.XML, false)), (SignatureAlgorithm) e[4], EXCLUSIVE,
+                    (String) e[2], (String) e[3]));
+        }
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -273,7 +240,8 @@ public class CompareXades {
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
             parameters.setSignKeyInfo(c.name().contains("keyinfo"));
             parameters.setKeyInfoCanonicalizationMethod(c.c14n());
-            parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
+            long time = c.name().contains("cosign") ? SIGNING_TIME + 3600 : SIGNING_TIME;
+            parameters.bLevel().setSigningDate(new Date(time * 1000));
             parameters.setManifestSignature(c.manifest());
             if (c.placeAndRoles()) {
                 SignerLocation location = new SignerLocation();

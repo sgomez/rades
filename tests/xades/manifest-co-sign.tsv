@@ -1,0 +1,17 @@
+# XAdES co-signatures of tests/dss_xades_co_sign.rs: file, indication, level; DSS judges every signature of each file.
+enveloped-open-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign.xml 2 0
+enveloped-open-cosign-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign-alone.xml 2 0
+enveloped-open-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign-tampered.xml 0 2
+enveloped-open-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloped-open-cosign-tampered-second.xml 1 1
+autofirma-enveloped-rsa-sha512-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-sha512-cosign.xml 2 0
+autofirma-enveloped-rsa-age-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-age-cosign.xml 2 0
+autofirma-enveloped-rsa-sha512-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-sha512-cosign-tampered.xml 0 2
+autofirma-enveloped-rsa-age-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloped-rsa-age-cosign-tampered.xml 0 2

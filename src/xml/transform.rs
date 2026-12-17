@@ -75,8 +75,19 @@ impl Document {
             .map(|t| self.transform(t, set.apex))
             .collect::<Result<Vec<_>, _>>()?;
         let mut data = Data::Nodes(Cow::Borrowed(self), set);
-        for transform in &transforms {
-            data = data.apply(transform)?;
+        for (i, transform) in transforms.iter().enumerate() {
+            // Whatever `enveloped-signature` means over reparsed octets, a later step that leaves
+            // out every signature makes it moot: AutoFirma's spelling.
+            let moot = matches!(transform, Transform::Enveloped(_))
+                && matches!(data, Data::Octets(_))
+                && transforms[i + 1..].iter().any(
+                    |t| matches!(t, Transform::Omit(omits) if omits.contains(&Omit::Signatures)),
+                );
+            data = if moot {
+                data.apply(&Transform::Omit(Vec::new()))?
+            } else {
+                data.apply(transform)?
+            };
         }
         Ok(match data {
             Data::Octets(octets) => octets,

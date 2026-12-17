@@ -1,0 +1,14 @@
+# What AutoFirma cannot judge in this directory: file, reason.
+#autofirma-skip enveloping-ecdsa-sha3-256.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-ecdsa-sha3-384.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-ecdsa-sha3-512.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-256.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-384.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-512.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha256.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip enveloping-pss-sha384.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip enveloping-pss-sha512.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip detached-bytes.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-digest.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-two.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-keyinfo.xml AutoFirma 1.8.2 takes no content for a detached XAdES
