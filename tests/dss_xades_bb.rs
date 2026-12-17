@@ -284,3 +284,59 @@ fn a_tampered_commitment_matches_its_golden_vector() {
     let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
     common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
 }
+
+fn signed_key_info(c14n: Canonicalization) -> Options {
+    Options::default()
+        .sign_key_info(true)
+        .signature_canonicalization(c14n)
+}
+
+#[test]
+fn a_signed_key_info_matches_its_golden_vectors() {
+    enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    enveloping(
+        "enveloping-keyinfo-c14n10",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Inclusive10),
+    );
+    let pending = xades::sign_detached(
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &hello(),
+        )],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &signed_key_info(Canonicalization::Exclusive),
+    )
+    .unwrap();
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden("xades/detached-keyinfo.xml", &signature);
+}
+
+#[test]
+fn a_tampered_key_info_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    let tampered = common::replace(
+        &signature,
+        b"<ds:X509Data>",
+        b"<ds:KeyName>x</ds:KeyName><ds:X509Data>",
+    );
+    common::assert_golden("xades/enveloping-keyinfo-tampered.xml", &tampered);
+}
