@@ -185,6 +185,9 @@ impl Document {
         }) {
             return Err(Error::SignatureInsideSigned);
         }
+        if host == self.xml.root() {
+            return Ok(self.xml.last_child_of_root());
+        }
         self.xml.last_child_of(host).ok_or_else(|| {
             Error::EmptyInsertionPoint(options.insertion_id().unwrap_or_default().to_owned())
         })

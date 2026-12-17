@@ -31,7 +31,7 @@ Obligation is that of a generator at the level of the row.
 | `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
 | `SignaturePolicyIdentifier`, implied | may | Excluded: read, never created (#255) |
 | `SignaturePolicyStore`, (m) | conditional | Excluded: the options name a policy by identifier, hash and qualifiers; embedding its document is not in spec #255 |
-| `SignatureTimeStamp`, one token each, (n) | shall at B-T | #274 |
+| `SignatureTimeStamp`, one token each, (n) | shall at B-T | `xades_bt::the_time_stamp_goes_in_new_unsigned_properties_after_the_signed_ones`, `xades_bt::the_request_covers_the_canonical_signature_value_element`, `xades_bt::the_time_stamp_names_the_chosen_canonicalization`, `xades_bt::a_second_time_stamp_goes_after_the_first`, `xades_bt::existing_unsigned_properties_get_signature_properties_first`, `dss_xades_bt::each_packaging_matches_its_golden_vector`; DSS adds the same tokens to the same B-B signatures and every field matches |
 
 ## Algorithms
 
@@ -61,12 +61,7 @@ Obligation is that of a generator at the level of the row.
 | Several references, detached and enveloping, each with its `DataObjectFormat` | `xades_detached::several_detached_references_each_have_their_data_object_format`, `xades_detached::several_objects_are_enveloped_each_with_its_reference_and_format`, `dss_xades_bb::several_detached_references_match_their_golden_vector`, `dss_xades_bb::several_enveloped_objects_match_their_golden_vector` |
 | A missing MIME type cannot be expressed | Every constructor takes one; a blank one is refused (`xades_detached::a_blank_mime_type_is_refused`) |
 | A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
-| Internally detached through `Document`, the packaging still with no default | `xades_internally_detached::the_signature_references_the_element_and_digests_its_canonical_form`, `dss_xades_internally_detached::internally_detached_signatures_match_their_golden_vectors` |
-| An element named by `xml:id` or any `id` attribute; a missing or repeated one refused | `xades_internally_detached::an_element_is_named_by_any_attribute_whose_local_name_is_id`, `xades_internally_detached::a_missing_identifier_is_refused`, `xades_internally_detached::a_repeated_identifier_is_refused` |
-| The signature as the last child of a named element, in enveloped and internally detached | `xades_internally_detached::the_signature_goes_as_the_last_child_of_the_named_element`, `xades_internally_detached::an_enveloped_signature_goes_as_the_last_child_of_the_named_element` |
-| A signature inside what it signs, or inside a signature, refused; an empty element that is not the root refused as the insertion point | `xades_internally_detached::a_signature_inside_what_it_signs_is_refused`, `xades_internally_detached::the_root_cannot_be_signed_with_the_signature_in_it`, `xades_internally_detached::an_empty_element_that_is_not_the_root_is_refused_as_the_insertion_point`, `xades_internally_detached::a_reference_into_a_signature_is_refused` |
-| Free functions have no open document to place a signature in | Refused (`xades_internally_detached::a_packaging_with_no_open_document_refuses_an_insertion_point`) |
-| The inherited `xml:` attribute rule on the ancestors of the signed element | `xades_internally_detached::an_inherited_xml_attribute_of_the_signed_elements_ancestors_is_refused_by_name` |
+| Internally detached, the insertion point and the co-signature of an internally detached signature | The rows of [`xades-internally-detached-matrix.md`](xades-internally-detached-matrix.md) |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
 | `ds:Manifest` one level deep, with a `DataObjectFormat` for it and one for each reference inside | `xades_manifest::the_manifest_lists_each_reference_inside_an_object`, `xades_manifest::the_signature_references_the_manifest_and_canonicalizes_it`, `xades_manifest::the_manifest_reference_digests_the_canonical_manifest`, `xades_manifest::the_manifest_and_each_reference_inside_have_a_data_object_format`, `dss_xades_bb::a_manifest_matches_its_golden_vector`, `dss_xades_bb::tampered_manifest_copies_match_their_golden_vectors`; DSS writes no `DataObjectFormat` for the references inside, an accepted difference of the comparison |
 | A `ds:Manifest` deeper than one level | Excluded: a manifest lists `Detached` references only, so no type holds a second one (`xades::sign_manifest`) |
@@ -78,7 +73,6 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Covered by |
 | --- | --- |
-| Co-signing an internally detached signature, earlier signatures protected, AutoFirma's detached fixture included | `xades_internally_detached::a_second_signer_co_signs_the_same_element`, `xades_internally_detached::a_co_signature_that_would_change_what_an_earlier_reference_covers_is_refused`, `xades_internally_detached::co_signing_needs_an_internally_detached_signature_over_that_element`, `xades_internally_detached::autofirmas_internally_detached_signature_is_co_signed_keeping_its_bytes`, `dss_xades_internally_detached::co_signatures_of_internally_detached_signatures_match_their_golden_vectors` |
 | Co-signing the open enveloped form, with the co-signer's own algorithm, time, canonicalizations and form | `xades_co_sign::a_second_signer_co_signs_the_open_form_with_their_own_options`, `xades_co_sign::the_co_signer_may_close_the_document_with_the_alone_form`, `dss_xades_co_sign::co_signatures_of_the_open_form_match_their_golden_vectors`; DSS validates every signature and co-signs the same to compare |
 | A document signed with `enveloped-signature` alone | Refused before any data to sign (`xades_co_sign::a_document_signed_with_enveloped_signature_alone_is_refused`) |
 | Every earlier reference covers the same octets before and after the addition | `xades_co_sign::any_change_to_what_an_earlier_reference_covers_is_refused` |
@@ -96,6 +90,10 @@ Obligation is that of a generator at the level of the row.
 | AutoFirma's enveloped signatures, with its XPath 1.0 filter after `enveloped-signature` | `xades_co_sign::autofirmas_enveloped_signatures_are_co_signed`, `dss_xades_co_sign::co_signatures_of_autofirmas_enveloped_signatures_match_their_golden_vectors`; AutoFirma and DSS verify both signatures. DSS refuses to co-sign them, so they are not compared |
 | A tampered copy fails | `dss_xades_co_sign`: the content changed fails both signatures, the co-signer's `SigningTime` changed fails the co-signature alone |
 | Countersignatures | #273 |
+| A time stamp on a signature another one covers | Refused (`xades_bt::a_time_stamp_that_another_signature_covers_is_refused`): the before-and-after rule of co-signing, with the time stamp as the addition |
+| Time-stamping rades', AutoFirma's and DSS's signatures, a countersignature, and both signatures of a co-signed document | `dss_xades_bt::autofirmas_signatures_time_stamped_match_their_golden_vectors`, `dss_xades_bt::dsss_signatures_time_stamped_match_their_golden_vectors`, `dss_xades_bt::both_co_signatures_time_stamped_match_their_golden_vector`, `xades_bt::a_countersignature_is_time_stamped_in_its_own_properties` |
+| The external URIs of the signature being time-stamped | Left alone, as a co-signature of a detached signature leaves the URIs it signs: they cannot be the document that holds its value, so a detached signature over a digest reaches B-T without its content (`xades_bt::a_detached_signature_over_a_digest_is_time_stamped_without_its_content`); any other external reference is still refused |
+| Time-stamping co-signatures of enveloping, detached and enveloped signatures | `xades_bt::each_signature_of_a_co_signed_document_can_be_time_stamped`, `dss_xades_bt::time_stamped_co_signatures_match_their_golden_vectors`; DSS passes both signatures |
 
 ## TS 119 134-2
 
@@ -103,6 +101,6 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land; `/13` with a claimed role: `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `XAdES/BB/6`, `/8`, `/9` | Excluded: attribute certificates and signed assertions, read raw (#255) |
-| `XAdES/BT/1..4` | #274 |
+| `XAdES/BT/1..4` | `dss_xades_bt::each_packaging_matches_its_golden_vector` (enveloping, enveloped, detached over a digest), `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector`; `/4` with a claimed role: `dss_xades_bt::a_signature_with_a_claimed_role_matches_its_golden_vector`. DSS validates each at `XAdES-BASELINE-T` and fails `bt-enveloping-tampered.xml`; with the token of another signature, `bt-enveloping-tampered-stamp.xml` drops to B-B |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
 | Negative cases | About validating a foreign signature: M13 (`docs/roadmap.md`) |

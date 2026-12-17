@@ -34,17 +34,8 @@ impl Splice {
 impl Document {
     /// After the last child of the root; an empty-element root gets an end tag.
     pub(crate) fn last_child_of_root(&self) -> Splice {
-        self.last_child_of(self.root())
-            .expect("the root can always receive a child")
-    }
-
-    /// After the last child of `id`; an empty-element root gets an end tag, and any other
-    /// empty element has no place to receive one without changing bytes that are not ours.
-    pub(crate) fn last_child_of(&self, id: NodeId) -> Option<Splice> {
-        let element = self.element(id)?;
-        if element.end_tag.is_none() && id != self.root() {
-            return None;
-        }
+        let root = self.root();
+        let element = self.element(root).expect("the root is an element");
         let byte = |at: usize| self.encoding.offset(&self.text[..at], self.mark);
         let (before, after) = if let Some(end) = &element.end_tag {
             let at = byte(end.start);
@@ -57,11 +48,39 @@ impl Document {
             after.extend(&self.bytes[byte(tag.end)..]);
             (before, after)
         };
-        Some(Splice {
+        Splice {
             before,
             after,
             encoding: self.encoding,
-        })
+        }
+    }
+
+    /// Right after the node `id`.
+    pub(crate) fn after(&self, id: NodeId) -> Splice {
+        self.split(self.nodes[id.0].span.end)
+    }
+
+    /// After the start tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn first_child_of(&self, id: NodeId) -> Option<Splice> {
+        let element = self.element(id)?;
+        element.end_tag.as_ref()?;
+        Some(self.split(element.start_tag.end))
+    }
+
+    /// Before the end tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn last_child_of(&self, id: NodeId) -> Option<Splice> {
+        let end = self.element(id)?.end_tag.as_ref()?;
+        Some(self.split(end.start))
+    }
+
+    /// The bytes before and after the character `at` of the decoded text.
+    fn split(&self, at: usize) -> Splice {
+        let at = self.encoding.offset(&self.text[..at], self.mark);
+        Splice {
+            before: self.bytes[..at].to_vec(),
+            after: self.bytes[at..].to_vec(),
+            encoding: self.encoding,
+        }
     }
 
     /// The document's bytes with its root between `start_tag` and `end_tag`.

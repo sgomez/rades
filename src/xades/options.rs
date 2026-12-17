@@ -202,7 +202,7 @@ impl Options {
 }
 
 /// The ones with comments are never created.
-fn created(canonicalization: Canonicalization) -> Result<xml::Canonicalization, Error> {
+pub(super) fn created(canonicalization: Canonicalization) -> Result<xml::Canonicalization, Error> {
     let method = match canonicalization {
         Canonicalization::Inclusive10 => xml::Method::Inclusive10,
         Canonicalization::Inclusive11 => xml::Method::Inclusive11,
