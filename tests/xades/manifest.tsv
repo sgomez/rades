@@ -33,3 +33,6 @@ enveloping-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-keyinfo-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
 enveloping-keyinfo-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-policy-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-policy-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-policy-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B

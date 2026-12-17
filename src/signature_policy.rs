@@ -43,7 +43,7 @@ pub enum PolicyHashAlgorithm {
 }
 
 impl PolicyHashAlgorithm {
-    fn output_len(self) -> usize {
+    pub(crate) fn output_len(self) -> usize {
         match self {
             Self::Sha1 => 20,
             Self::Digest(digest) => digest.output_len(),

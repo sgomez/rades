@@ -19,6 +19,7 @@ import eu.europa.esig.dss.enumerations.SignaturePackaging;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
+import eu.europa.esig.dss.model.Policy;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
@@ -56,14 +57,33 @@ public class CompareXades {
     private record Doc(String name, byte[] content, MimeType mimeType, boolean digestOnly) {}
 
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments) {
+            String c14n, List<CommitmentType> commitments, Policy policy) {
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of());
+            this(name, packaging, documents, algorithm, c14n, List.of(), null);
+        }
+
+        Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
+                String c14n, List<CommitmentType> commitments) {
+            this(name, packaging, documents, algorithm, c14n, commitments, null);
+        }
+
+        Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
+            this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm,
+                    c14n, List.of(), policy);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
+    }
+
+    private static Policy policy(String id, String spuri, String sha1) {
+        Policy policy = new Policy();
+        policy.setId(id);
+        policy.setSpuri(spuri);
+        policy.setDigestAlgorithm(DigestAlgorithm.SHA1);
+        policy.setDigestValue(java.util.Base64.getDecoder().decode(sha1));
+        return policy;
     }
 
     public static void main(String[] args) throws Exception {
@@ -138,7 +158,13 @@ public class CompareXades {
                         List.of(new Doc("enveloping-commitments", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE,
                         List.of(CommitmentTypeEnum.ProofOfOrigin, CommitmentTypeEnum.ProofOfReceipt,
                                 CommitmentTypeEnum.ProofOfDelivery, CommitmentTypeEnum.ProofOfSender,
-                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation))));
+                                CommitmentTypeEnum.ProofOfApproval, CommitmentTypeEnum.ProofOfCreation)),
+                new Case("enveloping-policy-age", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("urn:oid:2.16.724.1.3.1.1.2.1.9", "https://sede.administracion.gob.es/politica_de_firma_anexo_1.pdf",
+                                "G7roucf600+f03r/o0bAOQ6WAs0=")),
+                new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
+                        policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
+                                null, "Ohixl6upD6av8N7pEvDABhEL6hM="))));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -174,6 +200,9 @@ public class CompareXades {
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.policy() != null) {
+                parameters.bLevel().setSignaturePolicy(c.policy());
             }
             XAdESService service = new XAdESService(new CommonCertificateVerifier());
             List<DSSDocument> documents = new ArrayList<>();
