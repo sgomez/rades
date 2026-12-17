@@ -1,5 +1,6 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod content_time_stamp;
 mod objects;
 mod options;
 mod policy;
@@ -117,13 +118,15 @@ impl Document {
                 transforms: vec![leave_out, signature::Transform::Canonicalize(content)],
                 digest: None,
                 mime_type: mime_type.to_owned(),
+                output: None,
             }],
             signer: Signer {
-                certificate,
+                certificate: certificate.clone(),
                 algorithm,
                 time: signing_time,
-                options,
+                options: options.clone(),
             },
+            content_time_stamp: None,
             id,
             splice: self.xml.last_child_of_root(),
         }

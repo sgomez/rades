@@ -156,6 +156,7 @@ pub fn sign_enveloping_all(
             transforms: vec![signature::Transform::Base64],
             digest: Some(algorithm.digest_algorithm().digest(object.content)),
             mime_type: object.mime_type.to_owned(),
+            output: Some(object.content.to_vec()),
         });
     }
     Draft {
@@ -163,11 +164,12 @@ pub fn sign_enveloping_all(
         member_formats: Vec::new(),
         references,
         signer: Signer {
-            certificate,
+            certificate: certificate.clone(),
             algorithm,
             time: signing_time,
-            options,
+            options: options.clone(),
         },
+        content_time_stamp: None,
         id,
         splice: Splice::new_document(DECLARATION),
     }
@@ -202,6 +204,10 @@ fn external_references(
                 transforms: Vec::new(),
                 digest: Some(digest),
                 mime_type: reference.mime_type.to_owned(),
+                output: match reference.source {
+                    Source::Bytes(content) => Some(content.to_vec()),
+                    Source::Digest(_) => None,
+                },
             })
         })
         .collect()
@@ -256,11 +262,12 @@ pub fn sign_detached(
         member_formats: Vec::new(),
         references: signed,
         signer: Signer {
-            certificate,
+            certificate: certificate.clone(),
             algorithm,
             time: signing_time,
-            options,
+            options: options.clone(),
         },
+        content_time_stamp: None,
         id,
         splice: Splice::new_document(DECLARATION),
     }
@@ -331,13 +338,15 @@ pub fn sign_manifest(
             transforms: vec![signature::Transform::Canonicalize(written)],
             digest: None,
             mime_type: "text/xml".to_owned(),
+            output: None,
         }],
         signer: Signer {
-            certificate,
+            certificate: certificate.clone(),
             algorithm,
             time: signing_time,
-            options,
+            options: options.clone(),
         },
+        content_time_stamp: None,
         id,
         splice: Splice::new_document(DECLARATION),
     }

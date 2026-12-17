@@ -5,6 +5,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-token:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES XadesContentStamps.java
 //SOURCES XadesFields.java
 
 import eu.europa.esig.dss.enumerations.CommitmentType;
@@ -69,40 +70,48 @@ public class CompareXades {
 
     /** `form` is null but for enveloped, `alone` or `open`, whose content is canonicalized with `contentC14n`. */
     private record Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
-            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n, boolean placeAndRoles, boolean manifest) {
+            String c14n, List<CommitmentType> commitments, Policy policy, String form, String contentC14n, boolean placeAndRoles, boolean manifest,
+            String contentTimeStamp) {
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, false, false);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, false, false, null);
         }
 
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
                 String c14n, List<CommitmentType> commitments) {
-            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null, false, false);
+            this(name, packaging, documents, algorithm, c14n, commitments, null, null, null, false, false, null);
         }
 
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
                 String c14n, String form, String contentC14n) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n, false, false);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, form, contentC14n, false, false, null);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n, Policy policy) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm,
-                    c14n, List.of(), policy, null, null, false, false);
+                    c14n, List.of(), policy, null, null, false, false, null);
         }
 
         Case(String name, SignaturePackaging packaging, List<Doc> documents, SignatureAlgorithm algorithm,
                 String c14n, boolean placeAndRoles) {
-            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, placeAndRoles, false);
+            this(name, packaging, documents, algorithm, c14n, List.of(), null, null, null, placeAndRoles, false, null);
         }
 
         static Case manifest(String name, List<Doc> documents, SignatureAlgorithm algorithm, String c14n) {
             return new Case(name, SignaturePackaging.ENVELOPING, documents, algorithm, c14n, List.of(), null, null, null,
-                    false, true);
+                    false, true, null);
+        }
+
+        static Case stamped(String name, List<Doc> docs, SignatureAlgorithm alg, String c14n, String stamp) {
+            return new Case(name, SignaturePackaging.ENVELOPING, docs, alg, c14n, List.of(), null, null, null, false, false,
+                    stamp);
         }
 
         Case(String name, byte[] content, MimeType mimeType, SignatureAlgorithm algorithm, String c14n) {
             this(name, SignaturePackaging.ENVELOPING, List.of(new Doc(name, content, mimeType, false)), algorithm, c14n);
         }
     }
+
+    private static Path tsa;
 
     private static Policy policy(String id, String spuri, String sha1) {
         Policy policy = new Policy();
@@ -122,6 +131,7 @@ public class CompareXades {
         Path rades = Path.of(args[1]);
         int unexpected = 0;
         List<Case> cases = cases(rades);
+        tsa = rades.resolveSibling("tsa");
         for (Case c : cases) {
             byte[] theirs = sign(pki, c);
             if (args.length == 3) {
@@ -193,7 +203,10 @@ public class CompareXades {
                                 "G7roucf600+f03r/o0bAOQ6WAs0=")),
                 new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
                         policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
-                                null, "Ohixl6upD6av8N7pEvDABhEL6hM="))));
+                                null, "Ohixl6upD6av8N7pEvDABhEL6hM=")),
+                Case.stamped("enveloping-content-time-stamp", List.of(new Doc("enveloping-content-time-stamp", hello,
+                        MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, "bt-xades-ct-content"),
+                Case.stamped("enveloping-two-content-time-stamp", List.of(text, bin), rsa, EXCLUSIVE, "bt-xades-ct-two")));
         String[][] enveloped = {
             {"enveloped-alone", "document.xml", "alone", C14N11},
             {"enveloped-open", "document.xml", "open", C14N11},
@@ -274,6 +287,9 @@ public class CompareXades {
             }
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.contentTimeStamp() != null) {
+                parameters.setContentTimestamps(List.of(XadesContentStamps.token(tsa, c.contentTimeStamp(), c.c14n())));
             }
             if (c.policy() != null) {
                 parameters.bLevel().setSignaturePolicy(c.policy());
