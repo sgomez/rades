@@ -125,3 +125,110 @@ fn tampered_copies_match_their_golden_vectors() {
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/enveloping-tampered-properties.xml", &properties);
 }
+
+fn find(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .unwrap()
+}
+
+fn binary() -> Vec<u8> {
+    common::read("xades/data.bin")
+}
+
+fn finish(name: &str, pending: xades::PendingSignature) -> Vec<u8> {
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden(&format!("xades/{name}.xml"), &signature);
+    signature
+}
+
+fn detached(name: &str, references: &[xades::Detached]) -> Vec<u8> {
+    let pending = xades::sign_detached(
+        references,
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &Options::default(),
+    )
+    .unwrap();
+    finish(name, pending)
+}
+
+#[test]
+fn detached_over_bytes_matches_its_golden_vector() {
+    let content = hello();
+    detached(
+        "detached-bytes",
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &content,
+        )],
+    );
+}
+
+#[test]
+fn detached_over_a_digest_matches_its_golden_vector() {
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(hello());
+    detached(
+        "detached-digest",
+        &[xades::Detached::from_digest(
+            "hello.txt",
+            "text/plain",
+            &digest,
+        )],
+    );
+}
+
+#[test]
+fn several_detached_references_match_their_golden_vector() {
+    let (text, bytes) = (hello(), binary());
+    detached(
+        "detached-two",
+        &[
+            xades::Detached::from_bytes("hello.txt", "text/plain", &text),
+            xades::Detached::from_bytes("data.bin", "application/octet-stream", &bytes),
+        ],
+    );
+}
+
+#[test]
+fn several_enveloped_objects_match_their_golden_vector() {
+    let (text, bytes) = (hello(), binary());
+    let pending = xades::sign_enveloping_all(
+        &[
+            xades::Object::new("text/plain", &text),
+            xades::Object::new("application/octet-stream", &bytes),
+        ],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &Options::default(),
+    )
+    .unwrap();
+    finish("enveloping-two", pending);
+}
+
+#[test]
+fn tampered_detached_copies_match_their_golden_vectors() {
+    let content = hello();
+    let signature = detached(
+        "detached-bytes",
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &content,
+        )],
+    );
+    // The reference's digest stops being the content's.
+    let mut digest = signature.clone();
+    let at = find(&digest, b"URI=\"hello.txt\"");
+    let at = at + find(&digest[at..], b"<ds:DigestValue>") + "<ds:DigestValue>".len();
+    digest[at] = if digest[at] == b'A' { b'B' } else { b'A' };
+    common::assert_golden("xades/detached-tampered-digest.xml", &digest);
+    let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
+    common::assert_golden("xades/detached-tampered-properties.xml", &properties);
+}
