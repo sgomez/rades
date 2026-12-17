@@ -29,3 +29,7 @@ detached-bytes.xml	TOTAL_FAILED	XAdES-BASELINE-B	data.bin
 enveloping-commitments.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitment-other.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitments-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-keyinfo-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
+detached-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
+enveloping-keyinfo-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B

@@ -130,6 +130,10 @@ public class CompareXades {
                 new Case("enveloping-binary", binary, MimeTypeEnum.BINARY, rsa, EXCLUSIVE),
                 new Case("enveloping-c14n10", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
                 new Case("enveloping-c14n11", hello, MimeTypeEnum.TEXT, rsa, "http://www.w3.org/2006/12/xml-c14n11"),
+                new Case("detached-keyinfo", SignaturePackaging.DETACHED, List.of(text), rsa, EXCLUSIVE),
+                new Case("enveloping-keyinfo", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE),
+                new Case("enveloping-keyinfo-c14n10", hello, MimeTypeEnum.TEXT, rsa,
+                        "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"),
                 new Case("enveloping-commitments", SignaturePackaging.ENVELOPING,
                         List.of(new Doc("enveloping-commitments", hello, MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE,
                         List.of(CommitmentTypeEnum.ProofOfOrigin, CommitmentTypeEnum.ProofOfReceipt,
@@ -165,6 +169,8 @@ public class CompareXades {
             parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
+            parameters.setSignKeyInfo(c.name().contains("keyinfo"));
+            parameters.setKeyInfoCanonicalizationMethod(c.c14n());
             parameters.bLevel().setSigningDate(new Date(SIGNING_TIME * 1000));
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());

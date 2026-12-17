@@ -8,6 +8,7 @@ use crate::{CommitmentTypeIndication, Error, xml};
 pub struct Options {
     signature_canonicalization: Canonicalization,
     commitment_types: Vec<CommitmentTypeIndication>,
+    sign_key_info: bool,
 }
 
 impl Default for Options {
@@ -15,6 +16,7 @@ impl Default for Options {
         Self {
             signature_canonicalization: Canonicalization::Exclusive,
             commitment_types: Vec::new(),
+            sign_key_info: false,
         }
     }
 }
@@ -35,6 +37,18 @@ impl Options {
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
         self.commitment_types.push(indication);
         self
+    }
+
+    /// Signs the `ds:KeyInfo`: it gets an `Id`, its own reference and its own `DataObjectFormat`,
+    /// and the `SignedProperties` reference stays last. Off by default.
+    #[must_use]
+    pub fn sign_key_info(mut self, sign: bool) -> Self {
+        self.sign_key_info = sign;
+        self
+    }
+
+    pub(super) fn signs_key_info(&self) -> bool {
+        self.sign_key_info
     }
 
     /// The URIs of the commitment types, in the order given.
