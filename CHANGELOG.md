@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Released as 0.3.0.
+
+### Changed
+
+- *(policy)* [**breaking**] `ExplicitPolicy` is named by a `PolicyIdentifier`, an OID, a URI or both: `identifier()` returns it, and CAdES and PAdES refuse a URI alone with `Error::PolicyWithoutOid`
+
 ## [0.2.0](https://github.com/sgomez/rades/compare/v0.1.0...v0.2.0) - 2026-12-14
 
 ### Added
