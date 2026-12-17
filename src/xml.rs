@@ -1,6 +1,16 @@
 //! The least of XML that XAdES needs: read a whole file from memory, refusing what conforming
 //! readers could see differently (ADR-0004).
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "signing and reading canonicalize through it")
+)]
+mod base;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "signing and reading canonicalize through it")
+)]
+mod c14n;
 mod declaration;
 mod encoding;
 mod error;
@@ -22,3 +32,6 @@ const MAX_SIZE: usize = 64 << 20;
 const MAX_DEPTH: usize = 100;
 /// Nodes and attributes of a document, which cost far more memory than their bytes.
 const MAX_ITEMS: usize = 1 << 20;
+
+#[cfg(test)]
+mod tests;

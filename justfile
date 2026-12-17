@@ -58,10 +58,19 @@ oracles:
     jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies
     jbang oracles/verapdf/VeraPdf.java tests/pdfa
 
+# Canonicalizes libxml2's C14N cases and the W3C's C14N 1.1 vectors, fetched pinned into `dir`.
+c14n-vectors dir:
+    scripts/c14n-vectors.sh {{ dir }}
+    RADES_C14N_VECTORS={{ dir }} cargo test --quiet --lib xml::tests::vectors -- --ignored --nocapture
+
 # Opens and signs the PDFs of a DSS checkout, then has DSS judge them; needs OpenSSL, JBang and Java 17+.
 dss-pdfs checkout out:
     RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test dss_pdfs -- --ignored --nocapture
     jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}
+
+# Opens every XML file of a DSS checkout, never committing them; prints the totals and the reason of each failure.
+dss-xades checkout:
+    RADES_DSS_XADES={{ checkout }} cargo test --release --test dss_xades -- --ignored --nocapture
 
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:
