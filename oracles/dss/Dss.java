@@ -243,6 +243,7 @@ public class Dss {
         return switch (level) {
             case CAdES_BASELINE_T -> SignatureLevel.CAdES_BASELINE_B.toString();
             case PAdES_BASELINE_T -> SignatureLevel.PAdES_BASELINE_B.toString();
+            case XAdES_BASELINE_T -> SignatureLevel.XAdES_BASELINE_B.toString();
             default -> level.toString();
         };
     }

@@ -1,0 +1,22 @@
+# XAdES B-T golden vectors of tests/dss_xades_bt.rs: file, indication, level.
+bt-enveloping.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloping-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloping-twice.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloping-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-T
+bt-enveloped.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-detached-digest.xml	TOTAL_PASSED	XAdES-BASELINE-T	digest:SHA-256:hello.txt
+bt-place-roles.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-T
+#dss-signatures bt-cosign.xml 2 0
+bt-autofirma-enveloping-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-autofirma-enveloped-rsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-autofirma-enveloped-rsa-age.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-autofirma-detached-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-autofirma-externally-detached-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-T	../pki/content.txt
+bt-autofirma-countersigned-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
+bt-dss-enveloped-ecdsa.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-dss-enveloping-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-dss-countersigned.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
+# The token of another signature: the time stamp fails, so DSS counts a B-B.
+bt-enveloping-tampered-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B

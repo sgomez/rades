@@ -7,6 +7,7 @@
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesCase.java
 //SOURCES XadesContentStamps.java
+//SOURCES XadesExtension.java
 //SOURCES XadesFields.java
 
 import eu.europa.esig.dss.enumerations.CommitmentType;
@@ -46,7 +47,10 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/** Signs the cases of `tests/dss_xades_bb.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
+/**
+ * Signs the cases of `tests/dss_xades_bb.rs` with DSS, and extends those of `tests/dss_xades_bt.rs` to B-T with the same
+ * tokens, and fails on any field that differs from rades' and is not expected to.
+ */
 public class CompareXades {
     private static final long SIGNING_TIME = 1_792_584_000L;
     private static final String EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
@@ -64,7 +68,10 @@ public class CompareXades {
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only",
             "manifest.*: .*/xades:DataObjectFormat\\[[2-9]\\].*",
-            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)");
+            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)",
+            "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
+            "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
+                    + "keeps the input's bytes (ADR-0004)");
 
     private static Path tsa;
 
@@ -87,40 +94,53 @@ public class CompareXades {
         int unexpected = 0;
         List<Case> cases = cases(rades);
         tsa = rades.resolveSibling("tsa");
+        Map<String, byte[]> signed = new java.util.LinkedHashMap<>();
         for (Case c : cases) {
-            byte[] theirs = sign(pki, c);
+            signed.put(c.name(), sign(pki, c));
+        }
+        for (XadesExtension e : XadesExtension.CASES) {
+            signed.put(e.name(), e.extend(rades.getParent()));
+        }
+        for (Map.Entry<String, byte[]> theirs : signed.entrySet()) {
             if (args.length == 3) {
-                Files.write(Path.of(args[2]).resolve(c.name() + ".xml"), theirs);
+                Files.write(Path.of(args[2]).resolve(theirs.getKey() + ".xml"), theirs.getValue());
             }
-            Map<String, String> dss = XadesFields.of(theirs);
-            Map<String, String> ours = XadesFields.of(Files.readAllBytes(rades.resolve(c.name() + ".xml")));
-            TreeSet<String> names = new TreeSet<>(dss.keySet());
-            names.addAll(ours.keySet());
-            int before = unexpected;
-            for (String field : names) {
-                String a = dss.getOrDefault(field, "absent");
-                String b = ours.getOrDefault(field, "absent");
-                if (a.equals(b)) {
-                    continue;
-                }
-                String reason = EXPECTED.entrySet().stream().filter(e -> (c.name() + ": " + field).matches(e.getKey()))
-                        .map(Map.Entry::getValue).findFirst().orElse(null);
-                if (reason != null) {
-                    System.out.println("EXPECTED " + c.name() + ": " + field + " (" + reason + ")");
-                } else {
-                    unexpected++;
-                    System.out.println("DIFFERS  " + c.name() + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
-                }
-            }
-            if (before == unexpected) {
-                System.out.println("ok       " + c.name() + ": " + names.size() + " fields");
-            }
+            unexpected += compare(theirs.getKey(), theirs.getValue(),
+                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")));
         }
         if (unexpected > 0) {
             System.err.println(unexpected + " unexpected differences with DSS");
             System.exit(1);
         }
-        System.out.println("rades signs like DSS on " + cases.size() + " XAdES cases");
+        System.out.println("rades signs like DSS on " + signed.size() + " XAdES cases");
+    }
+
+    /** The unexpected differences between DSS' fields and rades' for the case `name`, printed. */
+    private static int compare(String name, byte[] theirs, byte[] ours) {
+        Map<String, String> dss = XadesFields.of(theirs);
+        Map<String, String> rades = XadesFields.of(ours);
+        TreeSet<String> names = new TreeSet<>(dss.keySet());
+        names.addAll(rades.keySet());
+        int unexpected = 0;
+        for (String field : names) {
+            String a = dss.getOrDefault(field, "absent");
+            String b = rades.getOrDefault(field, "absent");
+            if (a.equals(b)) {
+                continue;
+            }
+            String reason = EXPECTED.entrySet().stream().filter(e -> (name + ": " + field).matches(e.getKey()))
+                    .map(Map.Entry::getValue).findFirst().orElse(null);
+            if (reason != null) {
+                System.out.println("EXPECTED " + name + ": " + field + " (" + reason + ")");
+            } else {
+                unexpected++;
+                System.out.println("DIFFERS  " + name + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+            }
+        }
+        if (unexpected == 0) {
+            System.out.println("ok       " + name + ": " + names.size() + " fields");
+        }
+        return unexpected;
     }
 
     private static List<Case> cases(Path dir) throws Exception {

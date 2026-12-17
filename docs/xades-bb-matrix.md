@@ -31,7 +31,7 @@ Obligation is that of a generator at the level of the row.
 | `SignaturePolicyIdentifier`, explicit | may | `xades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri`, `xades_policy::a_policy_by_uri_is_written_as_the_uri_alone`, `xades_policy::a_policy_with_both_names_the_oid_and_gives_the_uri_as_spuri`, `xades_policy::user_notices_and_document_specifications_are_written`, `xades_policy::a_hash_of_the_wrong_length_is_refused`; `dss_xades_bb::signature_policies_match_their_golden_vectors` under the AGE 1.9 policy and under a URI alone |
 | `SignaturePolicyIdentifier`, implied | may | Excluded: read, never created (#255) |
 | `SignaturePolicyStore`, (m) | conditional | Excluded: the options name a policy by identifier, hash and qualifiers; embedding its document is not in spec #255 |
-| `SignatureTimeStamp`, one token each, (n) | shall at B-T | #274 |
+| `SignatureTimeStamp`, one token each, (n) | shall at B-T | `xades_bt::the_time_stamp_goes_in_new_unsigned_properties_after_the_signed_ones`, `xades_bt::the_request_covers_the_canonical_signature_value_element`, `xades_bt::the_time_stamp_names_the_chosen_canonicalization`, `xades_bt::a_second_time_stamp_goes_after_the_first`, `xades_bt::existing_unsigned_properties_get_signature_properties_first`, `dss_xades_bt::each_packaging_matches_its_golden_vector`; DSS adds the same tokens to the same B-B signatures and every field matches |
 
 ## Algorithms
 
@@ -83,6 +83,9 @@ Obligation is that of a generator at the level of the row.
 | AutoFirma's enveloped signatures, with its XPath 1.0 filter after `enveloped-signature` | `xades_co_sign::autofirmas_enveloped_signatures_are_co_signed`, `dss_xades_co_sign::co_signatures_of_autofirmas_enveloped_signatures_match_their_golden_vectors`; AutoFirma and DSS verify both signatures. DSS refuses to co-sign them, so they are not compared |
 | A tampered copy fails | `dss_xades_co_sign`: the content changed fails both signatures, the co-signer's `SigningTime` changed fails the co-signature alone |
 | Countersignatures | #273 |
+| A time stamp on a signature another one covers | Refused (`xades_bt::a_time_stamp_that_another_signature_covers_is_refused`): the before-and-after rule of co-signing, with the time stamp as the addition |
+| Time-stamping rades', AutoFirma's and DSS's signatures, a countersignature, and both signatures of a co-signed document | `dss_xades_bt::autofirmas_signatures_time_stamped_match_their_golden_vectors`, `dss_xades_bt::dsss_signatures_time_stamped_match_their_golden_vectors`, `dss_xades_bt::both_co_signatures_time_stamped_match_their_golden_vector`, `xades_bt::a_countersignature_is_time_stamped_in_its_own_properties` |
+| The external references of the signature being time-stamped | Not evaluated: they cannot cover the document that holds its value, so a detached signature over a digest reaches B-T without its content (`xades_bt::a_detached_signature_over_a_digest_is_time_stamped_without_its_content`); another signature's external reference is still refused |
 
 ## TS 119 134-2
 
@@ -90,6 +93,6 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | `XAdES/BB/1..17` but `/6`, `/8`, `/9` | The rows above, as the tickets of #255 land; `/13` with a claimed role: `dss_xades_bb::a_production_place_and_claimed_roles_match_their_golden_vector` |
 | `XAdES/BB/6`, `/8`, `/9` | Excluded: attribute certificates and signed assertions, read raw (#255) |
-| `XAdES/BT/1..4` | #274 |
+| `XAdES/BT/1..4` | `dss_xades_bt::each_packaging_matches_its_golden_vector` (enveloping, enveloped, detached over a digest), `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector`; `/4` with a claimed role: `dss_xades_bt::a_signature_with_a_claimed_role_matches_its_golden_vector`. DSS validates each at `XAdES-BASELINE-T` and fails `bt-enveloping-tampered.xml`; with the token of another signature, `bt-enveloping-tampered-stamp.xml` drops to B-B |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
 | Negative cases | About validating a foreign signature: M13 (`docs/roadmap.md`) |

@@ -114,6 +114,16 @@ pub enum Error {
         /// Why the reference cannot be evaluated.
         reason: String,
     },
+    /// The signature has no XAdES 1.3.2 `QualifyingProperties` to hold an unsigned property.
+    NoQualifyingProperties,
+    /// The signature has no `ds:SignatureValue`.
+    NoSignatureValue,
+    /// rades would insert into an element written as an empty-element tag, which it does not
+    /// write again.
+    EmptyElement {
+        /// Its name, as written.
+        element: String,
+    },
     /// A signature with no signed object.
     NoSignedObjects,
     /// A detached reference whose URI is empty or points inside the signature's own document.
@@ -289,6 +299,13 @@ impl fmt::Display for Error {
                 "cannot tell whether the addition changes reference {reference} of signature \
                  {signature}: {reason}"
             ),
+            Self::NoQualifyingProperties => {
+                f.write_str("signature has no xades 1.3.2 qualifying properties")
+            }
+            Self::NoSignatureValue => f.write_str("signature has no signature value"),
+            Self::EmptyElement { element } => {
+                write!(f, "cannot insert into the empty-element tag of {element}")
+            }
             Self::NoSignedObjects => f.write_str("signature has no signed object"),
             Self::NotAnExternalUri => {
                 f.write_str("detached reference uri is empty or points into the document")
