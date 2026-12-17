@@ -47,7 +47,7 @@ pub(in crate::xades) fn uncovered(xml: &xml::Document) -> Vec<UncoveredElement> 
         })
     {
         let target = match xml.attribute(reference, "URI") {
-            Some("" | "#xpointer(/)") => Some(NodeId::DOCUMENT),
+            Some("" | "#xpointer(/)") => Some(xml::Document::NODE),
             Some(uri) => uri
                 .strip_prefix('#')
                 .map(|fragment| xpointer_id(fragment).unwrap_or(fragment))
@@ -65,8 +65,8 @@ pub(in crate::xades) fn uncovered(xml: &xml::Document) -> Vec<UncoveredElement> 
         }
     }
     let mut uncovered = Vec::new();
-    let mut pending: Vec<NodeId> = xml.child_elements(NodeId::DOCUMENT).collect();
-    if covered[NodeId::DOCUMENT.index()] {
+    let mut pending: Vec<NodeId> = xml.child_elements(xml::Document::NODE).collect();
+    if covered[xml::Document::NODE.index()] {
         pending.clear();
     }
     while let Some(id) = pending.pop() {
@@ -84,13 +84,8 @@ pub(in crate::xades) fn uncovered(xml: &xml::Document) -> Vec<UncoveredElement> 
             pending.extend(xml.child_elements(id).collect::<Vec<_>>().into_iter().rev());
         } else {
             let element = xml.element(id).expect("an element");
-            let name = if element.prefix.is_empty() {
-                element.local.clone()
-            } else {
-                format!("{}:{}", element.prefix, element.local)
-            };
             uncovered.push(UncoveredElement {
-                name,
+                name: element.qname(),
                 namespace: element.namespace.clone(),
                 offset: xml.byte_offset(id),
             });

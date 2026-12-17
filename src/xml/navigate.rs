@@ -2,12 +2,9 @@
 
 use std::collections::HashMap;
 
-use super::tree::{Document, Element, Kind, NodeId};
+use super::tree::{Document, Kind, NodeId};
 
 impl NodeId {
-    /// The document node, parent of the root element.
-    pub(crate) const DOCUMENT: Self = Self(0);
-
     /// The position of the node in its document, below [`Document::node_count`].
     pub(crate) fn index(self) -> usize {
         self.0
@@ -26,17 +23,6 @@ impl Document {
             .filter(|&id| self.element(id).is_some())
     }
 
-    pub(crate) fn element(&self, id: NodeId) -> Option<&Element> {
-        match &self.nodes[id.0].kind {
-            Kind::Element(element) => Some(element),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn parent(&self, id: NodeId) -> Option<NodeId> {
-        self.nodes[id.0].parent
-    }
-
     /// Whether `id` is an element in `namespace` named `local`.
     pub(crate) fn is(&self, id: NodeId, namespace: &str, local: &str) -> bool {
         self.element(id)
@@ -45,8 +31,7 @@ impl Document {
 
     /// The child elements of `id`, in document order.
     pub(crate) fn child_elements(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
-        self.nodes[id.0]
-            .children
+        self.children(id)
             .iter()
             .copied()
             .filter(|&child| self.element(child).is_some())
@@ -71,11 +56,7 @@ impl Document {
 
     /// The value of the attribute of `id` named `local` with no namespace.
     pub(crate) fn attribute(&self, id: NodeId, local: &str) -> Option<&str> {
-        self.element(id)?
-            .attributes
-            .iter()
-            .find(|a| a.namespace.is_none() && a.local == local)
-            .map(|a| a.value.as_str())
+        self.element(id)?.attribute(None, local)
     }
 
     /// The character data of every text descendant of `id`, in document order.
