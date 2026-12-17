@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `CommitmentType` carries what each format writes: the six named types of TS 119 172-1 have their OID and their URI, and `Other` takes an `OtherCommitmentType`, named by an OID, a URI or both. `CommitmentType::oid` returns an `Option`, `uri` is new, the type is no longer `Copy`, and `CommitmentTypeIndication::commitment_type` returns a reference. CAdES and PAdES refuse a type with a URI alone with `Error::CommitmentTypeWithoutOid`, before any data to sign.
+
 ## [0.2.0](https://github.com/sgomez/rades/compare/v0.1.0...v0.2.0) - 2026-12-14
 
 ### Added
