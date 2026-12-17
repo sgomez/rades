@@ -114,6 +114,36 @@ pub enum Error {
         /// Why the reference cannot be evaluated.
         reason: String,
     },
+    /// An earlier signature's `ds:SignedInfo` would canonicalize differently after an addition.
+    EarlierSignedInfoBroken {
+        /// The earlier signature, from 1 in document order.
+        signature: usize,
+    },
+    /// An earlier signature's `ds:SignedInfo` names a canonicalization rades does not know.
+    EarlierSignedInfoUnevaluable {
+        /// The earlier signature, from 1 in document order.
+        signature: usize,
+        /// The algorithm URI of its canonicalization.
+        method: String,
+    },
+    /// Co-signing an enveloping signature needs one whose references point at its `ds:Object`s.
+    NoEnvelopingSignature,
+    /// Co-signing a detached signature needs one whose references all point outside the document.
+    NoDetachedSignature,
+    /// A co-signature of a detached signature has to reference the same URIs as the signature.
+    DetachedContentMismatch,
+    /// A new root may not declare a default namespace, which the signed content would inherit.
+    DefaultNamespaceRoot,
+    /// A new root that is not one element name, with its namespace if it has a prefix.
+    InvalidRoot {
+        /// The name given.
+        name: String,
+    },
+    /// The document's root already holds the signatures and is not the root named.
+    RootMismatch {
+        /// The qualified name of the document's root.
+        found: String,
+    },
     /// A signature with no signed object.
     NoSignedObjects,
     /// A detached reference whose URI is empty or points inside the signature's own document.
@@ -289,6 +319,30 @@ impl fmt::Display for Error {
                 "cannot tell whether the addition changes reference {reference} of signature \
                  {signature}: {reason}"
             ),
+            Self::EarlierSignedInfoBroken { signature } => write!(
+                f,
+                "the addition changes the canonical signed info of signature {signature}"
+            ),
+            Self::EarlierSignedInfoUnevaluable { signature, method } => write!(
+                f,
+                "cannot canonicalize the signed info of signature {signature} with {method}"
+            ),
+            Self::NoEnvelopingSignature => {
+                f.write_str("the document holds no enveloping signature to co-sign")
+            }
+            Self::NoDetachedSignature => {
+                f.write_str("the document holds no detached signature to co-sign")
+            }
+            Self::DetachedContentMismatch => {
+                f.write_str("the detached references are not those of the co-signed signature")
+            }
+            Self::DefaultNamespaceRoot => {
+                f.write_str("a new root may not declare a default namespace")
+            }
+            Self::InvalidRoot { name } => write!(f, "invalid root element name {name:?}"),
+            Self::RootMismatch { found } => {
+                write!(f, "the signatures are already in the root {found:?}")
+            }
             Self::NoSignedObjects => f.write_str("signature has no signed object"),
             Self::NotAnExternalUri => {
                 f.write_str("detached reference uri is empty or points into the document")

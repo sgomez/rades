@@ -15,3 +15,27 @@ autofirma-enveloped-rsa-sha512-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 #dss-signatures autofirma-enveloped-rsa-sha512-cosign-tampered.xml 0 2
 autofirma-enveloped-rsa-age-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 #dss-signatures autofirma-enveloped-rsa-age-cosign-tampered.xml 0 2
+enveloping-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures enveloping-cosign.xml 2 0
+enveloping-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloping-cosign-tampered.xml 0 2
+enveloping-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures enveloping-cosign-tampered-second.xml 1 1
+autofirma-enveloping-rsa-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloping-rsa-cosign.xml 2 0
+autofirma-enveloping-rsa-cosign-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloping-rsa-cosign-tampered.xml 0 2
+autofirma-enveloping-rsa-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures autofirma-enveloping-rsa-cosign-tampered-second.xml 1 1
+detached-bytes-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
+#dss-signatures detached-bytes-cosign.xml 2 0
+detached-bytes-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt
+#dss-signatures detached-bytes-cosign-tampered-second.xml 1 1
+detached-digest-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B	digest:SHA-256:hello.txt
+#dss-signatures detached-digest-cosign.xml 2 0
+detached-digest-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B	digest:SHA-256:hello.txt
+#dss-signatures detached-digest-cosign-tampered-second.xml 1 1
+autofirma-externally-detached-rsa-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B	../pki/content.txt
+#dss-signatures autofirma-externally-detached-rsa-cosign.xml 2 0
+autofirma-externally-detached-rsa-cosign-tampered-second.xml	TOTAL_FAILED	XAdES-BASELINE-B	../pki/content.txt
+#dss-signatures autofirma-externally-detached-rsa-cosign-tampered-second.xml 1 1

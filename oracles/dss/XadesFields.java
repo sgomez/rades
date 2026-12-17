@@ -34,9 +34,21 @@ class XadesFields {
      * is a digest over what holds `Id` values, unless a base64 transform makes it the digest of the content alone.
      */
     static Map<String, String> of(byte[] signed) {
+        return of(signed, false);
+    }
+
+    /** The fields of the document's last signature alone, as if it were the only one. */
+    static Map<String, String> ofLast(byte[] signed) {
+        return of(signed, true);
+    }
+
+    private static Map<String, String> of(byte[] signed, boolean lastOnly) {
         Map<String, String> fields = new TreeMap<>();
         Document doc = DomUtils.buildDOM(signed);
         List<Element> signatures = signatures(doc);
+        if (lastOnly) {
+            signatures = signatures.subList(signatures.size() - 1, signatures.size());
+        }
         fields.put("signatures", String.valueOf(signatures.size()));
         Map<String, Element> ids = ids(doc);
         for (Element signature : signatures) {
@@ -49,7 +61,14 @@ class XadesFields {
                 .matcher(new String(signed, StandardCharsets.UTF_8));
         declaration.find();
         fields.put("xml declaration", String.valueOf(declaration.group(1)));
-        return fields;
+        if (!lastOnly) {
+            return fields;
+        }
+        // Paths from the signature as if it were the first of its siblings.
+        Map<String, String> alone = new TreeMap<>();
+        fields.forEach((key, value) -> alone.put(key.replaceFirst("^ds:Signature\\[\\d+\\]", "ds:Signature[1]"),
+                value.replaceAll("#->ds:Signature\\[\\d+\\]", "#->ds:Signature[1]")));
+        return alone;
     }
 
     static List<Element> signatures(Document doc) {

@@ -97,6 +97,21 @@ impl Document {
         })
     }
 
+    /// The `ds:SignedInfo` element `signed_info` canonicalized as its `CanonicalizationMethod`
+    /// says, or the method's URI when it is not one of the six.
+    pub(crate) fn canonical_signed_info(&self, signed_info: NodeId) -> Result<Vec<u8>, String> {
+        let method = self.child(signed_info, DSIG, "CanonicalizationMethod");
+        match method.map(|m| self.transform(m, signed_info)) {
+            Some(Ok(Transform::Canonicalize(c14n))) => {
+                Ok(self.canonicalize(&NodeSet::subtree(signed_info), &c14n))
+            }
+            _ => Err(method
+                .and_then(|m| self.attribute(m, "Algorithm"))
+                .unwrap_or_default()
+                .to_owned()),
+        }
+    }
+
     /// The node set of a same-document URI: `""`, `#id`, `#xpointer(/)` or `#xpointer(id('id'))`.
     fn dereference(&self, uri: &str) -> Result<NodeSet, Unevaluable> {
         if uri.is_empty() {
