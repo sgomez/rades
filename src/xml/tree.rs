@@ -4,7 +4,7 @@
     reason = "the canonicalizations and insertion read the rest of the tree"
 )]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use super::declaration;
@@ -74,6 +74,18 @@ pub(crate) struct Attribute {
 }
 
 impl Element {
+    pub(crate) fn qname(&self) -> String {
+        qname(&self.prefix, &self.local)
+    }
+
+    /// The value of the attribute with this namespace (`None` for none) and local name.
+    pub(crate) fn attribute(&self, namespace: Option<&str>, local: &str) -> Option<&str> {
+        self.attributes
+            .iter()
+            .find(|a| a.local == local && a.namespace.as_deref() == namespace)
+            .map(|a| a.value.as_str())
+    }
+
     /// The values of the attributes whose local name is `id`, in any case or namespace.
     pub(crate) fn identifiers(&self) -> impl Iterator<Item = &str> {
         self.attributes
@@ -83,7 +95,72 @@ impl Element {
     }
 }
 
+impl Attribute {
+    pub(crate) fn qname(&self) -> String {
+        qname(&self.prefix, &self.local)
+    }
+}
+
+fn qname(prefix: &str, local: &str) -> String {
+    if prefix.is_empty() {
+        local.to_owned()
+    } else {
+        format!("{prefix}:{local}")
+    }
+}
+
 impl Document {
+    /// The document node, parent of the root element.
+    pub(crate) const NODE: NodeId = NodeId(0);
+
+    /// The document element.
+    pub(crate) fn root(&self) -> NodeId {
+        self.children(Self::NODE)
+            .iter()
+            .copied()
+            .find(|&c| self.element(c).is_some())
+            .expect("a parsed document has a root element")
+    }
+
+    pub(crate) fn node(&self, id: NodeId) -> &Node {
+        &self.nodes[id.0]
+    }
+
+    pub(crate) fn element(&self, id: NodeId) -> Option<&Element> {
+        match &self.nodes[id.0].kind {
+            Kind::Element(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.nodes[id.0].parent
+    }
+
+    pub(crate) fn children(&self, id: NodeId) -> &[NodeId] {
+        &self.nodes[id.0].children
+    }
+
+    pub(crate) fn ancestors(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        std::iter::successors(self.parent(id), |&p| self.parent(p))
+    }
+
+    /// Namespaces in scope on an element, by prefix (`""` for the default), `xml` left out.
+    pub(crate) fn namespaces(&self, id: NodeId) -> BTreeMap<String, String> {
+        let mut scope = BTreeMap::new();
+        let chain: Vec<NodeId> = std::iter::once(id).chain(self.ancestors(id)).collect();
+        for element in chain.iter().rev().filter_map(|&e| self.element(e)) {
+            for (prefix, uri) in &element.declarations {
+                if uri.is_empty() {
+                    scope.remove(prefix);
+                } else if prefix != "xml" {
+                    scope.insert(prefix.clone(), uri.clone());
+                }
+            }
+        }
+        scope
+    }
+
     /// Reads a whole file, refusing what two conforming readers could see differently.
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self, XmlError> {
         if bytes.len() > MAX_SIZE {
