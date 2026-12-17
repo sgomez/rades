@@ -49,6 +49,9 @@ pub(super) struct Draft<'a> {
     pub(super) references: Vec<Reference>,
     /// `ds:Object` elements after the qualifying properties.
     pub(super) objects: String,
+    /// `DataObjectFormat` of what the references inside a `ds:Manifest` point at: reference `Id`
+    /// and MIME type.
+    pub(super) member_formats: Vec<(String, String)>,
     pub(super) splice: Splice,
 }
 
@@ -99,7 +102,7 @@ pub(super) fn escape(text: &str, attribute: bool) -> String {
     out
 }
 
-fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
+pub(super) fn digest_element(algorithm: DigestAlgorithm, value: &[u8]) -> String {
     format!(
         "<ds:DigestMethod Algorithm=\"{}\"></ds:DigestMethod><ds:DigestValue>{}</ds:DigestValue>",
         uri::digest(algorithm),
@@ -172,6 +175,14 @@ impl Draft<'_> {
                  </xades:MimeType></xades:DataObjectFormat>",
                 self.reference_id(i),
                 escape(&r.mime_type, false)
+            );
+        }
+        for (id, mime_type) in &self.member_formats {
+            let _ = write!(
+                formats,
+                "<xades:DataObjectFormat ObjectReference=\"#{id}\"><xades:MimeType>{}\
+                 </xades:MimeType></xades:DataObjectFormat>",
+                escape(mime_type, false)
             );
         }
         if self.signer.options.signs_key_info() {

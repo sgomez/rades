@@ -160,6 +160,7 @@ pub fn sign_enveloping_all(
     }
     Draft {
         objects: markup,
+        member_formats: Vec::new(),
         references,
         signer: Signer {
             certificate,
@@ -171,6 +172,39 @@ pub fn sign_enveloping_all(
         splice: Splice::new_document(DECLARATION),
     }
     .pending()
+}
+
+fn external_references(
+    references: &[Detached],
+    algorithm: SignatureAlgorithm,
+) -> Result<Vec<signature::Reference>, Error> {
+    if references.is_empty() {
+        return Err(Error::NoSignedObjects);
+    }
+    let digest_algorithm = algorithm.digest_algorithm();
+    references
+        .iter()
+        .map(|reference| {
+            check_mime_type(reference.mime_type)?;
+            if reference.uri.is_empty() || reference.uri.starts_with('#') {
+                return Err(Error::NotAnExternalUri);
+            }
+            let digest = match reference.source {
+                Source::Bytes(content) => digest_algorithm.digest(content),
+                Source::Digest(digest) => {
+                    digest_algorithm.check_length(digest)?;
+                    digest.to_vec()
+                }
+            };
+            Ok(signature::Reference {
+                uri: reference.uri.to_owned(),
+                kind: None,
+                transforms: Vec::new(),
+                digest: Some(digest),
+                mime_type: reference.mime_type.to_owned(),
+            })
+        })
+        .collect()
 }
 
 /// Phase 1 of a B-B signature over objects that stay outside it, each by its URI.
@@ -193,31 +227,7 @@ pub fn sign_detached(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    if references.is_empty() {
-        return Err(Error::NoSignedObjects);
-    }
-    let digest_algorithm = algorithm.digest_algorithm();
-    let mut signed = Vec::new();
-    for reference in references {
-        check_mime_type(reference.mime_type)?;
-        if reference.uri.is_empty() || reference.uri.starts_with('#') {
-            return Err(Error::NotAnExternalUri);
-        }
-        let digest = match reference.source {
-            Source::Bytes(content) => digest_algorithm.digest(content),
-            Source::Digest(digest) => {
-                digest_algorithm.check_length(digest)?;
-                digest.to_vec()
-            }
-        };
-        signed.push(signature::Reference {
-            uri: reference.uri.to_owned(),
-            kind: None,
-            transforms: Vec::new(),
-            digest: Some(digest),
-            mime_type: reference.mime_type.to_owned(),
-        });
-    }
+    let signed = external_references(references, algorithm)?;
     let policy = options.policy_property()?;
     let der = certificate.inner().to_der()?;
     let time = signing_time.to_xml();
@@ -243,7 +253,85 @@ pub fn sign_detached(
     let id = derive_id(&parts);
     Draft {
         objects: String::new(),
+        member_formats: Vec::new(),
         references: signed,
+        signer: Signer {
+            certificate,
+            algorithm,
+            time: signing_time,
+            options,
+        },
+        id,
+        splice: Splice::new_document(DECLARATION),
+    }
+    .pending()
+}
+
+/// Phase 1 of a B-B signature over a `ds:Manifest` that lists `members`, each by its URI.
+///
+/// The signature has one reference, to the manifest, and the manifest one for each member, so a
+/// manifest cannot hold another. Each member has its `DataObjectFormat`, and the manifest one of
+/// its own, `text/xml`.
+///
+/// # Errors
+/// As [`sign_detached`].
+pub fn sign_manifest(
+    members: &[Detached],
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    let listed = external_references(members, algorithm)?;
+    let policy = options.policy_property()?;
+    let der = certificate.inner().to_der()?;
+    let time = signing_time.to_xml();
+    let written = options.written_canonicalization()?;
+    let algorithm_name = algorithm.to_string();
+    let mut parts: Vec<&[u8]> = vec![
+        b"manifest",
+        &der,
+        algorithm_name.as_bytes(),
+        time.as_bytes(),
+        written.uri().as_bytes(),
+    ];
+    for member in &listed {
+        parts.extend([
+            member.uri.as_bytes(),
+            member.mime_type.as_bytes(),
+            member.digest.as_deref().unwrap_or_default(),
+        ]);
+    }
+    if !policy.is_empty() {
+        parts.push(policy.as_bytes());
+    }
+    let id = derive_id(&parts);
+    let mut markup = format!("<ds:Object><ds:Manifest Id=\"m-{id}\">");
+    let mut member_formats = Vec::new();
+    for (i, member) in listed.iter().enumerate() {
+        let name = format!("m-{id}-{}", i + 1);
+        let _ = write!(
+            markup,
+            "<ds:Reference Id=\"{name}\" URI=\"{}\">{}</ds:Reference>",
+            signature::escape(&member.uri, true),
+            signature::digest_element(
+                algorithm.digest_algorithm(),
+                member.digest.as_deref().unwrap_or_default()
+            )
+        );
+        member_formats.push((name, member.mime_type.clone()));
+    }
+    markup.push_str("</ds:Manifest></ds:Object>");
+    Draft {
+        objects: markup,
+        member_formats,
+        references: vec![signature::Reference {
+            uri: format!("#m-{id}"),
+            kind: Some(uri::MANIFEST),
+            transforms: vec![signature::Transform::Canonicalize(written)],
+            digest: None,
+            mime_type: "text/xml".to_owned(),
+        }],
         signer: Signer {
             certificate,
             algorithm,
