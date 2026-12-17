@@ -27,7 +27,8 @@ pub use commitment::{
 pub use error::Error;
 pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument,
-    PolicyHashAlgorithm, PolicyQualifier, SignaturePolicy, SignaturePolicyStore, UserNotice,
+    PolicyHashAlgorithm, PolicyIdentifier, PolicyQualifier, SignaturePolicy, SignaturePolicyStore,
+    UserNotice,
 };
 pub use signer_attributes::{SignerAttributesV2, SignerLocation};
 pub use signing::{DataToSign, SignatureValue, SigningTime};

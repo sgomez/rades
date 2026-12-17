@@ -72,6 +72,8 @@ pub enum Error {
         /// Hash length in bytes.
         actual: usize,
     },
+    /// A signature policy named by a URI alone, which CAdES and PAdES cannot write.
+    PolicyWithoutOid,
     /// A policy notice text is not between 1 and 200 characters long.
     PolicyNoticeTextLength {
         /// Text length in characters.
@@ -200,6 +202,7 @@ impl fmt::Display for Error {
                 f,
                 "{algorithm} policy hash is {actual} bytes long, expected {expected}"
             ),
+            Self::PolicyWithoutOid => f.write_str("signature policy has no object identifier"),
             Self::PolicyNoticeTextLength { actual } => write!(
                 f,
                 "policy notice text is {actual} characters long, expected 1 to 200"
