@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoice xmlns="urn:example:invoice" xmlns:v="urn:example:values">
+  <header xml:id="header"><line>Hello, world</line></header>
+  <section id="section">
+    <amount v:currency="EUR">12.50</amount>
+  </section>
+</invoice>

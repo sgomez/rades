@@ -2,6 +2,7 @@
 
 mod co_sign;
 mod content_time_stamp;
+mod internal;
 mod objects;
 mod options;
 mod policy;
@@ -201,7 +202,7 @@ impl Document {
             },
             content_time_stamp: None,
             id: id.clone(),
-            splice: self.xml.last_child_of_root(),
+            splice: self.place(options, None)?,
         }
         .pending()
         .map(|pending| (pending, id))
