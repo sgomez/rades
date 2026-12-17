@@ -2,28 +2,19 @@
 //! readers could see differently (ADR-0004).
 
 mod base;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "signing and reading canonicalize through it")
-)]
 mod c14n;
 mod declaration;
 mod encoding;
 mod error;
+mod insert;
 mod navigate;
 mod reader;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "protecting earlier signatures evaluates their references"
-    )
-)]
 mod transform;
 mod tree;
 
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
+pub(crate) use insert::Splice;
 pub(crate) use tree::{Document, NodeId};
 
 /// The namespace of XMLDSig.

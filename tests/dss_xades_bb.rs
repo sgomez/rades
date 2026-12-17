@@ -2,10 +2,11 @@
 
 mod common;
 
-use rades::xades::{self, Canonicalization, Options};
+use rades::xades::{self, Canonicalization, Document, EnvelopedForm, Options};
 use rades::{
-    DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    CommitmentType, CommitmentTypeIndication, DataToSign, DigestAlgorithm, ExplicitPolicy,
+    OtherCommitmentType, PolicyHashAlgorithm, PolicyIdentifier, SignatureAlgorithm, SignatureValue,
+    SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -260,4 +261,256 @@ fn a_production_place_and_claimed_roles_match_their_golden_vector() {
     common::assert_golden("xades/enveloping-place-roles-tampered-place.xml", &place);
     let role = common::replace(&signature, b">supplier<", b">suppliez<");
     common::assert_golden("xades/enveloping-place-roles-tampered-role.xml", &role);
+}
+
+fn enveloped(name: &str, input: &str, form: EnvelopedForm, options: &Options) -> Vec<u8> {
+    let pending = Document::open(&common::read(&format!("xades/{input}")))
+        .unwrap()
+        .sign_enveloped(
+            form,
+            "text/xml",
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            options,
+        )
+        .unwrap();
+    finish(name, pending)
+}
+
+fn utf16le(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// An enveloped vector, its input, and a change to its content that a verifier must catch.
+type EnvelopedCase = (&'static str, &'static str, EnvelopedForm, Options, Tamper);
+type Tamper = (Vec<u8>, Vec<u8>);
+
+fn enveloped_cases() -> Vec<EnvelopedCase> {
+    let content = |c14n| Options::default().content_canonicalization(c14n);
+    let hello = || (b"Hello".to_vec(), b"Jello".to_vec());
+    let alone = EnvelopedForm::Alone;
+    let open = EnvelopedForm::Open;
+    vec![
+        (
+            "enveloped-alone",
+            "document.xml",
+            alone,
+            Options::default(),
+            hello(),
+        ),
+        (
+            "enveloped-open",
+            "document.xml",
+            open,
+            Options::default(),
+            hello(),
+        ),
+        (
+            "enveloped-content-c14n10",
+            "document.xml",
+            open,
+            content(Canonicalization::Inclusive10),
+            hello(),
+        ),
+        (
+            "enveloped-content-exclusive",
+            "document.xml",
+            open,
+            content(Canonicalization::Exclusive),
+            hello(),
+        ),
+        (
+            "enveloped-utf16",
+            "document-utf16.xml",
+            open,
+            Options::default(),
+            (utf16le("Hola"), utf16le("Bola")),
+        ),
+        (
+            "enveloped-latin1",
+            "document-latin1.xml",
+            alone,
+            Options::default(),
+            (b"Hola".to_vec(), b"Bola".to_vec()),
+        ),
+        (
+            "enveloped-empty-root",
+            "empty-root.xml",
+            alone,
+            Options::default(),
+            (b"\"><ds:Signature".to_vec(), b"\">x<ds:Signature".to_vec()),
+        ),
+        (
+            "enveloped-xml-lang",
+            "xml-lang.xml",
+            open,
+            Options::default(),
+            (b"\"es\"".to_vec(), b"\"en\"".to_vec()),
+        ),
+    ]
+}
+
+#[test]
+fn each_enveloped_case_and_its_tampered_copy_match_their_golden_vectors() {
+    for (name, input, form, options, (from, to)) in enveloped_cases() {
+        let signature = enveloped(name, input, form, &options);
+        let tampered = common::replace(&signature, &from, &to);
+        common::assert_golden(&format!("xades/{name}-tampered.xml"), &tampered);
+    }
+}
+
+#[test]
+fn an_enveloped_copy_with_tampered_properties_matches_its_golden_vector() {
+    let signature = enveloped(
+        "enveloped-alone",
+        "document.xml",
+        EnvelopedForm::Alone,
+        &Options::default(),
+    );
+    let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
+    common::assert_golden("xades/enveloped-tampered-properties.xml", &properties);
+}
+
+fn six_commitments() -> Options {
+    [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfReceipt,
+        CommitmentType::ProofOfDelivery,
+        CommitmentType::ProofOfSender,
+        CommitmentType::ProofOfApproval,
+        CommitmentType::ProofOfCreation,
+    ]
+    .into_iter()
+    .fold(Options::default(), |options, commitment| {
+        options.commitment_type(CommitmentTypeIndication::new(commitment))
+    })
+}
+
+#[test]
+fn commitment_types_match_their_golden_vectors() {
+    enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let other = OtherCommitmentType::from_uri("urn:rades:test:commitment");
+    let options = Options::default()
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::Other(other)));
+    enveloping(
+        "enveloping-commitment-other",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &options,
+    );
+}
+
+#[test]
+fn a_tampered_commitment_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-commitments",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &six_commitments(),
+    );
+    let tampered = common::replace(&signature, b"#ProofOfOrigin<", b"#ProofOfOrigix<");
+    common::assert_golden("xades/enveloping-commitments-tampered.xml", &tampered);
+}
+
+fn signed_key_info(c14n: Canonicalization) -> Options {
+    Options::default()
+        .sign_key_info(true)
+        .signature_canonicalization(c14n)
+}
+
+#[test]
+fn a_signed_key_info_matches_its_golden_vectors() {
+    enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    enveloping(
+        "enveloping-keyinfo-c14n10",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Inclusive10),
+    );
+    let pending = xades::sign_detached(
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &hello(),
+        )],
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &signed_key_info(Canonicalization::Exclusive),
+    )
+    .unwrap();
+    let value = value(RSA_SHA256, &pending.data_to_sign()[0]);
+    let signature = pending.complete(&[value]).unwrap();
+    common::assert_golden("xades/detached-keyinfo.xml", &signature);
+}
+
+#[test]
+fn a_tampered_key_info_matches_its_golden_vector() {
+    let signature = enveloping(
+        "enveloping-keyinfo",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &signed_key_info(Canonicalization::Exclusive),
+    );
+    let tampered = common::replace(
+        &signature,
+        b"<ds:X509Data>",
+        b"<ds:KeyName>x</ds:KeyName><ds:X509Data>",
+    );
+    common::assert_golden("xades/enveloping-keyinfo-tampered.xml", &tampered);
+}
+
+/// `FacturaE`'s policy v3.1 has a URI and a SHA-1 hash, and no OID.
+fn policy_by_uri() -> ExplicitPolicy {
+    ExplicitPolicy::new(
+        PolicyIdentifier::Uri(
+            "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf"
+                .to_owned(),
+        ),
+        PolicyHashAlgorithm::Sha1,
+        vec![
+            0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0,
+            0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13,
+        ],
+    )
+}
+
+#[test]
+fn signature_policies_match_their_golden_vectors() {
+    let age = Options::default().signature_policy(ExplicitPolicy::age_v1_9());
+    let signature = enveloping(
+        "enveloping-policy-age",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &age,
+    );
+    let uri = Options::default().signature_policy(policy_by_uri());
+    enveloping(
+        "enveloping-policy-uri",
+        &hello(),
+        "text/plain",
+        RSA_SHA256,
+        &uri,
+    );
+    // The first byte of the policy hash changes.
+    let tampered = common::replace(&signature, b">G7rou", b">H7rou");
+    common::assert_golden("xades/enveloping-policy-tampered.xml", &tampered);
 }
