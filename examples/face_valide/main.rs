@@ -1,6 +1,6 @@
 //! Signs the two files of the upload to `FACe` and `VALIDe` (wayfinder ticket 248) in two phases:
 //! `cargo run --example face_valide -- <facturae|age> <cert> <in.xml> <out.xml> [--c14n10]
-//! [--role emisor|receptor|tercero]`. Writes `<out>.tbs`, waits for the signer to write the
+//! [--role emisor|receptor|tercero] [--v1]`. Writes `<out>.tbs`, waits for the signer to write the
 //! signature value to `<out>.sig`, then writes `<out>`.
 
 #![allow(missing_docs, clippy::print_stdout, clippy::similar_names)]
@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [kind, cert, input, output, flags @ ..] = args.as_slice() else {
         return Err(
-            "usage: face_valide <facturae|age> <cert> <in.xml> <out.xml> [--c14n10] [--role r]"
+            "usage: face_valide <facturae|age> <cert> <in.xml> <out.xml> [--c14n10] [--role r] [--v1]"
                 .into(),
         );
     };
@@ -36,6 +36,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = Options::default().sign_key_info();
     if flags.iter().any(|f| f == "--c14n10") {
         options = options.canonicalization(Canonicalization::Inclusive10);
+    }
+    if flags.iter().any(|f| f == "--v1") {
+        options = options.signing_certificate_v1();
     }
     if let Some(i) = flags.iter().position(|f| f == "--role") {
         let role = flags.get(i + 1).ok_or("--role needs a value")?;

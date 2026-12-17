@@ -14,12 +14,11 @@ pub(super) fn signature_properties(
     options: &Options,
 ) -> Result<String, Error> {
     let certificate = signer.certificate.inner().to_der()?;
+    let cert_digest = digest(algorithm, &algorithm.digest(&certificate));
+    let signing_certificate = signing_certificate(signer, &cert_digest, options);
     let mut out = format!(
-        "<xades:SignedSignatureProperties><xades:SigningTime>{}</xades:SigningTime>\
-         <xades:SigningCertificateV2><xades:Cert><xades:CertDigest>{}</xades:CertDigest>\
-         </xades:Cert></xades:SigningCertificateV2>",
+        "<xades:SignedSignatureProperties><xades:SigningTime>{}</xades:SigningTime>{signing_certificate}",
         signer.time.to_xml(),
-        digest(algorithm, &algorithm.digest(&certificate)),
     );
     if let Some(policy) = &options.policy {
         let hash = match policy.hash_algorithm() {
@@ -108,6 +107,47 @@ pub(super) fn signature_properties(
     }
     out.push_str("</xades:SignedSignatureProperties>");
     Ok(out)
+}
+
+/// `SigningCertificateV2`, or `SigningCertificate` with `IssuerSerial` for the trial.
+fn signing_certificate(signer: Signer<'_>, cert_digest: &str, options: &Options) -> String {
+    if options.signing_certificate_v1 {
+        let tbs = &signer.certificate.inner().tbs_certificate();
+        format!(
+            "<xades:SigningCertificate><xades:Cert><xades:CertDigest>{cert_digest}</xades:CertDigest>\
+             <xades:IssuerSerial><ds:X509IssuerName>{}</ds:X509IssuerName>\
+             <ds:X509SerialNumber>{}</ds:X509SerialNumber></xades:IssuerSerial>\
+             </xades:Cert></xades:SigningCertificate>",
+            escape(&tbs.issuer().to_string()),
+            decimal(tbs.serial_number().as_bytes()),
+        )
+    } else {
+        format!(
+            "<xades:SigningCertificateV2><xades:Cert><xades:CertDigest>{cert_digest}</xades:CertDigest>\
+             </xades:Cert></xades:SigningCertificateV2>"
+        )
+    }
+}
+
+/// A big-endian unsigned integer in decimal.
+fn decimal(bytes: &[u8]) -> String {
+    let mut digits = vec![0u8];
+    for &byte in bytes {
+        let mut carry = u32::from(byte);
+        for digit in &mut digits {
+            let value = u32::from(*digit) * 256 + carry;
+            *digit = (value % 10) as u8;
+            carry = value / 10;
+        }
+        while carry > 0 {
+            digits.push((carry % 10) as u8);
+            carry /= 10;
+        }
+    }
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop();
+    }
+    digits.iter().rev().map(|d| char::from(b'0' + d)).collect()
 }
 
 fn text(value: &str, field: &'static str) -> Result<String, Error> {
