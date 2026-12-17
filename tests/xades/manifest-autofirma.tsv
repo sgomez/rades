@@ -21,3 +21,6 @@
 #autofirma-skip manifest-two.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip manifest-tampered-member.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip manifest-tampered-properties.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-detached-digest.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-autofirma-externally-detached-rsa.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-detached-bytes-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES

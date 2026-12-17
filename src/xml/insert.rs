@@ -55,6 +55,34 @@ impl Document {
         }
     }
 
+    /// Right after the node `id`.
+    pub(crate) fn after(&self, id: NodeId) -> Splice {
+        self.split(self.nodes[id.0].span.end)
+    }
+
+    /// After the start tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn first_child_of(&self, id: NodeId) -> Option<Splice> {
+        let element = self.element(id)?;
+        element.end_tag.as_ref()?;
+        Some(self.split(element.start_tag.end))
+    }
+
+    /// Before the end tag of the element `id`; `None` for an empty-element tag.
+    pub(crate) fn last_child_of(&self, id: NodeId) -> Option<Splice> {
+        let end = self.element(id)?.end_tag.as_ref()?;
+        Some(self.split(end.start))
+    }
+
+    /// The bytes before and after the character `at` of the decoded text.
+    fn split(&self, at: usize) -> Splice {
+        let at = self.encoding.offset(&self.text[..at], self.mark);
+        Splice {
+            before: self.bytes[..at].to_vec(),
+            after: self.bytes[at..].to_vec(),
+            encoding: self.encoding,
+        }
+    }
+
     /// The document's bytes with its root between `start_tag` and `end_tag`.
     pub(crate) fn wrap_root(&self, start_tag: &str, end_tag: &str) -> Vec<u8> {
         let span = &self.node(self.root()).span;

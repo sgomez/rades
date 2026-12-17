@@ -8,6 +8,7 @@ mod policy;
 mod protect;
 mod read;
 mod signature;
+mod signature_time_stamp;
 mod uri;
 
 pub use crate::xml::XmlError;
@@ -44,6 +45,7 @@ pub enum EnvelopedForm {
 pub struct Document {
     xml: xml::Document,
     signatures: Vec<Signature>,
+    located: Vec<read::Located>,
     uncovered: Vec<UncoveredElement>,
 }
 
@@ -58,8 +60,10 @@ impl Document {
     /// fixed limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
         let xml = xml::Document::parse(bytes)?;
+        let (signatures, located) = read::signatures(&xml);
         Ok(Self {
-            signatures: read::signatures(&xml),
+            signatures,
+            located,
             uncovered: read::uncovered(&xml),
             xml,
         })
