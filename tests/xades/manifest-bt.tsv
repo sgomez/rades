@@ -20,3 +20,5 @@ bt-dss-enveloping-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-dss-countersigned.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
 # The token of another signature: the time stamp fails, so DSS counts a B-B.
 bt-enveloping-tampered-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+bt-enveloping-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
+bt-detached-bytes-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T	hello.txt

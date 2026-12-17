@@ -45,7 +45,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.TreeSet;
 
 /**
  * Signs the cases of `tests/dss_xades_bb.rs` with DSS, and extends those of `tests/dss_xades_bt.rs` to B-T with the same
@@ -71,7 +70,9 @@ public class CompareXades {
             "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)",
             "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
             "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
-                    + "keeps the input's bytes (ADR-0004)");
+                    + "keeps the input's bytes (ADR-0004)",
+            ".*detached.*-cosign: location",
+            "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
 
     private static Path tsa;
 
@@ -105,42 +106,14 @@ public class CompareXades {
             if (args.length == 3) {
                 Files.write(Path.of(args[2]).resolve(theirs.getKey() + ".xml"), theirs.getValue());
             }
-            unexpected += compare(theirs.getKey(), theirs.getValue(),
-                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")));
+            unexpected += XadesFields.compare(theirs.getKey(), theirs.getValue(),
+                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), EXPECTED);
         }
         if (unexpected > 0) {
             System.err.println(unexpected + " unexpected differences with DSS");
             System.exit(1);
         }
         System.out.println("rades signs like DSS on " + signed.size() + " XAdES cases");
-    }
-
-    /** The unexpected differences between DSS' fields and rades' for the case `name`, printed. */
-    private static int compare(String name, byte[] theirs, byte[] ours) {
-        Map<String, String> dss = XadesFields.of(theirs);
-        Map<String, String> rades = XadesFields.of(ours);
-        TreeSet<String> names = new TreeSet<>(dss.keySet());
-        names.addAll(rades.keySet());
-        int unexpected = 0;
-        for (String field : names) {
-            String a = dss.getOrDefault(field, "absent");
-            String b = rades.getOrDefault(field, "absent");
-            if (a.equals(b)) {
-                continue;
-            }
-            String reason = EXPECTED.entrySet().stream().filter(e -> (name + ": " + field).matches(e.getKey()))
-                    .map(Map.Entry::getValue).findFirst().orElse(null);
-            if (reason != null) {
-                System.out.println("EXPECTED " + name + ": " + field + " (" + reason + ")");
-            } else {
-                unexpected++;
-                System.out.println("DIFFERS  " + name + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
-            }
-        }
-        if (unexpected == 0) {
-            System.out.println("ok       " + name + ": " + names.size() + " fields");
-        }
-        return unexpected;
     }
 
     private static List<Case> cases(Path dir) throws Exception {
@@ -214,6 +187,16 @@ public class CompareXades {
                     List.of(new Doc((String) e[1], input, MimeTypeEnum.XML, false)), (SignatureAlgorithm) e[4], EXCLUSIVE,
                     (String) e[2], (String) e[3]));
         }
+        // DSS signs the same content detached, an hour later, as the second signer of tests/dss_xades_co_sign.rs; it
+        // is compared with rades' co-signature alone. DSS cannot wrap an enveloping signature and its co-signature in
+        // a new root, so `enveloping-cosign` and `autofirma-enveloping-rsa-cosign` are not comparable.
+        byte[] content = Files.readAllBytes(dir.resolveSibling("pki").resolve("content.txt"));
+        SignatureAlgorithm ecdsa = SignatureAlgorithm.ECDSA_SHA256;
+        cases.add(new Case("detached-bytes-cosign", SignaturePackaging.DETACHED, List.of(text), ecdsa, EXCLUSIVE));
+        cases.add(new Case("detached-digest-cosign", SignaturePackaging.DETACHED,
+                List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), ecdsa, EXCLUSIVE));
+        cases.add(new Case("autofirma-externally-detached-rsa-cosign", SignaturePackaging.DETACHED,
+                List.of(new Doc("content.txt", content, MimeTypeEnum.TEXT, false)), ecdsa, EXCLUSIVE));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {

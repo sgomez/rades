@@ -176,7 +176,7 @@ pub fn sign_enveloping_all(
     .pending()
 }
 
-fn external_references(
+pub(super) fn external_references(
     references: &[Detached],
     algorithm: SignatureAlgorithm,
 ) -> Result<Vec<signature::Reference>, Error> {

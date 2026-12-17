@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.w3c.dom.Attr;
@@ -34,9 +35,21 @@ class XadesFields {
      * is a digest over what holds `Id` values, unless a base64 transform makes it the digest of the content alone.
      */
     static Map<String, String> of(byte[] signed) {
+        return of(signed, false);
+    }
+
+    /** The fields of the document's last signature alone, as if it were the only one. */
+    static Map<String, String> ofLast(byte[] signed) {
+        return of(signed, true);
+    }
+
+    private static Map<String, String> of(byte[] signed, boolean lastOnly) {
         Map<String, String> fields = new TreeMap<>();
         Document doc = DomUtils.buildDOM(signed);
         List<Element> signatures = signatures(doc);
+        if (lastOnly) {
+            signatures = signatures.subList(signatures.size() - 1, signatures.size());
+        }
         fields.put("signatures", String.valueOf(signatures.size()));
         Map<String, Element> ids = ids(doc);
         for (Element signature : signatures) {
@@ -49,7 +62,14 @@ class XadesFields {
                 .matcher(new String(signed, StandardCharsets.UTF_8));
         declaration.find();
         fields.put("xml declaration", String.valueOf(declaration.group(1)));
-        return fields;
+        if (!lastOnly) {
+            return fields;
+        }
+        // Paths from the signature as if it were the first of its siblings.
+        Map<String, String> alone = new TreeMap<>();
+        fields.forEach((key, value) -> alone.put(key.replaceFirst("^ds:Signature\\[\\d+\\]", "ds:Signature[1]"),
+                value.replaceAll("#->ds:Signature\\[\\d+\\]", "#->ds:Signature[1]")));
+        return alone;
     }
 
     static List<Element> signatures(Document doc) {
@@ -167,5 +187,36 @@ class XadesFields {
                 walk(child, signature, ids, fields, prefix);
             }
         }
+    }
+
+    /**
+     * The differences between DSS' fields and rades' for the case `name` that no regular expression of `expected`
+     * over `<case>: <field>` accepts, printed.
+     */
+    static int compare(String name, byte[] theirs, byte[] ours, Map<String, String> expected) {
+        Map<String, String> dss = XadesFields.of(theirs);
+        Map<String, String> rades = name.matches(".*detached.*-cosign") ? XadesFields.ofLast(ours) : XadesFields.of(ours);
+        TreeSet<String> names = new TreeSet<>(dss.keySet());
+        names.addAll(rades.keySet());
+        int unexpected = 0;
+        for (String field : names) {
+            String a = dss.getOrDefault(field, "absent");
+            String b = rades.getOrDefault(field, "absent");
+            if (a.equals(b)) {
+                continue;
+            }
+            String reason = expected.entrySet().stream().filter(e -> (name + ": " + field).matches(e.getKey()))
+                    .map(Map.Entry::getValue).findFirst().orElse(null);
+            if (reason != null) {
+                System.out.println("EXPECTED " + name + ": " + field + " (" + reason + ")");
+            } else {
+                unexpected++;
+                System.out.println("DIFFERS  " + name + ": " + field + "\n  DSS   " + a + "\n  rades " + b);
+            }
+        }
+        if (unexpected == 0) {
+            System.out.println("ok       " + name + ": " + names.size() + " fields");
+        }
+        return unexpected;
     }
 }

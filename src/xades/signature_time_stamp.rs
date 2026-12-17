@@ -155,11 +155,19 @@ impl Document {
         };
         let bytes = splice.with(&fragment);
         let after = xml::Document::parse(&bytes)?;
+        // What the target references outside cannot be this document, which holds its value.
+        let external: Vec<&str> = xml
+            .child(target.node, DSIG, "SignedInfo")
+            .into_iter()
+            .flat_map(|info| xml.children_named(info, DSIG, "Reference"))
+            .filter_map(|reference| xml.attribute(reference, "URI"))
+            .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
+            .collect();
         protect::check(
             xml,
             &after,
             &[&format!("signature-time-stamp-{id}")],
-            Some(target.node),
+            &external,
         )?;
         Ok(bytes)
     }

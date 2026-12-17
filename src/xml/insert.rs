@@ -83,6 +83,19 @@ impl Document {
         }
     }
 
+    /// The document's bytes with its root between `start_tag` and `end_tag`.
+    pub(crate) fn wrap_root(&self, start_tag: &str, end_tag: &str) -> Vec<u8> {
+        let span = &self.node(self.root()).span;
+        let byte = |at: usize| self.encoding.offset(&self.text[..at], self.mark);
+        let (start, end) = (byte(span.start), byte(span.end));
+        let mut out = self.bytes[..start].to_vec();
+        out.extend(self.encoding.encode(start_tag));
+        out.extend(&self.bytes[start..end]);
+        out.extend(self.encoding.encode(end_tag));
+        out.extend(&self.bytes[end..]);
+        out
+    }
+
     /// The first `xml:base`, `xml:lang` or `xml:space` on `id` or an ancestor that an inclusive
     /// canonicalization of a subtree below `id` would carry over, as `xml:lang`.
     pub(crate) fn inheritable_attribute(&self, id: NodeId) -> Option<String> {

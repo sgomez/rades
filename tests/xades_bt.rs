@@ -399,3 +399,22 @@ fn an_inherited_xml_attribute_is_refused_unless_the_canonicalization_is_exclusiv
     );
     assert!(request_for(&xml, &first(), EXCLUSIVE, Sha256).is_ok());
 }
+
+#[test]
+fn each_signature_of_a_co_signed_document_can_be_time_stamped() {
+    for name in [
+        "enveloping-cosign",
+        "detached-bytes-cosign",
+        "detached-digest-cosign",
+        "autofirma-enveloping-rsa-cosign",
+        "autofirma-externally-detached-rsa-cosign",
+        "enveloped-open-cosign",
+    ] {
+        let xml = common::read(&format!("xades/{name}.xml"));
+        for signer in 0..2 {
+            let path = SignerPath::signer(signer);
+            let request = request_for(&xml, &path, EXCLUSIVE, Sha256);
+            assert!(request.is_ok(), "{name} {signer}: {request:?}");
+        }
+    }
+}

@@ -15,7 +15,6 @@ mod tree;
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use insert::Splice;
-pub(crate) use transform::Unevaluable;
 pub(crate) use tree::{Document, Element, NodeId};
 
 /// The namespace of XMLDSig.

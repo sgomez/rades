@@ -172,3 +172,15 @@ fn dsss_signatures_time_stamped_match_their_golden_vectors() {
         common::assert_golden(&format!("xades/bt-dss-{name}.xml"), &stamped);
     }
 }
+
+/// Co-signatures of an enveloping and of a detached signature, one signature of each stamped.
+#[test]
+fn time_stamped_co_signatures_match_their_golden_vectors() {
+    for (name, path) in [
+        ("enveloping-cosign", first()),
+        ("detached-bytes-cosign", SignerPath::signer(1)),
+    ] {
+        let stamped = stamp(&format!("xades/{name}.xml"), &path, Exclusive, name);
+        common::assert_golden(&format!("xades/bt-{name}.xml"), &stamped);
+    }
+}
