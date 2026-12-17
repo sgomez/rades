@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.w3c.dom.Element;
 
 /**
@@ -31,6 +32,12 @@ class XadesCountersigns {
                     + "(/.*/(ds:Signature|xades:QualifyingProperties)\\[1\\])?",
             "AutoFirma declares ds again inside its own signatures; DSS serializes the document again without it, rades"
                     + " keeps the input's bytes (ADR-0004)");
+
+    /** The reason `field`, as `<case>: <field>`, may differ, from `expected` or these cases' own; null for none. */
+    static String reason(Map<String, String> expected, String field) {
+        return Stream.concat(expected.entrySet().stream(), EXPECTED.entrySet().stream())
+                .filter(e -> field.matches(e.getKey())).map(Map.Entry::getValue).findFirst().orElse(null);
+    }
 
     static List<Case> cases(Path dir) throws Exception {
         SignatureAlgorithm ecdsa = SignatureAlgorithm.ECDSA_SHA256;

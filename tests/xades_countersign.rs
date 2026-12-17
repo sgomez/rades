@@ -379,3 +379,16 @@ fn autofirmas_and_dsss_signatures_are_countersigned() {
         assert_countersigns(&countersignature.countersignatures()[0], countersignature);
     }
 }
+
+#[test]
+fn a_detached_signature_is_countersigned_without_its_content() {
+    for fixture in [
+        "xades/detached-bytes.xml",
+        "autofirma/xades-externally-detached-rsa.xml",
+    ] {
+        let signed = countersign(&common::read(fixture), CountersignatureForm::Enveloped).unwrap();
+        let document = Document::open(&signed).unwrap();
+        let target = &document.signatures()[0];
+        assert_countersigns(&target.countersignatures()[0], target);
+    }
+}

@@ -1,5 +1,6 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod co_sign;
 mod content_time_stamp;
 mod countersign;
 mod objects;
@@ -11,6 +12,7 @@ mod signature;
 mod uri;
 
 pub use crate::xml::XmlError;
+pub use co_sign::Root;
 pub use countersign::{CountersignatureForm, SignaturePath};
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
@@ -145,7 +147,7 @@ impl Document {
             options,
         )?;
         let after = xml::Document::parse(&pending.unsigned())?;
-        protect::check(&self.xml, &after, &[&id])?;
+        protect::check(&self.xml, &after, &[&id], &[])?;
         Ok(pending)
     }
 

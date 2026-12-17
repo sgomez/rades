@@ -181,8 +181,23 @@ impl Document {
         let pending = PendingSignature::all(pending);
         let after = xml::Document::parse(&pending.unsigned())?;
         let added: Vec<&str> = ids.iter().map(String::as_str).collect();
-        protect::check(&self.xml, &after, &added)?;
+        protect::check(&self.xml, &after, &added, &self.external_uris())?;
         Ok(pending)
+    }
+
+    /// The URIs of `ds:SignedInfo` references outside the document, which no insertion changes.
+    fn external_uris(&self) -> Vec<&str> {
+        self.xml
+            .elements()
+            .filter(|&e| self.xml.is(e, DSIG, "Reference"))
+            .filter(|&e| {
+                self.xml
+                    .parent(e)
+                    .is_some_and(|info| self.xml.is(info, DSIG, "SignedInfo"))
+            })
+            .filter_map(|e| self.xml.attribute(e, "URI"))
+            .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
+            .collect()
     }
 
     /// The place of the `CounterSignature` of the countersignature `id` in the unsigned signature

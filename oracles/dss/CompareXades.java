@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 
 /** Signs the cases of `tests/dss_xades_bb.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class CompareXades {
@@ -67,7 +66,9 @@ public class CompareXades {
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only",
             "manifest.*: .*/xades:DataObjectFormat\\[[2-9]\\].*",
-            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)");
+            "DSS writes no DataObjectFormat for the references inside a manifest (EN 319 132-1 (k) asks for one)",
+            ".*detached.*-cosign: location",
+            "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
 
     private static Path tsa;
 
@@ -96,7 +97,8 @@ public class CompareXades {
                 Files.write(Path.of(args[2]).resolve(c.name() + ".xml"), theirs);
             }
             Map<String, String> dss = XadesFields.of(theirs);
-            Map<String, String> ours = XadesFields.of(Files.readAllBytes(rades.resolve(c.name() + ".xml")));
+            byte[] signed = Files.readAllBytes(rades.resolve(c.name() + ".xml"));
+            Map<String, String> ours = c.name().matches(".*detached.*-cosign") ? XadesFields.ofLast(signed) : XadesFields.of(signed);
             TreeSet<String> names = new TreeSet<>(dss.keySet());
             names.addAll(ours.keySet());
             int before = unexpected;
@@ -106,8 +108,7 @@ public class CompareXades {
                 if (a.equals(b)) {
                     continue;
                 }
-                String reason = Stream.concat(EXPECTED.entrySet().stream(), XadesCountersigns.EXPECTED.entrySet().stream()).filter(e -> (c.name() + ": " + field).matches(e.getKey()))
-                        .map(Map.Entry::getValue).findFirst().orElse(null);
+                String reason = XadesCountersigns.reason(EXPECTED, c.name() + ": " + field);
                 if (reason != null) {
                     System.out.println("EXPECTED " + c.name() + ": " + field + " (" + reason + ")");
                 } else {
@@ -197,6 +198,16 @@ public class CompareXades {
                     List.of(new Doc((String) e[1], input, MimeTypeEnum.XML, false)), (SignatureAlgorithm) e[4], EXCLUSIVE,
                     (String) e[2], (String) e[3]));
         }
+        // DSS signs the same content detached, an hour later, as the second signer of tests/dss_xades_co_sign.rs; it
+        // is compared with rades' co-signature alone. DSS cannot wrap an enveloping signature and its co-signature in
+        // a new root, so `enveloping-cosign` and `autofirma-enveloping-rsa-cosign` are not comparable.
+        byte[] content = Files.readAllBytes(dir.resolveSibling("pki").resolve("content.txt"));
+        SignatureAlgorithm ecdsa = SignatureAlgorithm.ECDSA_SHA256;
+        cases.add(new Case("detached-bytes-cosign", SignaturePackaging.DETACHED, List.of(text), ecdsa, EXCLUSIVE));
+        cases.add(new Case("detached-digest-cosign", SignaturePackaging.DETACHED,
+                List.of(new Doc("hello.txt", hello, MimeTypeEnum.TEXT, true)), ecdsa, EXCLUSIVE));
+        cases.add(new Case("autofirma-externally-detached-rsa-cosign", SignaturePackaging.DETACHED,
+                List.of(new Doc("content.txt", content, MimeTypeEnum.TEXT, false)), ecdsa, EXCLUSIVE));
         cases.addAll(XadesCountersigns.cases(dir));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));

@@ -98,6 +98,15 @@ fn countersignatures_of_rades_signatures_match_their_golden_vectors() {
         RSA_SHA384,
         &Options::default().content_canonicalization(Canonicalization::Exclusive),
     );
+    let over_content = countersign(
+        "detached-bytes-countersign",
+        "xades/detached-bytes.xml",
+        &first(),
+        enveloped,
+        ECDSA_SHA256,
+        &Options::default(),
+    );
+    tampered("detached-bytes-countersign", &over_content);
     countersign(
         "enveloping-rsa-sha256-countersign",
         "xades/enveloping-rsa-sha256.xml",
@@ -156,6 +165,12 @@ fn countersignatures_of_autofirmas_and_dsss_signatures_match_their_golden_vector
             "autofirma-countersigned-rsa-countersign",
             "autofirma/xades-countersigned-rsa.xml",
             vec![SignaturePath::signature(0).countersignature(0)],
+            enveloped,
+        ),
+        (
+            "autofirma-externally-detached-rsa-countersign",
+            "autofirma/xades-externally-detached-rsa.xml",
+            first().to_vec(),
             enveloped,
         ),
         (
