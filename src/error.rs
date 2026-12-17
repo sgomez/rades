@@ -87,6 +87,14 @@ pub enum Error {
     },
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
+    /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization
+    /// inherits, which Santuario-based verifiers canonicalize differently.
+    InheritedXmlAttribute {
+        /// Its name, such as `xml:lang`.
+        attribute: String,
+    },
+    /// The document already holds a signature, which signing it again could break.
+    AlreadySigned,
     /// A signature with no signed object.
     NoSignedObjects,
     /// A detached reference whose URI is empty or points inside the signature's own document.
@@ -101,6 +109,11 @@ pub enum Error {
     EmptySignerLocation,
     /// A postal address does not have one to six lines.
     PostalAddressLines {
+        /// Lines given.
+        actual: usize,
+    },
+    /// A postal address has more lines than the three `XAdES` has elements for.
+    XadesPostalAddressLines {
         /// Lines given.
         actual: usize,
     },
@@ -231,6 +244,11 @@ impl fmt::Display for Error {
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }
+            Self::InheritedXmlAttribute { attribute } => write!(
+                f,
+                "an ancestor of what is signed carries {attribute}, which the canonicalization inherits"
+            ),
+            Self::AlreadySigned => f.write_str("the document already holds a signature"),
             Self::NoSignedObjects => f.write_str("signature has no signed object"),
             Self::NotAnExternalUri => {
                 f.write_str("detached reference uri is empty or points into the document")
@@ -249,6 +267,12 @@ impl fmt::Display for Error {
             }
             Self::PostalAddressLines { actual } => {
                 write!(f, "postal address has {actual} lines, expected 1 to 6")
+            }
+            Self::XadesPostalAddressLines { actual } => {
+                write!(
+                    f,
+                    "postal address has {actual} lines, xades takes at most 3"
+                )
             }
             Self::EmptyText { field } => write!(f, "{field} is empty"),
             Self::NoClaimedRoles => f.write_str("signer attributes claim no role"),
