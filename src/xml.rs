@@ -14,11 +14,12 @@ mod c14n;
 mod declaration;
 mod encoding;
 mod error;
+mod navigate;
 mod reader;
 mod tree;
 
 pub use error::XmlError;
-pub(crate) use tree::Document;
+pub(crate) use tree::{Document, NodeId};
 
 /// The namespace bound to the `xml` prefix.
 const XML: &str = "http://www.w3.org/XML/1998/namespace";

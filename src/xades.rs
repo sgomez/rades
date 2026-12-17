@@ -1,6 +1,12 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
 
+mod read;
+
 pub use crate::xml::XmlError;
+pub use read::{
+    Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
+    Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
+};
 
 use crate::{Error, xml};
 
@@ -8,6 +14,8 @@ use crate::{Error, xml};
 #[derive(Debug, Clone)]
 pub struct Document {
     xml: xml::Document,
+    signatures: Vec<Signature>,
+    uncovered: Vec<UncoveredElement>,
 }
 
 impl Document {
@@ -20,8 +28,11 @@ impl Document {
     /// declaration, is in another version or encoding, has a relative namespace name or exceeds a
     /// fixed limit.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
+        let xml = xml::Document::parse(bytes)?;
         Ok(Self {
-            xml: xml::Document::parse(bytes)?,
+            signatures: read::signatures(&xml),
+            uncovered: read::uncovered(&xml),
+            xml,
         })
     }
 
@@ -32,5 +43,23 @@ impl Document {
     #[must_use]
     pub fn repeated_ids(&self) -> Vec<&str> {
         self.xml.repeated_ids()
+    }
+
+    /// The signatures that countersign no other, in document order, each with its
+    /// countersignatures: the roots of the signer tree.
+    ///
+    /// Reading runs no transform, fetches nothing and verifies nothing.
+    #[must_use]
+    pub fn signatures(&self) -> &[Signature] {
+        &self.signatures
+    }
+
+    /// The largest elements that no reference of any signature points at, in document order.
+    ///
+    /// A reference covers its target before any transform: a reference to the whole document
+    /// covers every element, even if a transform then leaves some out.
+    #[must_use]
+    pub fn uncovered_elements(&self) -> &[UncoveredElement] {
+        &self.uncovered
     }
 }
