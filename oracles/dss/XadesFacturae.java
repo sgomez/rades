@@ -18,8 +18,13 @@ class XadesFacturae {
         policy.setId(POLICY);
         policy.setDigestAlgorithm(DigestAlgorithm.SHA1);
         policy.setDigestValue(Base64.getDecoder().decode("Ohixl6upD6av8N7pEvDABhEL6hM="));
-        Doc invoice = new Doc("invoice-3.2.2.xml", Files.readAllBytes(dir.resolve("invoice-3.2.2.xml")), MimeTypeEnum.XML, false);
-        return List.of(new Case("facturae-3.2.2", SignaturePackaging.ENVELOPED, List.of(invoice), SignatureAlgorithm.RSA_SHA256,
-                CompareXades.C14N10, List.of(), policy, "alone", CompareXades.C14N10, false, false, null));
+        List<Case> cases = new java.util.ArrayList<>();
+        for (String version : List.of("3.2", "3.2.1", "3.2.2")) {
+            String name = "invoice-" + version + ".xml";
+            Doc invoice = new Doc(name, Files.readAllBytes(dir.resolve(name)), MimeTypeEnum.XML, false);
+            cases.add(new Case("facturae-" + version, SignaturePackaging.ENVELOPED, List.of(invoice), SignatureAlgorithm.RSA_SHA256,
+                    CompareXades.C14N10, List.of(), policy, "alone", CompareXades.C14N10, false, false, null));
+        }
+        return cases;
     }
 }

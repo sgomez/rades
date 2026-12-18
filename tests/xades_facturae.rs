@@ -255,3 +255,111 @@ fn the_last_role_given_replaces_the_previous_one() {
     assert!(xml.contains("<xades:ClaimedRole>receptor</xades:ClaimedRole>"));
     assert!(!xml.contains("emisor"));
 }
+
+fn refused(invoice: &[u8], algorithm: SignatureAlgorithm) -> Error {
+    Document::open(invoice)
+        .unwrap()
+        .sign_facturae(
+            &common::certificate("signer-rsa"),
+            algorithm,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            &FacturaeOptions::default(),
+        )
+        .unwrap_err()
+}
+
+fn in_namespace(namespace: &[u8]) -> Vec<u8> {
+    common::replace(
+        &common::read(INVOICE),
+        b"http://www.facturae.gob.es/formato/Versiones/Facturaev3_2_2.xml",
+        namespace,
+    )
+}
+
+#[test]
+fn the_versions_3_2_and_3_2_1_are_signed_as_3_2_2_is() {
+    for version in ["3.2", "3.2.1"] {
+        let invoice = common::read(&format!("xades/invoice-{version}.xml"));
+        let signed = sign_bytes(&invoice);
+        assert!(signed.starts_with(&invoice[..invoice.len() - END.len()]));
+        assert_eq!(only_signature(&signed).references().len(), 3);
+    }
+}
+
+#[test]
+fn a_root_that_is_not_facturae_is_refused() {
+    let other_root = common::replace(&common::read(INVOICE), b"fe:Facturae", b"fe:Invoice");
+    let other_namespace = in_namespace(b"http://example.com/invoice");
+    let no_namespace = b"<Facturae><a/></Facturae>";
+    for invoice in [&other_root[..], &other_namespace[..], &no_namespace[..]] {
+        assert_eq!(refused(invoice, RSA_SHA256), Error::NotFacturae);
+    }
+}
+
+#[test]
+fn versions_3_0_and_3_1_are_refused_by_name() {
+    for (namespace, version) in [
+        ("http://www.facturae.es/Facturae/2007/v3.0/Facturae", "3.0"),
+        ("http://www.facturae.es/Facturae/2007/v3.1/Facturae", "3.1"),
+    ] {
+        let error = refused(&in_namespace(namespace.as_bytes()), RSA_SHA256);
+        assert_eq!(error, Error::FacturaeVersionRefused { version });
+        assert!(error.to_string().contains(version));
+    }
+}
+
+#[test]
+fn an_invoice_holding_any_signature_is_refused_even_a_foreign_one() {
+    let invoice = common::replace(
+        &common::read(INVOICE),
+        END,
+        b"<ds:Signature><ds:SignedInfo/></ds:Signature></fe:Facturae>\n",
+    );
+    assert_eq!(refused(&invoice, RSA_SHA256), Error::AlreadySigned);
+}
+
+#[test]
+fn rsa_pss_is_refused() {
+    let pss = SignatureAlgorithm::RsaPss(DigestAlgorithm::Sha256);
+    assert_eq!(refused(&common::read(INVOICE), pss), Error::FacturaeRsaPss);
+}
+
+#[test]
+fn rsa_pkcs1_and_ecdsa_sign_with_sha_256_384_and_512() {
+    for digest in [
+        DigestAlgorithm::Sha256,
+        DigestAlgorithm::Sha384,
+        DigestAlgorithm::Sha512,
+    ] {
+        for (signer, algorithm) in [
+            ("signer-rsa", SignatureAlgorithm::RsaPkcs1v15(digest)),
+            ("signer-ecdsa", SignatureAlgorithm::Ecdsa(digest)),
+        ] {
+            let pending = Document::open(&common::read(INVOICE))
+                .unwrap()
+                .sign_facturae(
+                    &common::certificate(signer),
+                    algorithm,
+                    SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+                    &FacturaeOptions::default(),
+                )
+                .unwrap_or_else(|e| panic!("{algorithm}: {e}"));
+            assert_eq!(pending.data_to_sign().len(), 1, "{algorithm}");
+        }
+    }
+}
+
+#[test]
+fn an_inherited_xml_attribute_on_the_root_is_refused() {
+    let invoice = common::replace(
+        &common::read(INVOICE),
+        b"<fe:Facturae ",
+        b"<fe:Facturae xml:lang=\"es\" ",
+    );
+    assert_eq!(
+        refused(&invoice, RSA_SHA256),
+        Error::InheritedXmlAttribute {
+            attribute: "xml:lang".to_owned()
+        }
+    );
+}
