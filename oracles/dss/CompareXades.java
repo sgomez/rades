@@ -6,6 +6,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesCase.java
+//SOURCES XadesCommitments.java
 //SOURCES XadesContentStamps.java
 //SOURCES XadesCountersigns.java
 //SOURCES XadesExtension.java
@@ -71,6 +72,8 @@ public class CompareXades {
             "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
             "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
                     + "keeps the input's bytes (ADR-0004)",
+            ".*-commitment-objects: .*/xades:CommitmentTypeIndication\\[\\d+\\]/xades:ObjectReference\\[\\d+\\]",
+            "an ObjectReference is `#` and a reference's Id, which carries the signature's own stem; the position is the same",
             ".*detached.*-cosign: location",
             "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
 
@@ -152,6 +155,8 @@ public class CompareXades {
                 new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
                         policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
                                 null, "Ohixl6upD6av8N7pEvDABhEL6hM=")),
+                new Case("enveloping-commitment-objects", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("detached-commitment-objects", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
                 Case.stamped("enveloping-content-time-stamp", List.of(new Doc("enveloping-content-time-stamp", hello,
                         MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, "bt-xades-ct-content"),
                 Case.stamped("enveloping-two-content-time-stamp", List.of(text, bin), rsa, EXCLUSIVE, "bt-xades-ct-two")));
@@ -263,6 +268,9 @@ public class CompareXades {
             }
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.name().endsWith("-commitment-objects")) {
+                parameters.bLevel().setCommitmentTypeIndications(XadesCommitments.objects(parameters.getDeterministicId()));
             }
             if (c.contentTimeStamp() != null) {
                 parameters.setContentTimestamps(List.of(XadesContentStamps.token(tsa, c.contentTimeStamp(), c.c14n())));

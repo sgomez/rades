@@ -175,8 +175,8 @@ impl Signature {
         &self.properties.commitment_scopes
     }
 
-    /// The `ObjectReference`s of the commitment types that match no reference of this
-    /// signature, as written, in document order.
+    /// The `ObjectReference`s of the commitment types that are neither the `URI` nor the `#` and
+    /// `Id` of a reference of this signature, as written, in document order.
     #[must_use]
     pub fn unmatched_object_references(&self) -> Vec<&str> {
         self.properties
@@ -188,7 +188,12 @@ impl Signature {
             })
             .flatten()
             .map(String::as_str)
-            .filter(|uri| self.references.iter().all(|r| r.uri() != Some(uri)))
+            .filter(|uri| {
+                self.references.iter().all(|r| {
+                    r.uri() != Some(uri)
+                        && r.id().map(|id| format!("#{id}")).as_deref() != Some(uri)
+                })
+            })
             .collect()
     }
 

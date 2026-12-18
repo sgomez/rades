@@ -146,6 +146,13 @@ impl fmt::Display for Error {
             Self::CommitmentQualifierInXades => {
                 f.write_str("commitment qualifiers are not supported in xades")
             }
+            Self::CommitmentObjectOutOfRange { position, objects } => write!(
+                f,
+                "commitment names signed data object {position}, the signature has {objects}"
+            ),
+            Self::CommitmentObjectRepeated { position } => {
+                write!(f, "commitment names signed data object {position} twice")
+            }
             Self::AgePackaging => {
                 f.write_str("the age 1.9 recipe signs enveloped or internally detached only")
             }

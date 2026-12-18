@@ -193,12 +193,24 @@ impl Draft {
 
     fn signed_properties(&self) -> Result<String, Error> {
         let mut commitments = String::new();
-        for uri in self.signer.options.commitment_uris()? {
+        for (uri, positions) in self.signer.options.commitments(self.references.len())? {
+            let scope = if positions.is_empty() {
+                String::from("<xades:AllSignedDataObjects></xades:AllSignedDataObjects>")
+            } else {
+                positions.iter().fold(String::new(), |mut out, &position| {
+                    let _ = write!(
+                        out,
+                        "<xades:ObjectReference>#{}</xades:ObjectReference>",
+                        self.reference_id(position)
+                    );
+                    out
+                })
+            };
             let _ = write!(
                 commitments,
                 "<xades:CommitmentTypeIndication><xades:CommitmentTypeId><xades:Identifier>{}\
-                 </xades:Identifier></xades:CommitmentTypeId><xades:AllSignedDataObjects>\
-                 </xades:AllSignedDataObjects></xades:CommitmentTypeIndication>",
+                 </xades:Identifier></xades:CommitmentTypeId>{scope}\
+                 </xades:CommitmentTypeIndication>",
                 escape(uri, false)
             );
         }
