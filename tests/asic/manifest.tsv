@@ -32,3 +32,11 @@ s-xades-difficult-name.asics	TOTAL_PASSED	XAdES-BASELINE-B
 s-xades-tampered-mimetype.asics	TOTAL_FAILED	XAdES-BASELINE-B
 s-xades-tampered-data-object.asics	TOTAL_FAILED	XAdES-BASELINE-B
 s-xades-tampered-signature.asics	TOTAL_FAILED	XAdES-BASELINE-B
+s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
+s-cades-ecdsa-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
+foreign-s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
+autofirma-s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
+s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
+s-xades-ecdsa-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
+foreign-s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
+autofirma-s-xades-bt.asics	TOTAL_FAILED	XAdES-BASELINE-T

@@ -25,3 +25,9 @@ s-xades-role	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/co
 s-xades-place	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	place=Madrid/ES
 s-xades-policy	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
 s-xades-difficult-name	S	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt	-
+s-cades-bt	S	CAdES	T	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-ecdsa-bt	S	CAdES	T	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-cades-ecdsa-sha256
+s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-xades-rsa-sha256
+s-xades-ecdsa-bt	S	XAdES	T	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-xades-ecdsa-sha256
+foreign-s-cades-bt	S	CAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics,augment-of=foreign
+foreign-s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics,augment-of=foreign

@@ -104,7 +104,7 @@ impl PendingSignature {
             }
         };
         self.container.put(self.file, signature);
-        Ok((self.container.write(self.signing_time)?, target))
+        Ok((self.container.write(self.signing_time.date_time())?, target))
     }
 }
 

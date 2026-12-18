@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
 
 use super::crc::crc32;
-use super::{Entry, MAX_ENTRIES, MAX_RATIO, Method, RATIO_FLOOR, ZipError, cp437};
+use super::{Entry, MAX_ENTRIES, MAX_RATIO, Method, RATIO_FLOOR, Raw, ZipError, cp437};
 
 pub(super) const LOCAL: u32 = 0x0403_4b50;
 pub(super) const CENTRAL: u32 = 0x0201_4b50;
@@ -68,9 +68,19 @@ struct Directory {
     start: u64,
     end: u64,
     count: u64,
+    /// Where the archive comment starts.
+    comment: u64,
     /// Past the end record and the archive comment.
     tail_end: u64,
     disks: bool,
+}
+
+/// A whole archive read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Archive {
+    /// In central directory order.
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) comment: Vec<u8>,
 }
 
 /// The last end record, ZIP64 or not, whose central directory ends where it starts.
@@ -121,6 +131,7 @@ fn candidate(bytes: &Bytes, at: u64) -> Result<Option<Directory>, ZipError> {
             start,
             end: ends,
             count,
+            comment: at + END_LEN,
             tail_end,
             disks,
         }),
@@ -138,6 +149,8 @@ struct Record {
     size: u64,
     offset: u64,
     zip64_sizes: bool,
+    central: Vec<u8>,
+    zip64_offset: Option<usize>,
 }
 
 fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
@@ -161,13 +174,15 @@ fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
     let mut offset = u64::from(bytes.u32(at + 42)?);
     let mut disk = u32::from(bytes.u16(at + 34)?);
     let mut zip64_sizes = false;
-    if let Some(data) = field(extra, ZIP64) {
+    let mut zip64_offset = None;
+    if let Some((data_at, data)) = field(extra, ZIP64) {
         let mut used = 0;
+        // Where in `data` the value was, if there.
         let mut take = |value: &mut u64| {
-            if let Some(found) = le64(data, used) {
-                *value = found;
-                used += 8;
-            }
+            let found = le64(data, used)?;
+            *value = found;
+            used += 8;
+            Some(used - 8)
         };
         if size == u64::from(MAX32) {
             take(&mut size);
@@ -178,7 +193,9 @@ fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
             zip64_sizes = true;
         }
         if offset == u64::from(MAX32) {
-            take(&mut offset);
+            #[allow(clippy::cast_possible_truncation, reason = "within a record")]
+            let name_end = (46 + name_len) as usize;
+            zip64_offset = take(&mut offset).map(|found| name_end + data_at + found);
         }
         if disk == u32::from(MAX16) {
             if let Some(found) = data.get(used..used + 4) {
@@ -189,6 +206,7 @@ fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
     if disk != 0 {
         return Err(ZipError::SeveralDisks);
     }
+    let end = at + 46 + name_len + extra_len + comment_len;
     let record = Record {
         name_bytes,
         name,
@@ -199,19 +217,21 @@ fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
         size,
         offset,
         zip64_sizes,
+        central: bytes.slice(at, end - at)?.to_vec(),
+        zip64_offset,
     };
-    Ok((record, at + 46 + name_len + extra_len + comment_len))
+    Ok((record, end))
 }
 
-/// The data of the extra field `id`.
-fn field(extra: &[u8], id: u16) -> Option<&[u8]> {
+/// The data of the extra field `id`, and where in `extra` it starts.
+fn field(extra: &[u8], id: u16) -> Option<(usize, &[u8])> {
     let mut at = 0;
     while at + 4 <= extra.len() {
         let tag = u16::from_le_bytes([extra[at], extra[at + 1]]);
         let len = usize::from(u16::from_le_bytes([extra[at + 2], extra[at + 3]]));
         let data = extra.get(at + 4..at + 4 + len)?;
         if tag == id {
-            return Some(data);
+            return Some((at + 4, data));
         }
         at += 4 + len;
     }
@@ -254,7 +274,7 @@ fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
     }
     let mut size = u64::from(bytes.u32(at + 22)?);
     let mut compressed = u64::from(bytes.u32(at + 18)?);
-    let local_zip64 = field(extra, ZIP64);
+    let local_zip64 = field(extra, ZIP64).map(|(_, data)| data);
     if let Some(data) = local_zip64 {
         let mut used = 0;
         for value in [&mut size, &mut compressed] {
@@ -304,6 +324,11 @@ fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
         local_extra: extra_len != 0,
         offset: at,
         content,
+        raw: Some(Raw {
+            local: bytes.slice(at, end - at)?.to_vec(),
+            central: record.central,
+            zip64_offset: record.zip64_offset,
+        }),
     };
     Ok((entry, end))
 }
@@ -334,10 +359,8 @@ fn exceeds_ratio(size: u64, compressed: u64) -> bool {
     size > RATIO_FLOOR && size / MAX_RATIO > compressed
 }
 
-/// The entries of a whole archive, in central directory order.
-///
-/// Every size is checked against the limits before anything is inflated.
-pub(crate) fn read(file: &[u8]) -> Result<Vec<Entry>, ZipError> {
+/// A whole archive, every size checked against the limits before anything is inflated.
+pub(crate) fn read(file: &[u8]) -> Result<Archive, ZipError> {
     let bytes = Bytes(file);
     let directory = directory(&bytes)?;
     if directory.disks {
@@ -390,6 +413,11 @@ pub(crate) fn read(file: &[u8]) -> Result<Vec<Entry>, ZipError> {
     match covered.cmp(&bytes.len()) {
         Ordering::Less => Err(ZipError::Uncovered { offset: covered }),
         Ordering::Greater => Err(ZipError::Truncated { offset: covered }),
-        Ordering::Equal => Ok(entries),
+        Ordering::Equal => Ok(Archive {
+            entries,
+            comment: bytes
+                .slice(directory.comment, directory.tail_end - directory.comment)?
+                .to_vec(),
+        }),
     }
 }

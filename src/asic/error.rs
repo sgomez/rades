@@ -46,6 +46,22 @@ pub enum AsicError {
     },
     /// A CAdES content time stamp goes in [`cades::Options`](crate::cades::Options).
     CadesContentTimeStamp,
+    /// The container has no signature file of that name.
+    UnknownSignatureFile {
+        /// The name.
+        name: String,
+    },
+    /// The target is not of the signature file's format, or the file holds no signature to
+    /// target.
+    WrongTarget {
+        /// The signature file.
+        name: String,
+    },
+    /// No signature of a XAdES signature file has this `Id`.
+    UnknownSignature {
+        /// The `Id`.
+        id: String,
+    },
 }
 
 impl fmt::Display for AsicError {
@@ -74,6 +90,13 @@ impl fmt::Display for AsicError {
             Self::CadesContentTimeStamp => {
                 f.write_str("a cades content time stamp goes in the cades options")
             }
+            Self::UnknownSignatureFile { name } => {
+                write!(f, "no signature file {name:?} in the container")
+            }
+            Self::WrongTarget { name } => {
+                write!(f, "the target does not fit signature file {name:?}")
+            }
+            Self::UnknownSignature { id } => write!(f, "no xades signature with id {id:?}"),
         }
     }
 }

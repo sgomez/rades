@@ -15,8 +15,8 @@ Obligation is that of a generator at the level of the row.
 | The same inputs give the same bytes | (spec #358) | `asic_s_cades::the_same_inputs_give_the_same_bytes`, `dss_asic_s_cades::every_algorithm_matches_its_golden_vector` |
 | `mimetype` first, stored, no extra field, `application/vnd.etsi.asic-s+zip` or `application/vnd.etsi.asic-e+zip` | may; written always (#358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`; ASiC-E: #365 |
 | `mimetype` with the data object's media type | may | Excluded: P1 §4.3.3.1 contradicts itself and its examples use the ETSI type (#353) |
-| Archive comment `mimetype=<type>` | may | Excluded: rades writes no comment; a foreign one is copied byte for byte (#366, #367) |
-| Every entry rades did not write copied byte for byte, local header and compressed data | (ADR-0006) | #366, #367; judged by the corpus recipe, not by DSS (#361) |
+| Archive comment `mimetype=<type>` | may | Excluded: rades writes no comment; a foreign one is copied byte for byte, `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype` |
+| Every entry rades did not write copied byte for byte, local header and compressed data, names without the UTF-8 flag as their bytes | (ADR-0006) | `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype`, `asic_time_stamp::a_zip64_entry_is_copied_with_its_offset_moved_in_its_extra_field`; judged over DSS's files by the corpus recipe (`just dss-asic`), not by DSS |
 
 ## ASiC-S (P1 §4.3, Tables 3 and 4)
 
@@ -28,7 +28,7 @@ Obligation is that of a generator at the level of the row.
 | `META-INF/signatures.xml`: `asic:XAdESSignatures` with detached `ds:Signature`, each referencing the data object explicitly, exclusive C14N | shall | `asic_s_xades::the_signature_file_holds_one_detached_signature_under_the_asic_root`, `asic_s_xades::a_reference_is_percent_encoded_and_still_names_its_data_object`, `dss_asic_s_xades::a_difficult_name_matches_its_golden_vector` |
 | Another canonicalization or an `insertion_point` in `xades::Options` refused | (spec #358) | `asic_s_xades::another_canonicalization_is_refused_before_any_data_to_sign`, `asic_s_xades::an_insertion_point_is_refused_before_any_data_to_sign` |
 | A XAdES content time stamp through `asic::PendingSignature`; a CAdES one in `cades::Options` | (spec #358) | `asic_s_xades::a_content_time_stamp_is_added_through_the_pending_signature`, `asic_s_xades::a_cades_pending_signature_takes_its_content_time_stamp_in_the_options` |
-| No other file in `META-INF` | shall not | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`, `asic_s_xades::the_signature_file_holds_one_detached_signature_under_the_asic_root`; a foreign one is copied when co-signing (#366) |
+| No other file in `META-INF` | shall not | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`, `asic_s_xades::the_signature_file_holds_one_detached_signature_under_the_asic_root`; a foreign one is copied when stamping, `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype`, and when co-signing (#366) |
 | Co-signatures inside the one signature file | shall | #366 |
 | `.asics` extension | shall | The caller names the file; the module docs say `.asics` |
 
@@ -49,8 +49,11 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| A signature time stamp on the signature the caller names, rewriting only its signature file | shall at B-T | #364 |
-| B-T creation as B-B followed by augmentation | (spec #358) | #364 |
+| A signature time stamp on the signature the caller names, rewriting only its signature file | shall at B-T | `asic_time_stamp::a_cades_signature_reaches_b_t_inside_its_file`, `asic_time_stamp::a_xades_signature_named_by_its_id_reaches_b_t`, `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype` |
+| The nonce from an injected generator; the request through the RFC 3161 client of CAdES and XAdES | (spec #358) | `asic_time_stamp::the_cades_request_covers_the_signature_value`, `asic_time_stamp::the_xades_request_covers_the_signature_value_with_exclusive_c14n` |
+| A file or a target that is not a signature of the container refused | (spec #358) | `asic_time_stamp::a_file_that_is_not_a_signature_file_of_the_container_is_refused`, `asic_time_stamp::a_target_of_the_other_format_is_refused`, `asic_time_stamp::a_time_stamp_file_takes_no_signature_time_stamp`, `asic_time_stamp::an_unknown_xades_id_is_refused`, `asic_time_stamp::a_token_over_another_signature_is_refused` |
+| B-T creation as B-B followed by augmentation | (spec #358) | `dss_asic_s_bt::rades_b_b_containers_reach_b_t` (`s-cades-bt`, which DSS builds in one step) |
+| B-T over containers of DSS and AutoFirma | (spec #358) | `dss_asic_s_bt::dss_b_b_containers_reach_b_t`, `dss_asic_s_bt::autofirma_b_b_containers_reach_b_t`; DSS fails AutoFirma's XAdES B-B already, and its B-T alike (`tests/asic/README.md`) |
 
 ## Exclusions of #358
 
@@ -84,19 +87,19 @@ Obligation is that of a generator at the level of the row.
 | `ASiC-S/CBB`, `CAdES/BB/4` | In | #366: several signers are a co-signature |
 | `ASiC-S/CBB`, `CAdES/BB/5` | Out | A countersignature stays inside `signature.p7s`, and the container has no verb that adds one (spec #358, Out of Scope) |
 | `ASiC-S/CBB`, `CAdES/BB/2`, `/9` | Out | Excluded as in CAdES: a certified attribute; SHA-1 and `signing-certificate` v1 |
-| `ASiC-S/CBT`, `CAdES/BT/1`–`/3` | In | #364 |
+| `ASiC-S/CBT`, `CAdES/BT/1`–`/3` | In | `dss_asic_s_bt::rades_b_b_containers_reach_b_t` (`s-cades-bt`, `s-cades-ecdsa-bt`), `dss_asic_s_bt::dss_b_b_containers_reach_b_t`; DSS validates and builds the same (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`) |
 | `ASiC-S/XBB`, the one-object `XAdES/BB` cases `/1`, `/3`, `/5`, `/7`, `/11`, `/14`, `/15` | In | `dss_asic_s_xades::every_algorithm_matches_its_golden_vector` (`/1`), `dss_asic_s_xades::every_property_matches_its_golden_vector` (`/3` a commitment type, `/5` a production place, `/7` a claimed role, `/14` a policy, `/15` its qualifiers passing through `xades::Options` untouched as the rest), `dss_asic_s_xades::a_content_time_stamp_matches_its_golden_vector` (`/11`); DSS validates and builds the same (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`), and fails `dss_asic_s_xades::tampered_copies_match_their_golden_vectors` |
 | `ASiC-S/XBB`, `XAdES/BB/10` | Out | A countersignature stays inside `signatures.xml`, and the container has no verb that adds one (spec #358, Out of Scope) |
-| `ASiC-S/XBB`, `XAdES/BB/16`, `/17` | Out | A `SignaturePolicyStore` is added to a finished signature, and the container has no verb that rewrites a signature file but the B-T time stamp (#364) |
+| `ASiC-S/XBB`, `XAdES/BB/16`, `/17` | Out | A `SignaturePolicyStore` is added to a finished signature, and the container has no verb that rewrites a signature file but the B-T time stamp |
 | `ASiC-S/XBB`, `XAdES/BB/6`, `/8`, `/9` | Out | Excluded as in XAdES: attribute certificates and signed assertions |
-| `ASiC-S/XBT`, `XAdES/BT/1`, `/3` | In | #364 |
+| `ASiC-S/XBT`, `XAdES/BT/1`, `/3` | In | `dss_asic_s_bt::rades_b_b_containers_reach_b_t` (`s-xades-bt`, `s-xades-ecdsa-bt`), `dss_asic_s_bt::dss_b_b_containers_reach_b_t`; DSS validates and extends rades' B-B with the same tokens (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`) |
 | `ASiC-E/BCS/1`–`/5` | In | #365 |
 | `ASiC-E/BSC/X1`–`/X4`, with one and with several signature files | In | #365, #367 |
 | `ASiC-E/XBB`, every `XAdES/BB` case but `/6`, `/8`, `/9`, over one file and over two; `/13` with a claimed role | In | #365 |
 | `ASiC-E/XBB`, `XAdES/BB/6`, `/8`, `/9` | Out | Excluded as in XAdES |
-| `ASiC-E/XBT`, every `XAdES/BT` case; `/4` with a claimed role | In | #364, #365 |
+| `ASiC-E/XBT`, every `XAdES/BT` case; `/4` with a claimed role | In | #365, through the augmentation of `asic_time_stamp` |
 | `*/CBLT`, `*/CBLTA`, `*/XBLT`, `*/XBLTA`, and the §7 augmentation from B-T to B-LTA | Out | M14, M15 |
 | `*/CBBN`, `*/CBTN`, `*/XBBN`, `*/XBTN` | Out of creation | M13; tampered copies of rades' containers in the tests |
 | TS 119 164-3, the additional containers | Out | M5b |
 
-No ETSI case augments to B-T, so O-11 is covered by rades' own cases (#364).
+No ETSI case augments to B-T, so O-11 is covered by rades' own cases: `asic_time_stamp` and `dss_asic_s_bt`.

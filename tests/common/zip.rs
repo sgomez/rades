@@ -303,3 +303,46 @@ pub fn asic_s(name: &str, content: &[u8], signature: Option<(&str, &[u8])>) -> Z
     }
     Zip::new(items)
 }
+
+/// An entry of an archive as its bytes lie: the name of its central record, its local header
+/// with what follows up to the next record, and its entry comment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    pub name: Vec<u8>,
+    pub local: Vec<u8>,
+    pub comment: Vec<u8>,
+}
+
+/// The entries of an archive without ZIP64, in central directory order.
+pub fn records(bytes: &[u8]) -> Vec<Record> {
+    let le16 = |at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+    let le32 = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let end = bytes.windows(4).rposition(|w| w == b"PK\x05\x06").unwrap();
+    let central = le32(end + 16);
+    let mut found = Vec::new();
+    let mut at = central;
+    while bytes.get(at..at + 4) == Some(b"PK\x01\x02") {
+        let (name, extra, comment) = (le16(at + 28), le16(at + 30), le16(at + 32));
+        let name_at = at + 46;
+        found.push((
+            le32(at + 42),
+            bytes[name_at..name_at + name].to_vec(),
+            bytes[name_at + name + extra..name_at + name + extra + comment].to_vec(),
+        ));
+        at = name_at + name + extra + comment;
+    }
+    let mut starts: Vec<usize> = found.iter().map(|(offset, ..)| *offset).collect();
+    starts.push(central);
+    starts.sort_unstable();
+    found
+        .into_iter()
+        .map(|(offset, name, comment)| {
+            let next = starts.iter().find(|&&s| s > offset).copied().unwrap();
+            Record {
+                name,
+                local: bytes[offset..next].to_vec(),
+                comment,
+            }
+        })
+        .collect()
+}

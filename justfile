@@ -76,9 +76,10 @@ dss-xades checkout:
     RADES_DSS_XADES={{ checkout }} cargo test --release --test dss_xades -- --ignored --nocapture
     RADES_DSS_XADES={{ checkout }} cargo test --release --lib xml::tests::corpus -- --ignored --nocapture
 
-# Opens every ZIP of a DSS checkout as ASiC and decodes its signature files, never committing them; prints the totals and the reason of each file left out.
+# Opens every ZIP of a DSS checkout as ASiC, decodes its signature files and rewrites it, never committing them; prints the totals and the reason of each file left out.
 dss-asic checkout:
     RADES_DSS_ASIC={{ checkout }} cargo test --release --test dss_asic -- --ignored --nocapture
+    RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic::tests -- --ignored --nocapture
 
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:

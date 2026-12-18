@@ -1,12 +1,13 @@
-//! Writing a whole archive of new entries: sizes in the local header, the UTF-8 flag, no data
-//! descriptors, no extra fields but ZIP64 and no comments.
+//! Writing a whole archive: entries read are copied byte for byte, new ones written with sizes in
+//! the local header, the UTF-8 flag, no data descriptors, no extra fields but ZIP64 and no
+//! comments.
 
 use der::DateTime;
 use miniz_oxide::deflate::compress_to_vec;
 
 use super::crc::crc32;
 use super::read::{CENTRAL, END, END64, LOCAL, LOCATOR, MAX16, MAX32, UTF8, ZIP64};
-use super::{Method, ZipError};
+use super::{Method, Raw, ZipError};
 
 const DEFLATE_LEVEL: u8 = 6;
 const STORED_VERSION: u16 = 10;
@@ -41,10 +42,14 @@ impl From<DateTime> for DosTime {
 
 /// An entry to write.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct NewEntry<'a> {
-    pub(crate) name: &'a str,
-    pub(crate) content: &'a [u8],
-    pub(crate) method: Method,
+pub(crate) enum NewEntry<'a> {
+    Made {
+        name: &'a str,
+        content: &'a [u8],
+        method: Method,
+    },
+    /// An entry read, copied as it was.
+    Copied { name: &'a str, raw: &'a Raw },
 }
 
 fn u16_le(out: &mut Vec<u8>, value: u16) {
@@ -78,23 +83,46 @@ fn zip64_field(values: &[u64]) -> Vec<u8> {
     extra
 }
 
-/// Writes the local header and data of `entry` at the end of `out`, and returns its central
+/// Copies the local bytes of `raw` at the end of `out`, and returns its central record with the
+/// new offset.
+fn copied(out: &mut Vec<u8>, name: &str, raw: &Raw) -> Result<Vec<u8>, ZipError> {
+    let offset = out.len() as u64;
+    let mut central = raw.central.clone();
+    if let Some(at) = raw.zip64_offset {
+        central[at..at + 8].copy_from_slice(&offset.to_le_bytes());
+    } else {
+        let narrow = narrow(offset).ok_or_else(|| ZipError::OffsetTooLarge {
+            name: name.to_owned(),
+        })?;
+        central[42..46].copy_from_slice(&narrow.to_le_bytes());
+    }
+    out.extend(&raw.local);
+    Ok(central)
+}
+
+/// Writes the local header and data of a new entry at the end of `out`, and returns its central
 /// record.
-fn local(out: &mut Vec<u8>, entry: NewEntry, time: DosTime) -> Result<Vec<u8>, ZipError> {
-    let name = entry.name.as_bytes();
+fn made(
+    out: &mut Vec<u8>,
+    name: &str,
+    content: &[u8],
+    method: Method,
+    time: DosTime,
+) -> Result<Vec<u8>, ZipError> {
     let name_len = u16::try_from(name.len())
         .ok()
         .filter(|&l| l != MAX16)
         .ok_or_else(|| ZipError::NameTooLong {
-            name: entry.name.to_owned(),
+            name: name.to_owned(),
         })?;
-    let (method, data) = match entry.method {
-        Method::Stored => (0, entry.content.to_vec()),
-        Method::Deflate => (8, compress_to_vec(entry.content, DEFLATE_LEVEL)),
+    let name = name.as_bytes();
+    let (method, data) = match method {
+        Method::Stored => (0, content.to_vec()),
+        Method::Deflate => (8, compress_to_vec(content, DEFLATE_LEVEL)),
     };
-    let crc = crc32(entry.content);
+    let crc = crc32(content);
     let offset = out.len() as u64;
-    let (size, compressed) = (entry.content.len() as u64, data.len() as u64);
+    let (size, compressed) = (content.len() as u64, data.len() as u64);
     let large = narrow(size).is_none() || narrow(compressed).is_none();
     let version = if large || narrow(offset).is_none() {
         ZIP64_VERSION
@@ -149,16 +177,28 @@ fn local(out: &mut Vec<u8>, entry: NewEntry, time: DosTime) -> Result<Vec<u8>, Z
     Ok(central)
 }
 
-/// The whole archive of `entries`, in this order, each dated `time`; ZIP64 only where a value
-/// does not fit its field.
+/// The whole archive of `entries`, in this order, the new ones dated `time`, ending with
+/// `comment`; ZIP64 only where a value does not fit its field.
 ///
 /// # Errors
-/// [`ZipError::NameTooLong`] for a name past what a header holds.
-pub(crate) fn write(entries: &[NewEntry], time: DosTime) -> Result<Vec<u8>, ZipError> {
+/// - [`ZipError::NameTooLong`] for a new name past what a header holds.
+/// - [`ZipError::OffsetTooLarge`] for an entry copied past what its record addresses.
+pub(crate) fn write(
+    entries: &[NewEntry],
+    comment: &[u8],
+    time: DosTime,
+) -> Result<Vec<u8>, ZipError> {
     let mut out = Vec::new();
     let mut directory = Vec::new();
     for &entry in entries {
-        directory.extend(local(&mut out, entry, time)?);
+        directory.extend(match entry {
+            NewEntry::Made {
+                name,
+                content,
+                method,
+            } => made(&mut out, name, content, method, time)?,
+            NewEntry::Copied { name, raw } => copied(&mut out, name, raw)?,
+        });
     }
     let start = out.len() as u64;
     let size = directory.len() as u64;
@@ -188,6 +228,11 @@ pub(crate) fn write(entries: &[NewEntry], time: DosTime) -> Result<Vec<u8>, ZipE
     u16_le(&mut out, count16.unwrap_or(MAX16));
     u32_le(&mut out, narrow(size).unwrap_or(MAX32));
     u32_le(&mut out, narrow(start).unwrap_or(MAX32));
-    u16_le(&mut out, 0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a comment read fits its field"
+    )]
+    u16_le(&mut out, comment.len() as u16);
+    out.extend(comment);
     Ok(out)
 }
