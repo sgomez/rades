@@ -1,5 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //JAVA 17+
+//DEPS eu.europa.ec.joinup.sd-dss:dss-asic-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-asic-xades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-xades:6.5.1
@@ -152,7 +154,7 @@ public class Dss {
                 + " and on the content time stamp of " + stamped);
     }
 
-    private static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
+    static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
         CommonTrustedCertificateSource trusted = new CommonTrustedCertificateSource();
         trusted.addCertificate(DSSUtils.loadCertificate(root.toFile()));
         // Signatures that embed only the signer certificate need the intermediate to build the chain.
@@ -232,7 +234,7 @@ public class Dss {
     }
 
     /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */
-    private static String level(Reports reports, String id) {
+    static String level(Reports reports, String id) {
         SignatureLevel level = reports.getSimpleReport().getSignatureFormat(id);
         boolean stamped = reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream()
                 .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)

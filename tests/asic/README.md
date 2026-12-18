@@ -1,0 +1,18 @@
+# ASiC cases
+
+The containers rades makes in the tests, for the oracles of `oracles/README.md`: `Dss.java` validates each one through its `manifest*.tsv`, and `CompareAsic.java` has DSS build each case of `cases.tsv` to compare both.
+
+`cases.tsv` has a header line, then one line per case, tab-separated: `name form format level signer digest time data options`.
+
+- `form` is `S` or `E`, `format` `CAdES` or `XAdES`, `level` `B` or `T`, what every signature of the container reaches. The container is `<name>.asics` or `<name>.asice`.
+- `signer` names `tests/pki/signer-<signer>.p12` (`rsa`, `ecdsa`, `ecdsa-p384`, `ecdsa-p521`); `rsa-pss` signs with `signer-rsa.p12` and RSA-PSS. `digest` is `SHA-256`, `SHA-384` or `SHA-512`, and `time` the signing time in Unix seconds.
+- `data` lists the data objects, `|`-separated, each `<name in the container>:<MIME type>:<file>`, the file relative to the directory; in this column only, the name escapes `%`, `|`, `:` and tab as `%25`, `%7C`, `%3A` and `%09`.
+- `options` is `-` or comma-separated: `cosign-of=<case>` signs the container of an earlier case again (O-06), `add-data` with it adds the data objects that container lacks, `foreign=<file>` starts from `foreign/<file>`, made by DSS, `augment-of=<case>` (or `augment-of=foreign`) time-stamps every signature of that container (O-11), and `content-time-stamp`, `commitment=<proof-of-origin|…>`, `role=<text>`, `policy=<oid>` with `policy-hash=<base64 SHA-256>` set the inner attributes.
+
+`CompareAsic.java generate tests/pki <dir>/foreign` makes the B-B containers of DSS that rades co-signs and augments, with `foreign.tsv`; it is run by hand. `CompareAsic.java fields <container>` prints every field of a container.
+
+How the oracle has DSS build the same:
+
+- DSS writes a MIME type it does not know as `application/octet-stream`, so the oracle hands it the type as given.
+- DSS takes either a container or data objects, never both: for `add-data`, the oracle adds the missing data objects to rades' container through DSS's ZIP writer, then co-signs that.
+- Time stamps are the tokens of rades' container, looked up by imprint. The canonicalization of `SignedInfo` and `SignedProperties`, and the digest and canonicalization of the signature time stamp, are read from rades' container; the content time stamps DSS embeds are those rades' container adds.
