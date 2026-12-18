@@ -107,6 +107,16 @@ pub enum IssuerSerial {
     Der(Option<Vec<u8>>),
 }
 
+/// The signed data objects a commitment type applies to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CommitmentScope {
+    /// `AllSignedDataObjects`.
+    AllSignedObjects,
+    /// The `ObjectReference`s, as written and in document order.
+    Objects(Vec<String>),
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Properties {
     pub(super) raw: Vec<Property>,
@@ -115,6 +125,7 @@ pub(super) struct Properties {
     pub(super) signature_policy: Option<SignaturePolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
     pub(super) commitment_types: Vec<CommitmentTypeIndication>,
+    pub(super) commitment_scopes: Vec<CommitmentScope>,
     pub(super) signer_location: Option<SignerLocation>,
     pub(super) signer_attributes: Option<SignerAttributesV2>,
     pub(super) certified_roles: Vec<String>,

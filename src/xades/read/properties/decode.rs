@@ -3,7 +3,7 @@
 use der::asn1::ObjectIdentifier;
 
 use super::super::{DSIG, XADES_132, XADES_141, base64, dsig, time};
-use super::{Properties, SigningCertificate, certificate_references, text};
+use super::{CommitmentScope, Properties, SigningCertificate, certificate_references, text};
 use crate::xml::{self, NodeId};
 use crate::{
     CommitmentType, CommitmentTypeIndication, DisplayText, DocSpecification, ExplicitPolicy,
@@ -36,6 +36,7 @@ impl Properties {
             "CommitmentTypeIndication" => {
                 if let Some(indication) = commitment_type(xml, node) {
                     self.commitment_types.push(indication);
+                    self.commitment_scopes.push(commitment_scope(xml, node));
                 }
             }
             _ => {}
@@ -154,6 +155,18 @@ fn signer_location(xml: &xml::Document, node: NodeId) -> SignerLocation {
         location = location.postal_address(lines);
     }
     location
+}
+
+fn commitment_scope(xml: &xml::Document, node: NodeId) -> CommitmentScope {
+    let ns = XADES_132;
+    if xml.child(node, ns, "AllSignedDataObjects").is_some() {
+        return CommitmentScope::AllSignedObjects;
+    }
+    CommitmentScope::Objects(
+        xml.children_named(node, ns, "ObjectReference")
+            .map(|reference| xml.text_content(reference).trim().to_owned())
+            .collect(),
+    )
 }
 
 fn commitment_type(xml: &xml::Document, node: NodeId) -> Option<CommitmentTypeIndication> {
