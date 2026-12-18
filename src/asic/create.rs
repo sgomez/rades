@@ -51,7 +51,8 @@ impl Container {
         Ok(Self {
             form: Form::Simple,
             media_types: BTreeMap::from([(name.clone(), mime_type)]),
-            entries: vec![Entry { name, content }],
+            entries: vec![Entry::new(name, content)],
+            deviations: Vec::new(),
         })
     }
 
@@ -84,10 +85,7 @@ impl Container {
     pub(super) fn put(&mut self, name: &str, content: Vec<u8>) {
         match self.entries.iter_mut().find(|e| e.name == name) {
             Some(found) => found.content = content,
-            None => self.entries.push(Entry {
-                name: name.to_owned(),
-                content,
-            }),
+            None => self.entries.push(Entry::new(name.to_owned(), content)),
         }
     }
 }

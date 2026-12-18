@@ -57,7 +57,7 @@ fn container(signer: &str, algorithm: SignatureAlgorithm, options: &Options) -> 
 
 fn check(name: &str, signer: &str, algorithm: SignatureAlgorithm, options: &Options) -> Vec<u8> {
     let bytes = container(signer, algorithm, options);
-    assert!(Container::open(&bytes).is_ok());
+    assert_eq!(Container::open(&bytes).unwrap().deviations(), []);
     common::assert_golden(&format!("asic/{name}.asics"), &bytes);
     bytes
 }

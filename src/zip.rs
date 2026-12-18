@@ -31,10 +31,29 @@ pub(crate) enum Method {
 pub(crate) struct Entry {
     /// UTF-8 if flagged so, code page 437 if not.
     pub(crate) name: String,
+    /// Whether the name is flagged as code page 437 and holds a byte at or above 0x80.
+    pub(crate) not_utf8: bool,
+    pub(crate) compressed: bool,
+    /// Whether the local header has an extra field.
+    pub(crate) local_extra: bool,
+    /// Where its local header starts.
+    pub(crate) offset: u64,
     pub(crate) content: Vec<u8>,
 }
 
 impl Entry {
+    /// An entry made here, with a UTF-8 name.
+    pub(crate) fn new(name: String, content: Vec<u8>) -> Self {
+        Self {
+            name,
+            not_utf8: false,
+            compressed: false,
+            local_extra: false,
+            offset: 0,
+            content,
+        }
+    }
+
     /// Whether this is a directory, a name ending in `/`.
     pub(crate) fn is_directory(&self) -> bool {
         self.name.ends_with('/')

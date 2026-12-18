@@ -132,6 +132,7 @@ fn the_container_opens_again_with_its_detached_cades() {
     assert_eq!(target, Target::Cades(SignerPath::signer(0)));
     let container = Container::open(&bytes).unwrap();
     assert_eq!(container.form(), Form::Simple);
+    assert_eq!(container.deviations(), []);
     let files = container.signature_files();
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name(), "META-INF/signature.p7s");
