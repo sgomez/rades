@@ -178,7 +178,7 @@ impl Container {
         container.insert(data_objects)?;
         container.put(
             names::MANIFEST,
-            manifest::new(MIMETYPE_E, &container.media_types),
+            manifest::new(MIMETYPE_E, container.listed_media_types()),
         );
         Ok(container)
     }
@@ -260,6 +260,17 @@ impl Container {
                 .push(Entry::new(object.name, object.content, Method::Deflate));
         }
         Ok(())
+    }
+
+    /// The data objects with a MIME type, in the order of the entries.
+    fn listed_media_types(&self) -> Vec<(&str, &str)> {
+        self.entries
+            .iter()
+            .filter_map(|e| {
+                let media_type = self.media_types.get(&e.name)?;
+                Some((e.name.as_str(), media_type.as_str()))
+            })
+            .collect()
     }
 
     fn entry(&self, name: &str) -> Option<&Entry> {

@@ -208,3 +208,15 @@ fn a_new_manifest_lists_every_data_object() {
     assert!(grown_manifest.starts_with(text.trim_end_matches("</manifest:manifest>\n")));
     assert!(grown_manifest.contains("manifest:full-path=\"d.bin\""));
 }
+
+#[test]
+fn the_manifest_lists_data_objects_in_the_order_given() {
+    let container = Container::new_e(vec![
+        DataObject::new("b.txt", "text/plain", b"b".to_vec()),
+        DataObject::new("a.xml", "text/xml", b"a".to_vec()),
+    ])
+    .unwrap();
+    let manifest = &container.entry(super::names::MANIFEST).unwrap().content;
+    let manifest = String::from_utf8_lossy(manifest);
+    assert!(manifest.find("b.txt").unwrap() < manifest.find("a.xml").unwrap());
+}

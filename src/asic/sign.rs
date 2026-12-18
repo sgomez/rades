@@ -278,7 +278,7 @@ impl Container {
                     .collect();
                 manifest::with_entries(&entry.content, &added)?
             }
-            None => manifest::new(self.mimetype(), &self.media_types),
+            None => manifest::new(self.mimetype(), self.listed_media_types()),
         };
         self.put(names::MANIFEST, manifest);
         Ok(())
