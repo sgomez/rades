@@ -48,3 +48,7 @@ s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cade
 s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	cosign-of=s-xades-rsa-sha256
 foreign-s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics
 foreign-s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics
+e-xades-cosign	E	XAdES	B	ecdsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	cosign-of=e-xades-two
+e-xades-add-data	E	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt|hello.txt:text/plain:../dss/hello.txt	cosign-of=e-xades-one,add-data
+foreign-e-xades-cosign	E	XAdES	B	ecdsa	SHA-256	1792584000	café notes.txt:text/plain:foreign/dss-e-xades-two.data-1|docs/data.bin:application/octet-stream:foreign/dss-e-xades-two.data-2	foreign=dss-e-xades-two.asice
+foreign-e-xades-add-data	E	XAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-e-xades-one.data-1|added.txt:text/plain:../dss/hello.txt	foreign=dss-e-xades-one.asice,add-data

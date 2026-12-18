@@ -400,3 +400,21 @@ impl Document {
             .filter(|m| !m.is_empty())
     }
 }
+
+impl PendingSignature {
+    /// Every `Id` attribute of the document, in document order.
+    pub(crate) fn element_ids(&self) -> Vec<String> {
+        ids_of(&self.unsigned())
+    }
+}
+
+/// Every `Id` attribute of the XML `bytes`, in document order; none if it does not parse.
+pub(crate) fn ids_of(bytes: &[u8]) -> Vec<String> {
+    let Ok(document) = xml::Document::parse(bytes) else {
+        return Vec::new();
+    };
+    document
+        .elements()
+        .filter_map(|e| document.attribute(e, "Id").map(str::to_owned))
+        .collect()
+}

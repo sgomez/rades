@@ -29,8 +29,13 @@ pub(super) fn new<'a>(media_types: impl IntoIterator<Item = (&'a str, &'a str)>)
 
 /// The media type of each `full-path` but `/`; none if the manifest cannot be read.
 pub(super) fn media_types(bytes: &[u8]) -> BTreeMap<String, String> {
+    entries(bytes).into_iter().collect()
+}
+
+/// The `full-path` and media type of each file entry but `/`, in the manifest's order.
+pub(super) fn entries(bytes: &[u8]) -> Vec<(String, String)> {
     let Ok(document) = xml::Document::parse(bytes) else {
-        return BTreeMap::new();
+        return Vec::new();
     };
     document
         .elements()

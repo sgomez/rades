@@ -12,9 +12,9 @@ use crate::zip::{self, DosTime, Entry, Method, NewEntry};
 /// A file to put in a container: its name there, its MIME type and its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataObject {
-    name: String,
-    mime_type: String,
-    content: Vec<u8>,
+    pub(super) name: String,
+    pub(super) mime_type: String,
+    pub(super) content: Vec<u8>,
 }
 
 impl DataObject {
