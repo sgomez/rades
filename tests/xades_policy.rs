@@ -63,6 +63,15 @@ fn a_policy_by_oid_is_written_as_a_urn_with_its_sha1_hash_and_spuri() {
 }
 
 #[test]
+fn an_identifier_with_a_qualifier_reads_as_an_oid() {
+    let xml = sign(ExplicitPolicy::age_v1_9()).replace(
+        &format!("<xades:Identifier>urn:oid:{OID}"),
+        &format!("<xades:Identifier Qualifier=\"OIDAsURI\">{OID}"),
+    );
+    assert_eq!(read(&xml), ExplicitPolicy::age_v1_9());
+}
+
+#[test]
 fn the_policy_follows_the_signing_certificate() {
     let xml = sign(ExplicitPolicy::age_v1_9());
     let certificate = xml.find("</xades:SigningCertificateV2>").unwrap();
