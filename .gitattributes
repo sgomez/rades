@@ -1,6 +1,8 @@
 # Test inputs are digested and signed byte for byte: no line-ending conversion.
 tests/**/content.txt -text
 tests/**/policy.txt -text
+tests/**/hello.txt -text
+tests/**/*.xml -text
 *.p7m binary
 *.p7s binary
 *.pdf binary
