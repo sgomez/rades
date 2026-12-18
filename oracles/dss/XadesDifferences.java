@@ -15,7 +15,7 @@ class XadesDifferences {
             "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
             "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
                     + "keeps the input's bytes (ADR-0004)",
-            ".*-commitment-objects: .*/xades:CommitmentTypeIndication\\[\\d+\\]/xades:ObjectReference\\[\\d+\\]",
+            "(.*-commitment-objects|enveloping-individual-all-time-stamps): .*/xades:CommitmentTypeIndication\\[\\d+\\]/xades:ObjectReference\\[\\d+\\]",
             "an ObjectReference is `#` and a reference's Id, which carries the signature's own stem; the position is the same",
             "policy-store.*: .*/xades141:SignaturePolicyStore\\[1\\]",
             "rades gives the store an Id, which it needs to find it when it checks that earlier signatures cover the "

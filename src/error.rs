@@ -266,6 +266,21 @@ pub enum Error {
     },
     /// The signed objects are known by their digests alone, so there is nothing to time-stamp.
     NoContentToTimeStamp,
+    /// An individual time stamp names no signed data object.
+    NoObjectsToTimeStamp,
+    /// An individual time stamp names a signed data object at a position the signature has none
+    /// at.
+    TimeStampObjectOutOfRange {
+        /// The position given.
+        position: usize,
+        /// How many signed data objects the signature has.
+        objects: usize,
+    },
+    /// An individual time stamp names the same signed data object twice.
+    TimeStampObjectRepeated {
+        /// The position given twice.
+        position: usize,
+    },
     /// The signature has an archive time stamp, which a change could break.
     ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.

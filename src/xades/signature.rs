@@ -59,6 +59,8 @@ pub(super) struct Draft {
     pub(super) splice: Splice,
     /// The DER of the `AllDataObjectsTimeStamp` token.
     pub(super) content_time_stamp: Option<Vec<u8>>,
+    /// The positions and the DER token of each `IndividualDataObjectsTimeStamp`, in order.
+    pub(super) individual_time_stamps: Vec<(Vec<usize>, Vec<u8>)>,
 }
 
 /// Phase 1 done: the data to sign, waiting for the signature values.
@@ -175,11 +177,11 @@ impl Draft {
         self.signer.algorithm.digest_algorithm()
     }
 
-    fn c14n(&self) -> Result<xml::Canonicalization, Error> {
+    pub(super) fn c14n(&self) -> Result<xml::Canonicalization, Error> {
         self.signer.options.written_canonicalization()
     }
 
-    fn reference_id(&self, index: usize) -> String {
+    pub(super) fn reference_id(&self, index: usize) -> String {
         format!("r-{}-{}", self.id, index + 1)
     }
 
@@ -227,6 +229,7 @@ impl Draft {
                 id = self.id
             );
         }
+        stamp.push_str(&self.individual_time_stamps()?);
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {

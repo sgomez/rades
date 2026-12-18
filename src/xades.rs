@@ -4,6 +4,7 @@ mod age;
 mod co_sign;
 mod content_time_stamp;
 mod countersign;
+mod individual_time_stamp;
 mod internal;
 mod objects;
 mod options;
@@ -206,6 +207,7 @@ impl Document {
                 options: options.clone(),
             },
             content_time_stamp: None,
+            individual_time_stamps: Vec::new(),
             id: id.clone(),
             splice: self.place(options, None)?,
         }

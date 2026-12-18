@@ -215,6 +215,10 @@ fn a_countersignature_has_no_content_to_time_stamp() {
         )
         .unwrap();
     assert_eq!(pending.content_time_stamp_data(), None);
+    assert_eq!(
+        pending.individual_time_stamp_data(&[0]).unwrap_err(),
+        Error::NoContentToTimeStamp
+    );
 }
 
 #[test]
