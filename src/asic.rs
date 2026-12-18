@@ -139,8 +139,15 @@ impl Container {
     /// A new, unsigned ASiC-S holding `data_object`.
     ///
     /// # Errors
-    /// [`AsicError::InvalidName`] if its name is not a plain relative path outside `META-INF/`.
+    /// [`AsicError::InvalidName`] if its name is not a plain file name: an ASiC-S keeps its data
+    /// object at the root (EN 319 162-1, 4.3.3.2).
     pub fn new_s(data_object: DataObject) -> Result<Self, Error> {
+        if data_object.name.contains('/') {
+            return Err(AsicError::InvalidName {
+                name: data_object.name,
+            }
+            .into());
+        }
         let mut container = Self {
             form: Form::Simple,
             entries: Vec::new(),

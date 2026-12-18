@@ -296,6 +296,12 @@ fn refusals() {
             })
         );
     }
+    assert_eq!(
+        Container::new_s(DataObject::new("docs/a.txt", "text/plain", b"x".to_vec())).unwrap_err(),
+        Error::Asic(AsicError::InvalidName {
+            name: "docs/a.txt".to_owned()
+        })
+    );
     let repeated = Container::new_e(vec![
         DataObject::new("A.txt", "text/plain", b"x".to_vec()),
         DataObject::new("a.TXT", "text/plain", b"y".to_vec()),
