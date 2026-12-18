@@ -150,10 +150,9 @@ fn a_commitment_for_all_signed_objects_reads_as_such() {
             CommitmentScope::AllSignedObjects
         ]
     );
-    assert!(
-        document.signatures()[0]
-            .unmatched_object_references()
-            .is_empty()
+    assert_eq!(
+        document.signatures()[0].unmatched_object_references(),
+        [""; 0]
     );
 }
 
@@ -179,7 +178,7 @@ fn a_commitment_for_objects_reads_their_references_in_document_order() {
             CommitmentScope::AllSignedObjects
         ]
     );
-    assert!(signature.unmatched_object_references().is_empty());
+    assert_eq!(signature.unmatched_object_references(), [""; 0]);
 }
 
 #[test]
