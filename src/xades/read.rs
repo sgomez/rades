@@ -7,7 +7,9 @@ mod time;
 
 pub use coverage::UncoveredElement;
 pub use dsig::{Canonicalization, Reference, Transform, XPathFilter};
-pub use properties::{CertificateReference, IssuerSerial, Property, SigningCertificate};
+pub use properties::{
+    CertificateReference, CommitmentScope, IssuerSerial, Property, SigningCertificate,
+};
 
 pub(super) use coverage::uncovered;
 
@@ -16,14 +18,15 @@ use base64ct::{Base64, Encoding};
 use self::properties::Properties;
 use crate::xml::{self, NodeId};
 use crate::{
-    Certificate, CommitmentTypeIndication, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, SignatureAlgorithm, SignaturePolicy,
+    SignaturePolicyStore, SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const XADES_111: &str = "http://uri.etsi.org/01903/v1.1.1#";
 const XADES_122: &str = "http://uri.etsi.org/01903/v1.2.2#";
 pub(super) const XADES_132: &str = "http://uri.etsi.org/01903/v1.3.2#";
+pub(super) const XADES_141: &str = "http://uri.etsi.org/01903/v1.4.1#";
 /// Levels of countersignatures under a signature, which keeps hostile chains off the stack.
 const MAX_NESTING: usize = 100;
 
@@ -160,11 +163,47 @@ impl Signature {
         self.properties.signature_policy.as_ref()
     }
 
+    /// The `SignaturePolicyStore` unsigned property of XAdES 1.4.1.
+    ///
+    /// `None` too when it is malformed; [`properties`](Self::properties) has it.
+    #[must_use]
+    pub fn signature_policy_store(&self) -> Option<&SignaturePolicyStore> {
+        self.properties.signature_policy_store.as_ref()
+    }
+
     /// The commitment types of the `CommitmentTypeIndication` properties under XAdES 1.3.2,
-    /// without their qualifiers or the objects they apply to.
+    /// without their qualifiers; [`commitment_scopes`](Self::commitment_scopes) has the objects.
     #[must_use]
     pub fn commitment_types(&self) -> &[CommitmentTypeIndication] {
         &self.properties.commitment_types
+    }
+
+    /// What each of [`commitment_types`](Self::commitment_types) applies to, in the same order.
+    #[must_use]
+    pub fn commitment_scopes(&self) -> &[CommitmentScope] {
+        &self.properties.commitment_scopes
+    }
+
+    /// The `ObjectReference`s of the commitment types that are neither the `URI` nor the `#` and
+    /// `Id` of a reference of this signature, as written, in document order.
+    #[must_use]
+    pub fn unmatched_object_references(&self) -> Vec<&str> {
+        self.properties
+            .commitment_scopes
+            .iter()
+            .filter_map(|scope| match scope {
+                CommitmentScope::Objects(uris) => Some(uris),
+                CommitmentScope::AllSignedObjects => None,
+            })
+            .flatten()
+            .map(String::as_str)
+            .filter(|uri| {
+                self.references.iter().all(|r| {
+                    r.uri() != Some(uri)
+                        && r.id().map(|id| format!("#{id}")).as_deref() != Some(uri)
+                })
+            })
+            .collect()
     }
 
     /// The `SignatureProductionPlaceV2` or `SignatureProductionPlace` property under XAdES 1.3.2:

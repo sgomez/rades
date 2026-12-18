@@ -69,6 +69,16 @@ impl AgeOptions {
         Self(self.0.commitment_type(indication))
     }
 
+    /// As [`Options::commitment_type_for_objects`].
+    #[must_use]
+    pub fn commitment_type_for_objects(
+        self,
+        indication: CommitmentTypeIndication,
+        positions: impl IntoIterator<Item = usize>,
+    ) -> Self {
+        Self(self.0.commitment_type_for_objects(indication, positions))
+    }
+
     /// As [`Options::sign_key_info`].
     #[must_use]
     pub fn sign_key_info(self, sign: bool) -> Self {

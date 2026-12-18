@@ -178,6 +178,18 @@ pub enum Error {
     CommitmentTypeWithoutUri,
     /// A commitment qualifier, which XAdES does not write.
     CommitmentQualifierInXades,
+    /// A commitment type names a signed data object at a position the signature has none at.
+    CommitmentObjectOutOfRange {
+        /// The position given.
+        position: usize,
+        /// How many signed data objects the signature has.
+        objects: usize,
+    },
+    /// A commitment type names the same signed data object twice.
+    CommitmentObjectRepeated {
+        /// The position given twice.
+        position: usize,
+    },
     /// The AGE 1.9 recipe signs enveloped or internally detached only.
     AgePackaging,
     /// A postal address, which the v1 `SignatureProductionPlace` of the AGE 1.9 recipe has no
@@ -254,6 +266,21 @@ pub enum Error {
     },
     /// The signed objects are known by their digests alone, so there is nothing to time-stamp.
     NoContentToTimeStamp,
+    /// An individual time stamp names no signed data object.
+    NoObjectsToTimeStamp,
+    /// An individual time stamp names a signed data object at a position the signature has none
+    /// at.
+    TimeStampObjectOutOfRange {
+        /// The position given.
+        position: usize,
+        /// How many signed data objects the signature has.
+        objects: usize,
+    },
+    /// An individual time stamp names the same signed data object twice.
+    TimeStampObjectRepeated {
+        /// The position given twice.
+        position: usize,
+    },
     /// The signature has an archive time stamp, which a change could break.
     ArchiveTimeStamp,
     /// The bytes to decode are not a CMS signature.

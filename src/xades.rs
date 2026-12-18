@@ -4,10 +4,12 @@ mod age;
 mod co_sign;
 mod content_time_stamp;
 mod countersign;
+mod individual_time_stamp;
 mod internal;
 mod objects;
 mod options;
 mod policy;
+mod policy_store;
 mod protect;
 mod read;
 mod signature;
@@ -24,8 +26,8 @@ pub use objects::{
 };
 pub use options::Options;
 pub use read::{
-    Canonicalization, CertificateReference, Generation, IssuerSerial, Property, Reference,
-    Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
+    Canonicalization, CertificateReference, CommitmentScope, Generation, IssuerSerial, Property,
+    Reference, Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
 };
 pub use signature::PendingSignature;
 
@@ -205,6 +207,7 @@ impl Document {
                 options: options.clone(),
             },
             content_time_stamp: None,
+            individual_time_stamps: Vec::new(),
             id: id.clone(),
             splice: self.place(options, None)?,
         }

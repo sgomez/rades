@@ -11,6 +11,8 @@
 #autofirma-skip detached-bytes.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip detached-digest.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip detached-two.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-commitment-objects.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-individual-time-stamp.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip detached-keyinfo.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip detached-bytes-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
 #autofirma-skip detached-bytes-cosign-tampered-second.xml AutoFirma 1.8.2 takes no content for a detached XAdES

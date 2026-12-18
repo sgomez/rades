@@ -13,6 +13,9 @@ impl Document {
     /// `target`, inserted as the last child of the root or of the element
     /// [`Options::insertion_point`] names.
     ///
+    /// AutoFirma 1.8.2, and so @firma, resolves a target named by `Id` and not one named by `xml:id`;
+    /// rades accepts both, since the target is the caller's.
+    ///
     /// `mime_type` becomes the `DataObjectFormat` of the element, which is canonicalized with the
     /// options' content canonicalization.
     ///
@@ -162,6 +165,7 @@ impl Document {
             }],
             signer,
             content_time_stamp: None,
+            individual_time_stamps: Vec::new(),
             id: id.clone(),
             splice,
         }

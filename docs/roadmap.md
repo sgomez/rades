@@ -91,7 +91,7 @@ Every packaging, co-signatures and countersignatures.
 
 F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
 
-Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-11 for XAdES, with the certified attributes and the policy store left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names the cases of TS 119 134-2 that wait for an issue (C-05, C-06). Reading signatures is in the same module; deciding whether they are valid is M13.
+Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-09, B-11 for XAdES, with the certified attributes left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names every case of TS 119 134-2 for B-B and B-T, covered or excluded (C-05, C-06). The level is complete (⭐). Reading signatures is in the same module; deciding whether they are valid is M13.
 
 ### M5. ASiC with CAdES
 

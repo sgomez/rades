@@ -59,6 +59,8 @@ pub(super) struct Draft {
     pub(super) splice: Splice,
     /// The DER of the `AllDataObjectsTimeStamp` token.
     pub(super) content_time_stamp: Option<Vec<u8>>,
+    /// The positions and the DER token of each `IndividualDataObjectsTimeStamp`, in order.
+    pub(super) individual_time_stamps: Vec<(Vec<usize>, Vec<u8>)>,
 }
 
 /// Phase 1 done: the data to sign, waiting for the signature values.
@@ -175,11 +177,11 @@ impl Draft {
         self.signer.algorithm.digest_algorithm()
     }
 
-    fn c14n(&self) -> Result<xml::Canonicalization, Error> {
+    pub(super) fn c14n(&self) -> Result<xml::Canonicalization, Error> {
         self.signer.options.written_canonicalization()
     }
 
-    fn reference_id(&self, index: usize) -> String {
+    pub(super) fn reference_id(&self, index: usize) -> String {
         format!("r-{}-{}", self.id, index + 1)
     }
 
@@ -193,12 +195,24 @@ impl Draft {
 
     fn signed_properties(&self) -> Result<String, Error> {
         let mut commitments = String::new();
-        for uri in self.signer.options.commitment_uris()? {
+        for (uri, positions) in self.signer.options.commitments(self.references.len())? {
+            let scope = if positions.is_empty() {
+                String::from("<xades:AllSignedDataObjects></xades:AllSignedDataObjects>")
+            } else {
+                positions.iter().fold(String::new(), |mut out, &position| {
+                    let _ = write!(
+                        out,
+                        "<xades:ObjectReference>#{}</xades:ObjectReference>",
+                        self.reference_id(position)
+                    );
+                    out
+                })
+            };
             let _ = write!(
                 commitments,
                 "<xades:CommitmentTypeIndication><xades:CommitmentTypeId><xades:Identifier>{}\
-                 </xades:Identifier></xades:CommitmentTypeId><xades:AllSignedDataObjects>\
-                 </xades:AllSignedDataObjects></xades:CommitmentTypeIndication>",
+                 </xades:Identifier></xades:CommitmentTypeId>{scope}\
+                 </xades:CommitmentTypeIndication>",
                 escape(uri, false)
             );
         }
@@ -215,6 +229,7 @@ impl Draft {
                 id = self.id
             );
         }
+        stamp.push_str(&self.individual_time_stamps()?);
         let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {

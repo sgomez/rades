@@ -146,6 +146,13 @@ impl fmt::Display for Error {
             Self::CommitmentQualifierInXades => {
                 f.write_str("commitment qualifiers are not supported in xades")
             }
+            Self::CommitmentObjectOutOfRange { position, objects } => write!(
+                f,
+                "commitment names signed data object {position}, the signature has {objects}"
+            ),
+            Self::CommitmentObjectRepeated { position } => {
+                write!(f, "commitment names signed data object {position} twice")
+            }
             Self::AgePackaging => {
                 f.write_str("the age 1.9 recipe signs enveloped or internally detached only")
             }
@@ -208,6 +215,16 @@ impl fmt::Display for Error {
             ),
             Self::NoContentToTimeStamp => {
                 f.write_str("a content time stamp needs the content, not only its digest")
+            }
+            Self::NoObjectsToTimeStamp => {
+                f.write_str("individual time stamp names no signed data object")
+            }
+            Self::TimeStampObjectOutOfRange { position, objects } => write!(
+                f,
+                "time stamp names signed data object {position}, the signature has {objects}"
+            ),
+            Self::TimeStampObjectRepeated { position } => {
+                write!(f, "time stamp names signed data object {position} twice")
             }
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
