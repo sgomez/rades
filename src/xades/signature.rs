@@ -102,7 +102,7 @@ pub(super) fn derive_id(parts: &[&[u8]]) -> String {
 }
 
 /// Text or attribute value escaped as canonical XML writes it.
-pub(super) fn escape(text: &str, attribute: bool) -> String {
+pub(crate) fn escape(text: &str, attribute: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

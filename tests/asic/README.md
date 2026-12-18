@@ -11,6 +11,8 @@ The containers rades makes in the tests, for the oracles of `oracles/README.md`:
 
 `foreign/` holds the B-B containers of DSS that rades co-signs and augments, with `foreign.tsv`, made with `tests/pki` by `CompareAsic.java generate tests/pki tests/asic/foreign`, run by hand. `CompareAsic.java fields <container>` prints every field of a container.
 
+`e-xades-tampered-manifest.asice` is `e-xades-two` without its `manifest.xml`, an oracle limit: DSS judges neither `mimetype` nor `manifest.xml` of an ASiC-E but for the manifest's absence. Any value of `mimetype`, and a manifest dropping, adding or retyping an entry, malformed or with another root type, all pass.
+
 `autofirma-*-bt.asics` and `autofirma-*-cosign.asics` are AutoFirma's ASiC-S of `../autofirma` augmented and co-signed by rades; `CompareAsic.java` cannot start from them, so only `Dss.java` judges them. DSS fails AutoFirma's XAdES ASiC-S already at B-B (`The manifest entry object is not intact!`), and so its B-T, which it still reads at `XAdES-BASELINE-T`, and its signature in the co-signed container, where it passes rades'.
 
 `s-cades-cosign-same-signer.asics`, a CAdES co-signature by the certificate that signed first, is not in `cases.tsv`: `Fields.java` keys a signer by its serial number (`oracles/README.md`).

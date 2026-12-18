@@ -13,7 +13,7 @@ Obligation is that of a generator at the level of the row.
 | Names in UTF-8, with the UTF-8 flag | shall | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front` |
 | ZIP64 only when the archive needs it | (spec #358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front` checks that an ordinary container has none; a container past 4 GiB, the only one that needs it, is too large to test |
 | The same inputs give the same bytes | (spec #358) | `asic_s_cades::the_same_inputs_give_the_same_bytes`, `dss_asic_s_cades::every_algorithm_matches_its_golden_vector` |
-| `mimetype` first, stored, no extra field, `application/vnd.etsi.asic-s+zip` or `application/vnd.etsi.asic-e+zip` | may; written always (#358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`; ASiC-E: #365 |
+| `mimetype` first, stored, no extra field, `application/vnd.etsi.asic-s+zip` or `application/vnd.etsi.asic-e+zip` | may; written always (#358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`; ASiC-E: `asic_e_xades::the_manifest_lists_every_data_object_in_the_callers_order_unsigned` |
 | `mimetype` with the data object's media type | may | Excluded: P1 §4.3.3.1 contradicts itself and its examples use the ETSI type (#353) |
 | Archive comment `mimetype=<type>` | may | Excluded: rades writes no comment; a foreign one is copied byte for byte, `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype` |
 | Every entry rades did not write copied byte for byte, local header and compressed data, names without the UTF-8 flag as their bytes | (ADR-0006) | `asic_time_stamp::a_rewrite_changes_only_the_stamped_file_and_mimetype`, `asic_time_stamp::a_zip64_entry_is_copied_with_its_offset_moved_in_its_extra_field`; judged over DSS's files by the corpus recipe (`just dss-asic`), not by DSS |
@@ -37,14 +37,14 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| At least one data object outside `META-INF`, names with spaces, `%`, non-ASCII characters and subfolders | shall | #365 |
-| `META-INF/*signatures*.xml`, each with `asic:XAdESSignatures` and its signatures; rades names them `signatures<n>.xml` | shall | #365, #367 |
-| Each signature references its data objects explicitly in `SignedInfo`, percent-encoded (RFC 3986), with their `DataObjectFormat` | shall | #365 |
-| `META-INF/manifest.xml`, ODF 1.2: `/` with the ASiC-E media type, each data object with its MIME type, in the caller's order | shall | #365 |
-| `manifest.xml` never signed | (spec #358) | #365 |
+| At least one data object outside `META-INF`, names with spaces, `%`, non-ASCII characters and subfolders | shall | `asic_e_xades::an_asic_e_with_no_data_objects_is_refused`, `asic_e_xades::a_name_that_escapes_or_shadows_an_entry_is_refused`, `asic_e_xades::a_repeated_name_is_refused_ignoring_case`, `asic_e_xades::difficult_names_and_subfolders_are_taken`, `dss_asic_e_xades::one_and_two_data_objects_match_their_golden_vectors` (`e-xades-two`) |
+| `META-INF/*signatures*.xml`, each with `asic:XAdESSignatures` and its signatures; rades names them `signatures<n>.xml` | shall | `asic_e_xades::one_named_data_object_is_signed_alone`, `asic_e_xades::a_new_signature_goes_into_the_first_signature_file_free`; co-signing foreign containers: #367 |
+| Each signature references its data objects explicitly in `SignedInfo`, percent-encoded (RFC 3986), with their `DataObjectFormat` | shall | `asic_e_xades::several_named_data_objects_each_have_their_reference_and_format`, `asic_e_xades::naming_no_unknown_or_repeated_data_object_is_refused`, `asic_e_xades::another_canonicalization_or_an_insertion_point_is_refused`, `asic_e_xades::an_asic_e_takes_no_cades` |
+| `META-INF/manifest.xml`, ODF 1.2: `/` with the ASiC-E media type, each data object with its MIME type, in the caller's order | shall | `asic_e_xades::the_manifest_lists_every_data_object_in_the_callers_order_unsigned`; DSS builds the same manifest (`tests/asic/cases.tsv`) |
+| `manifest.xml` never signed | (spec #358) | `asic_e_xades::the_manifest_lists_every_data_object_in_the_callers_order_unsigned` |
 | Adding data objects, refused when a signature covers `manifest.xml` | (spec #358) | #367 |
 | A new signature file, refused when its `Id`s collide with another's | (spec #358) | #367 |
-| `.asice` extension | shall | The caller names the file; the module docs say `.asice` (#365) |
+| `.asice` extension | shall | The caller names the file; the module docs say `.asice` |
 
 ## Augmentation to B-T (O-11)
 
@@ -94,13 +94,17 @@ Obligation is that of a generator at the level of the row.
 | `ASiC-S/XBB`, `XAdES/BB/16`, `/17` | Out | A `SignaturePolicyStore` is added to a finished signature, and the container has no verb that rewrites a signature file but the B-T time stamp |
 | `ASiC-S/XBB`, `XAdES/BB/6`, `/8`, `/9` | Out | Excluded as in XAdES: attribute certificates and signed assertions |
 | `ASiC-S/XBT`, `XAdES/BT/1`, `/3` | In | `dss_asic_s_bt::rades_b_b_containers_reach_b_t` (`s-xades-bt`, `s-xades-ecdsa-bt`), `dss_asic_s_bt::dss_b_b_containers_reach_b_t`; DSS validates and extends rades' B-B with the same tokens (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`) |
-| `ASiC-E/BCS/1`–`/5` | In | #365 |
-| `ASiC-E/BSC/X1`–`/X4`, with one and with several signature files | In | #365, #367 |
-| `ASiC-E/XBB`, every `XAdES/BB` case but `/6`, `/8`, `/9`, over one file and over two; `/13` with a claimed role | In | #365 |
+| `ASiC-E/BCS/1`–`/5` | In | `asic_e_xades::the_manifest_lists_every_data_object_in_the_callers_order_unsigned`, `asic_e_xades::a_name_that_escapes_or_shadows_an_entry_is_refused`, `asic_e_xades::difficult_names_and_subfolders_are_taken` |
+| `ASiC-E/BSC/X1`–`/X4`, with one and with several signature files | In | One file: `dss_asic_e_xades::one_and_two_data_objects_match_their_golden_vectors`, DSS validates and builds the same manifest, references and media types; several: `asic_e_xades::a_new_signature_goes_into_the_first_signature_file_free`, and over DSS's containers #367 |
+| `ASiC-E/XBB`, `XAdES/BB/1`, `/2`, `/3`, `/5`, `/7`, `/11`, `/14`, `/15`, over one file and over two; `/13` with a claimed role | In | `dss_asic_e_xades::one_and_two_data_objects_match_their_golden_vectors` (`/1` over one, `/2` over two), `dss_asic_e_xades::every_algorithm_matches_its_golden_vector`, `dss_asic_e_xades::every_property_matches_its_golden_vector` (`/3` a commitment type, `/5` a production place, `/7` a claimed role, `/14` a policy, `/15` its qualifiers passing through `xades::Options` untouched as the rest), `dss_asic_e_xades::a_content_time_stamp_matches_its_golden_vector` (`/11`), `dss_asic_e_xades::every_property_at_once_matches_its_golden_vector` (`/13` with a claimed role, no individual time stamp); DSS validates and builds the same (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`), and fails `dss_asic_e_xades::tampered_copies_match_their_golden_vectors` |
+| `ASiC-E/XBB`, `XAdES/BB/4` | In | `asic_e_xades::a_commitment_for_some_objects_passes_through_the_options`: `xades::Options` reaches the signature untouched, and the XAdES matrix covers the rest |
+| `ASiC-E/XBB`, `XAdES/BB/10`, `/16`, `/17` | Out | As in ASiC-S: a countersignature stays inside its signature file, and a `SignaturePolicyStore` is added to a finished signature; the container has no verb for either |
+| `ASiC-E/XBB`, `XAdES/BB/12` | Out | `asic::PendingSignature` gives content time stamps over every data object only, not individual ones |
 | `ASiC-E/XBB`, `XAdES/BB/6`, `/8`, `/9` | Out | Excluded as in XAdES |
-| `ASiC-E/XBT`, every `XAdES/BT` case; `/4` with a claimed role | In | #365, through the augmentation of `asic_time_stamp` |
+| `ASiC-E/XBT`, `XAdES/BT/1`, `/3`; `/4` with a claimed role | In | `dss_asic_e_xades::b_b_containers_reach_b_t` (`/1` `e-xades-bt`; `/4` `e-xades-all-bt`, with a claimed role and no individual time stamp), `asic_e_xades::a_signature_file_of_an_asic_e_reaches_b_t_by_augmentation`; DSS validates and extends rades' B-B with the same tokens. `/3`, a second time stamp, is a second call to the same `xades::Document` step, `xades_bt::a_second_time_stamp_goes_after_the_first` |
+| `ASiC-E/XBT`, `XAdES/BT/2` | Out | An individual time stamp, out as `XAdES/BB/12` |
 | `*/CBLT`, `*/CBLTA`, `*/XBLT`, `*/XBLTA`, and the §7 augmentation from B-T to B-LTA | Out | M14, M15 |
 | `*/CBBN`, `*/CBTN`, `*/XBBN`, `*/XBTN` | Out of creation | M13; tampered copies of rades' containers in the tests |
 | TS 119 164-3, the additional containers | Out | M5b |
 
-No ETSI case augments to B-T, so O-11 is covered by rades' own cases: `asic_time_stamp` and `dss_asic_s_bt`.
+No ETSI case augments to B-T, so O-11 is covered by rades' own cases: `asic_time_stamp`, `dss_asic_s_bt` and `dss_asic_e_xades::b_b_containers_reach_b_t`.

@@ -12,6 +12,15 @@ pub(super) const MANIFEST: &str = "META-INF/manifest.xml";
 pub(super) const CADES_S: &str = "META-INF/signature.p7s";
 pub(super) const XADES_S: &str = "META-INF/signatures.xml";
 
+/// The first `META-INF/signatures<n>.xml` none of `taken` is, compared case-insensitively.
+pub(super) fn next_xades<'a>(taken: impl Iterator<Item = &'a str>) -> String {
+    let taken: Vec<String> = taken.map(str::to_lowercase).collect();
+    (1..=taken.len() + 1)
+        .map(|n| format!("{META_INF}signatures{n}.xml"))
+        .find(|name| !taken.contains(&name.to_lowercase()))
+        .unwrap_or_default()
+}
+
 /// Refuses a data object name that is not a plain relative path outside `META-INF/`, compared
 /// case-insensitively.
 pub(super) fn check(name: &str) -> Result<(), AsicError> {
