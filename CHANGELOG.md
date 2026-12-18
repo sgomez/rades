@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/sgomez/rades/compare/v0.2.0...v0.3.0) - 2026-12-18
+
+### Added
+
+- *(xades)* FacturaE B-T vectors and co-signature refusal
+- *(xades)* FacturaE signer role
+- *(xades)* FacturaE 3.2 and 3.2.1 invoices, and the recipe's refusals
+- *(xades)* FacturaE B-B: sign_facturae over a 3.2.2 invoice, with no role
+- *(xades)* FacturaE policy v3.1 constant and AutoFirma invoice fixture
+- *(xades)* IndividualDataObjectsTimeStamp over the signed objects named by position
+- *(xades)* commitment type for some signed data objects
+- *(xades)* add a SignaturePolicyStore to a finished signature
+- *(xades)* read the scope of a commitment type
+- *(xades)* sign under the AGE 1.9 recipe with v1 properties
+- *(xades)* sign an internally detached element and choose the insertion point
+- *(xades)* countersign signatures of the signer tree, enveloped or detached
+- *(xades)* augment a signature to B-T
+- *(xades)* co-sign enveloping and detached signatures
+- *(xades)* co-sign the open enveloped form, protecting earlier signatures
+- *(xades)* add a content time stamp to the pending signature
+- *(xades)* sign a ds:Manifest one level deep
+- *(xades)* sign the KeyInfo
+- *(xades)* sign a production place and claimed roles
+- *(xades)* sign with commitment types by URI
+- *(xades)* sign enveloped B-B through Document
+- *(xades)* sign under an explicit signature policy
+- *(xades)* sign detached B-B and envelop several objects
+- *(xml)* evaluate same-document references and match the corpus's signatures
+- *(xades)* sign enveloping B-B, with the DSS comparison
+- *(xades)* read signatures
+- *(xml)* the six canonicalizations
+- *(xades)* open an XML
+
+### Changed
+
+- *(policy)* [**breaking**] name an explicit policy by OID, URI or both
+- [**breaking**] commitment types with an OID and a URI
+
+### Fixed
+
+- *(xades)* lint and the DSS comparison of the FacturaE versions
+- *(xades)* write no DataObjectFormat for the references inside a ds:Manifest
+- *(xades)* keep the empty root's end tag and split the error display and the matrix
+
 Released as 0.3.0.
 
 ### Changed
