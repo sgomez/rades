@@ -264,6 +264,7 @@ impl Document {
             references,
             signer,
             content_time_stamp: None,
+            individual_time_stamps: Vec::new(),
             id: id.clone(),
             splice: host.last_child_of_root(),
         }

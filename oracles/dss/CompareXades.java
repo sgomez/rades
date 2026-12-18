@@ -12,6 +12,7 @@
 //SOURCES XadesDifferences.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFields.java
+//SOURCES XadesIndividualStamps.java
 //SOURCES XadesPolicyStores.java
 
 import eu.europa.esig.dss.enumerations.CommitmentType;
@@ -146,7 +147,14 @@ public class CompareXades {
                 new Case("detached-commitment-objects", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
                 Case.stamped("enveloping-content-time-stamp", List.of(new Doc("enveloping-content-time-stamp", hello,
                         MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, "bt-xades-ct-content"),
-                Case.stamped("enveloping-two-content-time-stamp", List.of(text, bin), rsa, EXCLUSIVE, "bt-xades-ct-two")));
+                Case.stamped("enveloping-two-content-time-stamp", List.of(text, bin), rsa, EXCLUSIVE, "bt-xades-ct-two"),
+                new Case("enveloping-individual-time-stamp", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("enveloping-individual-all-time-stamps", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa,
+                        EXCLUSIVE),
+                new Case("detached-individual-time-stamp", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("enveloped-individual-time-stamp", SignaturePackaging.ENVELOPED, List.of(new Doc("document.xml",
+                        Files.readAllBytes(dir.resolve("document.xml")), MimeTypeEnum.XML, false)), rsa, EXCLUSIVE, "alone",
+                        C14N11)));
         String[][] enveloped = {
             {"enveloped-alone", "document.xml", "alone", C14N11},
             {"enveloped-open", "document.xml", "open", C14N11},
@@ -261,6 +269,9 @@ public class CompareXades {
             }
             if (c.contentTimeStamp() != null) {
                 parameters.setContentTimestamps(List.of(XadesContentStamps.token(tsa, c.contentTimeStamp(), c.c14n())));
+            }
+            if (c.name().contains("-individual-")) {
+                XadesIndividualStamps.apply(parameters, c.name(), tsa, c.c14n());
             }
             if (c.policy() != null) {
                 parameters.bLevel().setSignaturePolicy(c.policy());

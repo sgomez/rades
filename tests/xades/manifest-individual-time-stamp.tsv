@@ -1,0 +1,15 @@
+# The individual time stamps of tests/dss_xades_individual_time_stamp.rs: file, indication, level.
+enveloping-individual-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-individual-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-individual-all-time-stamps.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-individual-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
+detached-individual-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
+bt-enveloping-individual-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloping-individual-all-time-stamps.xml	TOTAL_PASSED	XAdES-BASELINE-T
+#dss-content-time-stamp enveloping-individual-time-stamp.xml intact
+#dss-content-time-stamp enveloping-individual-time-stamp-tampered.xml broken
+#dss-content-time-stamp enveloping-individual-all-time-stamps.xml intact
+#dss-content-time-stamp enveloped-individual-time-stamp.xml intact
+#dss-content-time-stamp detached-individual-time-stamp.xml intact
+#dss-content-time-stamp bt-enveloping-individual-time-stamp.xml intact
+#dss-content-time-stamp bt-enveloping-individual-all-time-stamps.xml intact

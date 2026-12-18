@@ -137,6 +137,7 @@ impl Document {
                         options: options.clone(),
                     },
                     content_time_stamp: None,
+                    individual_time_stamps: Vec::new(),
                     id: id.clone(),
                     splice,
                 }

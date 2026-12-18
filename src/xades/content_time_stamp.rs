@@ -56,19 +56,26 @@ impl PendingSignature {
         let data = self
             .content_time_stamp_data()
             .ok_or(Error::NoContentToTimeStamp)?;
-        let imprint = token.imprint();
-        let algorithm = DigestAlgorithm::ALL
-            .into_iter()
-            .find(|algorithm| algorithm.oid() == imprint.algorithm())
-            .ok_or(Error::ContentTimeStampMismatch)?;
-        if algorithm.digest(&data) != imprint.digest() {
-            return Err(Error::ContentTimeStampMismatch);
-        }
+        check(token, &data)?;
         let Some(part) = self.parts.into_iter().next() else {
             return Err(Error::NoContentToTimeStamp);
         };
         let mut draft = part.draft;
         draft.content_time_stamp = Some(token.to_der()?);
         draft.pending()
+    }
+}
+
+/// Whether `token` is over `data`, in whichever digest it names.
+pub(super) fn check(token: &TimeStampToken, data: &[u8]) -> Result<(), Error> {
+    let imprint = token.imprint();
+    let algorithm = DigestAlgorithm::ALL
+        .into_iter()
+        .find(|algorithm| algorithm.oid() == imprint.algorithm())
+        .ok_or(Error::ContentTimeStampMismatch)?;
+    if algorithm.digest(data) == imprint.digest() {
+        Ok(())
+    } else {
+        Err(Error::ContentTimeStampMismatch)
     }
 }

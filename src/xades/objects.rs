@@ -170,6 +170,7 @@ pub fn sign_enveloping_all(
             options: options.clone(),
         },
         content_time_stamp: None,
+        individual_time_stamps: Vec::new(),
         id,
         splice: Splice::new_document(DECLARATION),
     }
@@ -272,6 +273,7 @@ pub fn sign_detached(
             options: options.clone(),
         },
         content_time_stamp: None,
+        individual_time_stamps: Vec::new(),
         id,
         splice: Splice::new_document(DECLARATION),
     }
@@ -350,6 +352,7 @@ pub fn sign_manifest(
             options: options.clone(),
         },
         content_time_stamp: None,
+        individual_time_stamps: Vec::new(),
         id,
         splice: Splice::new_document(DECLARATION),
     }
