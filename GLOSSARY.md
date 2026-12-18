@@ -79,3 +79,17 @@ _Avoid_: replicated widget
 **Rubric**:
 The picture of a handwritten signature, drawn behind the text of a stamp.
 _Avoid_: logo, signature image
+
+## ASiC
+
+**Container**:
+The ZIP file that holds the data objects and the signature files that cover them.
+_Avoid_: package, zip, envelope
+
+**Data object**:
+A file inside a container that a signature or a time stamp covers.
+_Avoid_: document, payload
+
+**Signature file**:
+A file under `META-INF/` that holds one CAdES or XAdES signature, with all its signers, or one time stamp.
+_Avoid_: signature (alone)
