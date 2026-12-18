@@ -72,6 +72,13 @@ impl fmt::Display for Error {
                 "an ancestor of what is signed carries {attribute}, which the canonicalization inherits"
             ),
             Self::AlreadySigned => f.write_str("the document already holds a signature"),
+            Self::NotFacturae => {
+                f.write_str("the root is not a facturae 3.2, 3.2.1 or 3.2.2 invoice")
+            }
+            Self::FacturaeVersionRefused { version } => {
+                write!(f, "facturae {version} invoices are no longer accepted")
+            }
+            Self::FacturaeRsaPss => f.write_str("the facturae recipe does not sign with rsa-pss"),
             Self::NoEnvelopedSignature => {
                 f.write_str("the document holds no enveloped signature to co-sign")
             }

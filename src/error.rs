@@ -95,6 +95,15 @@ pub enum Error {
     },
     /// The document already holds a signature, which signing it again could break.
     AlreadySigned,
+    /// The root is not a `Facturae` element of a version the `FacturaE` recipe signs.
+    NotFacturae,
+    /// The invoice is of a `FacturaE` version that FACe no longer takes.
+    FacturaeVersionRefused {
+        /// The version, such as `3.1`.
+        version: &'static str,
+    },
+    /// The `FacturaE` recipe does not sign with RSA-PSS, which XML Signature does not define.
+    FacturaeRsaPss,
     /// Co-signing an enveloped signature needs one whose reference covers the whole document.
     NoEnvelopedSignature,
     /// No element has the identifier named.
