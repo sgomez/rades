@@ -244,6 +244,42 @@ fn an_autofirma_age_signature_reads_the_age_policy_and_its_xpath_filter() {
 }
 
 #[test]
+fn an_autofirma_facturae_invoice_reads_the_facturae_policy_and_its_role() {
+    let document = open("autofirma/xades-facturae-rsa.xml");
+    let signature = only(&document);
+    assert_eq!(
+        signature.signature_policy(),
+        Some(&SignaturePolicy::Explicit(ExplicitPolicy::facturae_v3_1()))
+    );
+    assert_eq!(signature.signer_attributes().unwrap().roles(), ["emisor"]);
+    assert_eq!(
+        signature.certificate(),
+        Some(&common::certificate("signer-rsa"))
+    );
+}
+
+#[test]
+fn the_facturae_policy_is_named_by_its_uri_alone_under_the_published_sha1() {
+    let policy = ExplicitPolicy::facturae_v3_1();
+    assert_eq!(
+        policy.identifier().uri(),
+        Some(
+            "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf"
+        )
+    );
+    assert_eq!(policy.identifier().oid(), None);
+    assert_eq!(policy.hash_algorithm(), PolicyHashAlgorithm::Sha1);
+    assert_eq!(
+        policy.hash(),
+        [
+            0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0,
+            0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13
+        ]
+    );
+    assert_eq!(policy.qualifiers(), []);
+}
+
+#[test]
 fn autofirma_signatures_of_every_packaging_read() {
     for (file, algorithm) in [
         (

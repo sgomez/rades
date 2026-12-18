@@ -28,6 +28,12 @@ const AGE_V1_9_SHA1: [u8; 20] = [
     0x1b, 0xba, 0xe8, 0xb9, 0xc7, 0xfa, 0xd3, 0x4f, 0x9f, 0xd3, 0x7a, 0xff, 0xa3, 0x46, 0xc0, 0x39,
     0x0e, 0x96, 0x02, 0xcd,
 ];
+const FACTURAE_V3_1_URI: &str = "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf";
+/// `Ohixl6upD6av8N7pEvDABhEL6hM=`
+const FACTURAE_V3_1_SHA1: [u8; 20] = [
+    0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0, 0xc0, 0x06,
+    0x11, 0x0b, 0xea, 0x13,
+];
 const AGE_V1_9_URL: &str = "https://sede.administracion.gob.es/politica_de_firma_anexo_1.pdf";
 
 /// The hash algorithm of a policy document's hash.
@@ -309,6 +315,16 @@ impl ExplicitPolicy {
             AGE_V1_9_SHA1.to_vec(),
         )
         .qualifier(PolicyQualifier::Spuri(AGE_V1_9_URL.to_owned()))
+    }
+
+    /// The `FacturaE` signature policy, version 3.1, named by its URI alone.
+    #[must_use]
+    pub fn facturae_v3_1() -> Self {
+        ExplicitPolicy::new(
+            PolicyIdentifier::Uri(FACTURAE_V3_1_URI.to_owned()),
+            PolicyHashAlgorithm::Sha1,
+            FACTURAE_V3_1_SHA1.to_vec(),
+        )
     }
 
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
