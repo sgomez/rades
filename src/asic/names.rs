@@ -5,6 +5,8 @@ use super::SignatureKind;
 pub(super) const META_INF: &str = "META-INF/";
 pub(super) const MIMETYPE: &str = "mimetype";
 pub(super) const MANIFEST: &str = "META-INF/manifest.xml";
+pub(super) const CADES_S: &str = "META-INF/signature.p7s";
+pub(super) const XADES_S: &str = "META-INF/signatures.xml";
 
 pub(super) fn is_meta_inf(name: &str) -> bool {
     name.get(..META_INF.len())
@@ -20,6 +22,11 @@ pub(super) fn kind(name: &str) -> Option<SignatureKind> {
     if file.contains('/') {
         return None;
     }
+    file_kind(&file)
+}
+
+/// What a lowercase file name alone says it is.
+fn file_kind(file: &str) -> Option<SignatureKind> {
     let (stem, extension) = file.rsplit_once('.')?;
     match extension {
         "xml" if stem.starts_with("asicmanifest") => Some(SignatureKind::AsicManifest),
@@ -28,6 +35,15 @@ pub(super) fn kind(name: &str) -> Option<SignatureKind> {
         "tst" if stem.contains("timestamp") => Some(SignatureKind::TimeStamp),
         _ => None,
     }
+}
+
+/// What the file at `name` would be if it were not in a subfolder of `META-INF/`.
+pub(super) fn kind_in_subfolder(name: &str) -> Option<SignatureKind> {
+    if !is_meta_inf(name) {
+        return None;
+    }
+    let (_, file) = name[META_INF.len()..].rsplit_once('/')?;
+    file_kind(&file.to_lowercase())
 }
 
 /// The entry name a relative URI reference (RFC 3986) inside the container points at, if any.

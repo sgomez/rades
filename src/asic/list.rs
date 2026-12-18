@@ -6,7 +6,7 @@ use crate::xml::{self, DSIG};
 use crate::{Error, cades, xades};
 
 /// The namespace of `asic:XAdESSignatures` and `asic:ASiCManifest`.
-const NAMESPACE: &str = "http://uri.etsi.org/02918/v1.2.1#";
+pub(super) const NAMESPACE: &str = "http://uri.etsi.org/02918/v1.2.1#";
 
 /// A file under `META-INF/` that holds signatures, a time stamp or an `ASiCManifest`.
 #[derive(Debug, Clone, Copy)]
@@ -160,7 +160,7 @@ impl Container {
     }
 }
 
-/// The entries the references of every signature in a XAdES file point at.
+/// The entries the references of every signature in a XAdES file, or of its manifests, point at.
 fn xades_references(bytes: &[u8]) -> Vec<String> {
     let Ok(document) = xml::Document::parse(bytes) else {
         return Vec::new();
@@ -169,9 +169,9 @@ fn xades_references(bytes: &[u8]) -> Vec<String> {
         .elements()
         .filter(|&e| document.is(e, DSIG, "Reference"))
         .filter(|&e| {
-            document
-                .parent(e)
-                .is_some_and(|p| document.is(p, DSIG, "SignedInfo"))
+            document.parent(e).is_some_and(|p| {
+                document.is(p, DSIG, "SignedInfo") || document.is(p, DSIG, "Manifest")
+            })
         })
         .filter_map(|e| document.attribute(e, "URI").and_then(names::from_uri))
         .collect()

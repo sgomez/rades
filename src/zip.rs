@@ -22,6 +22,13 @@ const RATIO_FLOOR: u64 = 1 << 20;
 pub(crate) struct Entry {
     /// UTF-8 if flagged so, code page 437 if not.
     pub(crate) name: String,
+    /// Whether the name is flagged as code page 437 and holds a byte at or above 0x80.
+    pub(crate) not_utf8: bool,
+    pub(crate) compressed: bool,
+    /// Whether the local header has an extra field.
+    pub(crate) local_extra: bool,
+    /// Where its local header starts.
+    pub(crate) offset: u64,
     pub(crate) content: Vec<u8>,
 }
 
