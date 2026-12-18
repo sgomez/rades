@@ -3,7 +3,8 @@ name: Mutants
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/**', 'Cargo.toml', 'Cargo.lock', '.cargo/mutants.toml']
+    # A push run mutates only the lines its diff changes, and only src/ has mutants.
+    paths: ['src/**']
   schedule:
     - cron: '0 3 * * 6'
   workflow_dispatch:

@@ -15,8 +15,35 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A merge whose tree is the one its pull request passed CI with has nothing new to test.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.tree.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          skip=false
+          if head=$(git rev-parse -q --verify HEAD^2) && [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$head^{tree}")" ]; then
+            passed=$(gh run list --workflow CI --commit "$head" --event pull_request --status success --json databaseId --jq length)
+            [ "$passed" -gt 0 ] && skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   check:
     name: check (${{ matrix.os }})
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     strategy:
       matrix:
         include:
@@ -54,6 +81,8 @@ jobs:
   # What crates.io and the declared rust-version see; Linux only, as on docs.rs.
   release:
     name: ${{ matrix.recipe }}
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     strategy:
       matrix:
         recipe: [msrv, package]
@@ -68,6 +97,8 @@ jobs:
       - run: just ${{ matrix.recipe }}
 
   oracles:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,8 +120,8 @@ jobs:
 
   # Publishes to crates.io with trusted publishing, then tags and creates the GitHub Release.
   publish:
-    needs: [check, release, oracles]
-    if: github.event_name == 'push' && github.repository_owner == 'sgomez'
+    needs: [tested, check, release, oracles]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && github.event_name == 'push' && github.repository_owner == 'sgomez' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
