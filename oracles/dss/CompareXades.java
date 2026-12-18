@@ -11,6 +11,7 @@
 //SOURCES XadesCountersigns.java
 //SOURCES XadesDifferences.java
 //SOURCES XadesExtension.java
+//SOURCES XadesFacturae.java
 //SOURCES XadesFields.java
 //SOURCES XadesIndividualStamps.java
 //SOURCES XadesPolicyStores.java
@@ -198,6 +199,7 @@ public class CompareXades {
         cases.add(new Case("autofirma-externally-detached-rsa-cosign", SignaturePackaging.DETACHED,
                 List.of(new Doc("content.txt", content, MimeTypeEnum.TEXT, false)), ecdsa, EXCLUSIVE));
         cases.addAll(XadesCountersigns.cases(dir));
+        cases.addAll(XadesFacturae.cases(dir));
         Map<String, EncryptionAlgorithm> schemes = new TreeMap<>(Map.of(
                 "rsa", EncryptionAlgorithm.RSA, "pss", EncryptionAlgorithm.RSASSA_PSS, "ecdsa", EncryptionAlgorithm.ECDSA));
         for (Map.Entry<String, EncryptionAlgorithm> scheme : schemes.entrySet()) {
@@ -245,7 +247,7 @@ public class CompareXades {
             parameters.setEncryptionAlgorithm(c.algorithm().getEncryptionAlgorithm());
             parameters.setSignedInfoCanonicalizationMethod(c.c14n());
             parameters.setSignedPropertiesCanonicalizationMethod(c.c14n());
-            parameters.setSignKeyInfo(c.name().contains("keyinfo"));
+            parameters.setSignKeyInfo(c.name().contains("keyinfo") || c.name().startsWith("facturae"));
             parameters.setKeyInfoCanonicalizationMethod(c.c14n());
             long time = c.name().contains("countersign") ? SIGNING_TIME + 3 * 3600
                     : c.name().contains("cosign") ? SIGNING_TIME + 3600 : SIGNING_TIME;

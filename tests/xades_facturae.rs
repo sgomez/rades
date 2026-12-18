@@ -1,0 +1,204 @@
+//! The `FacturaE` recipe: a baseline B-B signature with what policy v3.1 fixes already decided.
+
+mod common;
+
+use rades::xades::{
+    Canonicalization, Document, FacturaeOptions, PendingSignature, Property, Signature,
+    SigningCertificate, Transform,
+};
+use rades::{
+    DigestAlgorithm, Error, ExplicitPolicy, SignatureAlgorithm, SignaturePolicy, SigningTime,
+};
+
+/// 2026-10-21T12:00:00Z, within the test signers' validity.
+const SIGNING_TIME: u64 = 1_792_584_000;
+const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
+const INVOICE: &str = "xades/invoice-3.2.2.xml";
+const C14N10: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+const END: &[u8] = b"</fe:Facturae>\n";
+
+fn pending(invoice: &[u8]) -> Result<PendingSignature, Error> {
+    Document::open(invoice).unwrap().sign_facturae(
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+        &FacturaeOptions::default(),
+    )
+}
+
+fn sign_bytes(invoice: &[u8]) -> Vec<u8> {
+    let pending = pending(invoice).unwrap();
+    let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
+    pending.complete(&[value]).unwrap()
+}
+
+fn sign() -> String {
+    String::from_utf8(sign_bytes(&common::read(INVOICE))).unwrap()
+}
+
+fn only_signature(xml: &[u8]) -> Signature {
+    let document = Document::open(xml).unwrap();
+    let [signature] = document.signatures() else {
+        panic!("one signature expected");
+    };
+    signature.clone()
+}
+
+fn inclusive10() -> Transform {
+    Transform::Canonicalization {
+        method: Canonicalization::Inclusive10,
+        inclusive_prefixes: Vec::new(),
+    }
+}
+
+#[test]
+fn the_signature_is_the_last_child_of_facturae_and_the_rest_of_the_invoice_keeps_its_bytes() {
+    let invoice = common::read(INVOICE);
+    let signed = sign().into_bytes();
+    let head = &invoice[..invoice.len() - END.len()];
+    assert!(signed.starts_with(head));
+    assert!(signed[head.len()..].starts_with(b"<ds:Signature Id=\""));
+    assert!(signed.ends_with(&[b"</ds:Signature>", END].concat()));
+    let xml = String::from_utf8(signed).unwrap();
+    assert_eq!(xml.matches("<ds:Signature ").count(), 1);
+}
+
+#[test]
+fn the_invoice_the_key_info_and_the_signed_properties_are_referenced_in_that_order() {
+    let xml = sign();
+    let signature = only_signature(xml.as_bytes());
+    let [invoice, key_info, properties] = signature.references() else {
+        panic!("three references expected");
+    };
+    assert_eq!(invoice.uri(), Some(""));
+    assert_eq!(invoice.reference_type(), None);
+    assert_eq!(
+        invoice.transforms(),
+        [Transform::EnvelopedSignature, inclusive10()]
+    );
+    let key_info_id = key_info.uri().unwrap().strip_prefix('#').unwrap();
+    assert!(xml.contains(&format!("<ds:KeyInfo Id=\"{key_info_id}\">")));
+    assert_eq!(key_info.transforms(), [inclusive10()]);
+    assert_eq!(
+        properties.reference_type(),
+        Some("http://uri.etsi.org/01903#SignedProperties")
+    );
+    assert_eq!(properties.transforms(), [inclusive10()]);
+}
+
+#[test]
+fn signed_info_is_canonicalized_with_inclusive_c14n_1_0() {
+    let xml = sign();
+    let signature = only_signature(xml.as_bytes());
+    assert_eq!(
+        signature.canonicalization(),
+        Some(Canonicalization::Inclusive10)
+    );
+    assert_eq!(signature.canonicalization_method(), C14N10);
+}
+
+#[test]
+fn the_signature_is_under_policy_3_1_with_the_signer_certificate_in_key_info() {
+    let xml = sign();
+    let signature = only_signature(xml.as_bytes());
+    assert_eq!(
+        signature.signature_policy(),
+        Some(&SignaturePolicy::Explicit(ExplicitPolicy::facturae_v3_1()))
+    );
+    assert!(xml.contains(
+        "<xades:SigPolicyId><xades:Identifier>http://www.facturae.es/politica_de_firma_formato_\
+         facturae/politica_de_firma_formato_facturae_v3_1.pdf</xades:Identifier>"
+    ));
+    assert!(xml.contains(
+        "<ds:DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"></ds:DigestMethod>\
+         <ds:DigestValue>Ohixl6upD6av8N7pEvDABhEL6hM=</ds:DigestValue>"
+    ));
+    assert_eq!(
+        signature.certificate(),
+        Some(&common::certificate("signer-rsa"))
+    );
+}
+
+#[test]
+fn only_the_properties_the_recipe_fixes_are_written() {
+    let xml = sign();
+    let signature = only_signature(xml.as_bytes());
+    let names: Vec<&str> = signature.properties().iter().map(Property::name).collect();
+    assert_eq!(
+        names,
+        [
+            "SigningTime",
+            "SigningCertificateV2",
+            "SignaturePolicyIdentifier",
+            "DataObjectFormat",
+            "DataObjectFormat",
+        ]
+    );
+    assert!(signature.properties().iter().all(Property::is_signed));
+    assert!(matches!(
+        signature.signing_certificate(),
+        Some(SigningCertificate::V2(_))
+    ));
+    for absent in [
+        "IssuerSerialV2",
+        "SignerRole",
+        "CommitmentTypeIndication",
+        "SignatureProductionPlace",
+        "AllDataObjectsTimeStamp",
+        "UnsignedProperties",
+    ] {
+        assert!(!xml.contains(absent), "{absent}");
+    }
+    assert_eq!(
+        signature.signing_time(),
+        Some(SigningTime::from_unix_seconds(SIGNING_TIME).unwrap())
+    );
+}
+
+#[test]
+fn the_invoice_is_text_xml_and_the_key_info_has_its_own_data_object_format() {
+    let xml = sign();
+    let signature = only_signature(xml.as_bytes());
+    let [invoice, key_info, _] = signature.references() else {
+        panic!("three references expected");
+    };
+    for (reference, mime_type) in [(invoice, "text/xml"), (key_info, "text/xml")] {
+        assert!(xml.contains(&format!(
+            "<xades:DataObjectFormat ObjectReference=\"#{}\"><xades:MimeType>{mime_type}\
+             </xades:MimeType></xades:DataObjectFormat>",
+            reference.id().unwrap()
+        )));
+    }
+}
+
+#[test]
+fn the_same_inputs_give_the_same_bytes() {
+    assert_eq!(sign(), sign());
+}
+
+#[test]
+fn what_rades_adds_is_in_the_invoices_encoding() {
+    let invoice = common::replace(
+        &common::replace(
+            &common::read(INVOICE),
+            b"encoding=\"UTF-8\"",
+            b"encoding=\"ISO-8859-1\"",
+        ),
+        b"Test service",
+        b"Test servic\xe9",
+    );
+    let signed = sign_bytes(&invoice);
+    let head = &invoice[..invoice.len() - END.len()];
+    assert!(signed.starts_with(head));
+    assert!(signed.ends_with(END));
+    assert!(std::str::from_utf8(&signed).is_err());
+    assert_eq!(only_signature(&signed).references().len(), 3);
+}
+
+#[test]
+fn a_signed_invoice_is_refused() {
+    assert!(matches!(
+        pending(sign().as_bytes()),
+        Err(Error::AlreadySigned)
+    ));
+}
