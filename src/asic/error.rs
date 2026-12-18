@@ -28,6 +28,8 @@ pub enum AsicError {
     },
     /// An ASiC-S already has a signature file.
     AlreadySigned,
+    /// An ASiC-S holds a time stamp, which takes no signature.
+    TimeStamped,
     /// An ASiC-S holds no data object, or more than one.
     NotOneDataObject,
     /// The inner options give another MIME type than the data object's.
@@ -82,6 +84,9 @@ impl fmt::Display for AsicError {
             Self::EmptyContainer => f.write_str("an asic-e holds at least one data object"),
             Self::WrongForm { operation } => write!(f, "{operation} is not possible in this form"),
             Self::AlreadySigned => f.write_str("the asic-s already has a signature file"),
+            Self::TimeStamped => {
+                f.write_str("an asic-s that holds a time stamp takes no signature")
+            }
             Self::NotOneDataObject => f.write_str("an asic-s holds exactly one data object"),
             Self::MimeTypeMismatch {
                 options,
