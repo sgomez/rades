@@ -78,6 +78,14 @@ fn reads_data_descriptors_extra_fields_and_comments() {
 }
 
 #[test]
+fn reads_a_descriptor_whose_local_header_keeps_the_size() {
+    let content = b"descriptor with a size up front";
+    let mut bytes = archive(&[Fake::deflated("a.txt", content).descriptor()], b"");
+    bytes[22..26].copy_from_slice(&u32::try_from(content.len()).unwrap().to_le_bytes());
+    assert_eq!(read(&bytes).unwrap()[0].content, content);
+}
+
+#[test]
 fn reads_zip64() {
     let bytes = zip64_end(archive(
         &[Fake::deflated("big.txt", b"zip64 zip64")

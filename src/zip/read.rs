@@ -250,8 +250,12 @@ fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
     }
     let crc = bytes.u32(at + 14)?;
     let described = flags & DATA_DESCRIPTOR != 0;
-    let zero = described && crc == 0 && size == 0 && compressed == 0;
-    if !zero && (crc, size, compressed) != (record.crc, record.size, record.compressed) {
+    // With a descriptor, some writers zero only some of these fields.
+    let agrees = |local: u64, central: u64| local == central || described && local == 0;
+    let agree = agrees(crc.into(), record.crc.into())
+        && agrees(size, record.size)
+        && agrees(compressed, record.compressed);
+    if !agree {
         return Err(mismatch());
     }
     let data_at = at + 30 + name_len + extra_len;

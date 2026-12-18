@@ -208,3 +208,13 @@ fn a_new_manifest_lists_every_data_object() {
     assert!(grown_manifest.starts_with(text.trim_end_matches("</manifest:manifest>\n")));
     assert!(grown_manifest.contains("manifest:full-path=\"d.bin\""));
 }
+
+#[test]
+fn a_container_without_mimetype_reports_it() {
+    let bytes = archive(&[
+        ("doc.txt", b"text", Method::Deflate),
+        ("META-INF/signature.p7s", b"not read", Method::Deflate),
+    ]);
+    let container = Container::open(&bytes).unwrap();
+    assert!(container.deviations().contains(&Deviation::MimetypeAbsent));
+}
