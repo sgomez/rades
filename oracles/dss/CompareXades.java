@@ -9,8 +9,10 @@
 //SOURCES XadesCommitments.java
 //SOURCES XadesContentStamps.java
 //SOURCES XadesCountersigns.java
+//SOURCES XadesDifferences.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFields.java
+//SOURCES XadesPolicyStores.java
 
 import eu.europa.esig.dss.enumerations.CommitmentType;
 import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
@@ -51,31 +53,13 @@ import java.util.TreeMap;
 
 /**
  * Signs the cases of `tests/dss_xades_bb.rs` with DSS, and extends those of `tests/dss_xades_bt.rs` to B-T with the same
- * tokens, and fails on any field that differs from rades' and is not expected to.
+ * tokens, adds the policy stores of `tests/dss_xades_policy_store.rs`, and fails on any field that differs from rades' and is not expected to.
  */
 public class CompareXades {
     private static final long SIGNING_TIME = 1_792_584_000L;
     static final String EXCLUSIVE = "http://www.w3.org/2001/10/xml-exc-c14n#";
     static final String C14N10 = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
     static final String C14N11 = "http://www.w3.org/2006/12/xml-c14n11";
-
-    /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */
-    private static final Map<String, String> EXPECTED = Map.of(
-            ".*: xml declaration",
-            "DSS serializes the document again, with standalone=\"no\"; rades keeps the input's bytes (ADR-0004)",
-            ".*: .*/xades:IssuerSerialV2\\[\\d+\\].*",
-            "EN 319 132-1 says IssuerSerialV2 should not be present",
-            ".*keyinfo.*: .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
-            "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
-            ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
-            "rades writes the commitment type's URI only",
-            "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
-            "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
-                    + "keeps the input's bytes (ADR-0004)",
-            ".*-commitment-objects: .*/xades:CommitmentTypeIndication\\[\\d+\\]/xades:ObjectReference\\[\\d+\\]",
-            "an ObjectReference is `#` and a reference's Id, which carries the signature's own stem; the position is the same",
-            ".*detached.*-cosign: location",
-            "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
 
     private static Path tsa;
 
@@ -105,12 +89,15 @@ public class CompareXades {
         for (XadesExtension e : XadesExtension.CASES) {
             signed.put(e.name(), e.extend(rades.getParent()));
         }
+        for (XadesPolicyStores s : XadesPolicyStores.CASES) {
+            signed.put(s.name(), s.add(rades.getParent()));
+        }
         for (Map.Entry<String, byte[]> theirs : signed.entrySet()) {
             if (args.length == 3) {
                 Files.write(Path.of(args[2]).resolve(theirs.getKey() + ".xml"), theirs.getValue());
             }
             unexpected += XadesFields.compare(theirs.getKey(), theirs.getValue(),
-                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), XadesCountersigns.expected(EXPECTED));
+                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), XadesCountersigns.expected(XadesDifferences.EXPECTED));
         }
         if (unexpected > 0) {
             System.err.println(unexpected + " unexpected differences with DSS");

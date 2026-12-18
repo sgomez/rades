@@ -119,14 +119,7 @@ impl Document {
         );
         let bytes = place.wrapped("", "").with(&stamp);
         let after = xml::Document::parse(&bytes)?;
-        // What the target references outside cannot be this document, which holds its value.
-        let external: Vec<&str> = xml
-            .child(target.node, DSIG, "SignedInfo")
-            .into_iter()
-            .flat_map(|info| xml.children_named(info, DSIG, "Reference"))
-            .filter_map(|reference| xml.attribute(reference, "URI"))
-            .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
-            .collect();
+        let external = self.external_references(target.node);
         protect::check(
             xml,
             &after,
@@ -134,6 +127,17 @@ impl Document {
             &external,
         )?;
         Ok(bytes)
+    }
+
+    /// What `signature` references outside, which cannot be this document, which holds its value.
+    pub(super) fn external_references(&self, signature: NodeId) -> Vec<&str> {
+        let xml = &self.xml;
+        xml.child(signature, DSIG, "SignedInfo")
+            .into_iter()
+            .flat_map(|info| xml.children_named(info, DSIG, "Reference"))
+            .filter_map(|reference| xml.attribute(reference, "URI"))
+            .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
+            .collect()
     }
 
     /// An `Id` stem derived from the inputs that no element of the document has.
