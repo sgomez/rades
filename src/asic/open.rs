@@ -25,6 +25,9 @@ impl Container {
             .iter()
             .position(|e| e.name == names::MIMETYPE)
             .map(|i| entries.remove(i));
+        if mimetype.is_none() {
+            deviations.push(Deviation::MimetypeAbsent);
+        }
         let value = mimetype
             .as_ref()
             .map(|m| mimetype_deviations(m, &mut deviations));
