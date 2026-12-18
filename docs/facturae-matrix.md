@@ -17,4 +17,5 @@ The recipe is baseline: it writes only V2 properties, so the rows of [the XAdES 
 | No commitment type, production place, content time stamp, role or empty `UnsignedProperties` when none is given | `xades_facturae::only_the_properties_the_recipe_fixes_are_written` |
 | The rest of the invoice's bytes untouched; what rades adds in the invoice's encoding | `xades_facturae::the_signature_is_the_last_child_of_facturae_and_the_rest_of_the_invoice_keeps_its_bytes`, `xades_facturae::what_rades_adds_is_in_the_invoices_encoding` |
 | The same inputs give the same bytes | `xades_facturae::the_same_inputs_give_the_same_bytes` |
+| The signer's role, `emisor`, `receptor` or `tercero` in `SignerRoleV2/ClaimedRoles`; at most one, and none written when not given | `xades_facturae::each_role_is_written_in_spanish_in_signer_role_v2`, `xades_facturae::the_last_role_given_replaces_the_previous_one`, `dss_xades_facturae::an_invoice_signed_with_each_role_matches_its_golden_vectors` |
 | An AutoFirma invoice read with its policy and role | `xades_read::an_autofirma_facturae_invoice_reads_the_facturae_policy_and_its_role` |

@@ -26,7 +26,7 @@ pub use crate::xml::XmlError;
 pub use age::{AgeOptions, AgePackaging};
 pub use co_sign::Root;
 pub use countersign::CountersignatureForm;
-pub use facturae::FacturaeOptions;
+pub use facturae::{FacturaeOptions, FacturaeRole};
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
 };
