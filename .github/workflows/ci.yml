@@ -129,10 +129,19 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just oracles
 
+  # The ruleset's one required check: a skipped matrix job reports no check per OS for it to name.
+  ci:
+    needs: [tested, check, macos, release, oracles]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
   # Publishes to crates.io with trusted publishing, then tags and creates the GitHub Release.
   publish:
-    needs: [tested, check, release, oracles]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && github.event_name == 'push' && github.repository_owner == 'sgomez' }}
+    needs: ci
+    if: github.event_name == 'push' && github.repository_owner == 'sgomez'
     runs-on: ubuntu-latest
     permissions:
       contents: write
