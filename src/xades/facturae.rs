@@ -1,21 +1,57 @@
 //! The `FacturaE` recipe: a baseline B-B signature with what policy v3.1 fixes already decided.
 
 use super::{Canonicalization, Document, EnvelopedForm, Options, PendingSignature};
-use crate::{Certificate, Error, ExplicitPolicy, SignatureAlgorithm, SigningTime};
+use crate::{
+    Certificate, Error, ExplicitPolicy, SignatureAlgorithm, SignerAttributesV2, SigningTime,
+};
 
-/// Options of the `FacturaE` recipe; none of the parts the policy fixes can be changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FacturaeOptions(Options);
+/// The signer's role in a `FacturaE` invoice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FacturaeRole {
+    /// The invoice's issuer, written as `emisor`.
+    Supplier,
+    /// The invoice's recipient, written as `receptor`.
+    Customer,
+    /// A party other than issuer and recipient, written as `tercero`.
+    ThirdParty,
+}
 
-impl Default for FacturaeOptions {
-    fn default() -> Self {
-        Self(
-            Options::default()
-                .signature_canonicalization(Canonicalization::Inclusive10)
-                .content_canonicalization(Canonicalization::Inclusive10)
-                .sign_key_info(true)
-                .signature_policy(ExplicitPolicy::facturae_v3_1()),
-        )
+impl FacturaeRole {
+    fn claimed(self) -> &'static str {
+        match self {
+            Self::Supplier => "emisor",
+            Self::Customer => "receptor",
+            Self::ThirdParty => "tercero",
+        }
+    }
+}
+
+/// Options of the `FacturaE` recipe; its only setting is the signer's role.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FacturaeOptions {
+    role: Option<FacturaeRole>,
+}
+
+impl FacturaeOptions {
+    /// Writes the signer's role in `SignerRoleV2`; without one, none is written.
+    #[must_use]
+    pub fn signer_role(mut self, role: FacturaeRole) -> Self {
+        self.role = Some(role);
+        self
+    }
+
+    fn options(&self) -> Options {
+        let options = Options::default()
+            .signature_canonicalization(Canonicalization::Inclusive10)
+            .content_canonicalization(Canonicalization::Inclusive10)
+            .sign_key_info(true)
+            .signature_policy(ExplicitPolicy::facturae_v3_1());
+        match self.role {
+            Some(role) => {
+                options.signer_attributes(SignerAttributesV2::claimed_roles([role.claimed()]))
+            }
+            None => options,
+        }
     }
 }
 
@@ -50,7 +86,7 @@ impl Document {
             certificate,
             algorithm,
             signing_time,
-            &options.0,
+            &options.options(),
         )
     }
 }
