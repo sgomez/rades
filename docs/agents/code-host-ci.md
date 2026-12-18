@@ -4,7 +4,7 @@ Annex to [`code-host.md`](./code-host.md). **Open it only when you are about
 to wait for, read or classify a change's CI** — publishing a change, checking
 it out, reviewing the diff and merging need nothing from here.
 
-This repo: GitHub Actions, workflow `CI` (`.github/workflows/ci.yml`), on every pull request: `just check` on Linux, `just test` on Windows, and the `oracles` job (`just oracles` on Linux, with JBang and Java) when the signatures or the oracles change. A job skipped because its tree already passed counts as passed. A red on one OS only is still a red.
+This repo: GitHub Actions, workflow `CI` (`.github/workflows/ci.yml`), on every pull request: `just check` on Linux, `just test` on Windows, and the `oracles` job (`just oracles` on Linux, with JBang and Java) when the signatures or the oracles change; `just test` on macOS only when the release-plz PR leaves draft. A job skipped because its tree already passed counts as passed. A red on one OS only is still a red.
 
 Three operations read the same checks, for different readers.
 
