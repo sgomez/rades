@@ -15,13 +15,19 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — |
 | PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
-| XAdES | ✅ [conformant](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ✅ [conformant](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — |
+| XAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — |
 | JAdES | — | — | — | — |
 | ASiC | — | — | — | — |
 
 Each cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
 PAdES B-B and B-T cover visible signatures and encrypted PDFs. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature.
+
+A visible signature draws text, a JPEG rubric or both, upright on any page, on one or several pages as one signature. The text is Courier, not embedded, in WinAnsi: other characters come out as `?`. The rubric is gray or three-component, and CMYK is refused; the EXIF orientation is not applied. A stamp may break PDF/A, which [the measurements](https://github.com/sgomez/rades/blob/main/docs/pades-pdfa.md) detail.
+
+Encrypted PDFs open with the password of their user or of their owner, and are signed under their own encryption, which never changes, following their permissions. Revision 5, public-key handlers and crypt filters chosen by a single stream are left out. rades does not apply SASLprep to passwords, so one with `ª`, `º` or other characters that it changes may not open a PDF encrypted with AES-256.
+
+XAdES B-B and B-T are created in the four packagings (enveloped, enveloping, detached and internally detached), with co-signatures, both countersignatures, content time stamps and augmentation to B-T, and [`xades::Document`](https://docs.rs/rades/latest/rades/xades/struct.Document.html) reads the signatures of any XML. [Every case of TS 119 134-2](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md#ts-119-134-2) for B-B and B-T is covered or excluded with its reason. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature.
 
 A visible signature draws text, a JPEG rubric or both, upright on any page, on one or several pages as one signature. The text is Courier, not embedded, in WinAnsi: other characters come out as `?`. The rubric is gray or three-component, and CMYK is refused; the EXIF orientation is not applied. A stamp may break PDF/A, which [the measurements](https://github.com/sgomez/rades/blob/main/docs/pades-pdfa.md) detail.
 
