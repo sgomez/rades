@@ -64,6 +64,16 @@ impl Document {
     /// signed, and the invoice's `DataObjectFormat` is `text/xml`. Phase 2 is
     /// [`PendingSignature::complete`].
     ///
+    /// B-T is the ordinary augmentation, with no entry point of its own:
+    /// [`Document::signature_time_stamp_request`] and [`Document::add_signature_time_stamp`],
+    /// passing [`Canonicalization::Inclusive10`] for the time stamp, as the recipe canonicalizes
+    /// everything else. `FACe`'s list of accepted signatures does not include B-T, and no validator
+    /// has been tried with it. X-L is not offered.
+    ///
+    /// The policy describes no countersignature, and a co-signature is refused by
+    /// [`Document::co_sign_enveloped`], since the form is `Alone`. [`Document::countersign`] is not
+    /// blocked: it is ordinary XAdES, and the recipe governs only the signature it creates.
+    ///
     /// # Errors
     /// - [`Error::NotFacturae`] if the root is not `Facturae` of version 3.2, 3.2.1 or 3.2.2.
     /// - [`Error::FacturaeVersionRefused`] if it is of version 3.0 or 3.1.
