@@ -1,0 +1,14 @@
+# The policy stores of tests/dss_xades_policy_store.rs: file, indication, level.
+policy-store-base.xml	TOTAL_PASSED	XAdES-BASELINE-B
+policy-store.xml	TOTAL_PASSED	XAdES-BASELINE-B
+policy-store-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
+policy-store-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+policy-store-altered.xml	TOTAL_PASSED	XAdES-BASELINE-B
+policy-store-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures policy-store-cosign.xml 2 0
+policy-store-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures policy-store-countersign.xml 2 0
+policy-store-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
+policy-store-age-bt.xml	TOTAL_PASSED	XAdES-BASELINE-T
+policy-store-age-then-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-T
+policy-store-autofirma-age.xml	TOTAL_PASSED	XAdES-BASELINE-B

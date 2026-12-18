@@ -5,7 +5,8 @@ mod decode;
 use super::{DSIG, Generation, base64, dsig};
 use crate::xml::{self, NodeId};
 use crate::{
-    CommitmentTypeIndication, SignaturePolicy, SignerAttributesV2, SignerLocation, SigningTime,
+    CommitmentTypeIndication, SignaturePolicy, SignaturePolicyStore, SignerAttributesV2,
+    SignerLocation, SigningTime,
 };
 
 /// A signed or unsigned property as written.
@@ -122,6 +123,7 @@ pub(super) struct Properties {
     pub(super) signing_time: Option<SigningTime>,
     pub(super) signing_certificate: Option<SigningCertificate>,
     pub(super) signature_policy: Option<SignaturePolicy>,
+    pub(super) signature_policy_store: Option<SignaturePolicyStore>,
     pub(super) commitment_types: Vec<CommitmentTypeIndication>,
     pub(super) commitment_scopes: Vec<CommitmentScope>,
     pub(super) signer_location: Option<SignerLocation>,
@@ -162,6 +164,12 @@ impl Properties {
                     && xml.is(node, namespace, &element.local)
                 {
                     properties.decode(xml, node, &element.local);
+                }
+                if !signed
+                    && generation == Generation::Xades132
+                    && xml.is(node, super::XADES_141, "SignaturePolicyStore")
+                {
+                    properties.signature_policy_store = decode::policy_store(xml, node);
                 }
             }
         }
