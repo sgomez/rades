@@ -244,6 +244,21 @@ fn an_autofirma_age_signature_reads_the_age_policy_and_its_xpath_filter() {
 }
 
 #[test]
+fn an_autofirma_facturae_invoice_reads_the_facturae_policy_and_its_role() {
+    let document = open("autofirma/xades-facturae-rsa.xml");
+    let signature = only(&document);
+    assert_eq!(
+        signature.signature_policy(),
+        Some(&SignaturePolicy::Explicit(ExplicitPolicy::facturae_v3_1()))
+    );
+    assert_eq!(signature.signer_attributes().unwrap().roles(), ["emisor"]);
+    assert_eq!(
+        signature.certificate(),
+        Some(&common::certificate("signer-rsa"))
+    );
+}
+
+#[test]
 fn autofirma_signatures_of_every_packaging_read() {
     for (file, algorithm) in [
         (

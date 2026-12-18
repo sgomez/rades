@@ -8,7 +8,7 @@ class XadesDifferences {
             "DSS serializes the document again, with standalone=\"no\"; rades keeps the input's bytes (ADR-0004)",
             ".*: .*/xades:IssuerSerialV2\\[\\d+\\].*",
             "EN 319 132-1 says IssuerSerialV2 should not be present",
-            ".*keyinfo.*: .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
+            "(.*keyinfo.*|facturae-.*): .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
             "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
             ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
             "rades writes the commitment type's URI only",

@@ -1,9 +1,14 @@
 //! `XAdES` signatures (EN 319 132-1) in XML documents (ADR-0004).
+//!
+//! `FacturaE` is a recipe, [`Document::sign_facturae`], and not an option of [`Options`]: its
+//! policy fixes the packaging, the canonicalization and the signed `KeyInfo`, which no option may
+//! then change.
 
 mod age;
 mod co_sign;
 mod content_time_stamp;
 mod countersign;
+mod facturae;
 mod individual_time_stamp;
 mod internal;
 mod objects;
@@ -21,6 +26,7 @@ pub use crate::xml::XmlError;
 pub use age::{AgeOptions, AgePackaging};
 pub use co_sign::Root;
 pub use countersign::CountersignatureForm;
+pub use facturae::{FacturaeOptions, FacturaeRole};
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
 };
