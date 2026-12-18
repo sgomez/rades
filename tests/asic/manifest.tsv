@@ -72,3 +72,13 @@ s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
 foreign-s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures autofirma-s-xades-cosign.asics 1 1
 autofirma-s-xades-cosign.asics	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-signatures e-xades-cosign.asice 2 0
+e-xades-cosign.asice	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures e-xades-add-data.asice 2 0
+e-xades-add-data.asice	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures foreign-e-xades-cosign.asice 2 0
+foreign-e-xades-cosign.asice	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures foreign-e-xades-add-data.asice 2 0
+foreign-e-xades-add-data.asice	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures e-xades-add-data-tampered-data-object.asice 1 1
+e-xades-add-data-tampered-data-object.asice	TOTAL_FAILED	XAdES-BASELINE-B

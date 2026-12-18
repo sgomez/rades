@@ -55,6 +55,13 @@ pub enum AsicError {
     },
     /// A CAdES content time stamp goes in [`cades::Options`](crate::cades::Options).
     CadesContentTimeStamp,
+    /// A signature covers `manifest.xml`, so data objects cannot be added without breaking it.
+    ManifestSigned,
+    /// A new XAdES signature file has an `Id` that another signature file already has.
+    RepeatedId {
+        /// The `Id`.
+        id: String,
+    },
     /// The container has no signature file of that name.
     UnknownSignatureFile {
         /// The name.
@@ -108,6 +115,12 @@ impl fmt::Display for AsicError {
             }
             Self::UnknownSignatureFile { name } => {
                 write!(f, "no signature file {name:?} in the container")
+            }
+            Self::ManifestSigned => {
+                f.write_str("a signature covers manifest.xml, which data objects would change")
+            }
+            Self::RepeatedId { id } => {
+                write!(f, "id {id:?} is already in another signature file")
             }
             Self::WrongTarget { name } => {
                 write!(f, "the target does not fit signature file {name:?}")

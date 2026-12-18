@@ -140,7 +140,7 @@ impl Container {
     }
 
     /// The names each signature file covers, by the file that covers them.
-    fn covered<'a>(&'a self, file: &SignatureFile<'a>) -> Vec<(&'a str, Vec<String>)> {
+    pub(super) fn covered<'a>(&'a self, file: &SignatureFile<'a>) -> Vec<(&'a str, Vec<String>)> {
         match (file.kind, self.form) {
             (SignatureKind::Xades, _) => vec![(file.name, xades_references(file.bytes))],
             (SignatureKind::AsicManifest, _) => {

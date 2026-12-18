@@ -41,6 +41,7 @@ use der::Encode;
 
 pub(crate) use self::objects::sign_detached_in_root;
 pub(crate) use self::signature::escape;
+pub(crate) use co_sign::ids_of;
 
 use self::objects::check_mime_type;
 use self::signature::{Draft, Signer, derive_id};

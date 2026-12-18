@@ -227,12 +227,31 @@ impl Container {
             signing_time,
             options,
         )?;
+        self.check_new_ids(&file, &inner)?;
         Ok(PendingSignature {
             container: self.clone(),
             file,
             inner: Inner::Xades(inner),
             signing_time,
         })
+    }
+
+    /// Refuses `inner` if an `Id` of it is one of another signature file.
+    fn check_new_ids(&self, file: &str, inner: &xades::PendingSignature) -> Result<(), AsicError> {
+        let others: Vec<String> = self
+            .signature_files()
+            .iter()
+            .filter(|f| f.kind() == SignatureKind::Xades && f.name() != file)
+            .flat_map(|f| xades::ids_of(f.bytes()))
+            .collect();
+        match inner
+            .element_ids()
+            .into_iter()
+            .find(|id| others.contains(id))
+        {
+            Some(id) => Err(AsicError::RepeatedId { id }),
+            None => Ok(()),
+        }
     }
 
     /// The one data object of an ASiC-S without a signature file.
