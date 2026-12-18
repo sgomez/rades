@@ -17,6 +17,7 @@ mod signing;
 pub mod time_stamp;
 pub mod xades;
 mod xml;
+mod zip;
 
 pub use der::asn1::ObjectIdentifier;
 pub use rand_core;
