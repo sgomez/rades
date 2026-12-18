@@ -6,7 +6,10 @@ use common::pades::{RSA_SHA256, pending, sign};
 use common::pdf::one_page;
 use common::{assert_golden, certificate};
 use rades::pades::{Document, Options, SignatureContent};
-use rades::{CommitmentType, CommitmentTypeIndication, Error, ExplicitPolicy, SignaturePolicy};
+use rades::{
+    CommitmentType, CommitmentTypeIndication, Error, ExplicitPolicy, PolicyHashAlgorithm,
+    PolicyIdentifier, SignaturePolicy,
+};
 
 fn blank() -> Vec<u8> {
     one_page("", &[]).build()
@@ -206,4 +209,26 @@ fn tampered_copies_match_their_golden_vectors() {
             &tampered,
         );
     }
+}
+
+#[test]
+fn a_policy_named_by_a_uri_alone_is_refused_before_any_data_to_sign() {
+    let policy = ExplicitPolicy::new(
+        PolicyIdentifier::Uri("https://example.org/policy.pdf".to_owned()),
+        PolicyHashAlgorithm::Sha1,
+        vec![0x5a; 20],
+    );
+    let options = Options::default().signature_policy(policy);
+    let error = pending(&blank(), "signer-rsa", RSA_SHA256, &options).unwrap_err();
+    assert_eq!(error, Error::PolicyWithoutOid);
+}
+
+#[test]
+fn a_commitment_type_with_a_uri_alone_is_refused_before_any_data_to_sign() {
+    let by_uri = CommitmentType::Other(rades::OtherCommitmentType::from_uri(
+        "urn:example:commitment",
+    ));
+    let options = Options::default().commitment_type(CommitmentTypeIndication::new(by_uri));
+    let error = pending(&blank(), "signer-rsa", RSA_SHA256, &options).unwrap_err();
+    assert_eq!(error, Error::CommitmentTypeWithoutOid);
 }

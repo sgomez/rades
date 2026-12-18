@@ -1,0 +1,36 @@
+# What AutoFirma cannot judge in this directory: file, reason.
+#autofirma-skip enveloping-ecdsa-sha3-256.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-ecdsa-sha3-384.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-ecdsa-sha3-512.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-256.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-384.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha3-512.xml AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip enveloping-pss-sha256.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip enveloping-pss-sha384.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip enveloping-pss-sha512.xml AutoFirma 1.8.2 has no RSA-PSS signature method in XML
+#autofirma-skip detached-bytes.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-digest.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-two.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-keyinfo.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-bytes-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-bytes-cosign-tampered-second.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-digest-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-digest-cosign-tampered-second.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip autofirma-externally-detached-rsa-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip autofirma-externally-detached-rsa-cosign-tampered-second.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip manifest-two.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip manifest-tampered-member.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip manifest-tampered-properties.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-detached-digest.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-autofirma-externally-detached-rsa.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip bt-detached-bytes-cosign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-bytes-countersign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip detached-bytes-countersign-tampered.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip autofirma-externally-detached-rsa-countersign.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip autofirma-externally-detached-rsa-countersign-tampered.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip internally-detached.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-tampered.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-insertion.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-insertion-tampered.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-cosign.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip internally-detached-cosign-tampered-second.xml AutoFirma 1.8.2 does not resolve an xml:id target

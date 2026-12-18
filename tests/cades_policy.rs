@@ -7,8 +7,8 @@ use der::{Decode, Encode};
 use rades::cades::{self, Certificates, Content, Options};
 use rades::{
     DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
-    PolicyHashAlgorithm, PolicyQualifier, SignatureAlgorithm, SignaturePolicy, SigningTime,
-    UserNotice,
+    PolicyHashAlgorithm, PolicyIdentifier, PolicyQualifier, SignatureAlgorithm, SignaturePolicy,
+    SigningTime, UserNotice,
 };
 use sha2::Digest;
 use x509_cert::attr::Attribute;
@@ -173,7 +173,10 @@ fn decode_returns_the_age_policy() {
     let SignaturePolicy::Explicit(policy) = policy else {
         panic!("explicit policy expected")
     };
-    assert_eq!(policy.identifier(), ObjectIdentifier::new_unwrap(AGE_OID));
+    assert_eq!(
+        policy.identifier(),
+        &PolicyIdentifier::Oid(ObjectIdentifier::new_unwrap(AGE_OID))
+    );
     assert_eq!(policy.hash_algorithm(), PolicyHashAlgorithm::Sha1);
     assert_eq!(policy.hash(), age_hash());
     assert_eq!(

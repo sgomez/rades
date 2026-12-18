@@ -15,17 +15,22 @@ mod signature_policy;
 mod signer_attributes;
 mod signing;
 pub mod time_stamp;
+pub mod xades;
+mod xml;
 
 pub use der::asn1::ObjectIdentifier;
 pub use rand_core;
 
 pub use algorithm::{DigestAlgorithm, SignatureAlgorithm};
 pub use certificate::Certificate;
-pub use commitment::{CommitmentQualifier, CommitmentType, CommitmentTypeIndication};
+pub use commitment::{
+    CommitmentQualifier, CommitmentType, CommitmentTypeIndication, OtherCommitmentType,
+};
 pub use error::Error;
 pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument,
-    PolicyHashAlgorithm, PolicyQualifier, SignaturePolicy, SignaturePolicyStore, UserNotice,
+    PolicyHashAlgorithm, PolicyIdentifier, PolicyQualifier, SignaturePolicy, SignaturePolicyStore,
+    UserNotice,
 };
 pub use signer_attributes::{SignerAttributesV2, SignerLocation};
 pub use signing::{DataToSign, SignatureValue, SigningTime};

@@ -27,9 +27,8 @@ use x509_cert::attr::Attribute as DerAttribute;
 
 use self::attributes::{raw_attribute, signed_attributes};
 use self::rewrite::Rewrite;
-use crate::certificate::PublicKey;
 use crate::cms::{IssuerAndSerialNumber, SignerInfo};
-use crate::ecdsa;
+use crate::signing::{ValueShape, value_shape};
 use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ExplicitPolicy,
@@ -190,37 +189,6 @@ impl Options {
     pub fn certificates(mut self, certificates: Certificates) -> Self {
         self.certificates = certificates;
         self
-    }
-}
-
-/// What phase 2 expects of the signature value.
-#[derive(Debug, Clone, Copy)]
-enum ValueShape {
-    Rsa { modulus_len: usize },
-    Ecdsa { order_len: usize },
-}
-
-impl ValueShape {
-    /// A value of the longest encoding the shape allows.
-    fn longest(self) -> Result<SignatureValue, Error> {
-        match self {
-            Self::Rsa { modulus_len } => Ok(SignatureValue::new(vec![0xff; modulus_len])),
-            Self::Ecdsa { order_len } => Ok(SignatureValue::new(ecdsa::longest(order_len)?)),
-        }
-    }
-
-    fn check(self, value: &SignatureValue) -> Result<(), Error> {
-        let actual = value.as_bytes().len();
-        match self {
-            Self::Rsa { modulus_len } if actual != modulus_len => {
-                Err(Error::SignatureValueLength {
-                    expected: modulus_len,
-                    actual,
-                })
-            }
-            Self::Rsa { .. } => Ok(()),
-            Self::Ecdsa { order_len } => ecdsa::check(value.as_bytes(), order_len),
-        }
     }
 }
 
@@ -398,28 +366,6 @@ fn pending(
         value_shape,
         signed_data,
     })
-}
-
-fn value_shape(
-    certificate: &Certificate,
-    algorithm: SignatureAlgorithm,
-) -> Result<ValueShape, Error> {
-    match (algorithm, certificate.public_key()?) {
-        (
-            SignatureAlgorithm::RsaPkcs1v15(_) | SignatureAlgorithm::RsaPss(_),
-            PublicKey::Rsa { modulus_len },
-        ) => Ok(ValueShape::Rsa { modulus_len }),
-        (SignatureAlgorithm::Ecdsa(_), PublicKey::Ec { curve }) => Ok(ValueShape::Ecdsa {
-            order_len: curve.order_len(),
-        }),
-        (SignatureAlgorithm::Ecdsa(_), PublicKey::UnsupportedCurve(curve)) => {
-            Err(Error::UnsupportedCurve { curve })
-        }
-        (_, key) => Err(Error::AlgorithmMismatch {
-            algorithm,
-            key: key.name(),
-        }),
-    }
 }
 
 fn content_digest(content: Content<'_>, expected: DigestAlgorithm) -> Result<Vec<u8>, Error> {

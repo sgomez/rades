@@ -6,8 +6,9 @@ use der::asn1::OctetString;
 use der::{DateTime, Encode};
 use x509_cert::time::Time;
 
+use crate::certificate::PublicKey;
 use crate::cms::DigestInfo;
-use crate::{Error, SignatureAlgorithm};
+use crate::{Certificate, Error, SignatureAlgorithm, ecdsa};
 
 /// The time the signer claims to sign at, in UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,20 @@ impl SigningTime {
         let t = self.0;
         format!(
             "D:{:04}{:02}{:02}{:02}{:02}{:02}Z",
+            t.year(),
+            t.month(),
+            t.day(),
+            t.hour(),
+            t.minutes(),
+            t.seconds()
+        )
+    }
+
+    /// An `xsd:dateTime` in UTC, as XAdES `SigningTime` asks.
+    pub(crate) fn to_xml(self) -> String {
+        let t = self.0;
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
             t.year(),
             t.month(),
             t.day(),
@@ -111,5 +126,59 @@ impl SignatureValue {
 impl From<Vec<u8>> for SignatureValue {
     fn from(bytes: Vec<u8>) -> Self {
         Self(bytes)
+    }
+}
+
+/// What phase 2 expects of the signature value.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ValueShape {
+    Rsa { modulus_len: usize },
+    Ecdsa { order_len: usize },
+}
+
+impl ValueShape {
+    /// A value of the longest encoding the shape allows.
+    pub(crate) fn longest(self) -> Result<SignatureValue, Error> {
+        match self {
+            Self::Rsa { modulus_len } => Ok(SignatureValue::new(vec![0xff; modulus_len])),
+            Self::Ecdsa { order_len } => Ok(SignatureValue::new(ecdsa::longest(order_len)?)),
+        }
+    }
+
+    pub(crate) fn check(self, value: &SignatureValue) -> Result<(), Error> {
+        let actual = value.as_bytes().len();
+        match self {
+            Self::Rsa { modulus_len } if actual != modulus_len => {
+                Err(Error::SignatureValueLength {
+                    expected: modulus_len,
+                    actual,
+                })
+            }
+            Self::Rsa { .. } => Ok(()),
+            Self::Ecdsa { order_len } => ecdsa::check(value.as_bytes(), order_len),
+        }
+    }
+}
+
+/// The shape of the values `certificate` gives under `algorithm`.
+pub(crate) fn value_shape(
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+) -> Result<ValueShape, Error> {
+    match (algorithm, certificate.public_key()?) {
+        (
+            SignatureAlgorithm::RsaPkcs1v15(_) | SignatureAlgorithm::RsaPss(_),
+            PublicKey::Rsa { modulus_len },
+        ) => Ok(ValueShape::Rsa { modulus_len }),
+        (SignatureAlgorithm::Ecdsa(_), PublicKey::Ec { curve }) => Ok(ValueShape::Ecdsa {
+            order_len: curve.order_len(),
+        }),
+        (SignatureAlgorithm::Ecdsa(_), PublicKey::UnsupportedCurve(curve)) => {
+            Err(Error::UnsupportedCurve { curve })
+        }
+        (_, key) => Err(Error::AlgorithmMismatch {
+            algorithm,
+            key: key.name(),
+        }),
     }
 }

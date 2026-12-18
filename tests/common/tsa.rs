@@ -4,6 +4,7 @@ use rades::DigestAlgorithm;
 use rades::cades::{self, SignerPath};
 use rades::pades::Document;
 use rades::time_stamp::{TimeStampRequest, TimeStampToken};
+use rades::xades;
 
 use super::{FixedRng, assert_golden, read};
 
@@ -54,5 +55,22 @@ pub fn stamp_pdf(pdf: &[u8], field: &str, algorithm: DigestAlgorithm, name: &str
         .unwrap();
     document
         .add_signature_time_stamp(field, &token(name, &request))
+        .unwrap()
+}
+
+/// The XML with the signature at `path` stamped by `tests/tsa/<name>.tsr`.
+pub fn stamp_xml(
+    xml: &[u8],
+    path: &SignerPath,
+    canonicalization: xades::Canonicalization,
+    algorithm: DigestAlgorithm,
+    name: &str,
+) -> Vec<u8> {
+    let document = xades::Document::open(xml).unwrap();
+    let request = document
+        .signature_time_stamp_request(path, canonicalization, algorithm, None, &mut FixedRng(0x91))
+        .unwrap();
+    document
+        .add_signature_time_stamp(path, canonicalization, &token(name, &request))
         .unwrap()
 }

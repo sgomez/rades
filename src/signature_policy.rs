@@ -43,7 +43,7 @@ pub enum PolicyHashAlgorithm {
 }
 
 impl PolicyHashAlgorithm {
-    fn output_len(self) -> usize {
+    pub(crate) fn output_len(self) -> usize {
         match self {
             Self::Sha1 => 20,
             Self::Digest(digest) => digest.output_len(),
@@ -179,10 +179,55 @@ impl DocSpecification {
     }
 }
 
+/// What names a signature policy: an OID, a URI or both.
+///
+/// CAdES and PAdES write the OID and refuse a URI alone.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PolicyIdentifier {
+    /// An object identifier.
+    Oid(ObjectIdentifier),
+    /// A URI.
+    Uri(String),
+    /// An object identifier and a URI for the same policy.
+    Both {
+        /// The object identifier.
+        oid: ObjectIdentifier,
+        /// The URI.
+        uri: String,
+    },
+}
+
+impl PolicyIdentifier {
+    /// The object identifier, if the policy has one.
+    #[must_use]
+    pub fn oid(&self) -> Option<ObjectIdentifier> {
+        match self {
+            Self::Oid(oid) | Self::Both { oid, .. } => Some(*oid),
+            Self::Uri(_) => None,
+        }
+    }
+
+    /// The URI, if the policy has one.
+    #[must_use]
+    pub fn uri(&self) -> Option<&str> {
+        match self {
+            Self::Uri(uri) | Self::Both { uri, .. } => Some(uri),
+            Self::Oid(_) => None,
+        }
+    }
+}
+
+impl From<ObjectIdentifier> for PolicyIdentifier {
+    fn from(oid: ObjectIdentifier) -> Self {
+        Self::Oid(oid)
+    }
+}
+
 /// A signature policy an explicit identifier names, with the hash of its document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplicitPolicy {
-    identifier: ObjectIdentifier,
+    identifier: PolicyIdentifier,
     hash_algorithm: PolicyHashAlgorithm,
     hash: Vec<u8>,
     qualifiers: Vec<PolicyQualifier>,
@@ -192,12 +237,12 @@ impl ExplicitPolicy {
     /// A policy by its identifier and the hash of its document, which the caller already has.
     #[must_use]
     pub fn new(
-        identifier: ObjectIdentifier,
+        identifier: impl Into<PolicyIdentifier>,
         hash_algorithm: PolicyHashAlgorithm,
         hash: Vec<u8>,
     ) -> Self {
         Self {
-            identifier,
+            identifier: identifier.into(),
             hash_algorithm,
             hash,
             qualifiers: Vec::new(),
@@ -211,10 +256,10 @@ impl ExplicitPolicy {
         self
     }
 
-    /// The policy's object identifier.
+    /// What names the policy.
     #[must_use]
-    pub fn identifier(&self) -> ObjectIdentifier {
-        self.identifier
+    pub fn identifier(&self) -> &PolicyIdentifier {
+        &self.identifier
     }
 
     /// The algorithm of [`hash`](Self::hash).
@@ -268,6 +313,7 @@ impl ExplicitPolicy {
 
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
         let policy = self;
+        let id = policy.identifier.oid().ok_or(Error::PolicyWithoutOid)?;
         let expected = policy.hash_algorithm.output_len();
         if policy.hash.len() != expected {
             return Err(Error::PolicyHashLength {
@@ -282,7 +328,7 @@ impl ExplicitPolicy {
             .map(PolicyQualifier::to_info)
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(SignaturePolicyId {
-            id: policy.identifier,
+            id,
             hash: OtherHashAlgAndValue {
                 algorithm: AlgorithmIdentifierOwned {
                     oid: policy.hash_algorithm.oid(),
@@ -387,7 +433,7 @@ impl<'a> Decode<'a> for SignaturePolicy {
             .map(PolicyQualifier::from_info)
             .collect::<der::Result<_>>()?;
         Ok(ExplicitPolicy {
-            identifier: id.id,
+            identifier: PolicyIdentifier::Oid(id.id),
             hash_algorithm,
             hash: id.hash.value.into_bytes().into_vec(),
             qualifiers,
