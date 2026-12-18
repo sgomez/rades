@@ -49,6 +49,8 @@ pub enum AsicError {
     ManifestSigned,
     /// XAdES in a container is canonicalized with exclusive C14N only.
     NotExclusive,
+    /// A CAdES content time stamp is given in its options, before phase 1.
+    CadesContentTimeStamp,
 }
 
 impl fmt::Display for AsicError {
@@ -70,6 +72,9 @@ impl fmt::Display for AsicError {
                 f.write_str("a signature covers manifest.xml, so no data object can be added")
             }
             Self::NotExclusive => f.write_str("xades in a container needs exclusive c14n"),
+            Self::CadesContentTimeStamp => {
+                f.write_str("a cades content time stamp is given in its options")
+            }
         }
     }
 }
