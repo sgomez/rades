@@ -97,7 +97,7 @@ pub enum Error {
     AlreadySigned,
     /// The root is not a `Facturae` element of a version the `FacturaE` recipe signs.
     NotFacturae,
-    /// The invoice is of a `FacturaE` version that FACe no longer takes.
+    /// The invoice is of a `FacturaE` version that `FACe` no longer takes.
     FacturaeVersionRefused {
         /// The version, such as `3.1`.
         version: &'static str,
