@@ -15,35 +15,23 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # A merge whose tree is the one its pull request passed CI with has nothing new to test.
+  # A run whose tree already passed CI, as a merge of an up-to-date pull request, has nothing new to test.
   tested:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       actions: read
     outputs:
-      skip: ${{ steps.tree.outputs.skip }}
+      skip: ${{ steps.duplicate.outputs.should_skip }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - id: tree
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          skip=false
-          if head=$(git rev-parse -q --verify HEAD^2) && [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$head^{tree}")" ]; then
-            passed=$(gh run list --workflow CI --commit "$head" --event pull_request --status success --json databaseId --jq length)
-            [ "$passed" -gt 0 ] && skip=true
-          fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      - id: duplicate
+        # If the lookup fails, test rather than skip.
+        continue-on-error: true
+        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
 
   check:
     name: check (${{ matrix.os }})
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: needs.tested.outputs.skip != 'true'
     strategy:
       matrix:
         include:
@@ -67,7 +55,8 @@ jobs:
   # macOS runners queue the longest, so macOS gates the release PR only.
   macos:
     name: check (macos-latest)
-    if: startsWith(github.head_ref, 'release-plz-')
+    needs: tested
+    if: ${{ startsWith(github.head_ref, 'release-plz-') && needs.tested.outputs.skip != 'true' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,7 +71,7 @@ jobs:
   release:
     name: ${{ matrix.recipe }}
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: needs.tested.outputs.skip != 'true'
     strategy:
       matrix:
         recipe: [msrv, package]
@@ -98,7 +87,7 @@ jobs:
 
   oracles:
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
