@@ -276,7 +276,7 @@ fn the_facturae_policy_is_named_by_its_uri_alone_under_the_published_sha1() {
             0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13
         ]
     );
-    assert!(policy.qualifiers().is_empty());
+    assert_eq!(policy.qualifiers(), []);
 }
 
 #[test]
