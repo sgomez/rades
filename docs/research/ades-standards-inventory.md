@@ -486,7 +486,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-06 Signer attributes: claimed, certified (attribute certs), signed assertions (incl. SAML) (CAdES: claimed only, the rest is excluded and read as raw bytes) — 122-1 §5.2.6; 132-1 §5.2.6; 182-1 §5.2.5
 - [ ] B-07 Commitment types (6 ETSI OIDs and URIs, plus qualifiers) (done for CAdES; XAdES by URI, with no qualifiers) — TS 119 172-1 Annex B
 - [x] B-08 Signature policy identifier, hash and qualifiers (SPURI, user notice, doc spec); the implied policy is read, never created — 122-1 §5.2.9; 132-1 §5.2.9; 182-1 §5.2.7
-- [x] B-09 Signature policy store (done only for CAdES) — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
+- [x] B-09 Signature policy store (done for CAdES and XAdES) — 122-1 §5.2.10; 132-1 §5.2.10; 182-1 `sigPSt`
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
 - [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
@@ -575,8 +575,8 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] C-02 CAdES extended interop cases — TS 119 124-3
 - [ ] C-03 CAdES baseline conformance assertions — TS 119 124-4 (B-B and B-T done, `docs/cades-bb-matrix.md`; the rest per level)
 - [ ] C-04 CAdES extended conformance assertions — TS 119 124-5
-- [ ] C-05 XAdES interop (baseline, extended) — TS 119 134-2, -3
-- [ ] C-06 XAdES conformance (baseline, extended) — TS 119 134-4, -5 (V2.1.1)
+- [ ] C-05 XAdES interop (baseline, extended) — TS 119 134-2, -3 (B-B and B-T done, `docs/xades-bb-matrix.md`; the rest per level)
+- [ ] C-06 XAdES conformance (baseline, extended) — TS 119 134-4, -5 (V2.1.1) (B-B and B-T done, `docs/xades-bb-matrix.md`; the rest per level)
 - [ ] C-07 PAdES interop (baseline V2.1.1, additional) — TS 119 144-2, -3 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
 - [ ] C-08 PAdES conformance — TS 119 144-4, -5 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
 - [ ] C-09 ASiC interop (baseline V2.1.1, additional) — TS 119 164-2, -3

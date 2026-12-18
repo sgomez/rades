@@ -4,7 +4,7 @@ The creation side of XAdES B-B and B-T, from EN 319 132-1 V1.3.1 §6.3 Table 2 a
 
 Obligation is that of a generator at the level of the row.
 
-Every *shall* row is covered. Cases of TS 119 134-2 that rades does not yet create are open issues, named in the last table; until they close, the README does not mark XAdES B-B and B-T as complete (⭐).
+Every row and every case of TS 119 134-2 is covered or excluded with its reason: the README marks B-B and B-T complete (⭐). The checker's two errors are the tool's (#331, #332).
 
 ## EN 319 132-1 §6.3
 
