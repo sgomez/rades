@@ -5,7 +5,7 @@
 //! signature time stamp write the whole container again, never appending: `mimetype` first and
 //! stored with the ETSI media type, the signature file they change deflated anew, and every other
 //! entry and the archive comment copied byte for byte. An ASiC-S is conventionally saved as
-//! `.asics`.
+//! `.asics`, an ASiC-E as `.asice`.
 
 mod create;
 mod error;

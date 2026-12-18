@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use der::DateTime;
 
 use super::open::{MIMETYPE_E, MIMETYPE_S};
-use super::{AsicError, Container, Form, names};
+use super::{AsicError, Container, Form, manifest, names};
 use crate::Error;
 use crate::zip::{self, DosTime, Entry, Method, NewEntry};
 
@@ -54,6 +54,51 @@ impl Container {
             form: Form::Simple,
             media_types: BTreeMap::from([(name.clone(), mime_type)]),
             entries: vec![Entry::new(name, content)],
+            deviations: Vec::new(),
+            comment: Vec::new(),
+        })
+    }
+
+    /// A new, unsigned ASiC-E holding `data_objects`, to be written as an `.asice`, with the
+    /// `META-INF/manifest.xml` that lists them in this order; the manifest is never signed.
+    ///
+    /// # Errors
+    /// - [`AsicError::EmptyContainer`] if `data_objects` is empty.
+    /// - [`AsicError::InvalidName`] as in [`Container::new_s`], subfolders allowed.
+    /// - [`AsicError::RepeatedName`] if two names differ only in case, or not at all.
+    pub fn new_e(data_objects: Vec<DataObject>) -> Result<Self, Error> {
+        if data_objects.is_empty() {
+            return Err(AsicError::EmptyContainer.into());
+        }
+        for (i, object) in data_objects.iter().enumerate() {
+            names::check(&object.name)?;
+            let lowercase = object.name.to_lowercase();
+            if data_objects[..i]
+                .iter()
+                .any(|earlier| earlier.name.to_lowercase() == lowercase)
+            {
+                return Err(AsicError::RepeatedName {
+                    name: object.name.clone(),
+                }
+                .into());
+            }
+        }
+        let manifest = manifest::new(
+            data_objects
+                .iter()
+                .map(|o| (o.name.as_str(), o.mime_type.as_str())),
+        );
+        let mut media_types = BTreeMap::new();
+        let mut entries = Vec::with_capacity(data_objects.len() + 1);
+        for object in data_objects {
+            media_types.insert(object.name.clone(), object.mime_type);
+            entries.push(Entry::new(object.name, object.content));
+        }
+        entries.push(Entry::new(names::MANIFEST.to_owned(), manifest));
+        Ok(Self {
+            form: Form::Extended,
+            media_types,
+            entries,
             deviations: Vec::new(),
             comment: Vec::new(),
         })

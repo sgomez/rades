@@ -39,7 +39,7 @@ enum Inner {
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
     container: Container,
-    file: &'static str,
+    file: String,
     inner: Inner,
     signing_time: SigningTime,
 }
@@ -103,7 +103,7 @@ impl PendingSignature {
                 (pending.complete(values)?, Target::Xades(id))
             }
         };
-        self.container.put(self.file, signature);
+        self.container.put(&self.file, signature);
         Ok((self.container.write(self.signing_time.date_time())?, target))
     }
 }
@@ -157,7 +157,7 @@ impl Container {
         )?;
         Ok(PendingSignature {
             container: self.clone(),
-            file: names::CADES_S,
+            file: names::CADES_S.to_owned(),
             inner: Inner::Cades(Box::new(inner)),
             signing_time,
         })
@@ -165,8 +165,9 @@ impl Container {
 }
 
 impl Container {
-    /// Phase 1 of the XAdES B-B of an unsigned ASiC-S over `data_objects`, its one data object,
-    /// in `META-INF/signatures.xml` under `asic:XAdESSignatures`.
+    /// Phase 1 of a XAdES B-B over `data_objects`, in a new signature file under
+    /// `asic:XAdESSignatures`: `META-INF/signatures.xml` in an unsigned ASiC-S, whose one data
+    /// object it must name, and the first free `META-INF/signatures<n>.xml` in an ASiC-E.
     ///
     /// `options` are those of [`xades::sign_detached`]; the container references each data object
     /// by its name, percent-encoded (RFC 3986), with its `DataObjectFormat`.
@@ -177,9 +178,8 @@ impl Container {
     /// - [`AsicError::NoDataObjects`], [`AsicError::UnknownDataObject`] or
     ///   [`AsicError::RepeatedDataObject`] if `data_objects` is empty, names one the container
     ///   lacks or one twice.
-    /// - [`AsicError::WrongForm`] in an ASiC-E, and [`AsicError::AlreadySigned`] if the ASiC-S
-    ///   has a signature file.
-    /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
+    /// - [`AsicError::AlreadySigned`] if the ASiC-S has a signature file, and
+    ///   [`AsicError::NotOneDataObject`] if it does not hold one data object.
     /// - Those of [`xades::sign_detached`].
     pub fn sign_xades(
         &self,
@@ -191,12 +191,6 @@ impl Container {
     ) -> Result<PendingSignature, Error> {
         if !options.is_exclusive() {
             return Err(AsicError::NotExclusive.into());
-        }
-        if self.form != Form::Simple {
-            return Err(AsicError::WrongForm {
-                operation: "a xades signature of an asic-e",
-            }
-            .into());
         }
         if data_objects.is_empty() {
             return Err(AsicError::NoDataObjects.into());
@@ -221,7 +215,13 @@ impl Container {
                 .map_or(UNKNOWN_MIME_TYPE, String::as_str);
             signed.push((names::to_uri(name), mime_type, &entry.content));
         }
-        self.unsigned_data_object()?;
+        let file = match self.form {
+            Form::Simple => {
+                self.unsigned_data_object()?;
+                names::XADES_S.to_owned()
+            }
+            Form::Extended => names::next_xades(self.entries.iter().map(|e| e.name.as_str())),
+        };
         let references: Vec<Detached> = signed
             .iter()
             .map(|(uri, mime_type, content)| Detached::from_bytes(uri, mime_type, content))
@@ -236,7 +236,7 @@ impl Container {
         )?;
         Ok(PendingSignature {
             container: self.clone(),
-            file: names::XADES_S,
+            file,
             inner: Inner::Xades(inner),
             signing_time,
         })

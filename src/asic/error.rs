@@ -14,6 +14,13 @@ pub enum AsicError {
         /// The name.
         name: String,
     },
+    /// A data object name is already in the container, compared case-insensitively.
+    RepeatedName {
+        /// The name.
+        name: String,
+    },
+    /// An ASiC-E is made with no data object.
+    EmptyContainer,
     /// The operation does not exist in this form.
     WrongForm {
         /// What was asked.
@@ -69,6 +76,10 @@ impl fmt::Display for AsicError {
         match self {
             Self::OpenDocument => f.write_str("an opendocument file is not an asic container"),
             Self::InvalidName { name } => write!(f, "invalid data object name {name:?}"),
+            Self::RepeatedName { name } => {
+                write!(f, "data object name {name:?} is already in the container")
+            }
+            Self::EmptyContainer => f.write_str("an asic-e holds at least one data object"),
             Self::WrongForm { operation } => write!(f, "{operation} is not possible in this form"),
             Self::AlreadySigned => f.write_str("the asic-s already has a signature file"),
             Self::NotOneDataObject => f.write_str("an asic-s holds exactly one data object"),
