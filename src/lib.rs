@@ -20,6 +20,21 @@ pub mod xades;
 mod xml;
 mod zip;
 
+/// Throwaway hooks of the ASiC trial, never merged.
+#[doc(hidden)]
+pub mod trial {
+    /// Each entry's name and local bytes (header, data, descriptor), in central order.
+    ///
+    /// # Errors
+    /// Those of the private ZIP reader.
+    pub fn zip_locals(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, crate::asic::ZipError> {
+        Ok(crate::zip::read(bytes)?
+            .into_iter()
+            .map(|e| (e.name, e.raw.map(|r| r.local).unwrap_or_default()))
+            .collect())
+    }
+}
+
 pub use der::asn1::ObjectIdentifier;
 pub use rand_core;
 
