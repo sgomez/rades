@@ -190,6 +190,11 @@ impl Options {
         self.certificates = certificates;
         self
     }
+
+    /// The value of the `mime-type` signed attribute, if chosen.
+    pub(crate) fn chosen_mime_type(&self) -> Option<&str> {
+        self.mime_type.as_deref()
+    }
 }
 
 /// A `SignerInfo` without its signature value.

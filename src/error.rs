@@ -308,7 +308,7 @@ pub enum Error {
     Xml(XmlError),
     /// The ZIP of a container cannot be read.
     Zip(ZipError),
-    /// A container cannot be opened.
+    /// A container cannot be opened or take an operation.
     Asic(AsicError),
     /// A DER structure could not be encoded.
     Encoding(String),

@@ -1,12 +1,31 @@
-//! Entry names: which are data objects, and what a signature file is.
+//! Entry names: what a data object may be called, which are data objects, and what a signature
+//! file is.
 
-use super::SignatureKind;
+use super::{AsicError, SignatureKind};
+use crate::zip;
 
 pub(super) const META_INF: &str = "META-INF/";
 pub(super) const MIMETYPE: &str = "mimetype";
 pub(super) const MANIFEST: &str = "META-INF/manifest.xml";
 pub(super) const CADES_S: &str = "META-INF/signature.p7s";
 pub(super) const XADES_S: &str = "META-INF/signatures.xml";
+
+/// Refuses a data object name that is not a plain relative path outside `META-INF/`, compared
+/// case-insensitively.
+pub(super) fn check(name: &str) -> Result<(), AsicError> {
+    let invalid = name.is_empty()
+        || zip::escapes(name)
+        || name.split('/').any(str::is_empty)
+        || is_meta_inf(name)
+        || name.eq_ignore_ascii_case(META_INF.trim_end_matches('/'))
+        || name.eq_ignore_ascii_case(MIMETYPE);
+    if invalid {
+        return Err(AsicError::InvalidName {
+            name: name.to_owned(),
+        });
+    }
+    Ok(())
+}
 
 pub(super) fn is_meta_inf(name: &str) -> bool {
     name.get(..META_INF.len())
