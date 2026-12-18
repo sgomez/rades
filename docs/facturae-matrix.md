@@ -18,3 +18,5 @@ The recipe is baseline: it writes only V2 properties, so the rows of [the XAdES 
 | The rest of the invoice's bytes untouched; what rades adds in the invoice's encoding | `xades_facturae::the_signature_is_the_last_child_of_facturae_and_the_rest_of_the_invoice_keeps_its_bytes`, `xades_facturae::what_rades_adds_is_in_the_invoices_encoding` |
 | The same inputs give the same bytes | `xades_facturae::the_same_inputs_give_the_same_bytes` |
 | An AutoFirma invoice read with its policy and role | `xades_read::an_autofirma_facturae_invoice_reads_the_facturae_policy_and_its_role` |
+| B-T: the ordinary augmentation with inclusive C14N 1.0 for the time stamp, no entry point of its own; FACe's list does not include B-T and no validator has been tried with it | `dss_xades_facturae::a_time_stamped_invoice_matches_its_golden_vectors`; the recipe's documentation (`sign_facturae`) |
+| A co-signature refused, since the form is `Alone`; the policy describes no countersignature and `Document::countersign` is not blocked | `xades_facturae::a_co_signature_of_a_facturae_invoice_is_refused`; the recipe's documentation (`sign_facturae`) |

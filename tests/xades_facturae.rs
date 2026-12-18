@@ -3,8 +3,8 @@
 mod common;
 
 use rades::xades::{
-    Canonicalization, Document, FacturaeOptions, PendingSignature, Property, Signature,
-    SigningCertificate, Transform,
+    Canonicalization, Document, EnvelopedForm, FacturaeOptions, Options, PendingSignature,
+    Property, Signature, SigningCertificate, Transform,
 };
 use rades::{
     DigestAlgorithm, Error, ExplicitPolicy, SignatureAlgorithm, SignaturePolicy, SigningTime,
@@ -201,4 +201,19 @@ fn a_signed_invoice_is_refused() {
         pending(sign().as_bytes()),
         Err(Error::AlreadySigned)
     ));
+}
+
+#[test]
+fn a_co_signature_of_a_facturae_invoice_is_refused() {
+    let result = Document::open(sign().as_bytes())
+        .unwrap()
+        .co_sign_enveloped(
+            EnvelopedForm::Open,
+            "text/xml",
+            &common::certificate("signer-ecdsa"),
+            SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256),
+            SigningTime::from_unix_seconds(SIGNING_TIME + 3600).unwrap(),
+            &Options::default(),
+        );
+    assert!(matches!(result, Err(Error::EarlierSignatureBroken { .. })));
 }

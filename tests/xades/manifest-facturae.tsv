@@ -1,3 +1,5 @@
 # The FacturaE recipe of tests/dss_xades_facturae.rs: file, indication, level.
 facturae-3.2.2.xml	TOTAL_PASSED	XAdES-BASELINE-B
 facturae-3.2.2-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+bt-facturae-3.2.2.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-facturae-3.2.2-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-T
