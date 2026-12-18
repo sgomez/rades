@@ -7,6 +7,7 @@
 //! entry and the archive comment copied byte for byte. An ASiC-S is conventionally saved as
 //! `.asics`.
 
+mod co_sign;
 mod create;
 mod error;
 mod list;

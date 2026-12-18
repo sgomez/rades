@@ -31,3 +31,7 @@ s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/cont
 s-xades-ecdsa-bt	S	XAdES	T	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-xades-ecdsa-sha256
 foreign-s-cades-bt	S	CAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics,augment-of=foreign
 foreign-s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics,augment-of=foreign
+s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	cosign-of=s-cades-rsa-sha256
+s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	cosign-of=s-xades-rsa-sha256
+foreign-s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics
+foreign-s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics
