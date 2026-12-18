@@ -49,6 +49,8 @@ pub(crate) struct Entry {
     pub(crate) content: Vec<u8>,
     /// Whether the local header has an extra field.
     pub(crate) local_extra: bool,
+    /// When a new entry was made; `None` takes the archive's.
+    pub(crate) time: Option<DosTime>,
     /// `None` for an entry made here.
     pub(crate) raw: Option<Raw>,
 }
@@ -62,8 +64,18 @@ impl Entry {
             method,
             content,
             local_extra: false,
+            time: None,
             raw: None,
         }
+    }
+
+    /// The date and time of the local header of an entry read.
+    pub(crate) fn written_at(&self) -> Option<DosTime> {
+        let local = &self.raw.as_ref()?.local;
+        Some(DosTime {
+            time: u16::from_le_bytes([local[10], local[11]]),
+            date: u16::from_le_bytes([local[12], local[13]]),
+        })
     }
 
     /// Whether this is a directory, a name ending in `/`.

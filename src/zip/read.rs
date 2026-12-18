@@ -294,6 +294,7 @@ fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
             method,
             content,
             local_extra: extra_len != 0,
+            time: None,
             raw: Some(Raw {
                 local,
                 central: record.raw,

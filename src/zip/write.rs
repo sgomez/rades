@@ -17,6 +17,12 @@ pub(crate) struct DosTime {
 }
 
 impl DosTime {
+    /// 1980-01-01 00:00, the earliest a header holds.
+    pub(crate) const EPOCH: Self = Self {
+        time: 0,
+        date: 1 << 5 | 1,
+    };
+
     /// From a UTC `YYYY-MM-DDTHH:MM:SSZ`; before 1980 is 1980-01-01.
     pub(crate) fn from_xml(text: &str) -> Self {
         let number = |range: std::ops::Range<usize>| -> u16 {
@@ -24,10 +30,7 @@ impl DosTime {
         };
         let year = number(0..4);
         if year < 1980 {
-            return Self {
-                time: 0,
-                date: 1 << 5 | 1,
-            };
+            return Self::EPOCH;
         }
         Self {
             time: number(11..13) << 11 | number(14..16) << 5 | (number(17..19) / 2),
@@ -90,6 +93,7 @@ fn moved(entry: &Entry, offset: u64) -> Result<Vec<u8>, ZipError> {
 
 /// Writes a new entry's local header and data, and returns its central record.
 fn made(out: &mut Vec<u8>, entry: &Entry, time: DosTime) -> Vec<u8> {
+    let time = entry.time.unwrap_or(time);
     let offset = out.len() as u64;
     let (method, data) = match entry.method {
         Method::Stored => (0, entry.content.clone()),
@@ -159,7 +163,7 @@ fn made(out: &mut Vec<u8>, entry: &Entry, time: DosTime) -> Vec<u8> {
     central
 }
 
-/// The whole archive with `entries` in order, new ones dated `time`.
+/// The whole archive with `entries` in order, new ones without a time dated `time`.
 ///
 /// # Errors
 /// [`ZipError::TooLarge`] if a copied entry would move past what its record addresses.
