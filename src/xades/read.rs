@@ -7,7 +7,9 @@ mod time;
 
 pub use coverage::UncoveredElement;
 pub use dsig::{Canonicalization, Reference, Transform, XPathFilter};
-pub use properties::{CertificateReference, IssuerSerial, Property, SigningCertificate};
+pub use properties::{
+    CertificateReference, CommitmentScope, IssuerSerial, Property, SigningCertificate,
+};
 
 pub(super) use coverage::uncovered;
 
@@ -161,10 +163,33 @@ impl Signature {
     }
 
     /// The commitment types of the `CommitmentTypeIndication` properties under XAdES 1.3.2,
-    /// without their qualifiers or the objects they apply to.
+    /// without their qualifiers; [`commitment_scopes`](Self::commitment_scopes) has the objects.
     #[must_use]
     pub fn commitment_types(&self) -> &[CommitmentTypeIndication] {
         &self.properties.commitment_types
+    }
+
+    /// What each of [`commitment_types`](Self::commitment_types) applies to, in the same order.
+    #[must_use]
+    pub fn commitment_scopes(&self) -> &[CommitmentScope] {
+        &self.properties.commitment_scopes
+    }
+
+    /// The `ObjectReference`s of the commitment types that match no reference of this
+    /// signature, as written, in document order.
+    #[must_use]
+    pub fn unmatched_object_references(&self) -> Vec<&str> {
+        self.properties
+            .commitment_scopes
+            .iter()
+            .filter_map(|scope| match scope {
+                CommitmentScope::Objects(uris) => Some(uris),
+                CommitmentScope::AllSignedObjects => None,
+            })
+            .flatten()
+            .map(String::as_str)
+            .filter(|uri| self.references.iter().all(|r| r.uri() != Some(uri)))
+            .collect()
     }
 
     /// The `SignatureProductionPlaceV2` or `SignatureProductionPlace` property under XAdES 1.3.2:

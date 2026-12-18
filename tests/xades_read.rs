@@ -3,8 +3,8 @@
 mod common;
 
 use rades::xades::{
-    Canonicalization, Document, Generation, IssuerSerial, SigningCertificate, Transform,
-    XPathFilter,
+    Canonicalization, CommitmentScope, Document, Generation, IssuerSerial, SigningCertificate,
+    Transform, XPathFilter,
 };
 use rades::{
     CommitmentType, CommitmentTypeIndication, DigestAlgorithm, ExplicitPolicy, ObjectIdentifier,
@@ -138,6 +138,13 @@ fn a_policy_by_uri_and_commitment_types_by_uri_decode_into_the_shared_types() {
             CommitmentTypeIndication::new(CommitmentType::Other(OtherCommitmentType::from_uri(
                 "http://example.org/rades/commitment"
             ))),
+        ]
+    );
+    assert_eq!(
+        signature.commitment_scopes(),
+        [
+            CommitmentScope::AllSignedObjects,
+            CommitmentScope::AllSignedObjects
         ]
     );
 }
