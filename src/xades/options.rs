@@ -17,7 +17,7 @@ pub struct Options {
     production_place: Option<SignerLocation>,
     signer_attributes: Option<SignerAttributesV2>,
     content_canonicalization: Canonicalization,
-    commitment_types: Vec<CommitmentTypeIndication>,
+    commitment_types: Vec<(CommitmentTypeIndication, Vec<usize>)>,
     sign_key_info: bool,
     signature_policy: Option<ExplicitPolicy>,
     insertion_point: Option<String>,
@@ -167,7 +167,24 @@ impl Options {
     /// A type with no URI and any qualifier are refused when signing.
     #[must_use]
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
-        self.commitment_types.push(indication);
+        self.commitment_types.push((indication, Vec::new()));
+        self
+    }
+
+    /// As [`commitment_type`](Self::commitment_type), for some of the signed data objects only:
+    /// the zero-based positions among the objects given to the signer, written as one
+    /// `ObjectReference` each in the order given. No position means all of them.
+    ///
+    /// An enveloped signature and a `ds:Manifest` have one object. A position that names no
+    /// object, or one named twice, is refused when signing.
+    #[must_use]
+    pub fn commitment_type_for_objects(
+        mut self,
+        indication: CommitmentTypeIndication,
+        positions: impl IntoIterator<Item = usize>,
+    ) -> Self {
+        self.commitment_types
+            .push((indication, positions.into_iter().collect()));
         self
     }
 
@@ -195,18 +212,28 @@ impl Options {
         self.age
     }
 
-    /// The URIs of the commitment types, in the order given.
-    pub(super) fn commitment_uris(&self) -> Result<Vec<&str>, Error> {
+    /// The URIs of the commitment types and the positions of the objects each covers, in the
+    /// order given, checked against the `objects` the signature has.
+    pub(super) fn commitments(&self, objects: usize) -> Result<Vec<(&str, &[usize])>, Error> {
         self.commitment_types
             .iter()
-            .map(|indication| {
+            .map(|(indication, positions)| {
                 if !indication.qualifiers().is_empty() {
                     return Err(Error::CommitmentQualifierInXades);
                 }
-                indication
+                let uri = indication
                     .commitment_type()
                     .uri()
-                    .ok_or(Error::CommitmentTypeWithoutUri)
+                    .ok_or(Error::CommitmentTypeWithoutUri)?;
+                for (i, &position) in positions.iter().enumerate() {
+                    if position >= objects {
+                        return Err(Error::CommitmentObjectOutOfRange { position, objects });
+                    }
+                    if positions[..i].contains(&position) {
+                        return Err(Error::CommitmentObjectRepeated { position });
+                    }
+                }
+                Ok((uri, positions.as_slice()))
             })
             .collect()
     }

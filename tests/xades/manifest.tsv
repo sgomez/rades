@@ -71,3 +71,7 @@ internally-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B
 internally-detached-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 internally-detached-insertion.xml	TOTAL_PASSED	XAdES-BASELINE-B
 internally-detached-insertion-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloping-commitment-objects-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-alone-commitment-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
+detached-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin

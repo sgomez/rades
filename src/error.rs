@@ -178,6 +178,18 @@ pub enum Error {
     CommitmentTypeWithoutUri,
     /// A commitment qualifier, which XAdES does not write.
     CommitmentQualifierInXades,
+    /// A commitment type names a signed data object at a position the signature has none at.
+    CommitmentObjectOutOfRange {
+        /// The position given.
+        position: usize,
+        /// How many signed data objects the signature has.
+        objects: usize,
+    },
+    /// A commitment type names the same signed data object twice.
+    CommitmentObjectRepeated {
+        /// The position given twice.
+        position: usize,
+    },
     /// The AGE 1.9 recipe signs enveloped or internally detached only.
     AgePackaging,
     /// A postal address, which the v1 `SignatureProductionPlace` of the AGE 1.9 recipe has no

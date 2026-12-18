@@ -6,8 +6,10 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-utils-apache-commons:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
 //SOURCES XadesCase.java
+//SOURCES XadesCommitments.java
 //SOURCES XadesContentStamps.java
 //SOURCES XadesCountersigns.java
+//SOURCES XadesDifferences.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFields.java
 //SOURCES XadesPolicyStores.java
@@ -59,25 +61,6 @@ public class CompareXades {
     static final String C14N10 = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
     static final String C14N11 = "http://www.w3.org/2006/12/xml-c14n11";
 
-    /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */
-    private static final Map<String, String> EXPECTED = Map.of(
-            ".*: xml declaration",
-            "DSS serializes the document again, with standalone=\"no\"; rades keeps the input's bytes (ADR-0004)",
-            ".*: .*/xades:IssuerSerialV2\\[\\d+\\].*",
-            "EN 319 132-1 says IssuerSerialV2 should not be present",
-            ".*keyinfo.*: .*/(ds:Reference|xades:DataObjectFormat)\\[\\d+\\].*",
-            "with a signed KeyInfo, DSS puts its reference last and rades the SignedProperties one (#239)",
-            ".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
-            "rades writes the commitment type's URI only",
-            "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
-            "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
-                    + "keeps the input's bytes (ADR-0004)",
-            "policy-store.*: .*/xades141:SignaturePolicyStore\\[1\\]",
-            "rades gives the store an Id, which it needs to find it when it checks that earlier signatures cover the "
-                    + "same octets; DSS gives none",
-            ".*detached.*-cosign: location",
-            "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
-
     private static Path tsa;
 
     private static Policy policy(String id, String spuri, String sha1) {
@@ -114,7 +97,7 @@ public class CompareXades {
                 Files.write(Path.of(args[2]).resolve(theirs.getKey() + ".xml"), theirs.getValue());
             }
             unexpected += XadesFields.compare(theirs.getKey(), theirs.getValue(),
-                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), XadesCountersigns.expected(EXPECTED));
+                    Files.readAllBytes(rades.resolve(theirs.getKey() + ".xml")), XadesCountersigns.expected(XadesDifferences.EXPECTED));
         }
         if (unexpected > 0) {
             System.err.println(unexpected + " unexpected differences with DSS");
@@ -159,6 +142,8 @@ public class CompareXades {
                 new Case("enveloping-policy-uri", hello, MimeTypeEnum.TEXT, rsa, EXCLUSIVE,
                         policy("http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf",
                                 null, "Ohixl6upD6av8N7pEvDABhEL6hM=")),
+                new Case("enveloping-commitment-objects", SignaturePackaging.ENVELOPING, List.of(text, bin), rsa, EXCLUSIVE),
+                new Case("detached-commitment-objects", SignaturePackaging.DETACHED, List.of(text, bin), rsa, EXCLUSIVE),
                 Case.stamped("enveloping-content-time-stamp", List.of(new Doc("enveloping-content-time-stamp", hello,
                         MimeTypeEnum.TEXT, false)), rsa, EXCLUSIVE, "bt-xades-ct-content"),
                 Case.stamped("enveloping-two-content-time-stamp", List.of(text, bin), rsa, EXCLUSIVE, "bt-xades-ct-two")));
@@ -270,6 +255,9 @@ public class CompareXades {
             }
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
+            }
+            if (c.name().endsWith("-commitment-objects")) {
+                parameters.bLevel().setCommitmentTypeIndications(XadesCommitments.objects(parameters.getDeterministicId()));
             }
             if (c.contentTimeStamp() != null) {
                 parameters.setContentTimestamps(List.of(XadesContentStamps.token(tsa, c.contentTimeStamp(), c.c14n())));
