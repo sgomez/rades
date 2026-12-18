@@ -11,3 +11,17 @@ s-cades-content-time-stamp	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/pla
 s-cades-commitment	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	commitment=proof-of-origin
 s-cades-role	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	role=supplier
 s-cades-policy	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+s-xades-rsa-sha256	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-sha384	S	XAdES	B	rsa	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-sha512	S	XAdES	B	rsa	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-pss-sha256	S	XAdES	B	rsa-pss	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-pss-sha512	S	XAdES	B	rsa-pss	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-sha256	S	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-p384-sha384	S	XAdES	B	ecdsa-p384	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-p521-sha512	S	XAdES	B	ecdsa-p521	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-content-time-stamp	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	content-time-stamp
+s-xades-commitment	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	commitment=proof-of-origin
+s-xades-role	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	role=supplier
+s-xades-place	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	place=Madrid/ES
+s-xades-policy	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+s-xades-difficult-name	S	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt	-

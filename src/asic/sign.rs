@@ -1,12 +1,23 @@
 //! Signing in two phases: the inner signature's data to sign, then the container rewritten with
 //! its signature file.
 
+use rand_core::CryptoRng;
+
+use super::list::NAMESPACE;
 use super::{AsicError, Container, Form, names};
 use crate::cades::{self, Content, SignerPath};
-use crate::{Certificate, DataToSign, Error, SignatureAlgorithm, SignatureValue, SigningTime};
+use crate::time_stamp::{TimeStampRequest, TimeStampToken};
+use crate::xades::{self, Detached, Root};
+use crate::{
+    Certificate, DataToSign, DigestAlgorithm, Error, ObjectIdentifier, SignatureAlgorithm,
+    SignatureValue, SigningTime,
+};
 
 /// The MIME type of a data object whose container does not give one.
 const UNKNOWN_MIME_TYPE: &str = "application/octet-stream";
+
+/// The root of a XAdES signature file (EN 319 162-1, A.5).
+const ROOT: &str = "asic:XAdESSignatures";
 
 /// A signature inside a signature file of a container.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -14,11 +25,14 @@ const UNKNOWN_MIME_TYPE: &str = "application/octet-stream";
 pub enum Target {
     /// A signer of a CAdES signature file.
     Cades(SignerPath),
+    /// The `Id` of a signature in a XAdES signature file.
+    Xades(String),
 }
 
 #[derive(Debug, Clone)]
 enum Inner {
     Cades(Box<cades::PendingSignature>),
+    Xades(xades::PendingSignature),
 }
 
 /// Phase 1 done: the inner signature's data to sign, and the container it goes into.
@@ -36,7 +50,39 @@ impl PendingSignature {
     pub fn data_to_sign(&self) -> &[DataToSign] {
         match &self.inner {
             Inner::Cades(pending) => pending.data_to_sign(),
+            Inner::Xades(pending) => pending.data_to_sign(),
         }
+    }
+
+    /// The request to time-stamp the data objects a XAdES signature covers, under `policy` if
+    /// given; a CAdES signature takes its token in [`cades::Options::content_time_stamp`].
+    ///
+    /// # Errors
+    /// [`AsicError::CadesContentTimeStamp`] for CAdES, and those of
+    /// [`xades::PendingSignature::content_time_stamp_request`].
+    pub fn content_time_stamp_request(
+        &self,
+        algorithm: DigestAlgorithm,
+        policy: Option<ObjectIdentifier>,
+        rng: &mut impl CryptoRng,
+    ) -> Result<TimeStampRequest, Error> {
+        match &self.inner {
+            Inner::Cades(_) => Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Xades(pending) => pending.content_time_stamp_request(algorithm, policy, rng),
+        }
+    }
+
+    /// Adds an `AllDataObjectsTimeStamp` to a XAdES signature, which changes the data to sign.
+    ///
+    /// # Errors
+    /// [`AsicError::CadesContentTimeStamp`] for CAdES, and those of
+    /// [`xades::PendingSignature::content_time_stamp`].
+    pub fn content_time_stamp(mut self, token: &TimeStampToken) -> Result<Self, Error> {
+        self.inner = match self.inner {
+            Inner::Cades(_) => return Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Xades(pending) => Inner::Xades(pending.content_time_stamp(token)?),
+        };
+        Ok(self)
     }
 
     /// Phase 2: the whole container with the signature file written, and where the new
@@ -52,6 +98,10 @@ impl PendingSignature {
                 (*pending).complete(values)?,
                 Target::Cades(SignerPath::signer(0)),
             ),
+            Inner::Xades(pending) => {
+                let id = pending.id().to_owned();
+                (pending.complete(values)?, Target::Xades(id))
+            }
         };
         self.container.put(self.file, signature);
         Ok((self.container.write(self.signing_time)?, target))
@@ -83,12 +133,7 @@ impl Container {
             }
             .into());
         }
-        if !self.signature_files().is_empty() {
-            return Err(AsicError::AlreadySigned.into());
-        }
-        let [data_object] = self.data_object_entries().collect::<Vec<_>>()[..] else {
-            return Err(AsicError::NotOneDataObject.into());
-        };
+        let data_object = self.unsigned_data_object()?;
         let mime_type = match (
             self.media_types.get(&data_object.name),
             options.chosen_mime_type(),
@@ -116,5 +161,95 @@ impl Container {
             inner: Inner::Cades(Box::new(inner)),
             signing_time,
         })
+    }
+}
+
+impl Container {
+    /// Phase 1 of the XAdES B-B of an unsigned ASiC-S over `data_objects`, its one data object,
+    /// in `META-INF/signatures.xml` under `asic:XAdESSignatures`.
+    ///
+    /// `options` are those of [`xades::sign_detached`]; the container references each data object
+    /// by its name, percent-encoded (RFC 3986), with its `DataObjectFormat`.
+    ///
+    /// # Errors
+    /// - [`AsicError::NotExclusive`] if `options` choose another signature canonicalization, and
+    ///   [`Error::InsertionPointNotSupported`] if they give an insertion point.
+    /// - [`AsicError::NoDataObjects`], [`AsicError::UnknownDataObject`] or
+    ///   [`AsicError::RepeatedDataObject`] if `data_objects` is empty, names one the container
+    ///   lacks or one twice.
+    /// - [`AsicError::WrongForm`] in an ASiC-E, and [`AsicError::AlreadySigned`] if the ASiC-S
+    ///   has a signature file.
+    /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
+    /// - Those of [`xades::sign_detached`].
+    pub fn sign_xades(
+        &self,
+        data_objects: &[&str],
+        certificate: &Certificate,
+        algorithm: SignatureAlgorithm,
+        signing_time: SigningTime,
+        options: &xades::Options,
+    ) -> Result<PendingSignature, Error> {
+        if !options.is_exclusive() {
+            return Err(AsicError::NotExclusive.into());
+        }
+        if self.form != Form::Simple {
+            return Err(AsicError::WrongForm {
+                operation: "a xades signature of an asic-e",
+            }
+            .into());
+        }
+        if data_objects.is_empty() {
+            return Err(AsicError::NoDataObjects.into());
+        }
+        let mut signed = Vec::with_capacity(data_objects.len());
+        for (i, &name) in data_objects.iter().enumerate() {
+            if data_objects[..i].contains(&name) {
+                return Err(AsicError::RepeatedDataObject {
+                    name: name.to_owned(),
+                }
+                .into());
+            }
+            let entry = self
+                .data_object_entries()
+                .find(|e| e.name == name)
+                .ok_or_else(|| AsicError::UnknownDataObject {
+                    name: name.to_owned(),
+                })?;
+            let mime_type = self
+                .media_types
+                .get(name)
+                .map_or(UNKNOWN_MIME_TYPE, String::as_str);
+            signed.push((names::to_uri(name), mime_type, &entry.content));
+        }
+        self.unsigned_data_object()?;
+        let references: Vec<Detached> = signed
+            .iter()
+            .map(|(uri, mime_type, content)| Detached::from_bytes(uri, mime_type, content))
+            .collect();
+        let inner = xades::sign_detached_in_root(
+            Root::in_namespace(ROOT, NAMESPACE),
+            &references,
+            certificate,
+            algorithm,
+            signing_time,
+            options,
+        )?;
+        Ok(PendingSignature {
+            container: self.clone(),
+            file: names::XADES_S,
+            inner: Inner::Xades(inner),
+            signing_time,
+        })
+    }
+
+    /// The one data object of an ASiC-S without a signature file.
+    fn unsigned_data_object(&self) -> Result<&crate::zip::Entry, AsicError> {
+        if !self.signature_files().is_empty() {
+            return Err(AsicError::AlreadySigned);
+        }
+        match self.data_object_entries().collect::<Vec<_>>()[..] {
+            [data_object] => Ok(data_object),
+            _ => Err(AsicError::NotOneDataObject),
+        }
     }
 }

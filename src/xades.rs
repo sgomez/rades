@@ -39,6 +39,8 @@ pub use signature::PendingSignature;
 
 use der::Encode;
 
+pub(crate) use self::objects::sign_detached_in_root;
+
 use self::objects::check_mime_type;
 use self::signature::{Draft, Signer, derive_id};
 use crate::xml::DSIG;
