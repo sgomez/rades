@@ -93,13 +93,19 @@ F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
 
 Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-09, B-11 for XAdES, with the certified attributes left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names every case of TS 119 134-2 for B-B and B-T, covered or excluded (C-05, C-06). The level is complete (⭐). Reading signatures is in the same module; deciding whether they are valid is M13.
 
-### M5. ASiC with CAdES
+### M5. ASiC baseline
 
-The ZIP container and its manifests. rFirma can move CAdES-ASiC-S here.
+The ZIP container and its manifests, with CAdES and XAdES in the three forms EN 319 162-1 gives levels: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES. rFirma can move CAdES-ASiC-S and XAdES-ASiC-S here. ASiC with XAdES was M12b until XAdES existed.
 
-B-32, B-33, F-40, F-43, F-44, F-45, O-06, C-09, C-10
+B-32, B-33, F-40, F-41, F-42, O-06, C-09, C-10
 
-F-40 covers B-B and B-T here; B-LT and B-LTA come with M14 and M15.
+F-40, F-41 and F-42 cover B-B and B-T here; B-LT and B-LTA come with M14 and M15, and `ASiCArchiveManifest` (in B-33) with M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M5b.
+
+### M5b. Additional ASiC forms
+
+The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES, but for public bodies to accept, which is M13's.
+
+F-43, F-44, F-45
 
 ### M6. JAdES
 
@@ -114,12 +120,6 @@ A recipe over the XAdES API of M11: inclusive C14N 1.0, a policy by URI with a S
 F-50
 
 Done: B-B and B-T, enveloped, in versions 3.2, 3.2.1 and 3.2.2, with the signer's role. Its requirements are in [the FacturaE matrix](facturae-matrix.md). F-51 (XAdES-X-L) waits in M18.
-
-### M12b. ASiC with XAdES
-
-Needs the container of M5. rFirma can move XAdES-ASiC-S here.
-
-F-41, F-42
 
 ### M13. Basic validation
 
