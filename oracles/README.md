@@ -26,6 +26,32 @@ DSS does not take a UTF-16 document as XML: `CompareXades.java` gives it the sam
 
 `dss/Corpus.java` judges what `just dss-pdfs <DSS checkout> <directory>` writes: rades' B-B signature over each PDF of the checkout's `dss-pades/src/test/resources`, and a document time stamp over that. It prints the totals, and every earlier signature whose verdict, level or warnings changed. The encrypted ones are opened with the passwords of DSS's own tests; one whose permissions allow only the fields it has is signed in an empty one, with no document time stamp. DSS's PDFs are never committed, so it is not part of `just oracles`. A level that rises, and the time stamp itself, do not count as changes.
 
+## DSS and ASiC
+
+`dss/CompareAsic.java compare tests/pki tests/asic` has DSS build each case of `tests/asic/cases.tsv` (format in [`tests/asic/README.md`](../tests/asic/README.md)), co-signing or augmenting rades' container where the case does, and compares both containers: entry names and order, each entry's compression method, `mimetype`, `manifest.xml` and any `ASiCManifest` element by element, the inner CAdES as `Compare.java` and the inner XAdES as `XadesFields.java` list their fields, and the SHA-256 of every other entry. ASiC-E signature files pair in archive order. A case DSS cannot build fails, and so does any difference `AsicDifferences.java` does not accept:
+
+| Field | DSS | rades | Why |
+| --- | --- | --- | --- |
+| Signature file name in ASiC-E | `signatures001.xml` | `signatures1.xml` | The standard allows both |
+| Entry order in ASiC-E | signature file before `manifest.xml` | `manifest.xml` first | Only `mimetype` is ordered |
+| XML declaration | serialized again | rades's own | As in the XAdES comparison |
+| `IssuerSerialV2` | present | absent | EN 319 132-1 says it should not be present |
+| `CommitmentTypeId/Description` | present | absent | rades writes the URI only |
+| Non-ASCII names in `ds:Reference/@URI` | IRI | percent-encoded | RFC 3986: the same name once decoded |
+| Data objects added in O-06 | left out of `manifest.xml`; existing types guessed from the extension | listed, with the caller's types | DSS's limits |
+
+`Dss.java` validates each container of `tests/asic` through its `manifest*.tsv`, at the lowest level of its signatures.
+
+`CompareAsic.java selftest tests/pki oracles/dss/policy.xml`, in `just oracles`, checks the oracle without rades: DSS signs, validates and compares cases of its own. It then rewrites one of DSS's containers as rades writes it, which the comparison accepts, and with one other change each (`AsicMutations.java`), which it fails.
+
+Oracle limits, recorded, not worked around in rades:
+
+- **XAdES at B-T is compared only through augmentation** (`augment-of`): DSS's `Id`s change what it signs, and so the time stamp. Built in one step, only a CAdES B-T with RSA PKCS#1 v1.5 is compared. `compare` fails any other by name.
+- **A CAdES co-signature by the same certificate twice is not compared**: `Fields.java` keys signers by serial number. `compare` fails it by name.
+- **Byte-for-byte copying is judged by the corpus recipe**, not by DSS, which rewrites every entry.
+
+The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md).
+
 ## veraPDF
 
 `verapdf/VeraPdf.java` runs veraPDF 1.28.2 over `tests/pdfa`: PDF/A files made by `tests/pdfa.rs`, one for each part of the standard, before and after an invisible signature. A manifest line says `file flavour PASS` or `file flavour FAIL <rule>[,<rule>]`, so both a regression and a fix of conformance are seen.
