@@ -40,3 +40,17 @@ s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
 s-xades-ecdsa-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
 foreign-s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
 autofirma-s-xades-bt.asics	TOTAL_FAILED	XAdES-BASELINE-T
+#dss-signatures s-cades-cosign.asics 2 0
+s-cades-cosign.asics	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures s-cades-cosign-same-signer.asics 2 0
+s-cades-cosign-same-signer.asics	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures foreign-s-cades-cosign.asics 2 0
+foreign-s-cades-cosign.asics	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures autofirma-s-cades-cosign.asics 2 0
+autofirma-s-cades-cosign.asics	TOTAL_PASSED	CAdES-BASELINE-B
+#dss-signatures s-xades-cosign.asics 2 0
+s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures foreign-s-xades-cosign.asics 2 0
+foreign-s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-signatures autofirma-s-xades-cosign.asics 1 1
+autofirma-s-xades-cosign.asics	TOTAL_FAILED	XAdES-BASELINE-B

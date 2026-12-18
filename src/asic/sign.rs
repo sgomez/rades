@@ -4,7 +4,7 @@
 use rand_core::CryptoRng;
 
 use super::list::NAMESPACE;
-use super::{AsicError, Container, Form, names};
+use super::{AsicError, Container, Form, SignatureKind, names};
 use crate::cades::{self, Content, SignerPath};
 use crate::time_stamp::{TimeStampRequest, TimeStampToken};
 use crate::xades::{self, Detached, Root};
@@ -14,10 +14,10 @@ use crate::{
 };
 
 /// The MIME type of a data object whose container does not give one.
-const UNKNOWN_MIME_TYPE: &str = "application/octet-stream";
+pub(super) const UNKNOWN_MIME_TYPE: &str = "application/octet-stream";
 
 /// The root of a XAdES signature file (EN 319 162-1, A.5).
-const ROOT: &str = "asic:XAdESSignatures";
+pub(super) const ROOT: &str = "asic:XAdESSignatures";
 
 /// A signature inside a signature file of a container.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -30,18 +30,19 @@ pub enum Target {
 }
 
 #[derive(Debug, Clone)]
-enum Inner {
-    Cades(Box<cades::PendingSignature>),
+pub(super) enum Inner {
+    /// With the signature values of the signers already in its file.
+    Cades(Box<cades::PendingSignature>, Vec<Vec<u8>>),
     Xades(xades::PendingSignature),
 }
 
 /// Phase 1 done: the inner signature's data to sign, and the container it goes into.
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
-    container: Container,
-    file: &'static str,
-    inner: Inner,
-    signing_time: SigningTime,
+    pub(super) container: Container,
+    pub(super) file: String,
+    pub(super) inner: Inner,
+    pub(super) signing_time: SigningTime,
 }
 
 impl PendingSignature {
@@ -49,7 +50,7 @@ impl PendingSignature {
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {
         match &self.inner {
-            Inner::Cades(pending) => pending.data_to_sign(),
+            Inner::Cades(pending, _) => pending.data_to_sign(),
             Inner::Xades(pending) => pending.data_to_sign(),
         }
     }
@@ -67,7 +68,7 @@ impl PendingSignature {
         rng: &mut impl CryptoRng,
     ) -> Result<TimeStampRequest, Error> {
         match &self.inner {
-            Inner::Cades(_) => Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Cades(..) => Err(AsicError::CadesContentTimeStamp.into()),
             Inner::Xades(pending) => pending.content_time_stamp_request(algorithm, policy, rng),
         }
     }
@@ -79,7 +80,7 @@ impl PendingSignature {
     /// [`xades::PendingSignature::content_time_stamp`].
     pub fn content_time_stamp(mut self, token: &TimeStampToken) -> Result<Self, Error> {
         self.inner = match self.inner {
-            Inner::Cades(_) => return Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Cades(..) => return Err(AsicError::CadesContentTimeStamp.into()),
             Inner::Xades(pending) => Inner::Xades(pending.content_time_stamp(token)?),
         };
         Ok(self)
@@ -94,16 +95,17 @@ impl PendingSignature {
     /// Those of the inner `complete`, and [`ZipError::NameTooLong`](super::ZipError::NameTooLong).
     pub fn complete(mut self, values: &[SignatureValue]) -> Result<(Vec<u8>, Target), Error> {
         let (signature, target) = match self.inner {
-            Inner::Cades(pending) => (
-                (*pending).complete(values)?,
-                Target::Cades(SignerPath::signer(0)),
-            ),
+            Inner::Cades(pending, earlier) => {
+                let signature = (*pending).complete(values)?;
+                let index = new_signer(&signature, earlier)?;
+                (signature, Target::Cades(SignerPath::signer(index)))
+            }
             Inner::Xades(pending) => {
                 let id = pending.id().to_owned();
                 (pending.complete(values)?, Target::Xades(id))
             }
         };
-        self.container.put(self.file, signature);
+        self.container.put(&self.file, signature);
         Ok((self.container.write(self.signing_time.date_time())?, target))
     }
 }
@@ -115,8 +117,8 @@ impl Container {
     /// its data object, with the data object's MIME type in `mime-type`.
     ///
     /// # Errors
-    /// - [`AsicError::WrongForm`] in an ASiC-E, and [`AsicError::AlreadySigned`] if the ASiC-S
-    ///   has a signature file.
+    /// - [`AsicError::WrongForm`] in an ASiC-E, [`AsicError::TimeStamped`] if the ASiC-S holds a
+    ///   time stamp, and [`AsicError::AlreadySigned`] if it has a signature file.
     /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
     /// - [`AsicError::MimeTypeMismatch`] if `options` give another MIME type.
     /// - Those of [`cades::sign`].
@@ -134,20 +136,10 @@ impl Container {
             .into());
         }
         let data_object = self.unsigned_data_object()?;
-        let mime_type = match (
-            self.media_types.get(&data_object.name),
-            options.chosen_mime_type(),
-        ) {
-            (Some(known), Some(chosen)) if !known.eq_ignore_ascii_case(chosen) => {
-                return Err(AsicError::MimeTypeMismatch {
-                    options: chosen.to_owned(),
-                    data_object: known.clone(),
-                }
-                .into());
-            }
-            (Some(known), _) => known.as_str(),
-            (None, chosen) => chosen.unwrap_or(UNKNOWN_MIME_TYPE),
-        };
+        let mime_type = cades_mime_type(
+            self.media_types.get(&data_object.name).map(String::as_str),
+            options,
+        )?;
         let inner = cades::sign(
             Content::Detached(&data_object.content),
             certificate,
@@ -157,8 +149,8 @@ impl Container {
         )?;
         Ok(PendingSignature {
             container: self.clone(),
-            file: names::CADES_S,
-            inner: Inner::Cades(Box::new(inner)),
+            file: names::CADES_S.to_owned(),
+            inner: Inner::Cades(Box::new(inner), Vec::new()),
             signing_time,
         })
     }
@@ -177,8 +169,8 @@ impl Container {
     /// - [`AsicError::NoDataObjects`], [`AsicError::UnknownDataObject`] or
     ///   [`AsicError::RepeatedDataObject`] if `data_objects` is empty, names one the container
     ///   lacks or one twice.
-    /// - [`AsicError::WrongForm`] in an ASiC-E, and [`AsicError::AlreadySigned`] if the ASiC-S
-    ///   has a signature file.
+    /// - [`AsicError::WrongForm`] in an ASiC-E, [`AsicError::TimeStamped`] if the ASiC-S holds a
+    ///   time stamp, and [`AsicError::AlreadySigned`] if it has a signature file.
     /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
     /// - Those of [`xades::sign_detached`].
     pub fn sign_xades(
@@ -236,7 +228,7 @@ impl Container {
         )?;
         Ok(PendingSignature {
             container: self.clone(),
-            file: names::XADES_S,
+            file: names::XADES_S.to_owned(),
             inner: Inner::Xades(inner),
             signing_time,
         })
@@ -244,7 +236,11 @@ impl Container {
 
     /// The one data object of an ASiC-S without a signature file.
     fn unsigned_data_object(&self) -> Result<&crate::zip::Entry, AsicError> {
-        if !self.signature_files().is_empty() {
+        let files = self.signature_files();
+        if files.iter().any(|f| f.kind() == SignatureKind::TimeStamp) {
+            return Err(AsicError::TimeStamped);
+        }
+        if !files.is_empty() {
             return Err(AsicError::AlreadySigned);
         }
         match self.data_object_entries().collect::<Vec<_>>()[..] {
@@ -252,4 +248,36 @@ impl Container {
             _ => Err(AsicError::NotOneDataObject),
         }
     }
+}
+
+/// The MIME type a CAdES signature writes for a data object of type `known`, if known.
+pub(super) fn cades_mime_type<'a>(
+    known: Option<&'a str>,
+    options: &'a cades::Options,
+) -> Result<&'a str, AsicError> {
+    match (known, options.chosen_mime_type()) {
+        (Some(known), Some(chosen)) if !known.eq_ignore_ascii_case(chosen) => {
+            Err(AsicError::MimeTypeMismatch {
+                options: chosen.to_owned(),
+                data_object: known.to_owned(),
+            })
+        }
+        (Some(known), _) => Ok(known),
+        (None, chosen) => Ok(chosen.unwrap_or(UNKNOWN_MIME_TYPE)),
+    }
+}
+
+/// The position of the one signer of `signature` whose value is not among `earlier`.
+fn new_signer(signature: &[u8], mut earlier: Vec<Vec<u8>>) -> Result<usize, Error> {
+    let decoded = cades::decode(signature)?;
+    let mut new = 0;
+    for (i, signer) in decoded.signers().iter().enumerate() {
+        match earlier.iter().position(|v| v == signer.signature_value()) {
+            Some(found) => {
+                earlier.swap_remove(found);
+            }
+            None => new = i,
+        }
+    }
+    Ok(new)
 }
