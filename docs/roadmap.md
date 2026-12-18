@@ -113,6 +113,8 @@ A recipe over the XAdES API of M11: inclusive C14N 1.0, a policy by URI with a S
 
 F-50
 
+Done: B-B and B-T, enveloped, in versions 3.2, 3.2.1 and 3.2.2, with the signer's role. Its requirements are in [the FacturaE matrix](facturae-matrix.md). F-51 (XAdES-X-L) waits in M18.
+
 ### M12b. ASiC with XAdES
 
 Needs the container of M5. rFirma can move XAdES-ASiC-S here.
