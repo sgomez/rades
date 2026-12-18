@@ -2,7 +2,7 @@
 
 mod common;
 
-use rades::xades::{self, Options};
+use rades::xades::{self, CommitmentScope, Document, Options};
 use rades::{
     CommitmentQualifier, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
     ObjectIdentifier, OtherCommitmentType, SignatureAlgorithm, SigningTime,
@@ -121,5 +121,89 @@ fn a_type_with_both_an_oid_and_a_uri_is_written_by_its_uri() {
         sign(&options)
             .unwrap()
             .contains(&indication("urn:example:both"))
+    );
+}
+
+const ALL: &str = "<xades:AllSignedDataObjects></xades:AllSignedDataObjects>";
+
+fn read_scopes(options: &Options, scopes: &[&str]) -> Document {
+    let mut xml = sign(options).unwrap();
+    for scope in scopes {
+        xml = xml.replacen(ALL, scope, 1);
+    }
+    Document::open(xml.as_bytes()).unwrap()
+}
+
+fn two_types() -> Options {
+    Options::default()
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin))
+        .commitment_type(CommitmentTypeIndication::new(CommitmentType::ProofOfSender))
+}
+
+#[test]
+fn a_commitment_for_all_signed_objects_reads_as_such() {
+    let document = read_scopes(&two_types(), &[]);
+    assert_eq!(
+        document.signatures()[0].commitment_scopes(),
+        [
+            CommitmentScope::AllSignedObjects,
+            CommitmentScope::AllSignedObjects
+        ]
+    );
+    assert_eq!(
+        document.signatures()[0].unmatched_object_references(),
+        [""; 0]
+    );
+}
+
+#[test]
+fn a_commitment_for_objects_reads_their_references_in_document_order() {
+    let reference = Document::open(sign(&two_types()).unwrap().as_bytes())
+        .unwrap()
+        .signatures()[0]
+        .references()[0]
+        .uri()
+        .unwrap()
+        .to_owned();
+    let objects = format!(
+        "<xades:ObjectReference>{reference}</xades:ObjectReference>\
+         <xades:ObjectReference>{reference}</xades:ObjectReference>"
+    );
+    let document = read_scopes(&two_types(), &[&objects]);
+    let signature = &document.signatures()[0];
+    assert_eq!(
+        signature.commitment_scopes(),
+        [
+            CommitmentScope::Objects(vec![reference.clone(), reference]),
+            CommitmentScope::AllSignedObjects
+        ]
+    );
+    assert_eq!(signature.unmatched_object_references(), [""; 0]);
+}
+
+#[test]
+fn an_object_reference_matching_no_reference_is_kept_and_reported() {
+    let objects = "<xades:ObjectReference>#nowhere</xades:ObjectReference>";
+    let document = read_scopes(&two_types(), &[objects]);
+    let signature = &document.signatures()[0];
+    assert_eq!(
+        signature.commitment_scopes()[0],
+        CommitmentScope::Objects(vec!["#nowhere".to_owned()])
+    );
+    assert_eq!(signature.unmatched_object_references(), ["#nowhere"]);
+}
+
+#[test]
+fn the_shared_commitment_type_is_unchanged_by_the_scope() {
+    let document = read_scopes(
+        &two_types(),
+        &["<xades:ObjectReference>#x</xades:ObjectReference>"],
+    );
+    assert_eq!(
+        document.signatures()[0].commitment_types(),
+        [
+            CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin),
+            CommitmentTypeIndication::new(CommitmentType::ProofOfSender)
+        ]
     );
 }
