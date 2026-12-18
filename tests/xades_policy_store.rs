@@ -182,6 +182,33 @@ fn a_malformed_store_reads_as_none() {
 }
 
 #[test]
+fn a_store_in_the_signed_properties_is_not_read() {
+    let after = text(add(&signature(), &first(), &local_store()).unwrap());
+    let from = after.find("<xades141:SignaturePolicyStore").unwrap();
+    let to = after.find("</xades:UnsignedSignatureProperties>").unwrap();
+    let store = &after[from..to];
+    let moved = after.replace(store, "").replace(
+        "</xades:SignedSignatureProperties>",
+        &format!("{store}</xades:SignedSignatureProperties>"),
+    );
+    let document = Document::open(moved.as_bytes()).unwrap();
+    assert_eq!(document.signatures()[0].signature_policy_store(), None);
+}
+
+#[test]
+fn an_identifier_with_a_qualifier_reads_as_an_oid() {
+    let after = text(add(&signature(), &first(), &store(&policy_document())).unwrap()).replace(
+        &format!("<xades:Identifier>urn:oid:{POLICY_OID}"),
+        &format!("<xades:Identifier Qualifier=\"OIDAsURI\">{POLICY_OID}"),
+    );
+    let document = Document::open(after.as_bytes()).unwrap();
+    assert_eq!(
+        document.signatures()[0].signature_policy_store(),
+        Some(&store(&policy_document()))
+    );
+}
+
+#[test]
 fn the_store_goes_after_a_signature_time_stamp_and_before_the_next_one() {
     let stamped = common::read("xades/bt-age.xml");
     let with_store = text(add(&stamped, &first(), &store(b"unchecked under SHA-1")).unwrap());
