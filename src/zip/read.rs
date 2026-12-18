@@ -6,27 +6,21 @@ use std::collections::HashSet;
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
 
 use super::crc::crc32;
-use super::{Entry, MAX_ENTRIES, MAX_RATIO, RATIO_FLOOR, ZipError, cp437};
+use super::{Entry, MAX_ENTRIES, MAX_RATIO, Method, RATIO_FLOOR, ZipError, cp437};
 
-const LOCAL: u32 = 0x0403_4b50;
-const CENTRAL: u32 = 0x0201_4b50;
-const END: u32 = 0x0605_4b50;
-const END64: u32 = 0x0606_4b50;
-const LOCATOR: u32 = 0x0706_4b50;
+pub(super) const LOCAL: u32 = 0x0403_4b50;
+pub(super) const CENTRAL: u32 = 0x0201_4b50;
+pub(super) const END: u32 = 0x0605_4b50;
+pub(super) const END64: u32 = 0x0606_4b50;
+pub(super) const LOCATOR: u32 = 0x0706_4b50;
 const DESCRIPTOR: u32 = 0x0807_4b50;
-const ZIP64: u16 = 0x0001;
-const MAX16: u16 = 0xFFFF;
-const MAX32: u32 = 0xFFFF_FFFF;
+pub(super) const ZIP64: u16 = 0x0001;
+pub(super) const MAX16: u16 = 0xFFFF;
+pub(super) const MAX32: u32 = 0xFFFF_FFFF;
 const END_LEN: u64 = 22;
-const UTF8: u16 = 1 << 11;
+pub(super) const UTF8: u16 = 1 << 11;
 const ENCRYPTED: u16 = 1 | 1 << 6 | 1 << 13;
 const DATA_DESCRIPTOR: u16 = 1 << 3;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Method {
-    Stored,
-    Deflate,
-}
 
 struct Bytes<'a>(&'a [u8]);
 
@@ -224,7 +218,8 @@ fn field(extra: &[u8], id: u16) -> Option<&[u8]> {
     None
 }
 
-fn escapes(name: &str) -> bool {
+/// Whether `name` is absolute or climbs out of the archive.
+pub(crate) fn escapes(name: &str) -> bool {
     name.starts_with(['/', '\\'])
         || name.as_bytes().get(1) == Some(&b':')
         || name.split(['/', '\\']).any(|segment| segment == "..")

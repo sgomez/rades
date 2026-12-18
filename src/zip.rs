@@ -1,13 +1,15 @@
 //! The least of ZIP (APPNOTE 6.3.3) that ASiC needs: a whole archive read through its central
-//! directory.
+//! directory, and written whole.
 
 mod cp437;
 mod crc;
 mod error;
 mod read;
+mod write;
 
 pub use error::ZipError;
-pub(crate) use read::read;
+pub(crate) use read::{escapes, read};
+pub(crate) use write::{DosTime, NewEntry, write};
 
 /// Entries an archive may hold.
 const MAX_ENTRIES: u64 = 10_000;
@@ -16,6 +18,13 @@ const MAX_ENTRIES: u64 = 10_000;
 const MAX_RATIO: u64 = 100;
 /// Uncompressed bytes no ratio limits.
 const RATIO_FLOOR: u64 = 1 << 20;
+
+/// How an entry's bytes are stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Method {
+    Stored,
+    Deflate,
+}
 
 /// An entry of an archive, inflated.
 #[derive(Debug, Clone, PartialEq, Eq)]

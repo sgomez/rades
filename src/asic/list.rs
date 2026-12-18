@@ -133,7 +133,7 @@ impl Container {
             .collect()
     }
 
-    fn data_object_entries(&self) -> impl Iterator<Item = &crate::zip::Entry> {
+    pub(super) fn data_object_entries(&self) -> impl Iterator<Item = &crate::zip::Entry> {
         self.entries
             .iter()
             .filter(|e| !names::is_meta_inf(&e.name) && !e.is_directory())

@@ -8,12 +8,12 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| A ZIP per APPNOTE 6.3.3 and ISO/IEC 21320-1, one volume, no encryption | shall | #362 |
-| Stored or deflate only; data objects deflated with their sizes in the local header, no data descriptors, no comments | shall | #362 |
-| Names in UTF-8, with the UTF-8 flag | shall | #362 |
-| ZIP64 only when the archive needs it | (spec #358) | #362 |
-| The same inputs give the same bytes | (spec #358) | #362 |
-| `mimetype` first, stored, no extra field, `application/vnd.etsi.asic-s+zip` or `application/vnd.etsi.asic-e+zip` | may; written always (#358) | #362, #365 |
+| A ZIP per APPNOTE 6.3.3 and ISO/IEC 21320-1, one volume, no encryption | shall | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`, `asic_s_cades::the_container_opens_again_with_its_detached_cades`; DSS validates every container of `tests/asic` |
+| Stored or deflate only; data objects deflated with their sizes in the local header, no data descriptors, no comments | shall | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front` |
+| Names in UTF-8, with the UTF-8 flag | shall | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front` |
+| ZIP64 only when the archive needs it | (spec #358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front` checks that an ordinary container has none; a container past 4 GiB, the only one that needs it, is too large to test |
+| The same inputs give the same bytes | (spec #358) | `asic_s_cades::the_same_inputs_give_the_same_bytes`, `dss_asic_s_cades::every_algorithm_matches_its_golden_vector` |
+| `mimetype` first, stored, no extra field, `application/vnd.etsi.asic-s+zip` or `application/vnd.etsi.asic-e+zip` | may; written always (#358) | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`; ASiC-E: #365 |
 | `mimetype` with the data object's media type | may | Excluded: P1 §4.3.3.1 contradicts itself and its examples use the ETSI type (#353) |
 | Archive comment `mimetype=<type>` | may | Excluded: rades writes no comment; a foreign one is copied byte for byte (#366, #367) |
 | Every entry rades did not write copied byte for byte, local header and compressed data | (ADR-0006) | #366, #367; judged by the corpus recipe, not by DSS (#361) |
@@ -22,13 +22,13 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| One data object at the root, the only root entry besides `mimetype` | shall | #362, #363 |
-| A data object name: not empty, no leading `/`, no `..` or empty segment, not under `META-INF/`, not `mimetype` | (spec #358, P1 §A.6) | #362 |
-| `META-INF/signature.p7s`: one CAdES `SignedData`, detached over the data object, its MIME type in `mime-type` | shall | #362 |
+| One data object at the root, the only root entry besides `mimetype` | shall | `asic_s_cades::a_data_object_in_a_subfolder_is_refused_in_an_asic_s`, `asic_s_cades::an_asic_s_without_one_data_object_is_refused`; XAdES: #363 |
+| A data object name: not empty, no leading `/`, no `..` or empty segment, not under `META-INF/`, not `mimetype` | (spec #358, P1 §A.6) | `asic_s_cades::a_name_that_escapes_or_shadows_an_entry_is_refused`, `asic_s_cades::a_plain_name_is_taken` |
+| `META-INF/signature.p7s`: one CAdES `SignedData`, detached over the data object, its MIME type in `mime-type` | shall | `asic_s_cades::the_container_opens_again_with_its_detached_cades`, `asic_s_cades::another_mime_type_in_the_options_is_refused_before_any_data_to_sign`, `asic_s_cades::an_asic_e_takes_no_cades` |
 | `META-INF/signatures.xml`: `asic:XAdESSignatures` with detached `ds:Signature`, each referencing the data object explicitly, exclusive C14N | shall | #363 |
-| No other file in `META-INF` | shall not | #362, #363; a foreign one is copied when co-signing (#366) |
+| No other file in `META-INF` | shall not | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`; XAdES: #363; a foreign one is copied when co-signing (#366) |
 | Co-signatures inside the one signature file | shall | #366 |
-| `.asics` extension | shall | The caller names the file; the module docs say `.asics` (#362) |
+| `.asics` extension | shall | The caller names the file; the module docs say `.asics` |
 
 ## ASiC-E with XAdES (P1 §4.4.3, Table 5)
 
@@ -77,8 +77,10 @@ Obligation is that of a generator at the level of the row.
 
 | Cases | Verdict | Covered by |
 | --- | --- | --- |
-| `ASiC-S/BCS/1`–`/5` | In | #362, #363 |
-| `ASiC-S/CBB`, `CAdES/BB/1`, `/3`–`/8` | In | #362 |
+| `ASiC-S/BCS/1`–`/5` | In | `asic_s_cades::mimetype_is_first_and_stored_and_the_rest_deflated_with_sizes_up_front`, `asic_s_cades::a_name_that_escapes_or_shadows_an_entry_is_refused`, `asic_s_cades::the_container_opens_again_with_its_detached_cades`; XAdES: #363 |
+| `ASiC-S/CBB`, `CAdES/BB/1`, `/3`, `/6`–`/8` | In | `dss_asic_s_cades::every_algorithm_matches_its_golden_vector` (`/1`), `dss_asic_s_cades::every_property_matches_its_golden_vector` (`/3` a claimed role, `/6` a commitment type, the signer location passing through `cades::Options` untouched as the rest, `/7` a content time stamp, `/8` a policy); DSS validates and builds the same (`tests/asic/manifest.tsv`, `tests/asic/cases.tsv`), and fails `dss_asic_s_cades::tampered_copies_match_their_golden_vectors` |
+| `ASiC-S/CBB`, `CAdES/BB/4` | In | #366: several signers are a co-signature |
+| `ASiC-S/CBB`, `CAdES/BB/5` | Out | A countersignature stays inside `signature.p7s`, and the container has no verb that adds one (spec #358, Out of Scope) |
 | `ASiC-S/CBB`, `CAdES/BB/2`, `/9` | Out | Excluded as in CAdES: a certified attribute; SHA-1 and `signing-certificate` v1 |
 | `ASiC-S/CBT`, `CAdES/BT/1`–`/3` | In | #364 |
 | `ASiC-S/XBB`, the one-object `XAdES/BB` cases `/1`, `/5`, `/7`, `/10`, `/14`–`/17` | In | #363 |

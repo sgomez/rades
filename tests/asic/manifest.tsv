@@ -1,0 +1,16 @@
+#dss-content-time-stamp s-cades-content-time-stamp.asics intact
+s-cades-rsa-sha256.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-rsa-sha384.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-rsa-sha512.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-rsa-pss-sha256.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-rsa-pss-sha512.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-ecdsa-sha256.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-ecdsa-p384-sha384.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-ecdsa-p521-sha512.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-content-time-stamp.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-commitment.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-role.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-policy.asics	TOTAL_PASSED	CAdES-BASELINE-B
+s-cades-tampered-mimetype.asics	TOTAL_FAILED	CAdES-BASELINE-B
+s-cades-tampered-data-object.asics	TOTAL_FAILED	CAdES-BASELINE-B
+s-cades-tampered-signature.asics	TOTAL_FAILED	CAdES-BASELINE-B

@@ -53,6 +53,10 @@ impl SigningTime {
         )
     }
 
+    pub(crate) fn date_time(self) -> DateTime {
+        self.0
+    }
+
     pub(crate) fn from_time(time: Time) -> Self {
         Self(time.to_date_time())
     }

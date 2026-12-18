@@ -4,8 +4,8 @@ use super::{AsicError, Container, Form, SignatureKind, manifest, names};
 use crate::Error;
 use crate::zip::{self, Entry};
 
-const MIMETYPE_S: &str = "application/vnd.etsi.asic-s+zip";
-const MIMETYPE_E: &str = "application/vnd.etsi.asic-e+zip";
+pub(super) const MIMETYPE_S: &str = "application/vnd.etsi.asic-s+zip";
+pub(super) const MIMETYPE_E: &str = "application/vnd.etsi.asic-e+zip";
 const OPENDOCUMENT: &str = "application/vnd.oasis.opendocument.";
 
 impl Container {
