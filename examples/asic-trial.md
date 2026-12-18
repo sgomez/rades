@@ -55,14 +55,15 @@ Each exits 1 on any failure. `selftest` writes into `<dir>` a case directory sig
 
 `validate`: every signature in every container, with its DSS indication, level and container type; a line per file and the total of containers whose every signature passes at the expected level.
 
-`compare`: DSS builds each case of `cases.tsv` with the same key, time, data and options (for `cosign-of`, over rades's container; for `augment-of`, over rades's B-B with the same tokens), then both containers are compared: entry names and order, compression method of each entry, `mimetype`, `META-INF/manifest.xml` and `ASiCManifest` element by element, and the inner signature field by field as `Compare.java` and `XadesFields.java` do (identifiers, digests over them and the signature value left out). Prints `ok`, `DIFFERS` with both values, or `EXPECTED` with the reason, per field, `FAILED` for a case DSS cannot build, and the total of cases with none. `EXPECTED` in `CompareAsic.java`, regular expressions over `<case>: <field>`, is empty.
+`compare`: DSS builds each case of `cases.tsv` with the same key, time, data and options (for `cosign-of`, over rades's container; for `augment-of`, over rades's B-B with the same tokens), then both containers are compared: entry names and order, compression method of each entry, `mimetype`, `META-INF/manifest.xml` and `ASiCManifest` element by element, and the inner signature field by field as `Compare.java` and `XadesFields.java` do (identifiers, digests over them and the signature value left out). The XAdES signature files of an ASiC-E are compared in archive order, as `XAdES signature file <n>`, their names in a field of their own. Prints `ok`, `DIFFERS` with both values, or `EXPECTED` with the reason, per field, `FAILED` for a case DSS cannot build, and the total of cases with none. `EXPECTED` in `CompareAsic.java` holds regular expressions over `<case>: <field>`, each with its reason.
 
 What DSS cannot do as rades does, and how `compare` works around it:
 
 - DSS writes a MIME type it does not know as `application/octet-stream`; the oracle hands it the type as given.
+- `Fields.java` keys a CAdES signer by its certificate's serial number, so a case cannot put two signers with the same certificate in one `signature.p7s`.
 - DSS takes a container or data objects, never both: for `add-data`, the oracle adds the missing data objects to rades's container, has DSS's ZIP writer rewrite it and then co-signs that.
 - DSS rewrites every entry on every operation, with data descriptors on the deflated ones, so `compare` cannot judge whether rades keeps foreign entries byte for byte; `asic_corpus` does.
-- The TSA is replaced by the tokens of rades's container, looked up by imprint. A case at `T` without `augment-of` is comparable only when DSS's signature value is rades's, as with RSA PKCS#1 v1.5; with ECDSA, build it with `augment-of`.
+- The TSA is replaced by the tokens of rades's container, looked up by imprint. A case at `T` without `augment-of` is comparable only when DSS's signature value is rades's: CAdES with RSA PKCS#1 v1.5. With ECDSA, and with any XAdES (DSS's `Id`s and `IssuerSerialV2` change what it signs), build it with `augment-of`.
 - The canonicalization of `SignedInfo` and `SignedProperties`, and the digest and canonicalization of the signature time stamp, are read from rades's container; the content time stamps DSS embeds are those rades's container adds.
 
 ## Running it

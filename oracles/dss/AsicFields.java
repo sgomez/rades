@@ -62,11 +62,14 @@ class AsicFields {
     static Map<String, String> of(byte[] container) throws Exception {
         Map<String, String> methods = new LinkedHashMap<>();
         Map<String, byte[]> entries = entries(container, methods);
+        Map<String, String> aliases = aliases(entries.keySet());
         Map<String, String> fields = new TreeMap<>();
-        fields.put("entries", String.join(" | ", entries.keySet()));
-        methods.forEach((name, method) -> fields.put(name.equals(COMMENT) ? name : name + " method", method));
+        fields.put("entries", String.join(" | ", entries.keySet().stream().map(aliases::get).toList()));
+        fields.put("signature file names", String.join(" | ", entries.keySet().stream()
+                .filter(n -> !aliases.get(n).equals(n)).toList()));
+        methods.forEach((name, method) -> fields.put(name.equals(COMMENT) ? name : aliases.get(name) + " method", method));
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
-            String name = entry.getKey();
+            String name = aliases.get(entry.getKey());
             byte[] bytes = entry.getValue();
             String prefix = name + " ";
             if (name.equals("mimetype")) {
@@ -76,13 +79,32 @@ class AsicFields {
                 XadesFields.walk(doc.getDocumentElement(), doc.getDocumentElement(), XadesFields.ids(doc), fields, prefix);
             } else if (name.matches("META-INF/.*\\.(p7s|tst)")) {
                 Fields.of(bytes).forEach((k, v) -> fields.put(prefix + k, v));
-            } else if (name.matches("META-INF/.*signatures.*\\.xml")) {
+            } else if (name.matches("META-INF/(.*signatures.*\\.xml|XAdES signature file \\d+)")) {
                 XadesFields.of(bytes).forEach((k, v) -> fields.put(prefix + k, v));
             } else if (!name.endsWith("/")) {
                 fields.put(prefix + "SHA-256", Hex.toHexString(DSSUtils.digest(DigestAlgorithm.SHA256, bytes)));
             }
         }
         return fields;
+    }
+
+    /**
+     * Each XAdES signature file of an ASiC-E as `META-INF/XAdES signature file <n>`, counted in archive order, so that
+     * files EN 319 162-1 lets each side name its own way are compared; every other entry as itself.
+     */
+    private static Map<String, String> aliases(Iterable<String> names) {
+        Map<String, String> aliases = new LinkedHashMap<>();
+        boolean extended = false;
+        for (String name : names) {
+            extended |= name.equals("META-INF/manifest.xml");
+        }
+        int n = 0;
+        for (String name : names) {
+            boolean xades = extended && name.matches("META-INF/[^/]*signatures[^/]*\\.xml");
+            aliases.put(name, xades ? "META-INF/XAdES signature file " + ++n : name);
+        }
+        aliases.put(COMMENT, COMMENT);
+        return aliases;
     }
 
     /**
