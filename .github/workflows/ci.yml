@@ -4,14 +4,48 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches-ignore: ['agent/developer/spec-*']
+  # Saves the caches the pull requests start from.
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+# A new push to a pull request cancels its stale run; every push to main keeps its own, as it may publish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Skips what already passed CI on the same tree, or on an ancestor whose changes since touch only docs.
+  # If a lookup fails, the jobs run.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.duplicate.outputs.should_skip }}
+      oracles-skip: ${{ steps.oracles.outputs.should_skip }}
+    steps:
+      - id: duplicate
+        continue-on-error: true
+        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
+        with:
+          paths_ignore: '["docs/**", "**/*.md"]'
+      # The oracles judge the committed signatures, never the Rust code.
+      - id: oracles
+        continue-on-error: true
+        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
+        with:
+          paths: '["tests/**", "oracles/**", "justfile"]'
+
   check:
     name: check (${{ matrix.os }})
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     strategy:
       matrix:
         include:
@@ -19,8 +53,6 @@ jobs:
           - os: ubuntu-latest
             recipe: check
             components: rustfmt, clippy
-          - os: macos-latest
-            recipe: test
           - os: windows-latest
             recipe: test
     runs-on: ${{ matrix.os }}
@@ -31,12 +63,34 @@ jobs:
           toolchain: stable
           components: ${{ matrix.components }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just ${{ matrix.recipe }}
+
+  # macOS runners queue the longest, so macOS tests the release PR once, when it leaves draft.
+  macos:
+    name: check (macos-latest)
+    if: github.event.action == 'ready_for_review' && startsWith(github.head_ref, 'release-plz-')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      - run: just test
 
   # What crates.io and the declared rust-version see; Linux only, as on docs.rs.
   release:
     name: ${{ matrix.recipe }}
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     strategy:
       matrix:
         recipe: [msrv, package]
@@ -47,10 +101,15 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just ${{ matrix.recipe }}
 
   oracles:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true' && needs.tested.outputs.oracles-skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,3 +128,64 @@ jobs:
           restore-keys: oracles-m2-
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just oracles
+
+  # The ruleset's one required check: a skipped matrix job reports no check per OS for it to name.
+  ci:
+    needs: [tested, check, macos, release, oracles]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  # Publishes to crates.io with trusted publishing, then tags and creates the GitHub Release.
+  publish:
+    needs: ci
+    if: github.event_name == 'push' && github.repository_owner == 'sgomez'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Opens or updates the release PR with the App's token: one opened with GITHUB_TOKEN would get no CI.
+  release-pr:
+    if: github.event_name == 'push' && github.repository_owner == 'sgomez'
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency:
+      group: release-pr
+      cancel-in-progress: false
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
