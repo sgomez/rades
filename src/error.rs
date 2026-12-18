@@ -2,6 +2,7 @@
 
 mod display;
 
+use crate::asic::{AsicError, ZipError};
 use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
 use crate::xades::XmlError;
@@ -305,6 +306,10 @@ pub enum Error {
     Pdf(PdfError),
     /// An XML cannot be read.
     Xml(XmlError),
+    /// The ZIP of a container cannot be read.
+    Zip(ZipError),
+    /// A container cannot be opened.
+    Asic(AsicError),
     /// A DER structure could not be encoded.
     Encoding(String),
 }
@@ -332,5 +337,17 @@ impl From<PdfError> for Error {
 impl From<XmlError> for Error {
     fn from(error: XmlError) -> Self {
         Self::Xml(error)
+    }
+}
+
+impl From<ZipError> for Error {
+    fn from(error: ZipError) -> Self {
+        Self::Zip(error)
+    }
+}
+
+impl From<AsicError> for Error {
+    fn from(error: AsicError) -> Self {
+        Self::Asic(error)
     }
 }

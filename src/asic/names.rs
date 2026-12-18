@@ -1,0 +1,52 @@
+//! Entry names: which are data objects, and what a signature file is.
+
+use super::SignatureKind;
+
+pub(super) const META_INF: &str = "META-INF/";
+pub(super) const MIMETYPE: &str = "mimetype";
+pub(super) const MANIFEST: &str = "META-INF/manifest.xml";
+
+pub(super) fn is_meta_inf(name: &str) -> bool {
+    name.get(..META_INF.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(META_INF))
+}
+
+/// What the file at `name` is, if a signature file (EN 319 162-1, 4.4.1 and A.2).
+pub(super) fn kind(name: &str) -> Option<SignatureKind> {
+    if !is_meta_inf(name) {
+        return None;
+    }
+    let file = name[META_INF.len()..].to_lowercase();
+    if file.contains('/') {
+        return None;
+    }
+    let (stem, extension) = file.rsplit_once('.')?;
+    match extension {
+        "xml" if stem.starts_with("asicmanifest") => Some(SignatureKind::AsicManifest),
+        "xml" if stem.contains("signatures") => Some(SignatureKind::Xades),
+        "p7s" if stem.contains("signature") => Some(SignatureKind::Cades),
+        "tst" if stem.contains("timestamp") => Some(SignatureKind::TimeStamp),
+        _ => None,
+    }
+}
+
+/// The entry name a relative URI reference (RFC 3986) inside the container points at, if any.
+pub(super) fn from_uri(uri: &str) -> Option<String> {
+    if uri.is_empty() || uri.starts_with('#') || uri.contains(':') {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let mut rest = uri.as_bytes();
+    while let Some((&b, tail)) = rest.split_first() {
+        if b == b'%' {
+            let hex = std::str::from_utf8(tail.get(..2)?).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+            rest = &tail[2..];
+        } else {
+            bytes.push(b);
+            rest = tail;
+        }
+    }
+    let name = String::from_utf8(bytes).ok()?;
+    Some(name.strip_prefix('/').unwrap_or(&name).to_owned())
+}
