@@ -233,6 +233,7 @@ fn escapes(name: &str) -> bool {
 /// The entry `record` describes, its local bytes checked against it, and where they end.
 fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
     let name = record.name;
+    let not_utf8 = record.flags & UTF8 == 0 && record.name_bytes.iter().any(|b| *b >= 0x80);
     let mismatch = || ZipError::HeaderMismatch { name: name.clone() };
     if record.flags & ENCRYPTED != 0 {
         return Err(ZipError::Encrypted { name });
@@ -301,7 +302,15 @@ fn entry(bytes: &Bytes, record: Record) -> Result<(Entry, u64), ZipError> {
     if crc32(&content) != record.crc {
         return Err(ZipError::BadCrc { name });
     }
-    Ok((Entry { name, content }, end))
+    let entry = Entry {
+        name,
+        not_utf8,
+        compressed: method == Method::Deflate,
+        local_extra: extra_len != 0,
+        offset: at,
+        content,
+    };
+    Ok((entry, end))
 }
 
 fn inflate(name: &str, method: Method, data: &[u8], size: u64) -> Result<Vec<u8>, ZipError> {

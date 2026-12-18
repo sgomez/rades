@@ -40,6 +40,61 @@ pub enum SignatureKind {
     AsicManifest,
 }
 
+/// What rades reads in a container but would not create.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Deviation {
+    /// No `mimetype` entry.
+    MimetypeAbsent,
+    /// `mimetype` is not the first entry in the file.
+    MimetypeNotFirst,
+    /// `mimetype` is compressed.
+    MimetypeCompressed,
+    /// The local header of `mimetype` has an extra field.
+    MimetypeExtraField,
+    /// `mimetype` holds neither ETSI media type.
+    MimetypeValue {
+        /// What it holds.
+        value: String,
+    },
+    /// An entry name without the UTF-8 flag and with a byte at or above 0x80, read as code page 437.
+    NotUtf8Name {
+        /// The name as read.
+        name: String,
+    },
+    /// An ASiC-S with a file in `META-INF/` besides its signature file.
+    ExtraMetaInfFile {
+        /// The file.
+        name: String,
+    },
+    /// A signature file in a subfolder of `META-INF/`.
+    SignatureInSubfolder {
+        /// The file.
+        name: String,
+    },
+    /// The signature file of an ASiC-S with a name other than `signature.p7s` or `signatures.xml`.
+    OldName {
+        /// The file.
+        name: String,
+    },
+    /// A XAdES signature file whose root is not `asic:XAdESSignatures`.
+    OtherRoot {
+        /// The file.
+        name: String,
+        /// Its root's qualified name.
+        root: String,
+    },
+    /// Two entry names that differ only in case.
+    CaseCollision {
+        /// The first in the archive.
+        first: String,
+        /// The second.
+        second: String,
+    },
+    /// An ASiC-E with XAdES and no `META-INF/manifest.xml`.
+    NoManifest,
+}
+
 /// An ASiC container, read once.
 #[derive(Debug, Clone)]
 pub struct Container {
@@ -48,6 +103,7 @@ pub struct Container {
     entries: Vec<Entry>,
     /// The MIME type of each data object `manifest.xml` lists.
     media_types: BTreeMap<String, String>,
+    deviations: Vec<Deviation>,
 }
 
 impl Container {
@@ -55,6 +111,12 @@ impl Container {
     #[must_use]
     pub fn form(&self) -> Form {
         self.form
+    }
+
+    /// What the container has that rades would not create, in the order found.
+    #[must_use]
+    pub fn deviations(&self) -> &[Deviation] {
+        &self.deviations
     }
 
     fn entry(&self, name: &str) -> Option<&Entry> {
