@@ -27,6 +27,7 @@ pub use age::{AgeOptions, AgePackaging};
 pub use co_sign::Root;
 pub use countersign::CountersignatureForm;
 pub use facturae::{FacturaeOptions, FacturaeRole};
+pub(crate) use objects::sign_detached_in_root;
 pub use objects::{
     Detached, Object, sign_detached, sign_enveloping, sign_enveloping_all, sign_manifest,
 };
