@@ -19,7 +19,10 @@ impl Container {
     /// - [`Error::Zip`] for an archive rades does not read, hostile or damaged.
     /// - [`AsicError::OpenDocument`] for an `OpenDocument` file.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
-        let mut entries = zip::read(bytes)?;
+        let zip::Archive {
+            mut entries,
+            comment,
+        } = zip::read(bytes)?;
         let mimetype = entries
             .iter()
             .position(|e| e.name == names::MIMETYPE)
@@ -56,6 +59,7 @@ impl Container {
             entries,
             media_types,
             deviations,
+            comment,
         };
         container.find_deviations();
         Ok(container)

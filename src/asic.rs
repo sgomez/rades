@@ -1,8 +1,11 @@
 //! ASiC containers (EN 319 162-1), ASiC-S and ASiC-E, read whole from memory.
 //!
 //! Opening a container checks its ZIP and its names, never its signatures: that it opens says
-//! nothing about whether any signature in it is valid. Completing a signature writes the whole
-//! container again; an ASiC-S is conventionally saved as `.asics`.
+//! nothing about whether any signature in it is valid. Completing a signature and adding a
+//! signature time stamp write the whole container again, never appending: `mimetype` first and
+//! stored with the ETSI media type, the signature file they change deflated anew, and every other
+//! entry and the archive comment copied byte for byte. An ASiC-S is conventionally saved as
+//! `.asics`.
 
 mod create;
 mod error;
@@ -11,6 +14,9 @@ mod manifest;
 mod names;
 mod open;
 mod sign;
+#[cfg(test)]
+mod tests;
+mod time_stamp;
 
 pub use crate::zip::ZipError;
 pub use create::DataObject;
@@ -109,6 +115,8 @@ pub struct Container {
     /// The MIME type of each data object `manifest.xml` lists.
     media_types: BTreeMap<String, String>,
     deviations: Vec<Deviation>,
+    /// The archive comment, kept on rewrite.
+    comment: Vec<u8>,
 }
 
 impl Container {

@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use der::DateTime;
+
 use super::open::{MIMETYPE_E, MIMETYPE_S};
 use super::{AsicError, Container, Form, names};
+use crate::Error;
 use crate::zip::{self, DosTime, Entry, Method, NewEntry};
-use crate::{Error, SigningTime};
 
 /// A file to put in a container: its name there, its MIME type and its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,39 +55,44 @@ impl Container {
             media_types: BTreeMap::from([(name.clone(), mime_type)]),
             entries: vec![Entry::new(name, content)],
             deviations: Vec::new(),
+            comment: Vec::new(),
         })
     }
 
-    /// The whole container: `mimetype` first and stored, every other entry deflated, all dated
-    /// `time`.
-    pub(super) fn write(&self, time: SigningTime) -> Result<Vec<u8>, Error> {
+    /// The whole container: `mimetype` first and stored, each entry read copied, every new one
+    /// deflated, the new ones dated `time`, and the archive comment last.
+    pub(super) fn write(&self, time: DateTime) -> Result<Vec<u8>, Error> {
         let mimetype = match self.form {
             Form::Simple => MIMETYPE_S,
             Form::Extended => MIMETYPE_E,
         };
-        let entries: Vec<NewEntry> = std::iter::once(NewEntry {
+        let entries: Vec<NewEntry> = std::iter::once(NewEntry::Made {
             name: names::MIMETYPE,
             content: mimetype.as_bytes(),
             method: Method::Stored,
         })
-        .chain(self.entries.iter().map(|e| NewEntry {
-            name: &e.name,
-            content: &e.content,
-            method: if e.is_directory() {
-                Method::Stored
-            } else {
-                Method::Deflate
+        .chain(self.entries.iter().map(|e| match &e.raw {
+            Some(raw) => NewEntry::Copied { name: &e.name, raw },
+            None => NewEntry::Made {
+                name: &e.name,
+                content: &e.content,
+                method: if e.is_directory() {
+                    Method::Stored
+                } else {
+                    Method::Deflate
+                },
             },
         }))
         .collect();
-        Ok(zip::write(&entries, DosTime::from(time.date_time()))?)
+        Ok(zip::write(&entries, &self.comment, DosTime::from(time))?)
     }
 
-    /// Puts `content` at `name`, in place of the entry there or last.
+    /// Puts `content` at `name`, a new entry in place of the one there or last.
     pub(super) fn put(&mut self, name: &str, content: Vec<u8>) {
+        let entry = Entry::new(name.to_owned(), content);
         match self.entries.iter_mut().find(|e| e.name == name) {
-            Some(found) => found.content = content,
-            None => self.entries.push(Entry::new(name.to_owned(), content)),
+            Some(found) => *found = entry,
+            None => self.entries.push(entry),
         }
     }
 }

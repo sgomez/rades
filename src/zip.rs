@@ -1,5 +1,5 @@
 //! The least of ZIP (APPNOTE 6.3.3) that ASiC needs: a whole archive read through its central
-//! directory, and written whole.
+//! directory, and written whole, copying the entries read.
 
 mod cp437;
 mod crc;
@@ -8,7 +8,7 @@ mod read;
 mod write;
 
 pub use error::ZipError;
-pub(crate) use read::{escapes, read};
+pub(crate) use read::{Archive, escapes, read};
 pub(crate) use write::{DosTime, NewEntry, write};
 
 /// Entries an archive may hold.
@@ -26,6 +26,17 @@ pub(crate) enum Method {
     Deflate,
 }
 
+/// The bytes of an entry read, copied as they are on rewrite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Raw {
+    /// Local header, data and data descriptor.
+    pub(crate) local: Vec<u8>,
+    /// Its central directory record.
+    pub(crate) central: Vec<u8>,
+    /// Where in `central` the ZIP64 offset of the local header is, if there.
+    pub(crate) zip64_offset: Option<usize>,
+}
+
 /// An entry of an archive, inflated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
@@ -39,6 +50,8 @@ pub(crate) struct Entry {
     /// Where its local header starts.
     pub(crate) offset: u64,
     pub(crate) content: Vec<u8>,
+    /// `None` for an entry made here.
+    pub(crate) raw: Option<Raw>,
 }
 
 impl Entry {
@@ -51,6 +64,7 @@ impl Entry {
             local_extra: false,
             offset: 0,
             content,
+            raw: None,
         }
     }
 

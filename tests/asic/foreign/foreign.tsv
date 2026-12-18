@@ -1,0 +1,5 @@
+file	form	format	data
+dss-s-cades.asics	S	CAdES	hello.txt:text/plain:dss-s-cades.data-1
+dss-s-xades.asics	S	XAdES	hello.txt:text/plain:dss-s-xades.data-1
+dss-e-xades-one.asice	E	XAdES	hello.txt:text/plain:dss-e-xades-one.data-1
+dss-e-xades-two.asice	E	XAdES	café notes.txt:text/plain:dss-e-xades-two.data-1|docs/data.bin:application/octet-stream:dss-e-xades-two.data-2

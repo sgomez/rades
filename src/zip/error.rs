@@ -73,6 +73,11 @@ pub enum ZipError {
         /// The name.
         name: String,
     },
+    /// An entry copied would start past what its central record addresses without ZIP64.
+    OffsetTooLarge {
+        /// The entry.
+        name: String,
+    },
 }
 
 impl fmt::Display for ZipError {
@@ -99,6 +104,12 @@ impl fmt::Display for ZipError {
             Self::BadData { name } => write!(f, "zip entry {name:?} does not inflate to its size"),
             Self::BadCrc { name } => write!(f, "zip entry {name:?} fails its crc-32"),
             Self::NameTooLong { name } => write!(f, "zip entry name {name:?} is too long"),
+            Self::OffsetTooLarge { name } => {
+                write!(
+                    f,
+                    "zip entry {name:?} would move past what its record addresses"
+                )
+            }
         }
     }
 }

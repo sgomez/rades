@@ -9,7 +9,9 @@ The containers rades makes in the tests, for the oracles of `oracles/README.md`:
 - `data` lists the data objects, `|`-separated, each `<name in the container>:<MIME type>:<file>`, the file relative to the directory; in this column only, the name escapes `%`, `|`, `:` and tab as `%25`, `%7C`, `%3A` and `%09`.
 - `options` is `-` or comma-separated: `cosign-of=<case>` signs the container of an earlier case again (O-06), `add-data` with it adds the data objects that container lacks, `foreign=<file>` starts from `foreign/<file>`, made by DSS, `augment-of=<case>` (or `augment-of=foreign`) time-stamps every signature of that container (O-11), and `content-time-stamp`, `commitment=<proof-of-origin|…>`, `role=<text>`, `place=<locality>/<country>`, `policy=<oid>` with `policy-hash=<base64 SHA-256>` set the inner attributes.
 
-`CompareAsic.java generate tests/pki <dir>/foreign` makes the B-B containers of DSS that rades co-signs and augments, with `foreign.tsv`; it is run by hand. `CompareAsic.java fields <container>` prints every field of a container.
+`foreign/` holds the B-B containers of DSS that rades co-signs and augments, with `foreign.tsv`, made with `tests/pki` by `CompareAsic.java generate tests/pki tests/asic/foreign`, run by hand. `CompareAsic.java fields <container>` prints every field of a container.
+
+`autofirma-*-bt.asics` are AutoFirma's ASiC-S of `../autofirma` augmented by rades; `CompareAsic.java` cannot start from them, so only `Dss.java` judges them. DSS fails AutoFirma's XAdES ASiC-S already at B-B (`The manifest entry object is not intact!`), and so its B-T, which it still reads at `XAdES-BASELINE-T`.
 
 How the oracle has DSS build the same:
 
