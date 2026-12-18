@@ -139,8 +139,15 @@ impl Container {
     /// A new, unsigned ASiC-S holding `data_object`.
     ///
     /// # Errors
-    /// [`AsicError::InvalidName`] if its name is not a plain relative path outside `META-INF/`.
+    /// [`AsicError::InvalidName`] if its name is not a plain file name: an ASiC-S keeps its data
+    /// object at the root (EN 319 162-1, 4.3.3.2).
     pub fn new_s(data_object: DataObject) -> Result<Self, Error> {
+        if data_object.name.contains('/') {
+            return Err(AsicError::InvalidName {
+                name: data_object.name,
+            }
+            .into());
+        }
         let mut container = Self {
             form: Form::Simple,
             entries: Vec::new(),
@@ -171,7 +178,7 @@ impl Container {
         container.insert(data_objects)?;
         container.put(
             names::MANIFEST,
-            manifest::new(MIMETYPE_E, &container.media_types),
+            manifest::new(MIMETYPE_E, container.listed_media_types()),
         );
         Ok(container)
     }
@@ -253,6 +260,17 @@ impl Container {
                 .push(Entry::new(object.name, object.content, Method::Deflate));
         }
         Ok(())
+    }
+
+    /// The data objects with a MIME type, in the order of the entries.
+    fn listed_media_types(&self) -> Vec<(&str, &str)> {
+        self.entries
+            .iter()
+            .filter_map(|e| {
+                let media_type = self.media_types.get(&e.name)?;
+                Some((e.name.as_str(), media_type.as_str()))
+            })
+            .collect()
     }
 
     fn entry(&self, name: &str) -> Option<&Entry> {

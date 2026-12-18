@@ -36,8 +36,11 @@ fn file_entry(prefix: &str, path: &str, media_type: &str) -> String {
     )
 }
 
-/// A manifest with the package entry and one entry per data object.
-pub(super) fn new(mimetype: &str, media_types: &BTreeMap<String, String>) -> Vec<u8> {
+/// A manifest with the package entry and one entry per data object, in the order given.
+pub(super) fn new<'a>(
+    mimetype: &str,
+    media_types: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<u8> {
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <manifest:manifest xmlns:manifest=\"{NAMESPACE}\" manifest:version=\"1.2\">\n{}",

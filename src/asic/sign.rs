@@ -4,7 +4,13 @@ use super::{AsicError, Container, DataObject, Form, NAMESPACE, SignatureKind, ma
 use crate::cades::{self, Content};
 use crate::xades::{self, Detached, Root};
 use crate::zip::DosTime;
-use crate::{Certificate, DataToSign, Error, SignatureAlgorithm, SignatureValue, SigningTime, xml};
+use rand_core::CryptoRng;
+
+use crate::time_stamp::{TimeStampRequest, TimeStampToken};
+use crate::{
+    Certificate, DataToSign, DigestAlgorithm, Error, ObjectIdentifier, SignatureAlgorithm,
+    SignatureValue, SigningTime, xml,
+};
 
 const ROOT: &str = "asic:XAdESSignatures";
 const UNKNOWN_MIME_TYPE: &str = "application/octet-stream";
@@ -41,6 +47,38 @@ impl PendingSignature {
             Inner::Cades(pending) => pending.data_to_sign(),
             Inner::Xades(pending) => pending.data_to_sign(),
         }
+    }
+
+    /// The request to time-stamp the data objects a XAdES signature covers, under `policy` if
+    /// given; a CAdES one takes its token in [`cades::Options::content_time_stamp`].
+    ///
+    /// # Errors
+    /// [`AsicError::CadesContentTimeStamp`] for CAdES, and those of
+    /// [`xades::PendingSignature::content_time_stamp_request`].
+    pub fn content_time_stamp_request(
+        &self,
+        algorithm: DigestAlgorithm,
+        policy: Option<ObjectIdentifier>,
+        rng: &mut impl CryptoRng,
+    ) -> Result<TimeStampRequest, Error> {
+        match &self.inner {
+            Inner::Cades(_) => Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Xades(pending) => pending.content_time_stamp_request(algorithm, policy, rng),
+        }
+    }
+
+    /// Adds an `AllDataObjectsTimeStamp` with `token` to a XAdES signature, which changes the
+    /// data to sign.
+    ///
+    /// # Errors
+    /// [`AsicError::CadesContentTimeStamp`] for CAdES, and those of
+    /// [`xades::PendingSignature::content_time_stamp`].
+    pub fn content_time_stamp(mut self, token: &TimeStampToken) -> Result<Self, Error> {
+        self.inner = match self.inner {
+            Inner::Cades(_) => return Err(AsicError::CadesContentTimeStamp.into()),
+            Inner::Xades(pending) => Inner::Xades(pending.content_time_stamp(token)?),
+        };
+        Ok(self)
     }
 
     /// Phase 2: the whole container with the signature file written.
@@ -278,7 +316,7 @@ impl Container {
                     .collect();
                 manifest::with_entries(&entry.content, &added)?
             }
-            None => manifest::new(self.mimetype(), &self.media_types),
+            None => manifest::new(self.mimetype(), self.listed_media_types()),
         };
         self.put(names::MANIFEST, manifest);
         Ok(())

@@ -36,7 +36,28 @@ import java.util.Map;
 /** The DSS oracle of the ASiC trial (`examples/asic-trial.md`): generate, validate, compare and selftest. */
 public class CompareAsic {
     /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */
-    static final Map<String, String> EXPECTED = Map.of();
+    static final Map<String, String> EXPECTED = Map.ofEntries(
+            Map.entry(".*: signature file names",
+                    "EN 319 162-1 takes any META-INF/*signatures*.xml: rades names them signatures.xml, signatures1.xml, "
+                            + "...; DSS signatures001.xml, ..."),
+            Map.entry("([a-z]+-)*e-.*: entries",
+                    "rades writes manifest.xml with the data objects, before the signature file it adds; DSS after. "
+                            + "EN 319 162-1 orders only mimetype; a missing or extra entry still differs in its method"),
+            Map.entry(".*: .* xml declaration",
+                    "DSS's serializer writes standalone=\"no\"; the declaration is outside every signed octet"),
+            Map.entry(".*: .*/xades:IssuerSerialV2\\[\\d+\\].*", "EN 319 132-1 says IssuerSerialV2 should not be present"),
+            Map.entry(".*: .*/xades:CommitmentTypeId\\[\\d+\\]/xades:Description\\[\\d+\\].*",
+                    "rades writes the commitment type's URI only"),
+            Map.entry("(s-xades-non-ascii|e-xades-names|e-xades-attributes|co-e-xades-names|add-e-xades-two|dss-e-two-co"
+                    + "|dss-e-one-add): .*/ds:SignedInfo\\[1\\]/ds:Reference\\[\\d+\\]",
+                    "rades percent-encodes the UTF-8 octets of a non-ASCII name, as a URI (RFC 3986) needs; DSS leaves "
+                            + "them as they are, an IRI. Both name the same entry; the digests are compared apart"),
+            Map.entry("(add-e-xades.*|dss-e-one-add): META-INF/manifest.xml .*/\\{[^}]*\\}file-entry\\[\\d+\\]",
+                    "DSS co-signs a container given new data objects without listing them in manifest.xml; rades "
+                            + "lists them, as ODF asks of every file in the package"),
+            Map.entry("add-e-xades-two: .*/xades:DataObjectFormat\\[5\\]/xades:MimeType\\[1\\]",
+                    "co-signing a container, DSS takes the MIME type from the file extension, application/octet-stream "
+                            + "for one it does not know; rades takes the one manifest.xml lists"));
 
     public static void main(String[] args) throws Exception {
         String usage = "usage: CompareAsic generate <pki> <out> | validate <pki> <policy> <dir> | compare <pki> <dir>"
