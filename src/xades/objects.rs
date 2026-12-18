@@ -6,7 +6,7 @@ use base64ct::{Base64, Encoding};
 use der::Encode;
 
 use super::signature::{self, DECLARATION, Draft, PendingSignature, Signer, derive_id};
-use super::{Options, uri};
+use super::{Options, Root, uri};
 use crate::xml::Splice;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
 
@@ -234,11 +234,57 @@ pub fn sign_detached(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    let signed = external_references(references, algorithm)?;
+    detached_in(
+        Splice::new_document(DECLARATION),
+        b"",
+        references,
+        Signer {
+            certificate: certificate.clone(),
+            algorithm,
+            time: signing_time,
+            options: options.clone(),
+        },
+    )
+}
+
+/// Phase 1 of [`sign_detached`] with the signature as the only child of a new `root`.
+pub(crate) fn sign_detached_in_root(
+    root: Root,
+    references: &[Detached],
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    let (start, end) = root.tags()?;
+    let bindings: Vec<(&str, &str)> = root.binding().into_iter().collect();
+    let splice = Splice::new_document(DECLARATION).wrapped(start.clone(), end, &bindings);
+    detached_in(
+        splice,
+        start.as_bytes(),
+        references,
+        Signer {
+            certificate: certificate.clone(),
+            algorithm,
+            time: signing_time,
+            options: options.clone(),
+        },
+    )
+}
+
+/// `root` is the start tag of what wraps the signature, empty for none.
+fn detached_in(
+    splice: Splice,
+    root: &[u8],
+    references: &[Detached],
+    signer: Signer,
+) -> Result<PendingSignature, Error> {
+    let (algorithm, options) = (signer.algorithm, &signer.options);
+    let detached = external_references(references, algorithm)?;
     options.no_insertion_point()?;
     let policy = options.policy_property()?;
-    let der = certificate.inner().to_der()?;
-    let time = signing_time.to_xml();
+    let der = signer.certificate.inner().to_der()?;
+    let time = signer.time.to_xml();
     let written = options.written_canonicalization()?.uri();
     let algorithm_name = algorithm.to_string();
     let mut parts: Vec<&[u8]> = vec![
@@ -248,7 +294,7 @@ pub fn sign_detached(
         time.as_bytes(),
         written.as_bytes(),
     ];
-    for reference in &signed {
+    for reference in &detached {
         parts.extend([
             reference.uri.as_bytes(),
             reference
@@ -262,20 +308,18 @@ pub fn sign_detached(
     if !policy.is_empty() {
         parts.push(policy.as_bytes());
     }
+    if !root.is_empty() {
+        parts.push(root);
+    }
     let id = derive_id(&parts);
     Draft {
         objects: String::new(),
-        references: signed,
-        signer: Signer {
-            certificate: certificate.clone(),
-            algorithm,
-            time: signing_time,
-            options: options.clone(),
-        },
+        references: detached,
+        signer,
         content_time_stamp: None,
         individual_time_stamps: Vec::new(),
         id,
-        splice: Splice::new_document(DECLARATION),
+        splice,
     }
     .pending()
 }

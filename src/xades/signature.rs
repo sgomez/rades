@@ -469,6 +469,11 @@ impl PendingSignature {
         self.document(&vec![String::new(); self.parts.len()])
     }
 
+    /// The `Id` of the first signature.
+    pub(crate) fn id(&self) -> &str {
+        &self.parts[0].draft.id
+    }
+
     /// The data to sign, one for each signature value.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {

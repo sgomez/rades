@@ -1,6 +1,8 @@
 //! Entry names: what a data object may be called, which are data objects, and what a signature
 //! file is.
 
+use std::fmt::Write as _;
+
 use super::{AsicError, SignatureKind};
 use crate::zip;
 
@@ -63,6 +65,20 @@ pub(super) fn kind_in_subfolder(name: &str) -> Option<SignatureKind> {
     }
     let (_, file) = name[META_INF.len()..].rsplit_once('/')?;
     file_kind(&file.to_lowercase())
+}
+
+/// The relative URI reference (RFC 3986) to the entry `name`: every octet of its UTF-8 but the
+/// unreserved characters and `/` percent-encoded.
+pub(super) fn to_uri(name: &str) -> String {
+    let mut uri = String::with_capacity(name.len());
+    for &b in name.as_bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            uri.push(char::from(b));
+        } else {
+            let _ = write!(uri, "%{b:02X}");
+        }
+    }
+    uri
 }
 
 /// The entry name a relative URI reference (RFC 3986) inside the container points at, if any.

@@ -16,6 +16,7 @@ import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.FileDocument;
 import eu.europa.esig.dss.model.InMemoryDocument;
 import eu.europa.esig.dss.model.Policy;
+import eu.europa.esig.dss.model.SignerLocation;
 import eu.europa.esig.dss.model.ToBeSigned;
 import eu.europa.esig.dss.model.TimestampBinary;
 import eu.europa.esig.dss.signature.AbstractSignatureParameters;
@@ -159,6 +160,13 @@ class AsicSigner {
         }
         if (c.option("role") != null) {
             p.bLevel().setClaimedSignerRoles(c.options().get("role"));
+        }
+        if (c.option("place") != null) {
+            String[] place = c.option("place").split("/", 2);
+            SignerLocation location = new SignerLocation();
+            location.setLocality(place[0]);
+            location.setCountry(place[1]);
+            p.bLevel().setSignerLocation(location);
         }
         if (c.option("policy") != null) {
             Policy policy = new Policy();
