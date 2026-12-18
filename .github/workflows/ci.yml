@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches-ignore: ['agent/developer/spec-*']
+  # Runs everything, macOS included, and saves the caches the pull requests start from.
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
 
 # A new push to a pull request cancels its stale run; every push to main keeps its own, as it may publish.
 concurrency:
@@ -15,18 +19,27 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # A run whose tree already passed CI, as a merge of an up-to-date pull request, has nothing new to test.
+  # Skips what already passed CI on the same tree, or on an ancestor whose changes since touch only docs.
+  # If a lookup fails, the jobs run.
   tested:
     runs-on: ubuntu-latest
     permissions:
       actions: read
     outputs:
       skip: ${{ steps.duplicate.outputs.should_skip }}
+      oracles-skip: ${{ steps.oracles.outputs.should_skip }}
     steps:
       - id: duplicate
-        # If the lookup fails, test rather than skip.
         continue-on-error: true
         uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
+        with:
+          paths_ignore: '["docs/**", "**/*.md"]'
+      # The oracles judge the committed signatures, never the Rust code.
+      - id: oracles
+        continue-on-error: true
+        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
+        with:
+          paths: '["tests/**", "oracles/**", "justfile"]'
 
   check:
     name: check (${{ matrix.os }})
@@ -49,14 +62,16 @@ jobs:
           toolchain: stable
           components: ${{ matrix.components }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just ${{ matrix.recipe }}
 
-  # macOS runners queue the longest, so macOS gates the release PR only.
+  # macOS runners queue the longest: weekly, or by hand before a release.
   macos:
     name: check (macos-latest)
-    needs: tested
-    if: ${{ startsWith(github.head_ref, 'release-plz-') && needs.tested.outputs.skip != 'true' }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +79,9 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just test
 
@@ -82,12 +100,15 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # A pull request can restore only its own caches and main's.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - run: just ${{ matrix.recipe }}
 
   oracles:
     needs: tested
-    if: needs.tested.outputs.skip != 'true'
+    if: needs.tested.outputs.skip != 'true' && needs.tested.outputs.oracles-skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
