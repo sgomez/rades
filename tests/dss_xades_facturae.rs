@@ -3,7 +3,9 @@
 
 mod common;
 
-use rades::xades::{Document, FacturaeOptions, FacturaeRole};
+use common::tsa::stamp_xml;
+use rades::cades::SignerPath;
+use rades::xades::{Canonicalization, Document, FacturaeOptions, FacturaeRole};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
@@ -24,11 +26,14 @@ fn sign(options: &FacturaeOptions) -> Vec<u8> {
     pending.complete(&[value]).unwrap()
 }
 
+fn tamper(xml: &[u8]) -> Vec<u8> {
+    common::replace(xml, b"<InvoiceTotal>121.00", b"<InvoiceTotal>721.00")
+}
+
 fn golden(name: &str, options: &FacturaeOptions) {
     let signed = sign(options);
     common::assert_golden(&format!("xades/{name}.xml"), &signed);
-    let tampered = common::replace(&signed, b"<InvoiceTotal>121.00", b"<InvoiceTotal>721.00");
-    common::assert_golden(&format!("xades/{name}-tampered.xml"), &tampered);
+    common::assert_golden(&format!("xades/{name}-tampered.xml"), &tamper(&signed));
 }
 
 #[test]
@@ -48,4 +53,17 @@ fn an_invoice_signed_with_each_role_matches_its_golden_vectors() {
             &FacturaeOptions::default().signer_role(role),
         );
     }
+}
+
+#[test]
+fn a_time_stamped_invoice_matches_its_golden_vectors() {
+    let stamped = stamp_xml(
+        &sign(&FacturaeOptions::default()),
+        &SignerPath::signer(0),
+        Canonicalization::Inclusive10,
+        DigestAlgorithm::Sha256,
+        "bt-xades-facturae",
+    );
+    common::assert_golden("xades/bt-facturae-3.2.2.xml", &stamped);
+    common::assert_golden("xades/bt-facturae-3.2.2-tampered.xml", &tamper(&stamped));
 }
