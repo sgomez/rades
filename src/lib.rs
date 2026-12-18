@@ -1,6 +1,7 @@
 //! AdES signature formats from the ETSI standards, with the signing key kept outside the crate.
 
 mod algorithm;
+pub mod asic;
 mod ber;
 pub mod cades;
 mod certificate;
@@ -17,6 +18,7 @@ mod signing;
 pub mod time_stamp;
 pub mod xades;
 mod xml;
+mod zip;
 
 pub use der::asn1::ObjectIdentifier;
 pub use rand_core;
