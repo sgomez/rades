@@ -2,13 +2,14 @@
 
 use der::asn1::ObjectIdentifier;
 
-use super::super::{DSIG, XADES_132, base64, dsig, time};
+use super::super::{DSIG, XADES_132, XADES_141, base64, dsig, time};
 use super::{Properties, SigningCertificate, certificate_references, text};
 use crate::xml::{self, NodeId};
 use crate::{
-    CommitmentType, CommitmentTypeIndication, DisplayText, ExplicitPolicy, NoticeReference,
-    OtherCommitmentType, PolicyHashAlgorithm, PolicyIdentifier, PolicyQualifier, SignaturePolicy,
-    SignerAttributesV2, SignerLocation, UserNotice,
+    CommitmentType, CommitmentTypeIndication, DisplayText, DocSpecification, ExplicitPolicy,
+    NoticeReference, OtherCommitmentType, PolicyDocument, PolicyHashAlgorithm, PolicyIdentifier,
+    PolicyQualifier, SignaturePolicy, SignaturePolicyStore, SignerAttributesV2, SignerLocation,
+    UserNotice,
 };
 
 const SHA1: &str = "http://www.w3.org/2000/09/xmldsig#sha1";
@@ -174,4 +175,29 @@ fn commitment_type(xml: &xml::Document, node: NodeId) -> Option<CommitmentTypeIn
         .unwrap_or_else(|| CommitmentType::Other(OtherCommitmentType::from_uri(value))),
     };
     Some(CommitmentTypeIndication::new(commitment))
+}
+
+/// A `SignaturePolicyStore`: the document specification and either the document or its local URI.
+pub(super) fn policy_store(xml: &xml::Document, node: NodeId) -> Option<SignaturePolicyStore> {
+    let identifier = xml.child(
+        xml.child(node, XADES_141, "SPDocSpecification")?,
+        XADES_132,
+        "Identifier",
+    )?;
+    let value = xml.text_content(identifier).trim().to_owned();
+    let specification = match urn_oid(&value) {
+        Some(oid) => DocSpecification::Oid(oid),
+        None if xml.attribute(identifier, "Qualifier").is_some() => {
+            DocSpecification::Oid(ObjectIdentifier::new(&value).ok()?)
+        }
+        None => DocSpecification::Uri(value),
+    };
+    let document = xml.child(node, XADES_141, "SignaturePolicyDocument");
+    let local = xml.child(node, XADES_141, "SigPolDocLocalURI");
+    let document = match (document, local) {
+        (Some(document), None) => PolicyDocument::Encoded(base64(&xml.text_content(document))?),
+        (None, Some(local)) => PolicyDocument::LocalUri(xml.text_content(local).trim().to_owned()),
+        _ => return None,
+    };
+    Some(SignaturePolicyStore::new(specification, document))
 }

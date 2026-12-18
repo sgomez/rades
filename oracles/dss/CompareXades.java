@@ -10,6 +10,7 @@
 //SOURCES XadesCountersigns.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFields.java
+//SOURCES XadesPolicyStores.java
 
 import eu.europa.esig.dss.enumerations.CommitmentType;
 import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
@@ -50,7 +51,7 @@ import java.util.TreeMap;
 
 /**
  * Signs the cases of `tests/dss_xades_bb.rs` with DSS, and extends those of `tests/dss_xades_bt.rs` to B-T with the same
- * tokens, and fails on any field that differs from rades' and is not expected to.
+ * tokens, adds the policy stores of `tests/dss_xades_policy_store.rs`, and fails on any field that differs from rades' and is not expected to.
  */
 public class CompareXades {
     private static final long SIGNING_TIME = 1_792_584_000L;
@@ -71,6 +72,9 @@ public class CompareXades {
             "bt-autofirma-.*: .*/(xades:QualifyingProperties|ds:XPath)\\[1\\]",
             "DSS serializes AutoFirma's signature again, dropping the namespace declarations it finds redundant; rades "
                     + "keeps the input's bytes (ADR-0004)",
+            "policy-store.*: .*/xades141:SignaturePolicyStore\\[1\\]",
+            "rades gives the store an Id, which it needs to find it when it checks that earlier signatures cover the "
+                    + "same octets; DSS gives none",
             ".*detached.*-cosign: location",
             "rades puts a co-signature of a detached signature in the root that holds both; DSS writes a file of its own");
 
@@ -101,6 +105,9 @@ public class CompareXades {
         }
         for (XadesExtension e : XadesExtension.CASES) {
             signed.put(e.name(), e.extend(rades.getParent()));
+        }
+        for (XadesPolicyStores s : XadesPolicyStores.CASES) {
+            signed.put(s.name(), s.add(rades.getParent()));
         }
         for (Map.Entry<String, byte[]> theirs : signed.entrySet()) {
             if (args.length == 3) {

@@ -16,14 +16,15 @@ use base64ct::{Base64, Encoding};
 use self::properties::Properties;
 use crate::xml::{self, NodeId};
 use crate::{
-    Certificate, CommitmentTypeIndication, SignatureAlgorithm, SignaturePolicy, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, SignatureAlgorithm, SignaturePolicy,
+    SignaturePolicyStore, SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const XADES_111: &str = "http://uri.etsi.org/01903/v1.1.1#";
 const XADES_122: &str = "http://uri.etsi.org/01903/v1.2.2#";
 pub(super) const XADES_132: &str = "http://uri.etsi.org/01903/v1.3.2#";
+pub(super) const XADES_141: &str = "http://uri.etsi.org/01903/v1.4.1#";
 /// Levels of countersignatures under a signature, which keeps hostile chains off the stack.
 const MAX_NESTING: usize = 100;
 
@@ -158,6 +159,14 @@ impl Signature {
     #[must_use]
     pub fn signature_policy(&self) -> Option<&SignaturePolicy> {
         self.properties.signature_policy.as_ref()
+    }
+
+    /// The `SignaturePolicyStore` unsigned property of XAdES 1.4.1.
+    ///
+    /// `None` too when it is malformed; [`properties`](Self::properties) has it.
+    #[must_use]
+    pub fn signature_policy_store(&self) -> Option<&SignaturePolicyStore> {
+        self.properties.signature_policy_store.as_ref()
     }
 
     /// The commitment types of the `CommitmentTypeIndication` properties under XAdES 1.3.2,

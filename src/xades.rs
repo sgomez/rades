@@ -8,6 +8,7 @@ mod internal;
 mod objects;
 mod options;
 mod policy;
+mod policy_store;
 mod protect;
 mod read;
 mod signature;
