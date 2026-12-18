@@ -2,7 +2,8 @@
 
 use super::{Canonicalization, Document, EnvelopedForm, Options, PendingSignature};
 use crate::{
-    Certificate, Error, ExplicitPolicy, SignatureAlgorithm, SignerAttributesV2, SigningTime,
+    Certificate, DigestAlgorithm, Error, ExplicitPolicy, SignatureAlgorithm, SignerAttributesV2,
+    SigningTime,
 };
 
 /// The signer's role in a `FacturaE` invoice.
@@ -77,7 +78,8 @@ impl Document {
     /// # Errors
     /// - [`Error::NotFacturae`] if the root is not `Facturae` of version 3.2, 3.2.1 or 3.2.2.
     /// - [`Error::FacturaeVersionRefused`] if it is of version 3.0 or 3.1.
-    /// - [`Error::FacturaeRsaPss`] if `algorithm` is RSA-PSS.
+    /// - [`Error::FacturaeAlgorithm`] if `algorithm` is not RSA PKCS#1 v1.5 or ECDSA with SHA-256,
+    ///   SHA-384 or SHA-512.
     /// - The errors of [`Document::sign_enveloped`].
     pub fn sign_facturae(
         &self,
@@ -87,8 +89,8 @@ impl Document {
         options: &FacturaeOptions,
     ) -> Result<PendingSignature, Error> {
         self.check_invoice()?;
-        if matches!(algorithm, SignatureAlgorithm::RsaPss(_)) {
-            return Err(Error::FacturaeRsaPss);
+        if !signs_with(algorithm) {
+            return Err(Error::FacturaeAlgorithm { algorithm });
         }
         self.sign_enveloped(
             EnvelopedForm::Alone,
@@ -99,6 +101,17 @@ impl Document {
             &options.options(),
         )
     }
+}
+
+fn signs_with(algorithm: SignatureAlgorithm) -> bool {
+    matches!(
+        algorithm,
+        SignatureAlgorithm::RsaPkcs1v15(digest) | SignatureAlgorithm::Ecdsa(digest)
+            if matches!(
+                digest,
+                DigestAlgorithm::Sha256 | DigestAlgorithm::Sha384 | DigestAlgorithm::Sha512
+            )
+    )
 }
 
 const REFUSED: [(&str, &str); 2] = [

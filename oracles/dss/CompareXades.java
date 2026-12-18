@@ -263,6 +263,9 @@ public class CompareXades {
                 parameters.bLevel().setSignerLocation(location);
                 parameters.bLevel().setClaimedSignerRoles(List.of("supplier", "tester"));
             }
+            if (!XadesFacturae.roles(c.name()).isEmpty()) {
+                parameters.bLevel().setClaimedSignerRoles(XadesFacturae.roles(c.name()));
+            }
             if (!c.commitments().isEmpty()) {
                 parameters.bLevel().setCommitmentTypeIndications(c.commitments());
             }

@@ -78,7 +78,9 @@ impl fmt::Display for Error {
             Self::FacturaeVersionRefused { version } => {
                 write!(f, "facturae {version} invoices are no longer accepted")
             }
-            Self::FacturaeRsaPss => f.write_str("the facturae recipe does not sign with rsa-pss"),
+            Self::FacturaeAlgorithm { algorithm } => {
+                write!(f, "the facturae recipe does not sign with {algorithm}")
+            }
             Self::NoEnvelopedSignature => {
                 f.write_str("the document holds no enveloped signature to co-sign")
             }

@@ -22,7 +22,7 @@ The recipe is baseline: it writes only V2 properties, so the rows of [the XAdES 
 | Versions 3.2 and 3.2.1 signed as 3.2.2 | `xades_facturae::the_versions_3_2_and_3_2_1_are_signed_as_3_2_2_is`, `dss_xades_facturae::an_invoice_of_3_2_and_3_2_1_matches_its_golden_vectors`, `dss_xades_facturae::a_3_2_invoice_signed_with_a_role_matches_its_golden_vectors`, `dss_xades_facturae::a_time_stamped_3_2_1_invoice_matches_its_golden_vectors` |
 | A root that is not `Facturae` of 3.2, 3.2.1 or 3.2.2 refused | `xades_facturae::a_root_that_is_not_facturae_is_refused` |
 | Versions 3.0 and 3.1 refused, by name | `xades_facturae::versions_3_0_and_3_1_are_refused_by_name` |
-| RSA-PSS refused; RSA PKCS#1 v1.5 and ECDSA with SHA-256, SHA-384 and SHA-512 signed | `xades_facturae::rsa_pss_is_refused`, `xades_facturae::rsa_pkcs1_and_ecdsa_sign_with_sha_256_384_and_512` |
+| RSA-PSS and SHA-3 refused; RSA PKCS#1 v1.5 and ECDSA with SHA-256, SHA-384 and SHA-512 signed | `xades_facturae::rsa_pss_and_sha_3_are_refused`, `xades_facturae::rsa_pkcs1_and_ecdsa_sign_with_sha_256_384_and_512` |
 | An inherited `xml:` attribute on the root refused | `xades_facturae::an_inherited_xml_attribute_on_the_root_is_refused` |
 | The invoice is not validated against its schema beyond its root (#240) | Not tested: nothing is checked |
 | B-T: the ordinary augmentation with inclusive C14N 1.0 for the time stamp, no entry point of its own; FACe's list does not include B-T and no validator has been tried with it | `dss_xades_facturae::a_time_stamped_invoice_matches_its_golden_vectors`; the recipe's documentation (`sign_facturae`) |

@@ -165,3 +165,19 @@ fn user_notices_and_document_specifications_are_written() {
         "<xades:SPDocSpecification><xades:Identifier>http://example.com/spec</xades:Identifier>"
     ));
 }
+
+#[test]
+fn the_facturae_policy_is_named_by_its_uri_alone_under_the_published_sha1() {
+    let policy = ExplicitPolicy::facturae_v3_1();
+    assert_eq!(policy.identifier().uri(), Some(URI));
+    assert_eq!(policy.identifier().oid(), None);
+    assert_eq!(policy.hash_algorithm(), PolicyHashAlgorithm::Sha1);
+    assert_eq!(
+        policy.hash(),
+        [
+            0x3a, 0x18, 0xb1, 0x97, 0xab, 0xa9, 0x0f, 0xa6, 0xaf, 0xf0, 0xde, 0xe9, 0x12, 0xf0,
+            0xc0, 0x06, 0x11, 0x0b, 0xea, 0x13
+        ]
+    );
+    assert_eq!(policy.qualifiers(), []);
+}

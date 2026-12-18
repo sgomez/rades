@@ -102,8 +102,11 @@ pub enum Error {
         /// The version, such as `3.1`.
         version: &'static str,
     },
-    /// The `FacturaE` recipe does not sign with RSA-PSS, which XML Signature does not define.
-    FacturaeRsaPss,
+    /// The `FacturaE` recipe signs only with the algorithms of XML Signature the policy cites.
+    FacturaeAlgorithm {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+    },
     /// Co-signing an enveloped signature needs one whose reference covers the whole document.
     NoEnvelopedSignature,
     /// No element has the identifier named.

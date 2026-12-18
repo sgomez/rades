@@ -25,6 +25,14 @@ class XadesFacturae {
             cases.add(new Case("facturae-" + version, SignaturePackaging.ENVELOPED, List.of(invoice), SignatureAlgorithm.RSA_SHA256,
                     CompareXades.C14N10, List.of(), policy, "alone", CompareXades.C14N10, false, false, null));
         }
+        Doc invoice = new Doc("invoice-3.2.2.xml", Files.readAllBytes(dir.resolve("invoice-3.2.2.xml")), MimeTypeEnum.XML, false);
+        cases.add(new Case("facturae-3.2.2-supplier", SignaturePackaging.ENVELOPED, List.of(invoice), SignatureAlgorithm.RSA_SHA256,
+                CompareXades.C14N10, List.of(), policy, "alone", CompareXades.C14N10, false, false, null));
         return cases;
+    }
+
+    /** The role the recipe writes for the supplier. */
+    static List<String> roles(String name) {
+        return name.equals("facturae-3.2.2-supplier") ? List.of("emisor") : List.of();
     }
 }

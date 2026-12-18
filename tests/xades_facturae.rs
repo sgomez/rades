@@ -18,16 +18,32 @@ const C14N10: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 const END: &[u8] = b"</fe:Facturae>\n";
 
 fn pending(invoice: &[u8]) -> Result<PendingSignature, Error> {
-    pending_with(invoice, &FacturaeOptions::default())
+    pending_with(
+        invoice,
+        "signer-rsa",
+        RSA_SHA256,
+        &FacturaeOptions::default(),
+    )
 }
 
-fn pending_with(invoice: &[u8], options: &FacturaeOptions) -> Result<PendingSignature, Error> {
+fn pending_with(
+    invoice: &[u8],
+    signer: &str,
+    algorithm: SignatureAlgorithm,
+    options: &FacturaeOptions,
+) -> Result<PendingSignature, Error> {
     Document::open(invoice).unwrap().sign_facturae(
-        &common::certificate("signer-rsa"),
-        RSA_SHA256,
+        &common::certificate(signer),
+        algorithm,
         SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
         options,
     )
+}
+
+fn sign_with(options: &FacturaeOptions) -> String {
+    let pending = pending_with(&common::read(INVOICE), "signer-rsa", RSA_SHA256, options).unwrap();
+    let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
+    String::from_utf8(pending.complete(&[value]).unwrap()).unwrap()
 }
 
 fn sign_bytes(invoice: &[u8]) -> Vec<u8> {
@@ -229,10 +245,7 @@ fn each_role_is_written_in_spanish_in_signer_role_v2() {
         (FacturaeRole::Customer, "receptor"),
         (FacturaeRole::ThirdParty, "tercero"),
     ] {
-        let options = FacturaeOptions::default().signer_role(role);
-        let pending = pending_with(&common::read(INVOICE), &options).unwrap();
-        let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
-        let xml = String::from_utf8(pending.complete(&[value]).unwrap()).unwrap();
+        let xml = sign_with(&FacturaeOptions::default().signer_role(role));
         assert!(xml.contains(&format!(
             "<xades:SignerRoleV2><xades:ClaimedRoles><xades:ClaimedRole>{claimed}\
              </xades:ClaimedRole></xades:ClaimedRoles></xades:SignerRoleV2>"
@@ -249,23 +262,19 @@ fn the_last_role_given_replaces_the_previous_one() {
     let options = FacturaeOptions::default()
         .signer_role(FacturaeRole::Supplier)
         .signer_role(FacturaeRole::Customer);
-    let pending = pending_with(&common::read(INVOICE), &options).unwrap();
-    let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
-    let xml = String::from_utf8(pending.complete(&[value]).unwrap()).unwrap();
+    let xml = sign_with(&options);
     assert!(xml.contains("<xades:ClaimedRole>receptor</xades:ClaimedRole>"));
     assert!(!xml.contains("emisor"));
 }
 
 fn refused(invoice: &[u8], algorithm: SignatureAlgorithm) -> Error {
-    Document::open(invoice)
-        .unwrap()
-        .sign_facturae(
-            &common::certificate("signer-rsa"),
-            algorithm,
-            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
-            &FacturaeOptions::default(),
-        )
-        .unwrap_err()
+    pending_with(
+        invoice,
+        "signer-rsa",
+        algorithm,
+        &FacturaeOptions::default(),
+    )
+    .unwrap_err()
 }
 
 fn in_namespace(namespace: &[u8]) -> Vec<u8> {
@@ -319,9 +328,17 @@ fn an_invoice_holding_any_signature_is_refused_even_a_foreign_one() {
 }
 
 #[test]
-fn rsa_pss_is_refused() {
-    let pss = SignatureAlgorithm::RsaPss(DigestAlgorithm::Sha256);
-    assert_eq!(refused(&common::read(INVOICE), pss), Error::FacturaeRsaPss);
+fn rsa_pss_and_sha_3_are_refused() {
+    for algorithm in [
+        SignatureAlgorithm::RsaPss(DigestAlgorithm::Sha256),
+        SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha3_256),
+        SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha3_256),
+    ] {
+        assert_eq!(
+            refused(&common::read(INVOICE), algorithm),
+            Error::FacturaeAlgorithm { algorithm }
+        );
+    }
 }
 
 #[test]
@@ -335,14 +352,8 @@ fn rsa_pkcs1_and_ecdsa_sign_with_sha_256_384_and_512() {
             ("signer-rsa", SignatureAlgorithm::RsaPkcs1v15(digest)),
             ("signer-ecdsa", SignatureAlgorithm::Ecdsa(digest)),
         ] {
-            let pending = Document::open(&common::read(INVOICE))
-                .unwrap()
-                .sign_facturae(
-                    &common::certificate(signer),
-                    algorithm,
-                    SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
-                    &FacturaeOptions::default(),
-                )
+            let invoice = common::read(INVOICE);
+            let pending = pending_with(&invoice, signer, algorithm, &FacturaeOptions::default())
                 .unwrap_or_else(|e| panic!("{algorithm}: {e}"));
             assert_eq!(pending.data_to_sign().len(), 1, "{algorithm}");
         }
