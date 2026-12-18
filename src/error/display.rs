@@ -241,6 +241,8 @@ impl fmt::Display for Error {
             Self::TimeStamp(error) => error.fmt(f),
             Self::Pdf(error) => error.fmt(f),
             Self::Xml(error) => error.fmt(f),
+            Self::Zip(error) => error.fmt(f),
+            Self::Asic(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),
         }
     }

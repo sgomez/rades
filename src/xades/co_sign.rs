@@ -37,7 +37,7 @@ impl<'a> Root<'a> {
         }
     }
 
-    fn tags(&self) -> Result<(String, String), Error> {
+    pub(super) fn tags(&self) -> Result<(String, String), Error> {
         let start = match self.namespace {
             None => format!("<{}>", self.name),
             Some(namespace) => {
@@ -52,6 +52,12 @@ impl<'a> Root<'a> {
             }
         };
         Ok((start, format!("</{}>", self.name)))
+    }
+
+    /// The prefix the start tag binds and its namespace.
+    pub(super) fn binding(&self) -> Option<(&'a str, &'a str)> {
+        let namespace = self.namespace?;
+        Some((self.name.split_once(':')?.0, namespace))
     }
 
     /// Whether `document`'s root has this name and namespace.
