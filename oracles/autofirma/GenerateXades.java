@@ -5,6 +5,7 @@
 
 import es.gob.afirma.core.signers.CounterSignTarget;
 import es.gob.afirma.core.signers.ExtraParamsProcessor;
+import es.gob.afirma.signers.xades.AOFacturaESigner;
 import es.gob.afirma.signers.xades.AOXAdESSigner;
 import es.gob.afirma.signvalidation.SignValidity;
 import es.gob.afirma.signvalidation.SignValiderFactory;
@@ -22,6 +23,16 @@ public class GenerateXades {
     private static final char[] PASSWORD = "rades".toCharArray();
     private static final byte[] XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<document><text>rades test content</text></document>\n"
             .getBytes(StandardCharsets.UTF_8);
+
+    private static final byte[] INVOICE = String.join("\n",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<fe:Facturae xmlns:fe=\"http://www.facturae.es/Facturae/2014/v3.2.1/Facturae\">",
+            "  <FileHeader><SchemaVersion>3.2.1</SchemaVersion><Modality>I</Modality><InvoiceIssuerType>EM</InvoiceIssuerType></FileHeader>",
+            "  <Parties><SellerParty><TaxIdentification><PersonTypeCode>J</PersonTypeCode><ResidenceTypeCode>R</ResidenceTypeCode><TaxIdentificationNumber>A00000000</TaxIdentificationNumber></TaxIdentification></SellerParty>",
+            "  <BuyerParty><TaxIdentification><PersonTypeCode>J</PersonTypeCode><ResidenceTypeCode>R</ResidenceTypeCode><TaxIdentificationNumber>B00000000</TaxIdentificationNumber></TaxIdentification></BuyerParty></Parties>",
+            "  <Invoices><Invoice><InvoiceHeader><InvoiceNumber>TEST-0001</InvoiceNumber></InvoiceHeader></Invoice></Invoices>",
+            "</fe:Facturae>",
+            "").getBytes(StandardCharsets.UTF_8);
 
     record Signer(String name, String algorithm, PrivateKey key, Certificate[] chain) {}
 
@@ -50,6 +61,8 @@ public class GenerateXades {
         Properties age = params("XAdES Enveloped");
         age.setProperty("expPolicy", "FirmaAGE");
         write(out, "xades-enveloped-rsa-age.xml", xades.sign(XML, rsa.algorithm(), rsa.key(), rsa.chain(), ExtraParamsProcessor.expandProperties(age, XML, "XAdES")));
+
+        write(out, "xades-facturae-rsa.xml", new AOFacturaESigner().sign(INVOICE, rsa.algorithm(), rsa.key(), rsa.chain(), new Properties()));
 
         write(out, "xades-countersigned-rsa.xml", xades.countersign(
                 enveloping, rsa512.algorithm(), CounterSignTarget.TREE, null, rsa512.key(), rsa512.chain(), params("XAdES Enveloping")));
