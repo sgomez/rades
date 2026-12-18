@@ -68,8 +68,8 @@ impl Document {
     /// B-T is the ordinary augmentation, with no entry point of its own:
     /// [`Document::signature_time_stamp_request`] and [`Document::add_signature_time_stamp`],
     /// passing [`Canonicalization::Inclusive10`] for the time stamp, as the recipe canonicalizes
-    /// everything else. `FACe`'s list of accepted signatures does not include B-T, and no validator
-    /// has been tried with it. X-L is not offered.
+    /// everything else. `FACe`'s list of accepted signatures does not include B-T, and neither `VALIDe`
+    /// nor `FACe` has been tried with it. X-L is not offered.
     ///
     /// The policy describes no countersignature, and a co-signature is refused by
     /// [`Document::co_sign_enveloped`], since the form is `Alone`. [`Document::countersign`] is not

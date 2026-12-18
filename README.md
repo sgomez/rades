@@ -32,8 +32,6 @@ XAdES B-B and B-T are created in the four packagings (enveloped, enveloping, det
 
 **The AGE 1.9 recipe** ([`Document::sign_age`](https://docs.rs/rades/latest/rades/xades/struct.Document.html#method.sign_age)) writes `SigningCertificate`, `SignerRole` and `SignatureProductionPlace` in their v1 form under the AGE signature policy 1.9, enveloped or internally detached, because `@firma`'s validators (VALIDe among them) reject `SigningCertificateV2` under that policy. EN 319 132-1 forbids those properties in a new signature, so the result is not baseline ([ADR-0005](https://github.com/sgomez/rades/blob/main/docs/adr/0005-age-1-9-recipe-with-v1-properties.md)). Use it only where a validator demands that policy; everywhere else sign baseline with `Document::sign_enveloped` and the other baseline entry points, which also take the AGE policy through `Options::signature_policy`.
 
-**The FacturaE recipe** ([`Document::sign_facturae`](https://docs.rs/rades/latest/rades/xades/struct.Document.html#method.sign_facturae)) signs a FacturaE 3.2, 3.2.1 or 3.2.2 invoice enveloped, under policy 3.1 with its SHA-1 hash, inclusive C14N 1.0 and a signed `KeyInfo`, optionally with the signer's role (`emisor`, `receptor` or `tercero`). It writes only baseline properties, and B-T is the ordinary augmentation. It leaves out, on purpose, versions 3.0 and 3.1, RSA-PSS and SHA-3, validating the invoice against its schema, and XAdES-X-L (F-51). [Its matrix](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) names the test of each requirement. The ETSI conformance checker reports no error or warning on nine invoices, VALIDe accepts the signature as a valid XAdES-EPES with every check correct, and the FACe test environment's supplier validator verifies it with no error in format, signature or administrative centres. No validator has been tried with B-T.
-
 ```rust
 use rades::xades::{AgeOptions, AgePackaging, Document, EnvelopedForm};
 use rades::{Certificate, SignatureAlgorithm, DigestAlgorithm, SignatureValue, SigningTime};
@@ -56,6 +54,8 @@ fn sign_invoice(xml: &[u8], certificate_pem: &str, now: u64) -> Result<Vec<u8>, 
     pending.complete(&values)
 }
 ```
+
+**The FacturaE recipe** ([`Document::sign_facturae`](https://docs.rs/rades/latest/rades/xades/struct.Document.html#method.sign_facturae)) signs a FacturaE 3.2, 3.2.1 or 3.2.2 invoice enveloped, under policy 3.1 with its SHA-1 hash, inclusive C14N 1.0 and a signed `KeyInfo`, optionally with the signer's role (`emisor`, `receptor` or `tercero`). It writes only baseline properties, and B-T is the ordinary augmentation. It leaves out, on purpose, versions 3.0 and 3.1, RSA-PSS and SHA-3, validating the invoice against its schema, and XAdES-X-L (F-51). [Its matrix](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) names the test of each requirement. The ETSI conformance checker reports no error or warning on nine invoices, two of them B-T, VALIDe accepts the signature as a valid XAdES-EPES with every check correct, and the FACe test environment's supplier validator verifies it with no error in format, signature or administrative centres. Neither VALIDe nor FACe has been tried with B-T, and FACe's list of accepted signatures does not include it.
 
 | Mark | Meaning |
 | --- | --- |
