@@ -292,6 +292,7 @@ impl Signature {
             "ES256" => Ecdsa(Sha256),
             "ES384" => Ecdsa(Sha384),
             "ES512" => Ecdsa(Sha512),
+            "EdDSA" | "Ed25519" => SignatureAlgorithm::Ed25519,
             _ => return None,
         })
     }

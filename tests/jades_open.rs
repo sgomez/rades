@@ -26,6 +26,7 @@ fn sign(serialization: Serialization, signer: &str, algorithm: SignatureAlgorith
     let value = match algorithm {
         SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1_bytes(signer, data),
         SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss_bytes(signer, data),
+        SignatureAlgorithm::Ed25519 => common::sign_ed25519_bytes(signer, data),
         _ => common::sign_ecdsa_der(signer, data),
     };
     pending.complete(&[SignatureValue::new(value)]).unwrap()
@@ -74,6 +75,7 @@ fn every_signed_jws_reads_back_what_was_signed() {
             ("signer-ecdsa", Ecdsa(Sha256), "ES256"),
             ("signer-ecdsa-p384", Ecdsa(Sha384), "ES384"),
             ("signer-ecdsa-p521", Ecdsa(Sha512), "ES512"),
+            ("signer-ed25519", SignatureAlgorithm::Ed25519, "EdDSA"),
         ] {
             let bytes = sign(serialization, signer, algorithm);
             let jws = Jws::open(&bytes).unwrap();

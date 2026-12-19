@@ -207,6 +207,10 @@ fn ed_dsa_and_ed25519_are_both_read() {
     for alg in ["EdDSA", "Ed25519"] {
         let jws = Jws::open(&compact(&format!(r#"{{"alg":"{alg}"}}"#), b"x")).unwrap();
         assert_eq!(jws.signatures()[0].alg(), Some(alg));
+        assert_eq!(
+            jws.signatures()[0].algorithm(),
+            Some(SignatureAlgorithm::Ed25519)
+        );
     }
 }
 
