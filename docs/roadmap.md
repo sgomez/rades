@@ -45,7 +45,7 @@ The RFC 3161 client, shared by every format from here on.
 
 B-12, F-04
 
-Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for XAdES too and waits in M9 for JAdES and ASiC, and B-13 in M13.
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for XAdES and ASiC too and waits in M9 for JAdES, and B-13 in M13.
 
 ### M4. CAdES co-signatures and countersignatures
 
@@ -97,15 +97,17 @@ Done: XAdES B-B and B-T in the four packagings, with co-signatures, both counter
 
 The ZIP container and its manifests, with CAdES and XAdES in the three forms EN 319 162-1 gives levels: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES. rFirma can move CAdES-ASiC-S and XAdES-ASiC-S here. ASiC with XAdES was M12b until XAdES existed.
 
-B-32, B-33, F-40, F-41, F-42, O-06, C-09, C-10
+B-32, F-40, F-41, F-42, O-06, C-09, C-10
 
-F-40, F-41 and F-42 cover B-B and B-T here; B-LT and B-LTA come with M14 and M15, and `ASiCArchiveManifest` (in B-33) with M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M5b.
+Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13.
+
+B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M5b.
 
 ### M5b. Additional ASiC forms
 
 The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES, but for public bodies to accept, which is M13's.
 
-F-43, F-44, F-45
+B-33, F-43, F-44, F-45
 
 ### M6. JAdES
 
