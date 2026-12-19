@@ -1,6 +1,6 @@
 //! Opening ASiC containers built by hand: their form, data objects and signature files.
 
-mod common;
+use crate::common;
 
 use std::fmt::Write as _;
 

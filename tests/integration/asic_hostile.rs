@@ -1,6 +1,6 @@
 //! ZIP archives made to fool, exhaust or crash the reader of `Container::open`.
 
-mod common;
+use crate::common;
 
 use common::zip::{Descriptor, Item, Zip, asic_s, crc32};
 use proptest::prelude::*;

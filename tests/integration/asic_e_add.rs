@@ -1,6 +1,6 @@
 //! Adding data objects to an ASiC-E and signing it again (O-06).
 
-mod common;
+use crate::common;
 
 use common::zip::{Item, Zip, records};
 use rades::asic::{AsicError, Container, DataObject, Target};

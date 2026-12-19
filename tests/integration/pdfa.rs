@@ -1,7 +1,7 @@
 //! PDF/A files made here, before and after a signature, invisible or with a stamp;
 //! `tests/pdfa/manifest.tsv` has what veraPDF says of each, which `just oracles` checks.
 
-mod common;
+use crate::common;
 
 use common::pades::sign;
 use common::pdf::PdfBuilder;

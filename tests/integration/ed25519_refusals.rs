@@ -1,6 +1,6 @@
 //! CAdES, PAdES and XAdES hash with the signature's digest algorithm, so they refuse Ed25519.
 
-mod common;
+use crate::common;
 
 use rades::cades::{self, Content};
 use rades::pades::Document;

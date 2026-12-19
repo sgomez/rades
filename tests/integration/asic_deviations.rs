@@ -1,6 +1,6 @@
 //! What `Container::open` reads but rades would not create, reported in the order found.
 
-mod common;
+use crate::common;
 
 use common::zip::{Descriptor, Item, Zip};
 use rades::asic::{Container, Deviation, Form};

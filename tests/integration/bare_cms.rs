@@ -1,6 +1,6 @@
 //! `AutoFirma`'s bare CMS mode: a `SignedData` without the ETSI attributes.
 
-mod common;
+use crate::common;
 
 use der::Decode;
 use der::asn1::SetOfVec;

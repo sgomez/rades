@@ -1,6 +1,6 @@
 //! Checking RFC 3161 time-stamp responses and reading their token.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

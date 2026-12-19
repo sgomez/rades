@@ -1,6 +1,6 @@
 //! Augmentation to B-T (O-11) of a signature inside a container, and the rewrite it makes.
 
-mod common;
+use crate::common;
 
 use common::FixedRng;
 use common::zip::{Descriptor, Item, Zip, records};

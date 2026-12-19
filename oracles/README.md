@@ -73,7 +73,7 @@ The requirements matrix is [`docs/jades-bb-matrix.md`](../docs/jades-bb-matrix.m
 
 ## veraPDF
 
-`verapdf/VeraPdf.java` runs veraPDF 1.28.2 over `tests/pdfa`: PDF/A files made by `tests/pdfa.rs`, one for each part of the standard, before and after an invisible signature. A manifest line says `file flavour PASS` or `file flavour FAIL <rule>[,<rule>]`, so both a regression and a fix of conformance are seen.
+`verapdf/VeraPdf.java` runs veraPDF 1.28.2 over `tests/pdfa`: PDF/A files made by `tests/integration/pdfa.rs`, one for each part of the standard, before and after an invisible signature. A manifest line says `file flavour PASS` or `file flavour FAIL <rule>[,<rule>]`, so both a regression and a fix of conformance are seen.
 
 ## AutoFirma
 

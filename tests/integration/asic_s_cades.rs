@@ -1,6 +1,6 @@
 //! ASiC-S with CAdES at B-B: creating, signing and opening again.
 
-mod common;
+use crate::common;
 
 use common::zip::{Item, asic_s};
 use der::asn1::ObjectIdentifier;

@@ -1,6 +1,6 @@
 //! One key function drives phase 2 of every format through [`Pending`].
 
-mod common;
+use crate::common;
 
 use rades::asic::{Container, DataObject, Target};
 use rades::cades::{self, Content};

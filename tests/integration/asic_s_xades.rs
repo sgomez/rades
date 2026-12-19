@@ -1,6 +1,6 @@
 //! ASiC-S with XAdES at B-B: signing and opening again.
 
-mod common;
+use crate::common;
 
 use common::zip::{Item, asic_s};
 use rades::asic::{AsicError, Container, DataObject, Form, SignatureKind, Target};

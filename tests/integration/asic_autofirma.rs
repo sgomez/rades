@@ -1,7 +1,7 @@
 //! ASiC-S containers made by AutoFirma with the test PKI: deflated `mimetype` and data
 //! descriptors on every entry.
 
-mod common;
+use crate::common;
 
 use rades::asic::{Container, Deviation, Form, SignatureKind};
 
