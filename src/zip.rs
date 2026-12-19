@@ -7,6 +7,9 @@ mod error;
 mod read;
 mod write;
 
+#[cfg(test)]
+mod tests;
+
 pub use error::ZipError;
 pub(crate) use read::{Archive, escapes, read};
 pub(crate) use write::{DosTime, NewEntry, write};
