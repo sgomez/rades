@@ -1,6 +1,6 @@
 [workspace]
 # Publish only when the release PR merges.
-release_always = true
+release_always = false
 # Marking it ready for review runs the macOS tests, once per release.
 pr_draft = true
 
