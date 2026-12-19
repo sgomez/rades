@@ -137,9 +137,6 @@ fn decimal(bytes: &[u8]) -> String {
             carry /= 10;
         }
     }
-    while digits.len() > 1 && digits.last() == Some(&0) {
-        digits.pop();
-    }
     digits.iter().rev().map(|d| char::from(b'0' + d)).collect()
 }
 
