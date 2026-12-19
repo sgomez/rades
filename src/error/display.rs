@@ -241,6 +241,15 @@ impl fmt::Display for Error {
             Self::TimeStamp(error) => error.fmt(f),
             Self::Pdf(error) => error.fmt(f),
             Self::Xml(error) => error.fmt(f),
+            Self::Json(error) => error.fmt(f),
+            Self::NotJws(reason) => write!(f, "not a jws: {reason}"),
+            Self::JwsBase64Url(part) => write!(f, "{part} is not base64url"),
+            Self::JwsHeaderOverlap(name) => {
+                write!(f, "header {name} is both protected and unprotected")
+            }
+            Self::UnknownCriticalHeader(name) => {
+                write!(f, "critical header {name} is not understood")
+            }
             Self::Zip(error) => error.fmt(f),
             Self::Asic(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),

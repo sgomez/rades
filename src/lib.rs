@@ -9,6 +9,8 @@ mod cms;
 mod commitment;
 mod ecdsa;
 mod error;
+pub mod jades;
+mod json;
 pub mod pades;
 mod pdf;
 pub mod pkcs1;

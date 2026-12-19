@@ -6,6 +6,7 @@ pub mod countersign;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;
+pub mod jades;
 pub mod mutation;
 pub mod pades;
 pub mod pdf;
