@@ -130,7 +130,7 @@ fn a_general_jws_gains_a_last_signature_and_keeps_every_byte() {
         &Options::default(),
     );
     let text = String::from_utf8(jws).unwrap();
-    let foreign = text.replacen(r#"}]}"#, "} ] ,\"x-top\":null}\n", 1);
+    let foreign = text.replacen("}]}", "} ] ,\"x-top\":null}\n", 1);
     let (_, once) = co_signed(foreign.as_bytes(), &[], &Options::default());
     let (_, twice) = co_signed(&once, &[], &Options::default());
     let (new_protected, new_signature) = last_entry(&twice);
@@ -381,4 +381,37 @@ fn a_sig_d_rades_does_not_read_is_not_co_signed() {
         r#"{"alg":"RS256","iat":1792584000,"x5t#S256":"AAAA","crit":["sigD"],"sigD":{"mId":"urn:other","pars":["a"]}}"#,
     );
     assert_eq!(co_sign_error(&jws, &[b"x"]), Error::UnreadableSigD);
+}
+
+#[test]
+fn the_co_signature_takes_the_header_options() {
+    let jws = first(
+        Payload::Attached(PAYLOAD),
+        Serialization::Compact,
+        &Options::default(),
+    );
+    let options = Options::default()
+        .key_identifier()
+        .x5t_o(DigestAlgorithm::Sha512)
+        .content_type("text/plain");
+    let (_, co_signed) = co_signed(&jws, &[], &options);
+    let opened = Jws::open(&co_signed).unwrap();
+    let [earlier, last] = opened.signatures() else {
+        panic!("not two signatures");
+    };
+    assert_eq!(earlier.kid(), None);
+    assert!(last.kid().is_some());
+    assert_eq!(last.x5t_o().unwrap().digest_method(), "sha-512");
+    assert_eq!(last.content_type(), Some("text/plain"));
+    let sig_d = Jws::open(&sig_d_jws(Mechanism::ObjectIdByUri, &Options::default())).unwrap();
+    let error = sig_d
+        .co_sign(
+            &[PAYLOAD, b"\x00\xff"],
+            &common::certificate("signer-ecdsa"),
+            ES256,
+            time(),
+            &Options::default().content_type("text/plain"),
+        )
+        .unwrap_err();
+    assert_eq!(error, Error::ContentTypeWithSigD);
 }
