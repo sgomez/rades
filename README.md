@@ -17,12 +17,14 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 | PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
 | XAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — |
 | FacturaE | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | — | — |
-| JAdES | — | — | — | — |
+| JAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | — | — |
 | ASiC | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | — | — |
 
 Each cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
 PAdES B-B and B-T cover visible signatures and encrypted PDFs. They leave out, on purpose, certified attributes, a policy next to a reason, SHA-1, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature.
+
+JAdES B-B and B-T leave out Ed448 and `sigD` by `HttpHeaders`, which rades reads raw but never writes or builds on. [The matrix](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) names every other exclusion.
 
 A visible signature draws text, a JPEG rubric or both, upright on any page, on one or several pages as one signature. The text is Courier, not embedded, in WinAnsi: other characters come out as `?`. The rubric is gray or three-component, and CMYK is refused; the EXIF orientation is not applied. A stamp may break PDF/A, which [the measurements](https://github.com/sgomez/rades/blob/main/docs/pades-pdfa.md) detail.
 

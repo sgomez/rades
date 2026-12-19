@@ -37,7 +37,7 @@ What the Spanish sites ask for: the AGE policy, commitment types, roles and plac
 
 B-08, B-09
 
-Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too, for XAdES in M11, and wait in M6 for JAdES; F-52 waits in M7.
+Done for CAdES, which rFirma can move to rades: `sign` under the AGE policy, with a policy store. The location, roles, commitment types and content time stamp (B-05, B-06, B-07, B-11) are done for CAdES too, for XAdES in M11, and are done for JAdES in M6; F-52 waits in M7.
 
 ### M3. Time stamps and B-T
 
@@ -45,7 +45,7 @@ The RFC 3161 client, shared by every format from here on.
 
 B-12, F-04
 
-Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for PAdES, XAdES and ASiC too and waits in M6 for JAdES, and B-13 in M13.
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for PAdES, XAdES and ASiC too and for JAdES in M6, and B-13 in M13.
 
 ### M4. CAdES co-signatures and countersignatures
 
@@ -114,6 +114,8 @@ B-33, F-43, F-44, F-45
 JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
 
 B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, O-11, A-07, C-11
+
+Done: JAdES B-B and B-T, in compact, flattened and general JSON, attached, detached, unencoded and with `sigD`, read from any source, co-signed (O-04), countersigned (O-10) and augmented to B-T (O-11 for JAdES), with the optional attributes (B-05, B-06, B-07, B-11 for JAdES). A-07 and F-32 are done in part: Ed448 and `sigD` by `HttpHeaders` are out. Its requirements are in [the JAdES matrix](jades-bb-matrix.md), and the ETSI conformance checker reports no error (C-11). The level is complete (⭐). Deciding whether a JWS is valid is M13.
 
 ### M12a. FacturaE
 
