@@ -1,12 +1,14 @@
 //! `JAdES` signatures (TS 119 182-1) as JSON Web Signatures (RFC 7515), over a private JSON
 //! engine that only inserts (ADR-0007).
 
+mod co_sign;
 mod create;
 mod defect;
 mod open;
 mod options;
 mod postal_address;
 mod read;
+mod rewrite;
 mod sig_d;
 
 pub use create::{PendingSignature, sign};

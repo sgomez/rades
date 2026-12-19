@@ -15,6 +15,8 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
   - `x5c=protected|unprotected|etsiU|none`, `protected` by default, and `chain`, which adds the intermediate to it.
   - `etsiU`: `policy-store=<file>` with `policy-spec=<id>` (`sigPSt`), and `etsiu` to write every component in clear instead of base64url.
 
+`dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign: `compact-rsa` and `flattened-uri-hash` as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
+
 How the oracle has DSS build the same:
 
 - Time stamps are the tokens of rades' JWS: DSS gets each signature time stamp by its imprint, at the digest algorithm of rades' first, and embeds as content time stamps those of rades' JWS that the JWS it starts from lacks.

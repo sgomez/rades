@@ -44,6 +44,11 @@ impl Options {
         &self.commitments
     }
 
+    pub(super) fn with_unencoded_payload(mut self, unencoded: bool) -> Self {
+        self.unencoded_payload = unencoded;
+        self
+    }
+
     pub(super) fn is_unencoded_payload(&self) -> bool {
         self.unencoded_payload
     }

@@ -185,7 +185,7 @@ impl Signature {
         self.protected.iter().chain(&self.unprotected)
     }
 
-    fn get(&self, name: &str) -> Option<&Value> {
+    pub(super) fn get(&self, name: &str) -> Option<&Value> {
         self.headers().find_map(|header| header.value.get(name))
     }
 

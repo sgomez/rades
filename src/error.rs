@@ -154,6 +154,34 @@ pub enum Error {
     SigDWithoutReferences,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
+    /// A signature of the JWS breaks TS 119 182-1, so rades does not build on it.
+    DefectiveSignature {
+        /// Its position in the JWS.
+        signature: usize,
+        /// Its first defect.
+        defect: crate::jades::Defect,
+    },
+    /// A signature of the JWS has an `HttpHeaders` `sigD`, which rades does not understand.
+    HttpHeadersSigD {
+        /// Its position in the JWS.
+        signature: usize,
+    },
+    /// The `sigD` of the JWS is not one rades reads, so its documents cannot be signed again.
+    UnreadableSigD,
+    /// The detached content given is not as many documents as the JWS signs.
+    DetachedContentCount {
+        /// Documents the JWS signs.
+        expected: usize,
+        /// Documents given.
+        actual: usize,
+    },
+    /// A document given does not match its hash in `sigD`.
+    SigDHashMismatch {
+        /// Its position in `pars`.
+        index: usize,
+    },
+    /// The options ask for an unencoded payload, and the JWS payload is base64url-encoded.
+    UnencodedPayloadMismatch,
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
     /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization
