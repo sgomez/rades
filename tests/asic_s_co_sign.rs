@@ -216,6 +216,36 @@ fn a_xades_co_signature_refuses_another_root_in_the_asic_namespace() {
     );
 }
 
+#[test]
+fn a_xades_co_signature_protects_an_earlier_whole_document_or_same_document_reference() {
+    let reference = |uri: &str| {
+        format!(
+            "<ds:Reference URI=\"{uri}\"><ds:DigestMethod \
+             Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/>\
+             <ds:DigestValue>AA==</ds:DigestValue></ds:Reference></ds:SignedInfo>"
+        )
+    };
+    let signed = String::from_utf8(xades_rooted("asic:XAdESSignatures", "asic")).unwrap();
+    for (root, uri) in [("", ""), (" Id=\"all\"", "#all")] {
+        let xml = signed
+            .replacen(
+                "<asic:XAdESSignatures",
+                &format!("<asic:XAdESSignatures{root}"),
+                1,
+            )
+            .replacen("</ds:SignedInfo>", &reference(uri), 1);
+        let zip = asic_s("hello.txt", b"hello", Some((XADES, xml.as_bytes())));
+        let container = Container::open(&zip.bytes()).unwrap();
+        assert!(
+            matches!(
+                co_sign_xades(&container, XADES, &xades::Options::default()),
+                Err(Error::EarlierSignatureBroken { signature: 1, .. })
+            ),
+            "{uri:?}"
+        );
+    }
+}
+
 fn asic_error(result: Result<(Vec<u8>, Target), Error>) -> AsicError {
     match result {
         Err(Error::Asic(error)) => error,
