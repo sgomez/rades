@@ -3,7 +3,7 @@
 use base64ct::{Base64, Encoding as _};
 use der::Encode;
 
-use super::{Options, Payload, Serialization};
+use super::{Options, Payload, Serialization, policy};
 use crate::certificate::{Curve, PublicKey};
 use crate::json::{array, base64url, object, string};
 use crate::signing::{ValueShape, value_shape};
@@ -19,6 +19,8 @@ pub struct PendingSignature {
     protected: String,
     payload: String,
     serialization: Serialization,
+    /// The base64url `etsiU` components of the unprotected header.
+    etsi_u: Vec<String>,
     shape: ValueShape,
     data_to_sign: Vec<DataToSign>,
 }
@@ -40,13 +42,16 @@ pub fn sign(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    let Options {} = options;
+    let Options {
+        signature_policy,
+        signature_policy_store,
+    } = options;
     let Payload::Attached(bytes) = payload;
     let shape = value_shape(certificate, algorithm)?;
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let header = object([
+    let mut members = vec![
         ("alg", string(alg)),
         ("iat", iat.to_string()),
         (
@@ -54,7 +59,17 @@ pub fn sign(
             string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
         ),
         ("x5c", array([string(&Base64::encode_string(&der))])),
-    ]);
+    ];
+    if let Some(policy) = signature_policy {
+        members.push(("sigPId", policy::signature_policy_id(policy)?));
+    }
+    let etsi_u = signature_policy_store
+        .as_ref()
+        .map(|store| policy::store_component(store, signature_policy.as_ref(), serialization))
+        .transpose()?
+        .into_iter()
+        .collect();
+    let header = object(members);
     let protected = base64url(header.as_bytes());
     let payload = base64url(bytes);
     let input = format!("{protected}.{payload}").into_bytes();
@@ -62,6 +77,7 @@ pub fn sign(
         protected,
         payload,
         serialization,
+        etsi_u,
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
@@ -126,12 +142,19 @@ impl PendingSignature {
         if self.serialization == Serialization::Compact {
             return Ok(format!("{}.{}.{signature}", self.protected, self.payload).into_bytes());
         }
-        let (protected, signature) = (string(&self.protected), string(&signature));
+        let protected = ("protected", string(&self.protected));
+        let signature = ("signature", string(&signature));
+        let unprotected = (!self.etsi_u.is_empty()).then(|| {
+            let components = array(self.etsi_u.iter().map(|c| string(c)));
+            ("header", object([("etsiU", components)]))
+        });
+        let parts = [Some(protected), unprotected, Some(signature)]
+            .into_iter()
+            .flatten();
         let members = if self.serialization == Serialization::General {
-            let entry = object([("protected", protected), ("signature", signature)]);
-            vec![("signatures", array([entry]))]
+            vec![("signatures", array([object(parts)]))]
         } else {
-            vec![("protected", protected), ("signature", signature)]
+            parts.collect()
         };
         Ok(object(
             [("payload", string(&self.payload))]

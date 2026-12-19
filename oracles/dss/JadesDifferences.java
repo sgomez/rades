@@ -12,7 +12,27 @@ class JadesDifferences {
             new Difference(".*: (.* )?protected srCms",
                     "DSS adds its own name of each commitment type as the optional desc; rades writes the id alone, "
                             + "which Dss.java checks through #dss-commitment",
-                    JadesDifferences::descDropped));
+                    JadesDifferences::descDropped),
+            new Difference(".*: (.* )?etsiU\\[\\d+\\] sigPSt",
+                    "DSS writes sigPolDoc as padded base64, rades as unpadded base64url; the document is the same",
+                    JadesDifferences::sigPolDocUnpadded));
+
+    /** Whether `rades` is `dss` with its `sigPolDoc` as unpadded base64url. */
+    static boolean sigPolDocUnpadded(String dss, String rades) {
+        try {
+            int space = dss.indexOf(' ');
+            if (space < 0) {
+                return false;
+            }
+            Map<String, Object> store = new java.util.LinkedHashMap<>(JsonUtil.parseJson(dss.substring(space + 1)));
+            if (store.get("sigPolDoc") instanceof String doc) {
+                store.put("sigPolDoc", doc.replace("=", "").replace('+', '-').replace('/', '_'));
+            }
+            return (dss.substring(0, space + 1) + JadesFields.canon(store)).equals(rades);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     /** Whether `rades` is `dss` with the `desc` of every `commId` left out. */
     @SuppressWarnings("unchecked")

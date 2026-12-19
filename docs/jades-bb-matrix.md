@@ -27,8 +27,8 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `srAts` signed assertions | may | may | Excluded: cannot be expressed, only read raw (#406) |
 | `srCms` (§5.2.3) | may | may | #404; DSS's `desc` is an accepted difference of the comparison |
 | `sigPl` (§5.2.4) | may | may | #405 |
-| `sigPId` (§5.2.7), explicit | may | may | #403 |
-| `sigPSt` (§5.3.3), only with a `digVal` in `sigPId` (Table 1 (b)) | conditional | conditional | #403 |
+| `sigPId` (§5.2.7), explicit | may | may | By OID, URI and both (`spURI`), hash as `S256`…: `jades_policy::a_policy_by_oid_is_written_as_a_urn_with_its_hash`, `jades_policy::a_policy_by_uri_is_written_as_the_uri`, `jades_policy::a_policy_by_both_is_a_urn_with_the_uri_as_a_qualifier`; read typed and raw: `jades_policy::the_digest_and_the_document_are_read_in_either_alphabet`, `jades_policy::a_policy_that_the_shared_type_cannot_hold_is_raw_only`; DSS: `dss_jades_policy::each_case_matches_its_golden_vector`. Excluded: `SPUserNotice` (`jades_policy::a_user_notice_cannot_be_written`) and a SHA-1 hash, which `digAlg` has no identifier for (`jades_policy::a_sha1_policy_is_refused_for_want_of_an_identifier`) |
+| `sigPSt` (§5.3.3), only with a `digVal` in `sigPId` (Table 1 (b)) | conditional | conditional | `jades_policy::the_store_goes_into_etsiu_as_a_base64url_component`, `jades_policy::a_local_uri_store_is_written_as_sigpollocaluri`; refused without the digest: `jades_policy::a_store_without_a_policy_is_refused`, `jades_policy::a_store_whose_policy_has_no_digest_is_refused`, `jades_policy::a_store_of_another_document_is_refused`; DSS: `dss_jades_policy::each_case_matches_its_golden_vector`; `etsiU` is unsigned, so DSS keeps a tampered store valid: `dss_jades_policy::tampered_copies_match_their_golden_vectors` |
 | `adoTst` (§5.2.6) | may | may | #407 |
 | `cSig` (§5.3.2) | may | may | #410 |
 | `sigTst` (§5.3.4), one token each (Table 1 (c), (d)) | \* | shall | #411 |
@@ -46,7 +46,7 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `etsiU` in clear, or mixed | may | Excluded from creation; read: `jades_read::whitespace_and_crlf_inside_headers_and_components_are_read`, mixed a defect (#400) |
 | `b64: false` (RFC 7797), refused where §5 forbids it | may | #401 |
 | `typ` | may | Excluded from creation (#383); read raw through `Signature::header_member` |
-| Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | #403, with `sigPSt`, the first B-B option that needs one |
+| Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | `jades_policy::a_store_in_a_compact_jws_is_refused` |
 | Detached payload without `sigD` (RFC 7515 App. F) | may | #401 |
 | Co-signing (O-04), rewritten as general JSON | | #409; a compact co-signature is excluded |
 | Dereferencing a `sigD` URI | | Excluded: the caller gives the bytes |

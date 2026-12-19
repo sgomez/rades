@@ -3,6 +3,8 @@
 
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 
+mod policy;
+
 use super::open::base64url;
 use crate::json::{self, Kind, Value};
 use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
@@ -374,11 +376,15 @@ impl Signature {
     }
 }
 
-fn certificate_digest(value: &Value) -> Option<CertificateDigest> {
-    let text = value.get("digVal")?.as_str()?;
-    let digest = Base64::decode_vec(text)
+/// Strict base64, padded, or strict base64url, unpadded.
+fn base64_either(text: &str) -> Option<Vec<u8>> {
+    Base64::decode_vec(text)
         .or_else(|_| Base64UrlUnpadded::decode_vec(text))
-        .ok()?;
+        .ok()
+}
+
+fn certificate_digest(value: &Value) -> Option<CertificateDigest> {
+    let digest = base64_either(value.get("digVal")?.as_str()?)?;
     Some(CertificateDigest {
         digest_method: value.get("digAlg")?.as_str()?.to_owned(),
         digest,

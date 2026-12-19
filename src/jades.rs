@@ -4,6 +4,7 @@
 mod create;
 mod open;
 mod options;
+mod policy;
 mod read;
 
 pub use create::{PendingSignature, sign};

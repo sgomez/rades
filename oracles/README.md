@@ -59,6 +59,7 @@ The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md)
 | Field | DSS | rades | Why |
 | --- | --- | --- | --- |
 | `srCms` commitment | id with DSS's own `desc` | id alone | `desc` is optional; the id is checked by `Dss.java` through `#dss-commitment`. Any other difference in `srCms` fails |
+| `sigPSt` `sigPolDoc` | padded base64 | unpadded base64url | the document is the same; TS 119 182-1 says base64url. Any other difference in `sigPSt` fails |
 
 `Dss.java` validates each JWS of `tests/jades` through its `manifest*.tsv`, a `.json` or compact `.jws` file like any other signature.
 
