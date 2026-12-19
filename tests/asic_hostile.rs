@@ -241,6 +241,24 @@ fn an_entry_that_inflates_to_another_size_is_an_error() {
 }
 
 #[test]
+fn bytes_after_the_last_deflate_block_are_an_error() {
+    let mut zip = sound();
+    zip.items[1].data.extend_from_slice(b"junk");
+
+    assert_eq!(
+        error(&zip.bytes()),
+        ZipError::BadData {
+            name: name("a.txt")
+        }
+    );
+}
+
+#[test]
+fn an_empty_deflated_data_object_opens() {
+    assert!(Container::open(&asic_s("a.txt", b"", None).bytes()).is_ok());
+}
+
+#[test]
 fn an_archive_of_no_entries_opens() {
     assert!(Container::open(&Zip::default().bytes()).is_ok());
 }

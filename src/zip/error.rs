@@ -58,7 +58,7 @@ pub enum ZipError {
         /// The first such byte.
         offset: u64,
     },
-    /// An entry does not inflate to its size.
+    /// An entry's data does not match its size.
     BadData {
         /// The entry.
         name: String,
@@ -101,7 +101,7 @@ impl fmt::Display for ZipError {
             ),
             Self::Overlap { offset } => write!(f, "zip records overlap at byte {offset}"),
             Self::Uncovered { offset } => write!(f, "zip byte {offset} belongs to no record"),
-            Self::BadData { name } => write!(f, "zip entry {name:?} does not inflate to its size"),
+            Self::BadData { name } => write!(f, "zip entry {name:?} data does not match its size"),
             Self::BadCrc { name } => write!(f, "zip entry {name:?} fails its crc-32"),
             Self::NameTooLong { name } => write!(f, "zip entry name {name:?} is too long"),
             Self::OffsetTooLarge { name } => {
