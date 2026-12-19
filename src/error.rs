@@ -144,6 +144,8 @@ pub enum Error {
     /// A commitment type with qualifiers cannot be written in `srCms`: its qualifiers are DER, and
     /// TS 119 182-1 defines JSON ones.
     JwsCommitmentQualifier,
+    /// `x5t#o` was asked with SHA-256, which TS 119 182-1 reserves to `x5t#S256`.
+    JwsCertificateDigestIsSha256,
     /// An unencoded payload in a compact JWS has a period, which would split it (RFC 7797,
     /// section 5.2).
     UnencodedPayloadWithPeriod,
@@ -152,6 +154,8 @@ pub enum Error {
     UnencodedPayloadNotUtf8,
     /// A `sigD` names no document.
     SigDWithoutReferences,
+    /// `cty` was asked with `sigD`, which TS 119 182-1 section 5.1.3 forbids.
+    ContentTypeWithSigD,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
     /// A canonicalization with comments, which rades never creates.
