@@ -17,8 +17,8 @@ const COUNTERSIGNATURE_LEVELS: usize = 4;
 /// Where a signer is in the signer tree of a [`DecodedSignature`](super::DecodedSignature).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SignerPath {
-    pub(super) signer: usize,
-    pub(super) countersignatures: Vec<usize>,
+    pub(crate) signer: usize,
+    pub(crate) countersignatures: Vec<usize>,
 }
 
 impl SignerPath {
@@ -90,6 +90,7 @@ impl SignerPath {
 /// - [`Error::SignerNotFound`] if the tree has no signer at a path.
 /// - [`Error::CountersignatureTooDeep`] if rades could not decode the result.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::AlgorithmNotInFormat`] for Ed25519.
 /// - Those of [`sign`](super::sign()) about the policy, the signer location and the signer
 ///   attributes.
 pub fn countersign(
@@ -122,7 +123,7 @@ pub fn countersign(
         let value = target.find(decoded.signers())?.signature_value();
         let signed_attrs = signed_attributes(
             Profile::Cades,
-            algorithm.digest_algorithm().digest(value),
+            algorithm.digest_in("CAdES")?.digest(value),
             None,
             certificate,
             algorithm,

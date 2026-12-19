@@ -105,11 +105,14 @@ fn data_to_sign_offers_its_digest_and_digest_info() {
     let pending = sign_detached("signer-rsa").unwrap();
     let data = &pending.data_to_sign()[0];
     assert_eq!(data.algorithm(), RSA_SHA256);
-    assert_eq!(data.digest(), Sha256::digest(data.bytes()).to_vec());
+    assert_eq!(
+        data.digest().unwrap(),
+        Sha256::digest(data.bytes()).to_vec()
+    );
     // RFC 8017 section 9.2, note 1.
     let mut digest_info =
         b"\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20".to_vec();
-    digest_info.extend(data.digest());
+    digest_info.extend(data.digest().unwrap());
     assert_eq!(data.digest_info().unwrap(), digest_info);
 }
 
@@ -232,7 +235,10 @@ fn every_digest_hashes_the_content_and_the_data_to_sign() {
         let pending =
             sign_detached_with("signer-rsa", SignatureAlgorithm::RsaPkcs1v15(digest)).unwrap();
         let data = &pending.data_to_sign()[0];
-        assert_eq!(data.digest(), expected_digest(digest, data.bytes()));
+        assert_eq!(
+            data.digest().unwrap(),
+            expected_digest(digest, data.bytes())
+        );
         assert_eq!(
             signed_attribute(&pending, "1.2.840.113549.1.9.4")
                 .decode_as::<OctetString>()

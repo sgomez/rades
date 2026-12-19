@@ -65,12 +65,15 @@ pub fn certificate_point(signer: &str) -> Vec<u8> {
 }
 
 pub fn sign_rsa_pkcs1(signer: &str, data: &DataToSign) -> SignatureValue {
+    SignatureValue::new(sign_rsa_pkcs1_bytes(signer, data))
+}
+
+/// The bytes of [`sign_rsa_pkcs1`].
+pub fn sign_rsa_pkcs1_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
     let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
-    let value = key
-        .sign(Pkcs1v15Sign::new_unprefixed(), &data.digest_info().unwrap())
-        .unwrap();
-    SignatureValue::new(value)
+    key.sign(Pkcs1v15Sign::new_unprefixed(), &data.digest_info().unwrap())
+        .unwrap()
 }
 
 /// The RSA PKCS#1 v1.5 signature value of `signer-rsa` over the SHA-256 of any bytes.
@@ -96,7 +99,7 @@ pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
             let secret = $curve::SecretKey::from_pkcs8_pem($pem).unwrap();
             let (signature, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<$curve_type, $hash>(
                 &secret.to_nonzero_scalar(),
-                &data.digest(),
+                &data.digest().unwrap(),
                 &[],
             );
             signature.to_der().as_bytes().to_vec()
@@ -112,12 +115,31 @@ pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
     }
 }
 
+/// An Ed25519 signature value of the signer's key over the bytes themselves.
+pub fn sign_ed25519(signer: &str, data: &DataToSign) -> SignatureValue {
+    SignatureValue::new(sign_ed25519_bytes(signer, data))
+}
+
+/// The bytes of [`sign_ed25519`].
+pub fn sign_ed25519_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
+    use ed25519_dalek::Signer as _;
+    use ed25519_dalek::pkcs8::DecodePrivateKey as _;
+    let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
+    let key = ed25519_dalek::SigningKey::from_pkcs8_pem(&pem).unwrap();
+    key.sign(data.bytes()).to_bytes().to_vec()
+}
+
 /// RSA-PSS with a seeded RNG, so the salt and the signature are the same on every run.
 pub fn sign_rsa_pss(signer: &str, data: &DataToSign) -> SignatureValue {
+    SignatureValue::new(sign_rsa_pss_bytes(signer, data))
+}
+
+/// The bytes of [`sign_rsa_pss`].
+pub fn sign_rsa_pss_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
     use rand_chacha::rand_core::SeedableRng;
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
     let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
-    let scheme = match data.algorithm().digest_algorithm() {
+    let scheme = match data.algorithm().digest_algorithm().unwrap() {
         DigestAlgorithm::Sha256 => Pss::new::<sha2_10::Sha256>(),
         DigestAlgorithm::Sha384 => Pss::new::<sha2_10::Sha384>(),
         DigestAlgorithm::Sha512 => Pss::new::<sha2_10::Sha512>(),
@@ -127,7 +149,8 @@ pub fn sign_rsa_pss(signer: &str, data: &DataToSign) -> SignatureValue {
         _ => unreachable!(),
     };
     let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(0);
-    SignatureValue::new(key.sign_with_rng(&mut rng, scheme, &data.digest()).unwrap())
+    key.sign_with_rng(&mut rng, scheme, &data.digest().unwrap())
+        .unwrap()
 }
 
 pub fn hex(bytes: &[u8]) -> String {

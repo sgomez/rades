@@ -27,7 +27,7 @@ impl fmt::Display for Error {
             }
             Self::SignatureValueLength { expected, actual } => write!(
                 f,
-                "signature value is {actual} bytes long, the RSA modulus {expected}"
+                "signature value is {actual} bytes long, expected {expected}"
             ),
             Self::UnsupportedCurve { curve } => write!(
                 f,
@@ -63,6 +63,78 @@ impl fmt::Display for Error {
             ),
             Self::NoXmlSignatureMethod { algorithm } => {
                 write!(f, "{algorithm} has no xml signature method")
+            }
+            Self::NoJwsAlgorithm { algorithm } => {
+                write!(f, "{algorithm} has no jws algorithm identifier")
+            }
+            Self::AlgorithmNotInFormat { algorithm, format } => {
+                write!(f, "{format} does not sign with {algorithm}")
+            }
+            Self::AlgorithmWithoutDigest { algorithm } => {
+                write!(f, "{algorithm} signs the message itself, not a digest")
+            }
+            Self::JwsCurveMismatch { identifier, curve } => {
+                write!(f, "{identifier} does not sign with a key on {curve}")
+            }
+            Self::Json { offset, reason } => write!(f, "invalid json at byte {offset}: {reason}"),
+            Self::UnprotectedHeaderInCompact { attribute } => {
+                write!(f, "a compact jws has no unprotected header for {attribute}")
+            }
+            Self::PolicyHashNotInJades { algorithm } => {
+                write!(
+                    f,
+                    "jades has no identifier for the {algorithm} hash of a policy"
+                )
+            }
+            Self::PolicyQualifierNotInJades { qualifier } => {
+                write!(f, "jades cannot write the {qualifier} policy qualifier")
+            }
+            Self::MalformedJws { reason } => write!(f, "malformed jws: {reason}"),
+            Self::InvalidBase64Url { part } => write!(f, "{part} is not strict base64url"),
+            Self::UnknownCritical { name } => {
+                write!(f, "crit names {name}, which rades does not understand")
+            }
+            Self::RepeatedHeaderParameter { name } => {
+                write!(
+                    f,
+                    "header parameter {name} is both protected and unprotected"
+                )
+            }
+            Self::JwsCommitmentQualifier => {
+                f.write_str("a commitment type with qualifiers cannot be written in a jws")
+            }
+            Self::JwsCertificateDigestIsSha256 => {
+                f.write_str("x5t#o cannot use sha-256, which x5t#s256 already covers")
+            }
+            Self::UnencodedPayloadWithPeriod => {
+                f.write_str("an unencoded payload with a period cannot be in a compact jws")
+            }
+            Self::UnencodedPayloadNotUtf8 => {
+                f.write_str("an unencoded payload carried in a jws must be utf-8")
+            }
+            Self::ContentTypeWithSigD => f.write_str("cty cannot be written with a sigd"),
+            Self::ContentTimeStampWithSigD => f.write_str("adotst cannot be written with a sigd"),
+            Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
+            Self::NonStringPayload => f.write_str("jws payload is not a string"),
+            Self::DefectiveSignature { signature, defect } => {
+                write!(f, "signature {signature} of the jws is defective: {defect}")
+            }
+            Self::HttpHeadersSigD { signature } => {
+                write!(
+                    f,
+                    "signature {signature} of the jws has an httpheaders sigd"
+                )
+            }
+            Self::UnreadableSigD => f.write_str("the sigd of the jws is not one rades reads"),
+            Self::DetachedContentCount { expected, actual } => write!(
+                f,
+                "the jws signs {expected} detached documents, {actual} were given"
+            ),
+            Self::SigDHashMismatch { index } => {
+                write!(f, "document {index} does not match its hash in sigd")
+            }
+            Self::UnencodedPayloadMismatch => {
+                f.write_str("the jws payload is base64url-encoded, not unencoded")
             }
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")

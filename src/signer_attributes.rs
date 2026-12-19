@@ -193,6 +193,19 @@ impl SignerAttributesV2 {
         }
     }
 
+    /// Adds certified attributes, as the DER `CertifiedAttributesV2` a decoded signature holds.
+    #[must_use]
+    pub fn with_certified_attributes(mut self, der: impl Into<Vec<u8>>) -> Self {
+        self.certified_attributes = Some(der.into());
+        self
+    }
+
+    pub(crate) fn has_unwritable_parts(&self) -> bool {
+        self.signed_assertions.is_some()
+            || !self.unreadable_roles.is_empty()
+            || self.other_claimed_attributes
+    }
+
     /// The claimed roles, in encoding order; other claimed attributes are not listed, and signing
     /// with them is an error.
     #[must_use]

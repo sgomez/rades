@@ -1,0 +1,11 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+cosign-compact-rs256-es256	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=compact-rs256
+cosign-flattened-rs256-es256	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=flattened-rs256
+cosign-general-rs256-es256	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=general-rs256
+cosign-general-detached-rs256-es256	general	B	detached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=general-detached-rs256
+cosign-general-unencoded-rs256-es256	general	B	attached	false	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=general-unencoded-rs256
+cosign-general-unencoded-detached-rs256-es256	general	B	detached	false	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	cosign-of=general-unencoded-detached-rs256
+cosign-general-sigd-uri-rs256-es256	general	B	object-id-by-uri	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	cosign-of=general-sigd-uri-rs256
+cosign-general-sigd-uri-hash-rs256-es256	general	B	object-id-by-uri-hash	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	cosign-of=general-sigd-uri-hash-rs256
+cosign-dss-compact-rs256-es256	general	B	attached	true	ecdsa	SHA-256	1792584000	dss-hello.txt:-:dss-hello.txt	cosign-of=dss-compact-rs256
+cosign-dss-flattened-sigd-uri-hash-rs256-es256	general	B	object-id-by-uri-hash	true	ecdsa	SHA-256	1792584000	data.bin:-:data.bin	cosign-of=dss-flattened-sigd-uri-hash-rs256

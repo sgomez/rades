@@ -35,9 +35,10 @@ pub enum Error {
         /// Signature values handed back.
         actual: usize,
     },
-    /// An RSA signature value is not as long as the key's modulus.
+    /// An RSA signature value is not as long as the key's modulus, or an Ed25519 one is not 64
+    /// bytes long.
     SignatureValueLength {
-        /// Modulus length in bytes.
+        /// Modulus or Ed25519 signature length in bytes.
         expected: usize,
         /// Signature value length in bytes.
         actual: usize,
@@ -86,6 +87,122 @@ pub enum Error {
         /// The algorithm the caller named.
         algorithm: SignatureAlgorithm,
     },
+    /// The signature algorithm has no `alg` in JSON Web Algorithms (RFC 7518).
+    NoJwsAlgorithm {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+    },
+    /// The format hashes with the signature algorithm's digest, and the scheme signs the message
+    /// itself, as Ed25519 does.
+    AlgorithmNotInFormat {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+        /// The format, such as `CAdES`.
+        format: &'static str,
+    },
+    /// The scheme signs the message itself, as Ed25519 does, so there is no digest to sign.
+    AlgorithmWithoutDigest {
+        /// The algorithm of the data to sign.
+        algorithm: SignatureAlgorithm,
+    },
+    /// The `ES*` identifier of the signature algorithm names another curve than the key's.
+    JwsCurveMismatch {
+        /// The identifier, such as `ES256`.
+        identifier: &'static str,
+        /// The curve of the certificate's key, such as `P-384`.
+        curve: &'static str,
+    },
+    /// A JSON text is not strict RFC 8259: invalid UTF-8, a byte order mark, a duplicate member,
+    /// bytes after the value, or nesting too deep.
+    Json {
+        /// The byte of the JSON text where reading stopped: the JWS, or the decoded header or
+        /// `etsiU` component that holds the fault.
+        offset: usize,
+        /// What is wrong there.
+        reason: &'static str,
+    },
+    /// The bytes are not a JWS in any serialization of RFC 7515.
+    MalformedJws {
+        /// What is wrong.
+        reason: &'static str,
+    },
+    /// A part of a JWS is not unpadded, canonical base64url.
+    InvalidBase64Url {
+        /// The part, such as `protected` or `etsiU component`.
+        part: &'static str,
+    },
+    /// `crit` names a header parameter rades does not understand (RFC 7515, section 4.1.11).
+    UnknownCritical {
+        /// The name.
+        name: String,
+    },
+    /// A header parameter is in both the protected and the unprotected header.
+    RepeatedHeaderParameter {
+        /// The name.
+        name: String,
+    },
+    /// A commitment type with qualifiers cannot be written in `srCms`: its qualifiers are DER, and
+    /// TS 119 182-1 defines JSON ones.
+    JwsCommitmentQualifier,
+    /// `x5t#o` was asked with SHA-256, which TS 119 182-1 reserves to `x5t#S256`.
+    JwsCertificateDigestIsSha256,
+    /// An unencoded payload in a compact JWS has a period, which would split it (RFC 7797,
+    /// section 5.2).
+    UnencodedPayloadWithPeriod,
+    /// An unencoded payload carried in a JWS is not UTF-8, so no JWS text holds it (RFC 7797,
+    /// section 5.2).
+    UnencodedPayloadNotUtf8,
+    /// A `sigD` names no document.
+    SigDWithoutReferences,
+    /// `cty` was asked with `sigD`, which TS 119 182-1 section 5.1.3 forbids.
+    ContentTypeWithSigD,
+    /// `adoTst` was asked with `sigD`, whose documents the JWS payload does not carry.
+    ContentTimeStampWithSigD,
+    /// The JWS payload is not a JSON string.
+    NonStringPayload,
+    /// A compact JWS has no unprotected header, which the attribute needs.
+    UnprotectedHeaderInCompact {
+        /// The header parameter or `etsiU` component, such as `sigPSt`.
+        attribute: &'static str,
+    },
+    /// `JAdES` has no `digAlg` identifier for the hash algorithm of a signature policy.
+    PolicyHashNotInJades {
+        /// The algorithm of the policy's hash.
+        algorithm: PolicyHashAlgorithm,
+    },
+    /// A signature policy qualifier that `JAdES` cannot write.
+    PolicyQualifierNotInJades {
+        /// The qualifier, such as `SPUserNotice`.
+        qualifier: &'static str,
+    },
+    /// A signature of the JWS breaks TS 119 182-1, so rades does not build on it.
+    DefectiveSignature {
+        /// Its position in the JWS.
+        signature: usize,
+        /// Its first defect.
+        defect: crate::jades::Defect,
+    },
+    /// A signature of the JWS has an `HttpHeaders` `sigD`, which rades does not understand.
+    HttpHeadersSigD {
+        /// Its position in the JWS.
+        signature: usize,
+    },
+    /// The `sigD` of the JWS is not one rades reads, so its documents cannot be signed again.
+    UnreadableSigD,
+    /// The detached content given is not as many documents as the JWS signs.
+    DetachedContentCount {
+        /// Documents the JWS signs.
+        expected: usize,
+        /// Documents given.
+        actual: usize,
+    },
+    /// A document given does not match its hash in `sigD`.
+    SigDHashMismatch {
+        /// Its position in `pars`.
+        index: usize,
+    },
+    /// The options ask for an unencoded payload, and the JWS payload is base64url-encoded.
+    UnencodedPayloadMismatch,
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
     /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization

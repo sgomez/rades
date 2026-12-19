@@ -44,11 +44,14 @@ use der::Encode;
 pub(crate) use self::objects::sign_detached_in_root;
 pub(crate) use self::signature::escape;
 pub(crate) use co_sign::ids_of;
+pub(crate) use read::signing_time;
 
 use self::objects::check_mime_type;
 use self::signature::{Draft, Signer, derive_id};
 use crate::xml::DSIG;
-use crate::{Certificate, Error, SignatureAlgorithm, SigningTime, xml};
+use crate::{
+    Certificate, DataToSign, Error, Pending, SignatureAlgorithm, SignatureValue, SigningTime, xml,
+};
 
 /// What an enveloped signature leaves out of the document it signs; there is no default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -252,5 +255,17 @@ impl Document {
     #[must_use]
     pub fn uncovered_elements(&self) -> &[UncoveredElement] {
         &self.uncovered
+    }
+}
+
+impl Pending for PendingSignature {
+    type Output = Vec<u8>;
+
+    fn data_to_sign(&self) -> &[DataToSign] {
+        PendingSignature::data_to_sign(self)
+    }
+
+    fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+        PendingSignature::complete(self, values)
     }
 }

@@ -33,7 +33,7 @@ pub(super) struct Rebuild {
 impl Rebuild {
     pub(super) fn cms(&self, digest: &[u8]) -> Result<cades::PendingSignature, Error> {
         let content = Content::Digest {
-            algorithm: self.algorithm.digest_algorithm(),
+            algorithm: self.algorithm.digest_in("PAdES")?,
             digest,
         };
         cades::sign_with_profile(
@@ -82,6 +82,7 @@ impl Document<'_> {
     /// # Errors
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
+    /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
     /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
     ///   opened with the password of its owner and its permissions do not allow the signature.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or
@@ -127,7 +128,7 @@ impl Document<'_> {
         if stamp.is_some_and(|stamp| stamp.has_copies(existing_field)) {
             self.check_stamp_copies()?;
         }
-        let digest_algorithm = algorithm.digest_algorithm();
+        let digest_algorithm = algorithm.digest_in("PAdES")?;
         let rebuild = Rebuild {
             certificate: certificate.clone(),
             algorithm,
@@ -234,5 +235,17 @@ impl PendingSignature {
     /// [`Error::InvalidEcdsaSignature`] if a value has the wrong shape.
     pub fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
         Ok(self.revision.fill(&self.cms.complete(values)?)?)
+    }
+}
+
+impl crate::Pending for PendingSignature {
+    type Output = Vec<u8>;
+
+    fn data_to_sign(&self) -> &[DataToSign] {
+        PendingSignature::data_to_sign(self)
+    }
+
+    fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+        PendingSignature::complete(self, values)
     }
 }

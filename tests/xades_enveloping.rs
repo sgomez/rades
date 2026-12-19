@@ -301,7 +301,7 @@ fn each_algorithm_writes_its_uris() {
         ),
     ];
     for (algorithm, signer, uri) in cases {
-        let digest = algorithm.digest_algorithm();
+        let digest = algorithm.digest_algorithm().unwrap();
         let digest_uri = match digest {
             DigestAlgorithm::Sha256 => "http://www.w3.org/2001/04/xmlenc#sha256",
             DigestAlgorithm::Sha384 => "http://www.w3.org/2001/04/xmldsig-more#sha384",

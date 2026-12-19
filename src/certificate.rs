@@ -4,6 +4,7 @@ use der::asn1::{ObjectIdentifier, UintRef};
 use der::{Decode, DecodePem, Sequence};
 
 use crate::Error;
+use crate::algorithm::ID_ED25519;
 
 const RSA_ENCRYPTION: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
 const EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
@@ -17,6 +18,7 @@ pub(crate) enum PublicKey {
     Rsa { modulus_len: usize },
     Ec { curve: Curve },
     UnsupportedCurve(String),
+    Ed25519,
     Other(ObjectIdentifier),
 }
 
@@ -25,6 +27,7 @@ impl PublicKey {
         match self {
             Self::Rsa { .. } => "RSA".to_owned(),
             Self::Ec { .. } | Self::UnsupportedCurve(_) => "EC".to_owned(),
+            Self::Ed25519 => "Ed25519".to_owned(),
             Self::Other(oid) => oid.to_string(),
         }
     }
@@ -45,6 +48,14 @@ impl Curve {
             "1.3.132.0.34" => Some(Self::P384),
             "1.3.132.0.35" => Some(Self::P521),
             _ => None,
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::P256 => "P-256",
+            Self::P384 => "P-384",
+            Self::P521 => "P-521",
         }
     }
 
@@ -109,6 +120,9 @@ impl Certificate {
                 || PublicKey::UnsupportedCurve(curve.to_string()),
                 |curve| PublicKey::Ec { curve },
             ));
+        }
+        if oid == ID_ED25519 {
+            return Ok(PublicKey::Ed25519);
         }
         if oid != RSA_ENCRYPTION {
             return Ok(PublicKey::Other(oid));

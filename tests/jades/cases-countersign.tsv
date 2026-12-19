@@ -1,0 +1,6 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+countersign-flattened-rs256-es256	flattened	B	detached	true	ecdsa	SHA-256	1792584000	-	countersign-of=flattened-rs256
+countersign-general-rs256-es256	flattened	B	detached	true	ecdsa	SHA-256	1792584000	-	countersign-of=general-rs256
+countersign-general-detached-rs256-es256	flattened	B	detached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	countersign-of=general-detached-rs256
+countersign-cosign-general-rs256-es256-es256	flattened	B	detached	true	ecdsa	SHA-256	1792584000	-	countersign-of=cosign-general-rs256-es256
+countersign-dss-flattened-sigd-uri-hash-rs256-es256	flattened	B	detached	true	ecdsa	SHA-256	1792584000	data.bin:-:data.bin	countersign-of=dss-flattened-sigd-uri-hash-rs256

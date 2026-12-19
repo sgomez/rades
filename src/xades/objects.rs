@@ -99,6 +99,7 @@ pub fn sign_enveloping(
 /// # Errors
 /// - [`Error::NoSignedObjects`] if `objects` is empty.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::AlgorithmNotInFormat`] for Ed25519.
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
@@ -155,7 +156,7 @@ pub fn sign_enveloping_all(
             uri: format!("#{name}"),
             kind: Some(uri::OBJECT),
             transforms: vec![signature::Transform::Base64],
-            digest: Some(algorithm.digest_algorithm().digest(object.content)),
+            digest: Some(algorithm.digest_in("XAdES")?.digest(object.content)),
             mime_type: Some(object.mime_type.to_owned()),
             output: Some(object.content.to_vec()),
         });
@@ -184,7 +185,7 @@ pub(super) fn external_references(
     if references.is_empty() {
         return Err(Error::NoSignedObjects);
     }
-    let digest_algorithm = algorithm.digest_algorithm();
+    let digest_algorithm = algorithm.digest_in("XAdES")?;
     references
         .iter()
         .map(|reference| {
@@ -223,6 +224,7 @@ pub(super) fn external_references(
 /// - [`Error::NotAnExternalUri`] if a URI is empty or starts with `#`.
 /// - [`Error::DigestLength`] if a digest is not as long as the signature algorithm's digest.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::AlgorithmNotInFormat`] for Ed25519.
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
@@ -373,7 +375,7 @@ pub fn sign_manifest(
             "<ds:Reference Id=\"{name}\" URI=\"{}\">{}</ds:Reference>",
             signature::escape(&member.uri, true),
             signature::digest_element(
-                algorithm.digest_algorithm(),
+                algorithm.digest_in("XAdES")?,
                 member.digest.as_deref().unwrap_or_default()
             )
         );

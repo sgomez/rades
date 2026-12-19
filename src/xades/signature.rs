@@ -173,8 +173,8 @@ fn written(document: &xml::Document, id: &str) -> NodeId {
 }
 
 impl Draft {
-    fn digest(&self) -> DigestAlgorithm {
-        self.signer.algorithm.digest_algorithm()
+    fn digest(&self) -> Result<DigestAlgorithm, Error> {
+        self.signer.algorithm.digest_in("XAdES")
     }
 
     pub(super) fn c14n(&self) -> Result<xml::Canonicalization, Error> {
@@ -251,7 +251,7 @@ impl Draft {
                 self.key_info_reference_id()
             );
         }
-        let digest = digest_element(self.digest(), &self.digest().digest(&certificate));
+        let digest = digest_element(self.digest()?, &self.digest()?.digest(&certificate));
         let signing_certificate = if self.signer.options.is_age() {
             let tbs = self.signer.certificate.inner().tbs_certificate();
             format!(
@@ -312,7 +312,7 @@ impl Draft {
                 }
                 out.push_str("</ds:Transforms>");
             }
-            out.push_str(&digest_element(self.digest(), digest));
+            out.push_str(&digest_element(self.digest()?, digest));
             out.push_str("</ds:Reference>");
         }
         if self.signer.options.signs_key_info() {
@@ -323,7 +323,7 @@ impl Draft {
                 self.key_info_reference_id(),
                 self.key_info_id(),
                 transform(c14n),
-                digest_element(self.digest(), key_info_digest)
+                digest_element(self.digest()?, key_info_digest)
             );
         }
         let _ = write!(
@@ -333,7 +333,7 @@ impl Draft {
             uri::SIGNED_PROPERTIES,
             self.id,
             transform(c14n),
-            digest_element(self.digest(), properties_digest)
+            digest_element(self.digest()?, properties_digest)
         );
         Ok(out)
     }
@@ -394,7 +394,7 @@ impl Draft {
             let output = document
                 .reference_output(reference)
                 .expect("rades writes only references it evaluates");
-            digests.push(self.digest().digest(&output));
+            digests.push(self.digest()?.digest(&output));
             // A countersigned value is not content a content time stamp covers.
             if self.references[i].kind != Some(uri::COUNTERSIGNED) {
                 self.references[i].output = Some(output);
@@ -402,7 +402,7 @@ impl Draft {
         }
         let properties_node = written(&document, &format!("xades-{}", self.id));
         let properties_digest = self
-            .digest()
+            .digest()?
             .digest(&document.canonicalize(&NodeSet::subtree(properties_node), &c14n));
         let key_info = self.signer.options.signs_key_info().then(|| {
             document.canonicalize(
@@ -410,9 +410,10 @@ impl Draft {
                 &c14n,
             )
         });
+        let digest = self.digest()?;
         let key_info_digest = key_info
             .as_deref()
-            .map_or_else(Vec::new, |key_info| self.digest().digest(key_info));
+            .map_or_else(Vec::new, |key_info| digest.digest(key_info));
         let signed_info = self.signed_info(&digests, &properties_digest, &key_info_digest)?;
         let (head, tail) = self.render(&signed_info, &properties)?;
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
@@ -501,7 +502,7 @@ impl PendingSignature {
                 part.shape.check(value)?;
                 let raw = match part.shape {
                     ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
-                    ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
+                    ValueShape::Rsa { .. } | ValueShape::Ed25519 => value.as_bytes().to_vec(),
                 };
                 Ok(Base64::encode_string(&raw))
             })

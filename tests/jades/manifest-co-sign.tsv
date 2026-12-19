@@ -1,0 +1,14 @@
+# file	indication	level	[content]
+cosign-compact-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+cosign-flattened-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+cosign-general-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+cosign-general-detached-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B	hello.txt
+cosign-general-unencoded-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+cosign-general-unencoded-detached-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B	hello.txt
+cosign-general-sigd-uri-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B	hello.txt,second.txt
+cosign-general-sigd-uri-hash-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B	hello.txt,second.txt
+cosign-dss-compact-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+cosign-dss-flattened-sigd-uri-hash-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B	data.bin
+cosign-general-rs256-es256-tampered-protected.json	TOTAL_FAILED,TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+dss-compact-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
+dss-flattened-sigd-uri-hash-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin

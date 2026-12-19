@@ -1,0 +1,16 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-kid-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	kid
+flattened-kid-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	kid
+general-kid-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	kid
+compact-chain-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	chain
+flattened-chain-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	chain
+general-chain-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	chain
+compact-cty-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:text/plain:hello.txt	-
+flattened-cty-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:text/plain:hello.txt	-
+general-cty-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:text/plain:hello.txt	-
+compact-x5t-o-sha384-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-384
+flattened-x5t-o-sha384-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-384
+general-x5t-o-sha384-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-384
+compact-x5t-o-sha512-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-512
+flattened-x5t-o-sha512-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-512
+general-x5t-o-sha512-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	x5t-o=SHA-512
