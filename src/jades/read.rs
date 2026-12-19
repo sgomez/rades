@@ -5,7 +5,10 @@ use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 
 use super::open::base64url;
 use crate::json::{self, Kind, Value};
-use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
+use crate::{
+    Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
+    SignatureAlgorithm, SigningTime,
+};
 
 /// Header parameters `crit` may name: those of RFC 7515, RFC 7797 and RFC 7519 that rades knows,
 /// and those of TS 119 182-1.
@@ -324,6 +327,17 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// The commitment types of `srCms` as the shared type; empty if any entry has qualifiers or
+    /// no identifier that converts, so that none is dropped. `desc` and `docs` are not kept; the
+    /// raw member has them.
+    #[must_use]
+    pub fn commitments(&self) -> Vec<CommitmentTypeIndication> {
+        self.get("srCms")
+            .and_then(Value::as_array)
+            .and_then(|entries| entries.iter().map(commitment).collect())
+            .unwrap_or_default()
+    }
+
     /// `kid`.
     #[must_use]
     pub fn kid(&self) -> Option<&str> {
@@ -372,6 +386,18 @@ impl Signature {
         }
         text.split('.').next()?.parse().ok()
     }
+}
+
+fn commitment(entry: &Value) -> Option<CommitmentTypeIndication> {
+    if entry.get("qualifiers").is_some() {
+        return None;
+    }
+    let id = entry.get("commId")?.get("id")?.as_str()?;
+    let kind = match id.strip_prefix("urn:oid:") {
+        Some(oid) => CommitmentType::from_oid(oid.parse().ok()?),
+        None => CommitmentType::from_uri(id),
+    };
+    Some(CommitmentTypeIndication::new(kind))
 }
 
 fn certificate_digest(value: &Value) -> Option<CertificateDigest> {

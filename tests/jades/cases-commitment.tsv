@@ -1,0 +1,7 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-commitment-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin
+compact-commitments-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin,commitment=proof-of-approval
+flattened-commitment-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin
+flattened-commitments-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin,commitment=proof-of-approval
+general-commitment-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin
+general-commitments-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	commitment=proof-of-origin,commitment=proof-of-approval
