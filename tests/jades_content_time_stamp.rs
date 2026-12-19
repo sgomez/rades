@@ -107,7 +107,7 @@ fn the_token_is_signed_into_the_protected_header_and_read_back() {
             )
         );
         assert_eq!(signature.content_time_stamps(), vec![token.clone()]);
-        assert!(signature.defects().is_empty());
+        assert_eq!(signature.defects(), []);
         let header = String::from_utf8(signature.protected_header().to_vec()).unwrap();
         assert!(header.contains("\"adoTst\""), "{header}");
     }
@@ -168,7 +168,11 @@ fn no_token_leaves_adotst_out() {
     .unwrap();
     let jws = Jws::open(&bytes).unwrap();
     assert_eq!(jws.signatures()[0].header_member("adoTst"), None);
-    assert!(jws.signatures()[0].content_time_stamps().is_empty());
+    assert_eq!(jws.signatures()[0].content_time_stamps(), none());
+}
+
+fn none() -> Vec<TimeStampToken> {
+    Vec::new()
 }
 
 fn opened(header: &str) -> Jws {
@@ -206,11 +210,11 @@ fn what_is_not_a_token_stays_raw() {
         r#"{"tstTokens":[{}]}"#,
         r#"{"tstTokens":[]}"#,
         r#"{"tstTokens":"x"}"#,
-        r#"[]"#,
+        r"[]",
     ] {
         let jws = opened(&format!(r#"{{"alg":"RS256","adoTst":{adotst}}}"#));
         let signature = &jws.signatures()[0];
-        assert!(signature.content_time_stamps().is_empty(), "{adotst}");
+        assert_eq!(signature.content_time_stamps(), none(), "{adotst}");
         assert_eq!(signature.header_member("adoTst"), Some(adotst.as_bytes()));
     }
 }
