@@ -8,6 +8,7 @@ compact-ps512	compact	B	attached	true	rsa-pss	SHA-512	1792584000	hello.txt:-:hel
 compact-es256	compact	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
 compact-es384	compact	B	attached	true	ecdsa-p384	SHA-384	1792584000	hello.txt:-:hello.txt	-
 compact-es512	compact	B	attached	true	ecdsa-p521	SHA-512	1792584000	hello.txt:-:hello.txt	-
+compact-ed25519	compact	B	attached	true	ed25519	SHA-512	1792584000	hello.txt:-:hello.txt	-
 flattened-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
 flattened-rs384	flattened	B	attached	true	rsa	SHA-384	1792584000	hello.txt:-:hello.txt	-
 flattened-rs512	flattened	B	attached	true	rsa	SHA-512	1792584000	hello.txt:-:hello.txt	-
@@ -17,6 +18,7 @@ flattened-ps512	flattened	B	attached	true	rsa-pss	SHA-512	1792584000	hello.txt:-
 flattened-es256	flattened	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
 flattened-es384	flattened	B	attached	true	ecdsa-p384	SHA-384	1792584000	hello.txt:-:hello.txt	-
 flattened-es512	flattened	B	attached	true	ecdsa-p521	SHA-512	1792584000	hello.txt:-:hello.txt	-
+flattened-ed25519	flattened	B	attached	true	ed25519	SHA-512	1792584000	hello.txt:-:hello.txt	-
 general-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
 general-rs384	general	B	attached	true	rsa	SHA-384	1792584000	hello.txt:-:hello.txt	-
 general-rs512	general	B	attached	true	rsa	SHA-512	1792584000	hello.txt:-:hello.txt	-
@@ -26,3 +28,4 @@ general-ps512	general	B	attached	true	rsa-pss	SHA-512	1792584000	hello.txt:-:hel
 general-es256	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
 general-es384	general	B	attached	true	ecdsa-p384	SHA-384	1792584000	hello.txt:-:hello.txt	-
 general-es512	general	B	attached	true	ecdsa-p521	SHA-512	1792584000	hello.txt:-:hello.txt	-
+general-ed25519	general	B	attached	true	ed25519	SHA-512	1792584000	hello.txt:-:hello.txt	-

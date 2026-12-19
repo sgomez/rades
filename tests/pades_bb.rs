@@ -170,7 +170,7 @@ fn the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes() {
         let content_type = value("1.2.840.113549.1.9.3").decode_as::<ObjectIdentifier>();
         assert_eq!(content_type.unwrap().to_string(), "1.2.840.113549.1.7.1");
         let message_digest = value("1.2.840.113549.1.9.4").decode_as::<OctetString>();
-        let expected = digest(algorithm.digest_algorithm(), &covered(&signed).0);
+        let expected = digest(algorithm.digest_algorithm().unwrap(), &covered(&signed).0);
         assert_eq!(message_digest.unwrap().as_bytes(), expected, "{name}");
 
         // The CMS signs these attributes, under another tag, and has no unsigned one.

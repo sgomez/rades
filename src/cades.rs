@@ -220,6 +220,7 @@ pub struct PendingSignature {
 ///
 /// # Errors
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// - [`Error::AlgorithmNotInFormat`] for Ed25519.
 /// - [`Error::DigestAlgorithmMismatch`] or [`Error::DigestLength`] if a digest given as content
 ///   does not fit `algorithm`.
 /// - [`Error::PolicyHashLength`] if the policy hash does not fit its algorithm, and
@@ -276,7 +277,8 @@ pub(crate) fn sign_with_profile(
 /// `message-digest` and `signing-time`.
 ///
 /// # Errors
-/// [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
+/// [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
+/// [`Error::AlgorithmNotInFormat`] for Ed25519.
 pub fn sign_bare(
     content: Content<'_>,
     certificate: &Certificate,
@@ -326,7 +328,7 @@ fn build(
     }
     let signed_attrs = signed_attributes(
         profile,
-        content_digest(content, algorithm.digest_algorithm())?,
+        content_digest(content, algorithm.digest_in("CAdES")?)?,
         Some(signed_data.content_type()),
         certificate,
         algorithm,
@@ -359,7 +361,7 @@ fn pending(
         .iter()
         .map(|signer| Ok(DataToSign::new(signer.signed_attrs.to_der()?, algorithm)))
         .collect::<Result<_, Error>>()?;
-    signed_data.add_digest_algorithm(algorithm.digest_algorithm())?;
+    signed_data.add_digest_algorithm(algorithm.digest_in("CAdES")?)?;
     for certificate in embedded_certificates(certificate, certificates) {
         signed_data.add_certificate(certificate.inner().to_der()?);
     }
@@ -438,7 +440,7 @@ impl PendingSignature {
                     issuer: tbs.issuer().clone(),
                     serial_number: tbs.serial_number().clone(),
                 },
-                digest_algorithm: self.algorithm.digest_algorithm().identifier(),
+                digest_algorithm: self.algorithm.digest_in("CAdES")?.identifier(),
                 signed_attrs: signer.signed_attrs,
                 signature_algorithm: self.algorithm.identifier()?,
                 signature: OctetString::new(value.as_bytes())?,
@@ -450,5 +452,17 @@ impl PendingSignature {
         }
         self.signed_data.add_countersignatures(&countersignatures)?;
         self.signed_data.finish()
+    }
+}
+
+impl crate::Pending for PendingSignature {
+    type Output = Vec<u8>;
+
+    fn data_to_sign(&self) -> &[DataToSign] {
+        PendingSignature::data_to_sign(self)
+    }
+
+    fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+        PendingSignature::complete(self, values)
     }
 }

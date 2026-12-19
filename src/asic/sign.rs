@@ -302,3 +302,15 @@ fn new_signer(signature: &[u8], mut earlier: Vec<Vec<u8>>) -> Result<Vec<u8>, Er
     }
     Ok(new)
 }
+
+impl crate::Pending for PendingSignature {
+    type Output = (Vec<u8>, Target);
+
+    fn data_to_sign(&self) -> &[DataToSign] {
+        PendingSignature::data_to_sign(self)
+    }
+
+    fn complete(self, values: &[SignatureValue]) -> Result<(Vec<u8>, Target), Error> {
+        PendingSignature::complete(self, values)
+    }
+}

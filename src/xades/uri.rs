@@ -44,5 +44,11 @@ pub(super) fn signature(algorithm: SignatureAlgorithm) -> Result<&'static str, E
         S::Ecdsa(D::Sha3_384) => "http://www.w3.org/2021/04/xmldsig-more#ecdsa-sha3-384",
         S::Ecdsa(D::Sha3_512) => "http://www.w3.org/2021/04/xmldsig-more#ecdsa-sha3-512",
         S::RsaPkcs1v15(_) => return Err(Error::NoXmlSignatureMethod { algorithm }),
+        S::Ed25519 => {
+            return Err(Error::AlgorithmNotInFormat {
+                algorithm,
+                format: "XAdES",
+            });
+        }
     })
 }

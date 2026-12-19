@@ -35,9 +35,10 @@ pub enum Error {
         /// Signature values handed back.
         actual: usize,
     },
-    /// An RSA signature value is not as long as the key's modulus.
+    /// An RSA signature value is not as long as the key's modulus, or an Ed25519 one is not 64
+    /// bytes long.
     SignatureValueLength {
-        /// Modulus length in bytes.
+        /// Modulus or Ed25519 signature length in bytes.
         expected: usize,
         /// Signature value length in bytes.
         actual: usize,
@@ -89,6 +90,19 @@ pub enum Error {
     /// The signature algorithm has no `alg` in JSON Web Algorithms (RFC 7518).
     NoJwsAlgorithm {
         /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+    },
+    /// The format hashes with the signature algorithm's digest, and the scheme signs the message
+    /// itself, as Ed25519 does.
+    AlgorithmNotInFormat {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+        /// The format, such as `CAdES`.
+        format: &'static str,
+    },
+    /// The scheme signs the message itself, as Ed25519 does, so there is no digest to sign.
+    AlgorithmWithoutDigest {
+        /// The algorithm of the data to sign.
         algorithm: SignatureAlgorithm,
     },
     /// The `ES*` identifier of the signature algorithm names another curve than the key's.

@@ -67,13 +67,13 @@ pub fn sign(
     })
 }
 
-/// The `alg` of RFC 7518, section 3.1.
+/// The `alg` of RFC 7518, section 3.1, and of RFC 8037 for Ed25519.
 fn identifier(
     algorithm: SignatureAlgorithm,
     certificate: &Certificate,
 ) -> Result<&'static str, Error> {
     use DigestAlgorithm::{Sha256, Sha384, Sha512};
-    use SignatureAlgorithm::{Ecdsa, RsaPkcs1v15, RsaPss};
+    use SignatureAlgorithm::{Ecdsa, Ed25519, RsaPkcs1v15, RsaPss};
     let (identifier, curve) = match algorithm {
         RsaPkcs1v15(Sha256) => ("RS256", None),
         RsaPkcs1v15(Sha384) => ("RS384", None),
@@ -84,6 +84,7 @@ fn identifier(
         Ecdsa(Sha256) => ("ES256", Some(Curve::P256)),
         Ecdsa(Sha384) => ("ES384", Some(Curve::P384)),
         Ecdsa(Sha512) => ("ES512", Some(Curve::P521)),
+        Ed25519 => ("EdDSA", None),
         _ => return Err(Error::NoJwsAlgorithm { algorithm }),
     };
     if let (Some(expected), PublicKey::Ec { curve }) = (curve, certificate.public_key()?) {
@@ -120,7 +121,7 @@ impl PendingSignature {
         self.shape.check(value)?;
         let signature = base64url(&match self.shape {
             ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
-            ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
+            ValueShape::Rsa { .. } | ValueShape::Ed25519 => value.as_bytes().to_vec(),
         });
         if self.serialization == Serialization::Compact {
             return Ok(format!("{}.{}.{signature}", self.protected, self.payload).into_bytes());
@@ -138,5 +139,17 @@ impl PendingSignature {
                 .chain(members),
         )
         .into_bytes())
+    }
+}
+
+impl crate::Pending for PendingSignature {
+    type Output = Vec<u8>;
+
+    fn data_to_sign(&self) -> &[DataToSign] {
+        PendingSignature::data_to_sign(self)
+    }
+
+    fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+        PendingSignature::complete(self, values)
     }
 }
