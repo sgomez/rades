@@ -119,13 +119,14 @@ fn the_golden_vectors_open() {
         }
         let jws = Jws::open(&std::fs::read(&path).unwrap()).unwrap();
         let name = path.file_name().unwrap().to_str().unwrap();
-        let expected = match name.split('-').next().unwrap() {
-            "compact" => Serialization::Compact,
-            "flattened" => Serialization::Flattened,
-            _ => Serialization::General,
+        let (expected, signatures) = match name.trim_start_matches("dss-").split('-').next() {
+            Some("compact") => (Serialization::Compact, 1),
+            Some("flattened") => (Serialization::Flattened, 1),
+            Some("cosign") => (Serialization::General, 2),
+            _ => (Serialization::General, 1),
         };
         assert_eq!(jws.serialization(), expected, "{name}");
-        assert_eq!(jws.signatures().len(), 1, "{name}");
+        assert_eq!(jws.signatures().len(), signatures, "{name}");
     }
 }
 

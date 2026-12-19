@@ -15,6 +15,8 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
   - `x5c=protected|unprotected|etsiU|none`, `protected` by default, and `chain`, which adds the intermediate to it.
   - `etsiU`: `policy-store=<file>` with `policy-spec=<id>` (`sigPSt`), and `etsiu` to write every component in clear instead of base64url.
 
+`dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign: `compact-rsa` and `flattened-uri-hash` as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
+
 How the oracle has DSS build the same:
 
 - Time stamps are the tokens of rades' JWS: DSS gets each signature time stamp by its imprint, at the digest algorithm of rades' first, and embeds as content time stamps those of rades' JWS that the JWS it starts from lacks.
@@ -30,3 +32,4 @@ Oracle limits, recorded, not worked around in rades:
 - **`digest:` in a manifest works only for `object-id-by-uri-hash` with `b64` false**: with `b64` true `hashV` covers the base64url of the content, and without `sigD` DSS needs the content itself.
 - **DSS cannot countersign two signatures at once or a countersignature, nor build a tampered copy**: those stay manifest-only, judged by `Dss.java` alone.
 - **DSS time-stamps no countersignature**: `augment-of` a countersigned JWS adds a `sigTst` to the signature only.
+- **A tampered `sigD` document is a copy in `tampered/`** under the name of the original, which DSS matches by name; a manifest line names it as `tampered/<name>`.

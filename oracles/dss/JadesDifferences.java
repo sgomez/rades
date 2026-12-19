@@ -12,7 +12,35 @@ class JadesDifferences {
             new Difference(".*: (.* )?protected srCms",
                     "DSS adds its own name of each commitment type as the optional desc; rades writes the id alone, "
                             + "which Dss.java checks through #dss-commitment",
-                    JadesDifferences::descDropped));
+                    JadesDifferences::descDropped),
+            new Difference(".*: (.* )?protected x5t#o",
+                    "TS 119 182-1 5.2.2.2 names digAlg from the IANA Named Information Hash Algorithm Registry "
+                            + "(sha-384); DSS writes its own short name (S384)",
+                    JadesDifferences::shortHashName),
+            new Difference(".*: (.* )?protected sigD",
+                    "DSS adds ctys, the optional media type of each document, with octet-stream for one it does not know; "
+                            + "rades has no media type to give and writes none",
+                    JadesDifferences::ctysDropped));
+
+    /** Whether `rades` is `dss` with its `S<bits>` digAlg named as the IANA registry does. */
+    static boolean shortHashName(String dss, String rades) {
+        return dss.replaceFirst("\"digAlg\":\"S(\\d+)\"", "\"digAlg\":\"sha-$1\"").equals(rades);
+    }
+
+    /** Whether `rades` is `dss` with its `ctys` left out. */
+    @SuppressWarnings("unchecked")
+    static boolean ctysDropped(String dss, String rades) {
+        try {
+            Object value = JsonUtil.parseJson("{\"v\":" + dss + "}").get("v");
+            if (!(value instanceof Map<?, ?> sigD)) {
+                return false;
+            }
+            ((Map<String, Object>) sigD).remove("ctys");
+            return JadesFields.canon(value).equals(rades);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     /** Whether `rades` is `dss` with the `desc` of every `commId` left out. */
     @SuppressWarnings("unchecked")

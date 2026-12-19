@@ -2,17 +2,23 @@
 //! engine that only inserts (ADR-0007).
 
 mod attributes;
+mod co_sign;
 mod create;
 mod defect;
 mod open;
 mod options;
+mod postal_address;
 mod read;
+mod rewrite;
+mod sig_d;
 
-pub use create::{PendingSignature, sign};
+pub use create::{PendingSignature, content_time_stamp_request, sign};
 pub use defect::Defect;
 pub use open::Jws;
 pub use options::Options;
+pub use postal_address::PostalAddress;
 pub use read::{CertificateDigest, ClaimedTime, Component, Encoding, Signature};
+pub use sig_d::{Mechanism, Reference, SigD};
 
 /// How the JWS is written (RFC 7515, section 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,4 +39,12 @@ pub enum Payload<'a> {
     Attached(&'a [u8]),
     /// Bytes the caller keeps apart: signed, but left out of the JWS (RFC 7515, appendix F).
     Detached(&'a [u8]),
+    /// Several documents under one `sigD`, each named by URI and given as bytes; rades never
+    /// fetches a URI, and the JWS carries none of them.
+    References {
+        /// How `sigD` ties the signature to the documents.
+        mechanism: Mechanism,
+        /// The documents, in the order of `pars`.
+        references: &'a [Reference<'a>],
+    },
 }
