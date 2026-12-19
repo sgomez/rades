@@ -11,18 +11,18 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `alg` (§5.1.2) | shall | shall | RS256/384/512, PS256/384/512, ES256/384/512: `jades_sign::each_algorithm_writes_its_identifier`; `EdDSA` for Ed25519: `jades_ed25519::eddsa_is_written_in_each_serialization`; all: `dss_jades_bb::each_serialization_and_algorithm_matches_its_golden_vector` |
 | `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | #408 |
 | `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | #408 |
-| `x5u` (§5.1.5) | may | may | Excluded: never written; read raw (#399) |
+| `x5u` (§5.1.5) | may | may | Excluded: never written; read raw: `jades_read::the_unprotected_header_and_its_components_come_back_raw` |
 | `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | Always, the signer's certificate: `jades_sign::compact_carries_the_protected_header_and_the_payload`; the chain on request in #408 |
-| `x5c` unsigned, or in `etsiU` | conditional | conditional | Excluded: TS 119 182-1 §4 allows only `etsiU` in the unprotected header, so only a signed `x5c` meets both the TS and the CIR; read (#399) |
+| `x5c` unsigned, or in `etsiU` | conditional | conditional | Excluded: TS 119 182-1 §4 allows only `etsiU` in the unprotected header, so only a signed `x5c` meets both the TS and the CIR; read in the unprotected header: `jades_read::an_unsigned_x5c_is_read`, in `etsiU` raw |
 | `crit` (§5.1.9), listing `sigD`, and `b64` (RFC 7797 §6) | conditional | conditional | Only when `sigD` or `b64` needs it: `b64` in #401, `sigD` in #402 |
 | Claimed signing time: `iat` (§5.1.11), whole-second NumericDate | shall | shall | `jades_sign::compact_carries_the_protected_header_and_the_payload` |
-| Claimed signing time: `sigT` (§5.2.1) | shall not | shall not | Excluded: never created since 2025-07-15; read (#399) |
+| Claimed signing time: `sigT` (§5.2.1) | shall not | shall not | Excluded: never created since 2025-07-15; read: `jades_read::sig_t_is_read_when_iat_is_absent` |
 | Signed certificate reference: `x5t#S256` (§5.1.7) | conditional | conditional | By default: `jades_sign::compact_carries_the_protected_header_and_the_payload` |
 | Signed certificate reference: `x5t#o` (§5.2.2.2) | conditional | conditional | #408, on request instead of `x5t#S256` |
-| Signed certificate reference: `sigX5ts` (§5.2.2.3) | conditional | conditional | Excluded from creation: one reference of the signer is what Table 1's cardinality asks; read (#399) |
+| Signed certificate reference: `sigX5ts` (§5.2.2.3) | conditional | conditional | Excluded from creation: one reference of the signer is what Table 1's cardinality asks; read: `jades_read::certificate_digests_read_in_either_base64_alphabet` |
 | `sigD` `ObjectIdByURI` (§5.2.8.3.2) | may | may | #402 |
 | `sigD` `ObjectIdByURIHash` (§5.2.8.3.3) | may | may | #402 |
-| `sigD` `HttpHeaders` (§5.2.8.2) | may | may | Excluded: neither created nor understood; read raw, co-signing and augmentation refused (#399, #409, #411) |
+| `sigD` `HttpHeaders` (§5.2.8.2) | may | may | Excluded: neither created nor understood; read raw, co-signing and augmentation refused (#400, #409, #411) |
 | `srAts` (§5.2.5), claimed and certified | may | may | #406 |
 | `srAts` signed assertions | may | may | Excluded: cannot be expressed, only read raw (#406) |
 | `srCms` (§5.2.3) | may | may | #404; DSS's `desc` is an accepted difference of the comparison |
@@ -32,20 +32,20 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `adoTst` (§5.2.6) | may | may | #407 |
 | `cSig` (§5.3.2) | may | may | #410 |
 | `sigTst` (§5.3.4), one token each (Table 1 (c), (d)) | \* | shall | #411 |
-| `xVals`, `rVals`, `axVals`, `arVals`, `anyValData`, `tstVD` | \* | \* | Excluded: B-LT (M14); read raw (#399) |
-| `xRefs`, `rRefs`, `axRefs`, `arRefs`, `sigRTst`, `rfsTst` (Annex A) | \* | \* | Excluded: shall not from B-LT; read raw (#399) |
-| `arcTst` | \* | \* | Excluded: B-LTA (M15), with the JSON canonical form for clear `etsiU` it needs; read raw (#399) |
+| `xVals`, `rVals`, `axVals`, `arVals`, `anyValData`, `tstVD` | \* | \* | Excluded: B-LT (M14); read raw (#400) |
+| `xRefs`, `rRefs`, `axRefs`, `arRefs`, `sigRTst`, `rfsTst` (Annex A) | \* | \* | Excluded: shall not from B-LT; read raw (#400) |
+| `arcTst` | \* | \* | Excluded: B-LTA (M15), with the JSON canonical form for clear `etsiU` it needs; read raw (#400) |
 
 ## Outside the table
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| `x5t` (§5.1.6) | shall not | Never created: `jades_sign::compact_carries_the_protected_header_and_the_payload`; a defect when read (#399) |
+| `x5t` (§5.1.6) | shall not | Never created: `jades_sign::compact_carries_the_protected_header_and_the_payload`; a defect when read (#400) |
 | Every JAdES signed component in the protected header; only `etsiU` unprotected (§4) | shall | `jades_sign::flattened_holds_payload_protected_and_signature`, `jades_sign::general_holds_the_signature_in_an_array` |
 | `etsiU` (§5.3.1), base64url | one mode per array | #410, #411: written base64url, appended in the existing mode |
-| `etsiU` in clear, or mixed | may | Excluded from creation; read (#399) |
+| `etsiU` in clear, or mixed | may | Excluded from creation; read: `jades_read::whitespace_and_crlf_inside_headers_and_components_are_read`, mixed a defect (#400) |
 | `b64: false` (RFC 7797), refused where §5 forbids it | may | #401 |
-| `typ` | may | Excluded from creation (#383); read raw (#399) |
+| `typ` | may | Excluded from creation (#383); read raw through `Signature::header_member` |
 | Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | #403, with `sigPSt`, the first B-B option that needs one |
 | Detached payload without `sigD` (RFC 7515 App. F) | may | #401 |
 | Co-signing (O-04), rewritten as general JSON | | #409; a compact co-signature is excluded |

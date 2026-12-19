@@ -5,7 +5,7 @@ use der::DateTime;
 use crate::SigningTime;
 
 /// `YYYY-MM-DDThh:mm:ss[.s+][Z|±hh:mm]`, to the second; a time with no zone is taken as UTC.
-pub(super) fn signing_time(text: &str) -> Option<SigningTime> {
+pub(crate) fn signing_time(text: &str) -> Option<SigningTime> {
     let text = text.trim();
     let number = |range: std::ops::Range<usize>| -> Option<u16> {
         let digits = text.get(range)?;

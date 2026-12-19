@@ -2,10 +2,14 @@
 //! engine that only inserts (ADR-0007).
 
 mod create;
+mod open;
 mod options;
+mod read;
 
 pub use create::{PendingSignature, sign};
+pub use open::Jws;
 pub use options::Options;
+pub use read::{CertificateDigest, ClaimedTime, Component, Encoding, Signature};
 
 /// How the JWS is written (RFC 7515, section 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
