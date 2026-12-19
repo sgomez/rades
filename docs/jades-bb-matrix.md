@@ -77,4 +77,4 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 ## Conformance checker
 
-The ETSI conformance checker over attached JWS of every kind, compact, flattened and general: #412.
+The ETSI conformance checker over attached JWS of every kind, compact, flattened and general, found no error of rades: [`oracles/etsi-checker.md`](../oracles/etsi-checker.md).
