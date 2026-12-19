@@ -86,6 +86,18 @@ pub enum Error {
         /// The algorithm the caller named.
         algorithm: SignatureAlgorithm,
     },
+    /// The signature algorithm has no `alg` in JSON Web Algorithms (RFC 7518).
+    NoJwsAlgorithm {
+        /// The algorithm the caller named.
+        algorithm: SignatureAlgorithm,
+    },
+    /// The `ES*` identifier of the signature algorithm names another curve than the key's.
+    JwsCurveMismatch {
+        /// The identifier, such as `ES256`.
+        identifier: &'static str,
+        /// The curve of the certificate's key, such as `P-384`.
+        curve: &'static str,
+    },
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
     /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization

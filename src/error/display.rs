@@ -64,6 +64,12 @@ impl fmt::Display for Error {
             Self::NoXmlSignatureMethod { algorithm } => {
                 write!(f, "{algorithm} has no xml signature method")
             }
+            Self::NoJwsAlgorithm { algorithm } => {
+                write!(f, "{algorithm} has no jws algorithm identifier")
+            }
+            Self::JwsCurveMismatch { identifier, curve } => {
+                write!(f, "{identifier} does not sign with a key on {curve}")
+            }
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }

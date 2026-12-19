@@ -8,16 +8,16 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | B-B | B-T | Covered by |
 | --- | --- | --- | --- |
-| `alg` (§5.1.2) | shall | shall | #397: RS256/384/512, PS256/384/512, ES256/384/512; `EdDSA` for Ed25519 in #398 |
+| `alg` (§5.1.2) | shall | shall | RS256/384/512, PS256/384/512, ES256/384/512: `jades_sign::each_algorithm_writes_its_identifier`, `dss_jades_bb::each_serialization_and_algorithm_matches_its_golden_vector`; `EdDSA` for Ed25519 in #398 |
 | `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | #408 |
 | `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | #408 |
 | `x5u` (§5.1.5) | may | may | Excluded: never written; read raw (#399) |
-| `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | #397: always, the signer's certificate; the chain on request in #408 |
+| `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | Always, the signer's certificate: `jades_sign::compact_carries_the_protected_header_and_the_payload`; the chain on request in #408 |
 | `x5c` unsigned, or in `etsiU` | conditional | conditional | Excluded: TS 119 182-1 §4 allows only `etsiU` in the unprotected header, so only a signed `x5c` meets both the TS and the CIR; read (#399) |
 | `crit` (§5.1.9), listing `sigD`, and `b64` (RFC 7797 §6) | conditional | conditional | Only when `sigD` or `b64` needs it: `b64` in #401, `sigD` in #402 |
-| Claimed signing time: `iat` (§5.1.11), whole-second NumericDate | shall | shall | #397 |
+| Claimed signing time: `iat` (§5.1.11), whole-second NumericDate | shall | shall | `jades_sign::compact_carries_the_protected_header_and_the_payload` |
 | Claimed signing time: `sigT` (§5.2.1) | shall not | shall not | Excluded: never created since 2025-07-15; read (#399) |
-| Signed certificate reference: `x5t#S256` (§5.1.7) | conditional | conditional | #397, by default |
+| Signed certificate reference: `x5t#S256` (§5.1.7) | conditional | conditional | By default: `jades_sign::compact_carries_the_protected_header_and_the_payload` |
 | Signed certificate reference: `x5t#o` (§5.2.2.2) | conditional | conditional | #408, on request instead of `x5t#S256` |
 | Signed certificate reference: `sigX5ts` (§5.2.2.3) | conditional | conditional | Excluded from creation: one reference of the signer is what Table 1's cardinality asks; read (#399) |
 | `sigD` `ObjectIdByURI` (§5.2.8.3.2) | may | may | #402 |
@@ -40,13 +40,13 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | Obligation | Covered by |
 | --- | --- | --- |
-| `x5t` (§5.1.6) | shall not | Never created (#397); a defect when read (#399) |
-| Every JAdES signed component in the protected header; only `etsiU` unprotected (§4) | shall | #397 |
+| `x5t` (§5.1.6) | shall not | Never created: `jades_sign::compact_carries_the_protected_header_and_the_payload`; a defect when read (#399) |
+| Every JAdES signed component in the protected header; only `etsiU` unprotected (§4) | shall | `jades_sign::flattened_holds_payload_protected_and_signature`, `jades_sign::general_holds_the_signature_in_an_array` |
 | `etsiU` (§5.3.1), base64url | one mode per array | #410, #411: written base64url, appended in the existing mode |
 | `etsiU` in clear, or mixed | may | Excluded from creation; read (#399) |
 | `b64: false` (RFC 7797), refused where §5 forbids it | may | #401 |
 | `typ` | may | Excluded from creation (#383); read raw (#399) |
-| Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | #397 |
+| Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | #403, with `sigPSt`, the first B-B option that needs one |
 | Detached payload without `sigD` (RFC 7515 App. F) | may | #401 |
 | Co-signing (O-04), rewritten as general JSON | | #409; a compact co-signature is excluded |
 | Dereferencing a `sigD` URI | | Excluded: the caller gives the bytes |
@@ -55,11 +55,11 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | Covered by |
 | --- | --- |
-| RS256/384/512, PS256/384/512 (salt = hash length) | #397 |
-| ES256/384/512 as fixed-length R‖S, the curve bound to the identifier | #397 |
+| RS256/384/512, PS256/384/512 (salt = hash length) | `jades_sign::rsa_values_are_written_as_the_key_gives_them`, DSS over `tests/jades/*-rs*` and `*-ps*` |
+| ES256/384/512 as fixed-length R‖S, the curve bound to the identifier | `jades_sign::ecdsa_values_are_written_as_r_and_s_of_the_curve_length`, `jades_sign::an_ecdsa_identifier_of_another_curve_is_refused`, DSS over `tests/jades/*-es*` |
 | `EdDSA` with Ed25519 (A-07) | #398 |
 | Ed448, and the `Ed25519` identifier when writing | Excluded (#388); DSS knows neither |
-| Brainpool, SHA-3, `ES256K`, ML-DSA | Excluded: no JWA identifier in TS 119 312 (#383) |
+| Brainpool, SHA-3, `ES256K`, ML-DSA | Excluded: no JWA identifier in TS 119 312 (#383); SHA-3 refused in `jades_sign::an_algorithm_without_identifier_is_refused` |
 | `HS*`, `none` | Excluded: not signatures |
 
 ## Out of scope

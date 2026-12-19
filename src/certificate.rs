@@ -48,6 +48,14 @@ impl Curve {
         }
     }
 
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::P256 => "P-256",
+            Self::P384 => "P-384",
+            Self::P521 => "P-521",
+        }
+    }
+
     /// Length in bytes of the curve's order.
     pub(crate) fn order_len(self) -> usize {
         match self {

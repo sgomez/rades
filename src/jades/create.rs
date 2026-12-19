@@ -1,0 +1,142 @@
+//! A `JAdES` B-B: the protected header written in phase 1, the signature value in phase 2.
+
+use base64ct::{Base64, Encoding as _};
+use der::Encode;
+
+use super::{Options, Payload, Serialization};
+use crate::certificate::{Curve, PublicKey};
+use crate::json::{array, base64url, object, string};
+use crate::signing::{ValueShape, value_shape};
+use crate::{
+    Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
+    SigningTime, ecdsa,
+};
+
+/// Phase 1 done: the data to sign, waiting for the signature value.
+#[derive(Debug, Clone)]
+pub struct PendingSignature {
+    /// The base64url of the protected header and of the payload.
+    protected: String,
+    payload: String,
+    serialization: Serialization,
+    shape: ValueShape,
+    data_to_sign: Vec<DataToSign>,
+}
+
+/// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
+/// certificate's `x5t#S256` and the certificate in `x5c`.
+///
+/// # Errors
+/// - [`Error::AlgorithmMismatch`] or [`Error::UnsupportedCurve`] if `algorithm` does not fit the
+///   certificate's key.
+/// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
+/// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
+///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
+pub fn sign(
+    payload: Payload<'_>,
+    serialization: Serialization,
+    certificate: &Certificate,
+    algorithm: SignatureAlgorithm,
+    signing_time: SigningTime,
+    options: &Options,
+) -> Result<PendingSignature, Error> {
+    let Options {} = options;
+    let Payload::Attached(bytes) = payload;
+    let shape = value_shape(certificate, algorithm)?;
+    let alg = identifier(algorithm, certificate)?;
+    let der = certificate.inner().to_der()?;
+    let iat = signing_time.date_time().unix_duration().as_secs();
+    let header = object([
+        ("alg", string(alg)),
+        ("iat", iat.to_string()),
+        (
+            "x5t#S256",
+            string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
+        ),
+        ("x5c", array([string(&Base64::encode_string(&der))])),
+    ]);
+    let protected = base64url(header.as_bytes());
+    let payload = base64url(bytes);
+    let input = format!("{protected}.{payload}").into_bytes();
+    Ok(PendingSignature {
+        protected,
+        payload,
+        serialization,
+        shape,
+        data_to_sign: vec![DataToSign::new(input, algorithm)],
+    })
+}
+
+/// The `alg` of RFC 7518, section 3.1.
+fn identifier(
+    algorithm: SignatureAlgorithm,
+    certificate: &Certificate,
+) -> Result<&'static str, Error> {
+    use DigestAlgorithm::{Sha256, Sha384, Sha512};
+    use SignatureAlgorithm::{Ecdsa, RsaPkcs1v15, RsaPss};
+    let (identifier, curve) = match algorithm {
+        RsaPkcs1v15(Sha256) => ("RS256", None),
+        RsaPkcs1v15(Sha384) => ("RS384", None),
+        RsaPkcs1v15(Sha512) => ("RS512", None),
+        RsaPss(Sha256) => ("PS256", None),
+        RsaPss(Sha384) => ("PS384", None),
+        RsaPss(Sha512) => ("PS512", None),
+        Ecdsa(Sha256) => ("ES256", Some(Curve::P256)),
+        Ecdsa(Sha384) => ("ES384", Some(Curve::P384)),
+        Ecdsa(Sha512) => ("ES512", Some(Curve::P521)),
+        _ => return Err(Error::NoJwsAlgorithm { algorithm }),
+    };
+    if let (Some(expected), PublicKey::Ec { curve }) = (curve, certificate.public_key()?) {
+        if curve != expected {
+            return Err(Error::JwsCurveMismatch {
+                identifier,
+                curve: curve.name(),
+            });
+        }
+    }
+    Ok(identifier)
+}
+
+impl PendingSignature {
+    /// The data to sign: one, the JWS signing input.
+    #[must_use]
+    pub fn data_to_sign(&self) -> &[DataToSign] {
+        &self.data_to_sign
+    }
+
+    /// Phase 2: the JWS bytes with the signature value; an ECDSA value, given as a DER
+    /// `ECDSA-Sig-Value`, is written as `R ‖ S` of the curve's length (RFC 7518, section 3.4).
+    ///
+    /// # Errors
+    /// [`Error::SignatureValueCount`], [`Error::SignatureValueLength`] or
+    /// [`Error::InvalidEcdsaSignature`] if the values have the wrong count or shape.
+    pub fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
+        let [value] = values else {
+            return Err(Error::SignatureValueCount {
+                expected: 1,
+                actual: values.len(),
+            });
+        };
+        self.shape.check(value)?;
+        let signature = base64url(&match self.shape {
+            ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
+            ValueShape::Rsa { .. } => value.as_bytes().to_vec(),
+        });
+        if self.serialization == Serialization::Compact {
+            return Ok(format!("{}.{}.{signature}", self.protected, self.payload).into_bytes());
+        }
+        let (protected, signature) = (string(&self.protected), string(&signature));
+        let members = if self.serialization == Serialization::General {
+            let entry = object([("protected", protected), ("signature", signature)]);
+            vec![("signatures", array([entry]))]
+        } else {
+            vec![("protected", protected), ("signature", signature)]
+        };
+        Ok(object(
+            [("payload", string(&self.payload))]
+                .into_iter()
+                .chain(members),
+        )
+        .into_bytes())
+    }
+}
