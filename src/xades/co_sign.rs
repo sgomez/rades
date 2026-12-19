@@ -267,13 +267,7 @@ impl Document {
         let host = if self.xml.is(self.xml.root(), DSIG, "Signature") {
             let wrapped = xml::Document::parse(&self.xml.wrap_root(&start, &end))
                 .map_err(|_| root.invalid())?;
-            let element = wrapped
-                .element(wrapped.root())
-                .expect("the root is an element");
-            if !root.names_root_of(&wrapped)
-                || !element.attributes.is_empty()
-                || element.declarations.len() != usize::from(root.namespace.is_some())
-            {
+            if !root.names_root_of(&wrapped) {
                 return Err(root.invalid());
             }
             wrapped

@@ -105,7 +105,7 @@ fn a_root_that_would_change_an_earlier_signed_info_is_refused() {
 #[test]
 fn a_root_name_that_is_not_one_name_is_refused() {
     let first = enveloping(&Options::default());
-    for name in ["", "a b=\"c\"", "1st", "a><b", "u:signers"] {
+    for name in ["", "a b=\"c\"", "signers ", "1st", "a><b", "u:signers"] {
         assert_eq!(
             co_sign(&first, Root::new(name)).unwrap_err(),
             Error::InvalidRoot {
@@ -174,4 +174,64 @@ fn autofirmas_enveloping_signature_is_co_signed() {
 fn sha384(bytes: &[u8]) -> Vec<u8> {
     use sha2::Digest as _;
     sha2::Sha384::digest(bytes).to_vec()
+}
+
+fn autofirma_signature() -> String {
+    let xml = String::from_utf8(common::read("autofirma/xades-enveloping-rsa.xml")).unwrap();
+    xml.split_once("?>").unwrap().1.to_owned()
+}
+
+#[test]
+fn a_reference_to_a_child_that_is_not_an_object_is_refused() {
+    let signature = autofirma_signature();
+    let value = signature
+        .split("<ds:SignatureValue Id=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let xml = signature.replace(
+        "URI=\"#Object-920a2f1d-d2ac-4fc9-9a25-62ba5f9f8c8d\"",
+        &format!("URI=\"#{value}\""),
+    );
+    assert_eq!(
+        co_sign(xml.as_bytes(), Root::new("signers")).unwrap_err(),
+        Error::NoEnvelopingSignature
+    );
+}
+
+#[test]
+fn an_object_that_is_not_base64_is_refused_naming_the_signature_and_reference() {
+    let xml = format!(
+        "<signers><x><ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"/></x>{}</signers>",
+        autofirma_signature().replace("cmFkZXMgdGVzdCBjb250ZW50Cg==", "!!!")
+    );
+    let error = co_sign(xml.as_bytes(), Root::new("signers")).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::EarlierReferenceUnevaluable {
+                signature: 2,
+                reference: 1,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn the_mime_type_comes_from_the_co_signed_signature_alone() {
+    let xml = format!(
+        "<signers><DataObjectFormat ObjectReference=\"#Reference-50cc12e0-7830-4c8e-bbc2-022449681f29\">\
+         <MimeType>text/other</MimeType></DataObjectFormat>{}</signers>",
+        autofirma_signature()
+    );
+    let signed = String::from_utf8(co_sign(xml.as_bytes(), Root::new("signers")).unwrap()).unwrap();
+    assert_eq!(signed.matches("text/other").count(), 1, "{signed}");
+    assert_eq!(
+        signed.matches("<xades:MimeType>text/plain</xades:MimeType>").count(),
+        2
+    );
 }

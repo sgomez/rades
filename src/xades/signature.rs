@@ -1,5 +1,8 @@
 //! A `ds:Signature` at B-B: written, canonicalized where it stands, and completed in phase 2.
 
+#[cfg(test)]
+mod tests;
+
 use std::fmt::Write as _;
 
 use der::Encode;
@@ -133,9 +136,6 @@ fn decimal(bytes: &[u8]) -> String {
             digits.push(u8::try_from(carry % 10).expect("a digit"));
             carry /= 10;
         }
-    }
-    while digits.len() > 1 && digits.last() == Some(&0) {
-        digits.pop();
     }
     digits.iter().rev().map(|d| char::from(b'0' + d)).collect()
 }

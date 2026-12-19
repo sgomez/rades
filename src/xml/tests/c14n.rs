@@ -156,11 +156,11 @@ fn leaves_out_excluded_subtrees() {
 
 #[test]
 fn escapes_text_and_attributes() {
-    let xml = "<r a=\"&quot;&amp;&lt;>&#9;&#10;&#13;\">&amp;&lt;&gt;\"&#13;</r>";
+    let xml = "<r a=\"&quot;&amp;&lt;>&#9;&#10;&#13;\">&amp;&lt;&gt;\"&#13;\t</r>";
     for method in METHODS {
         assert_eq!(
             whole(xml, method, false),
-            "<r a=\"&quot;&amp;&lt;>&#x9;&#xA;&#xD;\">&amp;&lt;&gt;\"&#xD;</r>"
+            "<r a=\"&quot;&amp;&lt;>&#x9;&#xA;&#xD;\">&amp;&lt;&gt;\"&#xD;\t</r>"
         );
     }
 }
@@ -189,4 +189,6 @@ fn joins_xml_base_as_c14n_1_1_says() {
     assert_eq!(base::join("http://a/b/c/", "../d"), "http://a/b/d");
     assert_eq!(base::join("http://a/b/c", "//e/f"), "http://e/f");
     assert_eq!(base::join("http://a/b/c?q", ""), "http://a/b/c?q");
+    assert_eq!(base::join("http://a/b/c", ":d"), "http://a/b/:d");
+    assert_eq!(base::join("http://a/b/c", "d/e:f"), "http://a/b/d/e:f");
 }

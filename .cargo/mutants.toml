@@ -11,4 +11,11 @@ exclude_re = [
     "stamp/preview\\.rs.* replace > with >= in page$",
     # A data object is among the entries, so a free `signatures<n>.xml` has `n <= taken.len()`.
     "asic/names\\.rs.* replace \\+ with \\* in next_xades$",
+    # A reference with no digits is code 0, which is no XML character either way.
+    "xml/reader\\.rs.* replace > with >= in Reader<'a>::reference$",
+    # Octets come only from a canonicalization or base64, so the steps the slice gains never omit.
+    "xml/transform\\.rs.* replace \\+ with (-|\\*) in Document::reference_output$",
+    # The id hashes the document, so no test document can already hold it.
+    "signature_time_stamp\\.rs.* replace \\|\\| with && in Document::time_stamp_id$",
+
 ]

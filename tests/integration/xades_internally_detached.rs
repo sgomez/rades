@@ -219,6 +219,27 @@ fn a_co_signature_that_would_change_what_an_earlier_reference_covers_is_refused(
 }
 
 #[test]
+fn an_earlier_base64_reference_that_cannot_be_decoded_is_refused() {
+    let xml = "<doc><a id=\"a1\">!!!</a>\
+         <ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><ds:SignedInfo>\
+         <ds:Reference URI=\"#a1\"><ds:Transforms>\
+         <ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#base64\"/>\
+         </ds:Transforms></ds:Reference></ds:SignedInfo></ds:Signature></doc>";
+    let error = co_sign(xml.as_bytes(), "a1", &Options::default()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::EarlierReferenceUnevaluable {
+                signature: 0,
+                reference: 1,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn co_signing_needs_an_internally_detached_signature_over_that_element() {
     let error = co_sign(DOCUMENT, "a1", &Options::default()).unwrap_err();
     assert!(matches!(error, Error::NoInternallyDetachedSignature));
