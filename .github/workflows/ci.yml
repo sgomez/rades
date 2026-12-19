@@ -141,7 +141,8 @@ jobs:
   # Publishes to crates.io with trusted publishing, then tags and creates the GitHub Release.
   publish:
     needs: ci
-    if: github.event_name == 'push' && github.repository_owner == 'sgomez'
+    # Without a status function the implicit success() fails on any skipped job upstream of ci.
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && github.repository_owner == 'sgomez' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
