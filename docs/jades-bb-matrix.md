@@ -1,0 +1,77 @@
+# JAdES B-B and B-T requirements matrix
+
+The creation side of JAdES B-B and B-T, from TS 119 182-1 V1.2.1 (2024-07) §6.2 Table 1 row by row, with CIR 2026/248 Annex I, as ADR-0001 asks. Each row names the test that covers it, the issue that will, or the reason it is excluded (spec #394). Tests are `file::test` under `tests/`; DSS validates every golden vector of `tests/jades` and builds the same cases to compare them (`oracles/README.md`, `tests/jades/README.md`).
+
+Obligation is that of a generator at the level of the row, as Table 1 states it; "\*" is "should not be incorporated" at that level (§6.2.2 (5)).
+
+## TS 119 182-1 Table 1
+
+| Item | B-B | B-T | Covered by |
+| --- | --- | --- | --- |
+| `alg` (§5.1.2) | shall | shall | #397: RS256/384/512, PS256/384/512, ES256/384/512; `EdDSA` for Ed25519 in #398 |
+| `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | #408 |
+| `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | #408 |
+| `x5u` (§5.1.5) | may | may | Excluded: never written; read raw (#399) |
+| `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | #397: always, the signer's certificate; the chain on request in #408 |
+| `x5c` unsigned, or in `etsiU` | conditional | conditional | Excluded: TS 119 182-1 §4 allows only `etsiU` in the unprotected header, so only a signed `x5c` meets both the TS and the CIR; read (#399) |
+| `crit` (§5.1.9), listing `sigD`, and `b64` (RFC 7797 §6) | conditional | conditional | Only when `sigD` or `b64` needs it: `b64` in #401, `sigD` in #402 |
+| Claimed signing time: `iat` (§5.1.11), whole-second NumericDate | shall | shall | #397 |
+| Claimed signing time: `sigT` (§5.2.1) | shall not | shall not | Excluded: never created since 2025-07-15; read (#399) |
+| Signed certificate reference: `x5t#S256` (§5.1.7) | conditional | conditional | #397, by default |
+| Signed certificate reference: `x5t#o` (§5.2.2.2) | conditional | conditional | #408, on request instead of `x5t#S256` |
+| Signed certificate reference: `sigX5ts` (§5.2.2.3) | conditional | conditional | Excluded from creation: one reference of the signer is what Table 1's cardinality asks; read (#399) |
+| `sigD` `ObjectIdByURI` (§5.2.8.3.2) | may | may | #402 |
+| `sigD` `ObjectIdByURIHash` (§5.2.8.3.3) | may | may | #402 |
+| `sigD` `HttpHeaders` (§5.2.8.2) | may | may | Excluded: neither created nor understood; read raw, co-signing and augmentation refused (#399, #409, #411) |
+| `srAts` (§5.2.5), claimed and certified | may | may | #406 |
+| `srAts` signed assertions | may | may | Excluded: cannot be expressed, only read raw (#406) |
+| `srCms` (§5.2.3) | may | may | #404; DSS's `desc` is an accepted difference of the comparison |
+| `sigPl` (§5.2.4) | may | may | #405 |
+| `sigPId` (§5.2.7), explicit | may | may | #403 |
+| `sigPSt` (§5.3.3), only with a `digVal` in `sigPId` (Table 1 (b)) | conditional | conditional | #403 |
+| `adoTst` (§5.2.6) | may | may | #407 |
+| `cSig` (§5.3.2) | may | may | #410 |
+| `sigTst` (§5.3.4), one token each (Table 1 (c), (d)) | \* | shall | #411 |
+| `xVals`, `rVals`, `axVals`, `arVals`, `anyValData`, `tstVD` | \* | \* | Excluded: B-LT (M14); read raw (#399) |
+| `xRefs`, `rRefs`, `axRefs`, `arRefs`, `sigRTst`, `rfsTst` (Annex A) | \* | \* | Excluded: shall not from B-LT; read raw (#399) |
+| `arcTst` | \* | \* | Excluded: B-LTA (M15), with the JSON canonical form for clear `etsiU` it needs; read raw (#399) |
+
+## Outside the table
+
+| Item | Obligation | Covered by |
+| --- | --- | --- |
+| `x5t` (§5.1.6) | shall not | Never created (#397); a defect when read (#399) |
+| Every JAdES signed component in the protected header; only `etsiU` unprotected (§4) | shall | #397 |
+| `etsiU` (§5.3.1), base64url | one mode per array | #410, #411: written base64url, appended in the existing mode |
+| `etsiU` in clear, or mixed | may | Excluded from creation; read (#399) |
+| `b64: false` (RFC 7797), refused where §5 forbids it | may | #401 |
+| `typ` | may | Excluded from creation (#383); read raw (#399) |
+| Compact, refused when anything needs an unprotected header | (RFC 7515 §7.1) | #397 |
+| Detached payload without `sigD` (RFC 7515 App. F) | may | #401 |
+| Co-signing (O-04), rewritten as general JSON | | #409; a compact co-signature is excluded |
+| Dereferencing a `sigD` URI | | Excluded: the caller gives the bytes |
+
+## Algorithms
+
+| Item | Covered by |
+| --- | --- |
+| RS256/384/512, PS256/384/512 (salt = hash length) | #397 |
+| ES256/384/512 as fixed-length R‖S, the curve bound to the identifier | #397 |
+| `EdDSA` with Ed25519 (A-07) | #398 |
+| Ed448, and the `Ed25519` identifier when writing | Excluded (#388); DSS knows neither |
+| Brainpool, SHA-3, `ES256K`, ML-DSA | Excluded: no JWA identifier in TS 119 312 (#383) |
+| `HS*`, `none` | Excluded: not signatures |
+
+## Out of scope
+
+| Item | Reason |
+| --- | --- |
+| Deciding whether a JWS is valid | M13 |
+| ASiC with JAdES | No ETSI text defines it, DSS has none and the CIR requires none (#384) |
+| QWAC 2 TLS certificate binding (TS 119 411-5) | Not a Table 1 row (#388) |
+| Interoperability with AutoFirma (C-14) | AutoFirma has no JAdES |
+| A JSON API | The engine stays private (ADR-0007) |
+
+## Conformance checker
+
+The ETSI conformance checker over attached JWS of every kind, compact, flattened and general: #412.

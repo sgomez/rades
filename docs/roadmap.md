@@ -45,7 +45,7 @@ The RFC 3161 client, shared by every format from here on.
 
 B-12, F-04
 
-Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for XAdES and ASiC too and waits in M9 for JAdES, and B-13 in M13.
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for PAdES, XAdES and ASiC too and waits in M6 for JAdES, and B-13 in M13.
 
 ### M4. CAdES co-signatures and countersignatures
 
@@ -67,7 +67,7 @@ Built with M7, from one spec.
 
 F-20, F-21, B-26, O-11
 
-Done: a signature time stamp in the space a signature reserved (F-20), and a document time stamp (F-21, B-26). O-11 is done for PAdES; it waits in M9 for the other formats.
+Done: a signature time stamp in the space a signature reserved (F-20), and a document time stamp (F-21, B-26). O-11 is done for PAdES; for JAdES it is in M6.
 
 ### M8. Visible PAdES and encrypted PDFs
 
@@ -113,7 +113,7 @@ B-33, F-43, F-44, F-45
 
 JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/248). It is also where the optional attributes already done for CAdES (B-05, B-06, B-07, B-11) meet a second format.
 
-B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, A-07, C-11
+B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, O-11, A-07, C-11
 
 ### M12a. FacturaE
 
