@@ -3,6 +3,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-asic-cades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-asic-xades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-jades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-xades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades-pdfbox:6.5.1
@@ -59,14 +60,20 @@ public class Dss {
             System.err.println("usage: Dss <policy> <trusted root> <intermediate CA> <signature directory>...");
             System.exit(2);
         }
-        File policy = new File(args[0]);
-        CommonCertificateVerifier verifier = offlineVerifier(Path.of(args[1]), Path.of(args[2]));
+        List<Path> dirs = Stream.of(args).skip(3).map(Path::of).toList();
+        if (judge(new File(args[0]), Path.of(args[1]), Path.of(args[2]), dirs) > 0) {
+            System.exit(1);
+        }
+    }
+
+    /** Checks every manifest of `dirs`, printing a line per signature; the number of signatures DSS disagrees on. */
+    static int judge(File policy, Path root, Path intermediate, List<Path> dirs) throws Exception {
+        CommonCertificateVerifier verifier = offlineVerifier(root, intermediate);
         List<String> mismatches = new ArrayList<>();
         int checked = 0;
         int read = 0;
         int stamped = 0;
-        for (int i = 3; i < args.length; i++) {
-            Path dir = Path.of(args[i]);
+        for (Path dir : dirs) {
             List<String> lines = manifest(dir);
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
@@ -148,10 +155,11 @@ public class Dss {
         }
         if (!mismatches.isEmpty()) {
             System.err.println("DSS disagrees with the manifest on: " + String.join(", ", mismatches));
-            System.exit(1);
+            return mismatches.size();
         }
         System.out.println("DSS agrees with the manifest on " + checked + " signatures, on the commitment type of " + read
                 + " and on the content time stamp of " + stamped);
+        return 0;
     }
 
     static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
@@ -246,6 +254,7 @@ public class Dss {
             case CAdES_BASELINE_T -> SignatureLevel.CAdES_BASELINE_B.toString();
             case PAdES_BASELINE_T -> SignatureLevel.PAdES_BASELINE_B.toString();
             case XAdES_BASELINE_T -> SignatureLevel.XAdES_BASELINE_B.toString();
+            case JAdES_BASELINE_T -> SignatureLevel.JAdES_BASELINE_B.toString();
             default -> level.toString();
         };
     }

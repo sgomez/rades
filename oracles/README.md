@@ -6,7 +6,7 @@ The seam is a directory of signatures with a `manifest.tsv` (and any `manifest-*
 
 ## DSS
 
-`dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL. DSS names the level from the attributes alone, so `Dss.java` reports as B-B a CAdES or PAdES B-T with a signature time stamp DSS does not pass.
+`dss/Dss.java` validates with DSS 6.5.1, offline: it trusts only `tests/pki/root.crt`, with no LOTL, AIA, OCSP or CRL, and is handed `tests/pki/intermediate.crt` to build the chain of signatures that embed only the signer certificate. `dss/policy.xml` is DSS's default policy with missing revocation data lowered from FAIL to WARN, so B-B and B-T pass until M14 brings OCSP and CRL. DSS names the level from the attributes alone, so `Dss.java` reports as B-B a B-T with a signature time stamp DSS does not pass.
 
 In `tests/pades` each entry is a whole PDF, with no content column.
 
@@ -51,6 +51,14 @@ Oracle limits, recorded, not worked around in rades:
 - **Byte-for-byte copying is judged by the corpus recipe**, not by DSS, which rewrites every entry.
 
 The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md).
+
+## DSS and JAdES
+
+`dss/CompareJades.java compare tests/pki tests/jades` has DSS build each case of `tests/jades/cases.tsv` (format, how DSS builds the same and the oracle limits in [`tests/jades/README.md`](../tests/jades/README.md)), co-signing, countersigning or augmenting rades' JWS where the case does, and compares both JWS field by field (`JadesFields.java`). A case DSS cannot build fails, and so does any difference `JadesDifferences.java` does not accept.
+
+`Dss.java` validates each JWS of `tests/jades` through its `manifest*.tsv`, a `.json` or compact `.jws` file like any other signature.
+
+`CompareJades.java selftest tests/pki oracles/dss/policy.xml`, in `just oracles`, checks the oracle without rades: DSS signs cases of its own covering every column and option, `Dss.java` validates them, and the comparison passes them against themselves and written again with other member order and whitespace, and fails one change for each column and option of every case (`JadesMutations.java`).
 
 ## veraPDF
 
