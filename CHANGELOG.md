@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- *(asic)* `asic::Container`: create ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B, open any container, list its data objects, signature files and deviations, co-sign, add data objects to an ASiC-E and augment a signature to B-T
+- *(asic)* ASiC B-B and B-T complete in the three baseline forms, with [their requirements matrix](docs/asic-bb-matrix.md)
+
 ## [0.3.0](https://github.com/sgomez/rades/compare/v0.2.0...v0.3.0) - 2026-12-18
 
 ### Added
