@@ -52,7 +52,6 @@ pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
 }
 
 /// Unpadded base64url.
-#[cfg_attr(not(test), expect(dead_code, reason = "the signer writes it"))]
 pub(crate) fn to_base64url(bytes: &[u8]) -> String {
     Base64UrlUnpadded::encode_string(bytes)
 }

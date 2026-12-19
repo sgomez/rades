@@ -26,7 +26,7 @@ pub(super) fn signed_attributes(
     signing_time: SigningTime,
     options: Option<&Options>,
 ) -> Result<SetOfVec<DerAttribute>, Error> {
-    let digest_algorithm = algorithm.digest_algorithm();
+    let digest_algorithm = algorithm.hash()?;
     let mut attributes = vec![attribute(
         ID_MESSAGE_DIGEST,
         &OctetString::new(message_digest)?,

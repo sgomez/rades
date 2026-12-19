@@ -13,11 +13,24 @@ record JadesCase(String name, String serialization, String level, String packagi
         String digest, long time, List<JadesPayload> payload, Map<String, List<String>> options) {
     static final String HEADER = "name\tserialization\tlevel\tpackaging\tb64\tsigner\tdigest\ttime\tpayload\toptions";
 
+    /** The cases of `cases.tsv`, then those of every other `cases-*.tsv` by name. */
     static List<JadesCase> read(Path dir) throws Exception {
         List<JadesCase> cases = new ArrayList<>();
-        List<String> lines = Files.readAllLines(dir.resolve("cases.tsv"));
+        List<Path> files = new ArrayList<>(List.of(dir.resolve("cases.tsv")));
+        try (var others = Files.list(dir)) {
+            files.addAll(others.filter(f -> f.getFileName().toString().matches("cases-.*\\.tsv")).sorted().toList());
+        }
+        for (Path file : files) {
+            cases.addAll(readFile(file));
+        }
+        return cases;
+    }
+
+    private static List<JadesCase> readFile(Path file) throws Exception {
+        List<JadesCase> cases = new ArrayList<>();
+        List<String> lines = Files.readAllLines(file);
         if (lines.isEmpty() || !lines.get(0).equals(HEADER)) {
-            throw new IllegalArgumentException("cases.tsv does not start with the header `" + HEADER + "`");
+            throw new IllegalArgumentException(file + " does not start with the header `" + HEADER + "`");
         }
         for (String line : lines.subList(1, lines.size())) {
             if (line.isBlank() || line.startsWith("#")) {

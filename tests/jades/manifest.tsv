@@ -1,1 +1,56 @@
-# file	indication	level	[content]
+# The B-B cases of tests/dss_jades_bb.rs: file, indication, level, content. DSS's policy leaves EdDSA out, so a sound Ed25519 signature is INDETERMINATE.
+compact-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
+compact-es256-detached.jws	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
+compact-es384-unencoded.jws	TOTAL_PASSED	JAdES-BASELINE-B
+compact-uri-hash-odd-name.jws	TOTAL_PASSED	JAdES-BASELINE-B	odd;name&v2.txt
+compact-policy-uri.jws	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-ps384.json	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-es512-unencoded.json	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-rs512.json	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-detached.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin
+flattened-detached-unencoded.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
+flattened-uri-hash.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin
+flattened-uri-unencoded.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
+#dss-commitment flattened-attributes.json http://uri.etsi.org/01903/v1.2.2#ProofOfOrigin,http://uri.etsi.org/01903/v1.2.2#ProofOfApproval
+flattened-attributes.json	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-policy-store.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-content-time-stamp flattened-uri-hash-content-time-stamp.json intact
+flattened-uri-hash-content-time-stamp.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt,data.bin
+general-rs384.json	TOTAL_PASSED	JAdES-BASELINE-B
+general-ps256-chain.json	TOTAL_PASSED	JAdES-BASELINE-B
+general-uri.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt,data.bin
+general-uri-hash-unencoded.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt,notes.json
+general-uri-hash-unencoded.json	TOTAL_PASSED	JAdES-BASELINE-B	digest:SHA-512:hello.txt,digest:SHA-512:notes.json
+#dss-content-time-stamp general-content-time-stamp.json intact
+#dss-commitment general-content-time-stamp.json http://uri.etsi.org/01903/v1.2.2#ProofOfCreation
+general-content-time-stamp.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures general-rs384-cosign.json 2 0
+general-rs384-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures general-rs384-cosign-cosign.json 3 0
+general-rs384-cosign-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures general-uri-cosign.json 2 0
+general-uri-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt,data.bin
+#dss-signatures general-uri-hash-unencoded-cosign.json 2 0
+general-uri-hash-unencoded-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt,notes.json
+#dss-signatures flattened-rs512-cosign.json 2 0
+flattened-rs512-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-detached-cosign.json 2 0
+flattened-detached-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin
+#dss-signatures compact-rs256-cosign.json 2 0
+compact-rs256-cosign.json	TOTAL_PASSED	JAdES-BASELINE-B
+compact-ed25519.jws	INDETERMINATE	JAdES-BASELINE-B
+general-ed25519-uri-hash.json	INDETERMINATE	JAdES-BASELINE-B	hello.txt,data.bin
+flattened-rs512-countersign-ed25519.json	TOTAL_PASSED,INDETERMINATE	JAdES-BASELINE-B,JAdES-BASELINE-B
+#dss-signatures flattened-ps384-countersign.json 2 0
+flattened-ps384-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-ps384-countersign-again.json 3 0
+flattened-ps384-countersign-again.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-es512-unencoded-countersign.json 2 0
+flattened-es512-unencoded-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-attributes-countersign.json 2 0
+#dss-commitment flattened-attributes-countersign.json http://uri.etsi.org/01903/v1.2.2#ProofOfReceipt
+flattened-attributes-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-policy-store-countersign.json 2 0
+flattened-policy-store-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-uri-hash-countersign.json 2 0
+flattened-uri-hash-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin

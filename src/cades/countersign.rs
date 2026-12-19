@@ -39,6 +39,11 @@ impl SignerPath {
         self
     }
 
+    /// The signer's position and those of the countersignatures below it.
+    pub(crate) fn steps(&self) -> (usize, &[usize]) {
+        (self.signer, &self.countersignatures)
+    }
+
     pub(super) fn find<'a>(&self, signers: &'a [Signer]) -> Result<&'a Signer, Error> {
         self.find_in(signers, Signer::countersignatures)
     }
@@ -122,7 +127,7 @@ pub fn countersign(
         let value = target.find(decoded.signers())?.signature_value();
         let signed_attrs = signed_attributes(
             Profile::Cades,
-            algorithm.digest_algorithm().digest(value),
+            algorithm.hash()?.digest(value),
             None,
             certificate,
             algorithm,

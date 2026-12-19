@@ -326,7 +326,7 @@ fn build(
     }
     let signed_attrs = signed_attributes(
         profile,
-        content_digest(content, algorithm.digest_algorithm())?,
+        content_digest(content, algorithm.hash()?)?,
         Some(signed_data.content_type()),
         certificate,
         algorithm,
@@ -359,7 +359,7 @@ fn pending(
         .iter()
         .map(|signer| Ok(DataToSign::new(signer.signed_attrs.to_der()?, algorithm)))
         .collect::<Result<_, Error>>()?;
-    signed_data.add_digest_algorithm(algorithm.digest_algorithm())?;
+    signed_data.add_digest_algorithm(algorithm.hash()?)?;
     for certificate in embedded_certificates(certificate, certificates) {
         signed_data.add_certificate(certificate.inner().to_der()?);
     }
@@ -438,7 +438,7 @@ impl PendingSignature {
                     issuer: tbs.issuer().clone(),
                     serial_number: tbs.serial_number().clone(),
                 },
-                digest_algorithm: self.algorithm.digest_algorithm().identifier(),
+                digest_algorithm: self.algorithm.hash()?.identifier(),
                 signed_attrs: signer.signed_attrs,
                 signature_algorithm: self.algorithm.identifier()?,
                 signature: OctetString::new(value.as_bytes())?,

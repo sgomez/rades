@@ -1,15 +1,24 @@
-//! `JAdES` signatures (TS 119 182-1) over JWS (RFC 7515), read with a private JSON engine
-//! (ADR-0007).
+//! `JAdES` signatures (TS 119 182-1) over JWS (RFC 7515), read and written with a private JSON
+//! engine (ADR-0007).
 
+mod content;
 mod defect;
 mod etsi_u;
 mod header;
+mod operations;
+mod options;
+mod rewrite;
 mod serialization;
+mod sign;
 mod signature;
 mod types;
+mod write;
 
 pub use crate::json::JsonError;
+pub use content::{Payload, Reference};
 pub use defect::Defect;
+pub use options::Options;
+pub use sign::{PendingSignature, content_time_stamp_request, sign};
 pub use signature::Signature;
 pub use types::{
     Attributes, CertificateDigest, ClaimedTime, Commitment, Component, Encoding, Mechanism, Place,
@@ -27,6 +36,7 @@ const MAX_COUNTERSIGNATURE_DEPTH: usize = 8;
 /// A JWS in any serialization, opened once.
 #[derive(Debug, Clone)]
 pub struct Jws {
+    bytes: Vec<u8>,
     serialization: Serialization,
     encoded_payload: Option<Vec<u8>>,
     payload: Option<Vec<u8>>,
@@ -72,6 +82,7 @@ impl Jws {
             other => other.clone(),
         };
         Ok(Self {
+            bytes: bytes.to_vec(),
             serialization: parts.serialization,
             encoded_payload,
             payload,

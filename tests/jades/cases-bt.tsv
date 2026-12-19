@@ -1,0 +1,10 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+flattened-ps384-t	flattened	T	attached	true	rsa	SHA-256	1792713600	-	augment-of=flattened-ps384
+flattened-ps384-t-t	flattened	T	attached	true	rsa	SHA-256	1792717200	-	augment-of=flattened-ps384-t
+compact-rs256-t	flattened	T	attached	true	rsa	SHA-256	1792720800	-	augment-of=compact-rs256
+general-rs384-cosign-cosign-t	general	T	attached	true	rsa	SHA-256	1792724400	-	augment-of=general-rs384-cosign-cosign
+general-uri-t	general	T	object-id-by-uri	true	rsa	SHA-256	1792728000	hello.txt:text/plain:hello.txt|data.bin:application/octet-stream:data.bin	augment-of=general-uri
+flattened-detached-t	flattened	T	detached	true	rsa	SHA-256	1792731600	data.bin:-:data.bin	augment-of=flattened-detached
+flattened-policy-store-t	flattened	T	attached	true	rsa	SHA-256	1792735200	-	augment-of=flattened-policy-store
+flattened-ps384-countersign-t	flattened	T	attached	true	rsa	SHA-256	1792738800	-	augment-of=flattened-ps384-countersign
+general-content-time-stamp-t	general	T	attached	true	rsa	SHA-256	1792742400	-	augment-of=general-content-time-stamp

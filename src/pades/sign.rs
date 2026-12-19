@@ -33,7 +33,7 @@ pub(super) struct Rebuild {
 impl Rebuild {
     pub(super) fn cms(&self, digest: &[u8]) -> Result<cades::PendingSignature, Error> {
         let content = Content::Digest {
-            algorithm: self.algorithm.digest_algorithm(),
+            algorithm: self.algorithm.hash()?,
             digest,
         };
         cades::sign_with_profile(
@@ -127,7 +127,7 @@ impl Document<'_> {
         if stamp.is_some_and(|stamp| stamp.has_copies(existing_field)) {
             self.check_stamp_copies()?;
         }
-        let digest_algorithm = algorithm.digest_algorithm();
+        let digest_algorithm = algorithm.hash()?;
         let rebuild = Rebuild {
             certificate: certificate.clone(),
             algorithm,

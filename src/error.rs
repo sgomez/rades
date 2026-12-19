@@ -3,6 +3,7 @@
 mod display;
 
 use crate::asic::{AsicError, ZipError};
+use crate::jades::Defect;
 use crate::json::JsonError;
 use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
@@ -317,6 +318,42 @@ pub enum Error {
     JwsHeaderOverlap(String),
     /// `crit` names a header rades does not understand, which makes the JWS invalid.
     UnknownCriticalHeader(String),
+    /// The format hashes with the signature's digest algorithm, and the scheme has none.
+    AlgorithmWithoutDigest(SignatureAlgorithm),
+    /// JWS has no `alg` for the signature algorithm on the certificate's key.
+    NoJwsAlgorithm(SignatureAlgorithm),
+    /// What a compact JWS was asked to carry needs an unprotected header, which it has not.
+    CompactUnprotectedHeader,
+    /// An unencoded payload (`b64` false) cannot be written in the chosen serialization.
+    UnencodedPayload(&'static str),
+    /// `cty` is written only for an attached payload (TS 119 182-1, section 5.1.3).
+    ContentTypeOnDetached,
+    /// The `sigD` references name different mechanisms.
+    MixedSigDMechanisms,
+    /// Some `sigD` references have a content type and others not.
+    PartialContentTypes,
+    /// `sigD` names a mechanism rades does not sign with.
+    UnsupportedSigDMechanism,
+    /// The detached content given is not one data object for each one the signature names.
+    DetachedContentCount {
+        /// What the signature names.
+        expected: usize,
+        /// What was given.
+        actual: usize,
+    },
+    /// A co-signature's `b64` differs from that of the signatures already there.
+    B64Mismatch,
+    /// JAdES names no digest with the policy hash's algorithm.
+    JadesPolicyHash(PolicyHashAlgorithm),
+    /// A commitment type with qualifiers, which JAdES writes as JSON and rades only has in DER.
+    CommitmentQualifierInJades,
+    /// More postal address lines than the three members of `sigPl`.
+    JadesPostalAddressLines {
+        /// The lines given.
+        actual: usize,
+    },
+    /// The signature breaks TS 119 182-1, so it is read but not changed.
+    JwsDefect(Defect),
     /// The ZIP of a container cannot be read.
     Zip(ZipError),
     /// A container cannot be opened or take an operation.

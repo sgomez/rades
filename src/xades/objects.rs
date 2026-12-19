@@ -155,7 +155,7 @@ pub fn sign_enveloping_all(
             uri: format!("#{name}"),
             kind: Some(uri::OBJECT),
             transforms: vec![signature::Transform::Base64],
-            digest: Some(algorithm.digest_algorithm().digest(object.content)),
+            digest: Some(algorithm.hash()?.digest(object.content)),
             mime_type: Some(object.mime_type.to_owned()),
             output: Some(object.content.to_vec()),
         });
@@ -184,7 +184,7 @@ pub(super) fn external_references(
     if references.is_empty() {
         return Err(Error::NoSignedObjects);
     }
-    let digest_algorithm = algorithm.digest_algorithm();
+    let digest_algorithm = algorithm.hash()?;
     references
         .iter()
         .map(|reference| {
@@ -373,7 +373,7 @@ pub fn sign_manifest(
             "<ds:Reference Id=\"{name}\" URI=\"{}\">{}</ds:Reference>",
             signature::escape(&member.uri, true),
             signature::digest_element(
-                algorithm.digest_algorithm(),
+                algorithm.hash()?,
                 member.digest.as_deref().unwrap_or_default()
             )
         );

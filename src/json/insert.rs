@@ -5,7 +5,6 @@ use std::fmt::Write as _;
 use super::{Kind, Value};
 
 /// `text` with `element`, JSON already written, as the last element of `array`.
-#[cfg_attr(not(test), expect(dead_code, reason = "the signer inserts into etsiU"))]
 pub(crate) fn insert_element(text: &[u8], array: &Value, element: &str) -> Option<Vec<u8>> {
     let Kind::Array(elements) = &array.kind else {
         return None;
@@ -19,7 +18,6 @@ pub(crate) fn insert_element(text: &[u8], array: &Value, element: &str) -> Optio
 }
 
 /// `text` with the member `name`, whose value is JSON already written, last in `object`.
-#[cfg_attr(not(test), expect(dead_code, reason = "the signer inserts headers"))]
 pub(crate) fn insert_member(
     text: &[u8],
     object: &Value,
@@ -38,6 +36,12 @@ pub(crate) fn insert_member(
     ))
 }
 
+/// `text` with `value` written instead of `old`: a component of `etsiU` rewritten around an
+/// insertion into a nested countersignature.
+pub(crate) fn replace(text: &[u8], old: &Value, value: &[u8]) -> Vec<u8> {
+    [&text[..old.span.start], value, &text[old.span.end..]].concat()
+}
+
 fn splice(text: &[u8], container: &Value, after_last: Option<usize>, item: &str) -> Vec<u8> {
     let (at, item) = match after_last {
         Some(end) => (end, format!(",{item}")),
@@ -51,7 +55,6 @@ fn splice(text: &[u8], container: &Value, after_last: Option<usize>, item: &str)
 }
 
 /// `text` as a JSON string, escaping only what RFC 8259 requires.
-#[cfg_attr(not(test), allow(dead_code, reason = "the signer writes strings"))]
 pub(crate) fn string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');

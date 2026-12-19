@@ -92,20 +92,23 @@ impl DataToSign {
     }
 
     /// The digest of the bytes, for a key that signs hashes.
-    #[must_use]
-    pub fn digest(&self) -> Vec<u8> {
-        self.algorithm.digest_algorithm().digest(&self.bytes)
+    ///
+    /// # Errors
+    /// [`Error::AlgorithmWithoutDigest`] for Ed25519, which signs the bytes themselves.
+    pub fn digest(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.algorithm.hash()?.digest(&self.bytes))
     }
 
     /// The DER `DigestInfo` of the digest, for a key that signs it raw under PKCS#1 v1.5.
     ///
     /// # Errors
-    /// [`Error::Encoding`] if the structure cannot be encoded.
+    /// [`Error::AlgorithmWithoutDigest`] for Ed25519, and [`Error::Encoding`] if the structure
+    /// cannot be encoded.
     pub fn digest_info(&self) -> Result<Vec<u8>, Error> {
-        let digest_algorithm = self.algorithm.digest_algorithm();
+        let digest_algorithm = self.algorithm.hash()?;
         Ok(DigestInfo {
             digest_algorithm: digest_algorithm.identifier_with_null(),
-            digest: OctetString::new(self.digest())?,
+            digest: OctetString::new(self.digest()?)?,
         }
         .to_der()?)
     }
@@ -133,11 +136,15 @@ impl From<Vec<u8>> for SignatureValue {
     }
 }
 
+/// An Ed25519 signature: `R ‖ S` (RFC 8032, section 5.1.6).
+const ED25519_LEN: usize = 64;
+
 /// What phase 2 expects of the signature value.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ValueShape {
     Rsa { modulus_len: usize },
     Ecdsa { order_len: usize },
+    Ed25519,
 }
 
 impl ValueShape {
@@ -146,6 +153,7 @@ impl ValueShape {
         match self {
             Self::Rsa { modulus_len } => Ok(SignatureValue::new(vec![0xff; modulus_len])),
             Self::Ecdsa { order_len } => Ok(SignatureValue::new(ecdsa::longest(order_len)?)),
+            Self::Ed25519 => Ok(SignatureValue::new(vec![0xff; ED25519_LEN])),
         }
     }
 
@@ -158,7 +166,11 @@ impl ValueShape {
                     actual,
                 })
             }
-            Self::Rsa { .. } => Ok(()),
+            Self::Ed25519 if actual != ED25519_LEN => Err(Error::SignatureValueLength {
+                expected: ED25519_LEN,
+                actual,
+            }),
+            Self::Rsa { .. } | Self::Ed25519 => Ok(()),
             Self::Ecdsa { order_len } => ecdsa::check(value.as_bytes(), order_len),
         }
     }
@@ -177,6 +189,7 @@ pub(crate) fn value_shape(
         (SignatureAlgorithm::Ecdsa(_), PublicKey::Ec { curve }) => Ok(ValueShape::Ecdsa {
             order_len: curve.order_len(),
         }),
+        (SignatureAlgorithm::Ed25519, PublicKey::Ed25519) => Ok(ValueShape::Ed25519),
         (SignatureAlgorithm::Ecdsa(_), PublicKey::UnsupportedCurve(curve)) => {
             Err(Error::UnsupportedCurve { curve })
         }

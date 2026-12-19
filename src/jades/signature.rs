@@ -64,8 +64,17 @@ impl Signature {
             "ES256" => SignatureAlgorithm::Ecdsa(Sha256),
             "ES384" => SignatureAlgorithm::Ecdsa(Sha384),
             "ES512" => SignatureAlgorithm::Ecdsa(Sha512),
+            "EdDSA" if self.signs_with_ed25519() => SignatureAlgorithm::Ed25519,
             _ => return None,
         })
+    }
+
+    fn signs_with_ed25519(&self) -> bool {
+        let key = |der: &Vec<u8>| crate::Certificate::from_der(der).ok()?.public_key().ok();
+        matches!(
+            self.certificates().first().and_then(key),
+            Some(crate::certificate::PublicKey::Ed25519)
+        )
     }
 
     /// The DER certificates of `x5c`, the signer's first.

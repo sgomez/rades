@@ -250,6 +250,43 @@ impl fmt::Display for Error {
             Self::UnknownCriticalHeader(name) => {
                 write!(f, "critical header {name} is not understood")
             }
+            Self::AlgorithmWithoutDigest(algorithm) => {
+                write!(
+                    f,
+                    "{algorithm} has no digest algorithm, which this format needs"
+                )
+            }
+            Self::NoJwsAlgorithm(algorithm) => {
+                write!(f, "jws has no alg for {algorithm} on this key")
+            }
+            Self::CompactUnprotectedHeader => {
+                f.write_str("a compact jws cannot carry an unprotected header")
+            }
+            Self::UnencodedPayload(reason) => write!(f, "unencoded payload: {reason}"),
+            Self::ContentTypeOnDetached => {
+                f.write_str("a content type is written only for an attached payload")
+            }
+            Self::MixedSigDMechanisms => f.write_str("the sigD references mix mechanisms"),
+            Self::PartialContentTypes => {
+                f.write_str("only some sigD references have a content type")
+            }
+            Self::UnsupportedSigDMechanism => f.write_str("sigD mechanism not supported"),
+            Self::DetachedContentCount { expected, actual } => {
+                write!(f, "expected {expected} detached data objects, got {actual}")
+            }
+            Self::B64Mismatch => {
+                f.write_str("b64 differs from that of the signatures already there")
+            }
+            Self::JadesPolicyHash(algorithm) => {
+                write!(f, "jades names no digest for a {algorithm} policy hash")
+            }
+            Self::CommitmentQualifierInJades => {
+                f.write_str("jades cannot write a commitment type qualifier")
+            }
+            Self::JadesPostalAddressLines { actual } => {
+                write!(f, "sigPl holds 3 postal address lines, got {actual}")
+            }
+            Self::JwsDefect(defect) => write!(f, "signature not changed: {defect}"),
             Self::Zip(error) => error.fmt(f),
             Self::Asic(error) => error.fmt(f),
             Self::Encoding(reason) => write!(f, "der encoding failed: {reason}"),

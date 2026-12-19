@@ -118,7 +118,7 @@ impl fmt::Display for DigestAlgorithm {
     }
 }
 
-/// Signature algorithm: a signature scheme with its digest algorithm.
+/// Signature algorithm: a signature scheme, with its digest algorithm when it hashes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SignatureAlgorithm {
@@ -128,15 +128,24 @@ pub enum SignatureAlgorithm {
     RsaPss(DigestAlgorithm),
     /// ECDSA (FIPS 186-5) on P-256, P-384 or P-521, the signature as a DER `ECDSA-Sig-Value`.
     Ecdsa(DigestAlgorithm),
+    /// Ed25519 (RFC 8032), which signs the data itself; only `JAdES` signs with it.
+    Ed25519,
 }
 
 impl SignatureAlgorithm {
-    /// The digest algorithm the scheme hashes with.
+    /// The digest algorithm the scheme hashes with; none for Ed25519.
     #[must_use]
-    pub fn digest_algorithm(self) -> DigestAlgorithm {
+    pub fn digest_algorithm(self) -> Option<DigestAlgorithm> {
         match self {
-            Self::RsaPkcs1v15(digest) | Self::RsaPss(digest) | Self::Ecdsa(digest) => digest,
+            Self::RsaPkcs1v15(digest) | Self::RsaPss(digest) | Self::Ecdsa(digest) => Some(digest),
+            Self::Ed25519 => None,
         }
+    }
+
+    /// The digest algorithm, for a format that signs only with schemes that hash.
+    pub(crate) fn hash(self) -> Result<DigestAlgorithm, Error> {
+        self.digest_algorithm()
+            .ok_or(Error::AlgorithmWithoutDigest(self))
     }
 
     pub(crate) fn identifier(self) -> Result<AlgorithmIdentifierOwned, Error> {
@@ -175,10 +184,15 @@ impl SignatureAlgorithm {
                 }),
                 parameters: None,
             }),
+            Self::Ed25519 => Ok(AlgorithmIdentifierOwned {
+                oid: ID_ED25519,
+                parameters: None,
+            }),
         }
     }
 }
 
+pub(crate) const ID_ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
 const ID_RSASSA_PSS: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.10");
 const ID_MGF1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.8");
 
@@ -200,6 +214,7 @@ impl fmt::Display for SignatureAlgorithm {
             Self::RsaPkcs1v15(digest) => write!(f, "RSA PKCS#1 v1.5 with {digest}"),
             Self::RsaPss(digest) => write!(f, "RSA-PSS with {digest}"),
             Self::Ecdsa(digest) => write!(f, "ECDSA with {digest}"),
+            Self::Ed25519 => f.write_str("Ed25519"),
         }
     }
 }

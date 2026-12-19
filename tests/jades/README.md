@@ -1,13 +1,15 @@
 # JAdES cases
 
-The JWS rades makes in the tests, for the oracles of `oracles/README.md`: `Dss.java` validates each one through its `manifest*.tsv`, and `CompareJades.java` has DSS build each case of `cases.tsv` to compare both.
+The JWS rades makes in the tests, for the oracles of `oracles/README.md`: `Dss.java` validates each one through its `manifest*.tsv`, and `CompareJades.java` has DSS build each case of `cases.tsv` and `cases-*.tsv` to compare both.
 
-`cases.tsv` has a header line, then one line per case, tab-separated: `name serialization level packaging b64 signer digest time payload options`.
+`../dss_jades_bb.rs` writes the B-B cases of `../common/jades_table.rs` with `cases.tsv` and `manifest.tsv`, and in `manifest-more.tsv` what no line can say: countersignatures of a compact JWS, of two signatures at once and of a countersignature, and tampered copies. `../dss_jades_bt.rs` time-stamps cases of the first into `cases-bt.tsv` and `manifest-bt.tsv`, with the tokens `../tsa/bt-jades-*`. Both read each line as the oracle does (`../common/jades_cases.rs`). DSS's policy leaves EdDSA out, so it finds a sound Ed25519 signature `INDETERMINATE` and a tampered one `TOTAL_FAILED`.
+
+Each `cases*.tsv` has a header line, then one line per case, tab-separated: `name serialization level packaging b64 signer digest time payload options`.
 
 - The golden vector is `<name>.jws` for a compact JWS of its own, `<name>.json` for any other, a countersigned one included.
 - `serialization` is `compact`, `flattened` or `general`: that of the case's own signature, for a countersignature the `cSig`'s. `level` is `B` or `T`.
 - `packaging` is `attached`, `detached` (no `sigD`), `object-id-by-uri` or `object-id-by-uri-hash`; `b64` is `true` or `false`.
-- `signer` names `tests/pki/signer-<signer>.p12` (`rsa`, `ecdsa`, `ecdsa-p384`, `ecdsa-p521`); `rsa-pss` signs with `signer-rsa.p12` and RSA-PSS. `digest` is `SHA-256`, `SHA-384` or `SHA-512`, of the signature algorithm and of `hashV`; `time` is `iat`, in Unix seconds.
+- `signer` names `tests/pki/signer-<signer>.p12` (`rsa`, `ecdsa`, `ecdsa-p384`, `ecdsa-p521`, `ed25519`); `rsa-pss` signs with `signer-rsa.p12` and RSA-PSS. Ed25519's `digest` is `SHA-512`, which DSS names with it and `hashV` uses. `digest` is `SHA-256`, `SHA-384` or `SHA-512`, of the signature algorithm and of `hashV`; `time` is `iat`, in Unix seconds.
 - `payload` is `-` or lists the signed data, `|`-separated, each `<name>:<MIME type>:<file>`, the file relative to the directory: one for `attached` and `detached`, one or more for `sigD`, whose `pars` and `ctys` are the names and types. The type of an attached payload is its `cty`, `-` for none; DSS writes `application/` types without the prefix. The name escapes `%`, `|`, `:` and tab as `%25`, `%7C`, `%3A` and `%09`. For `Dss.java`, a `sigD` name is the name of its file.
 - `options` is `-` or comma-separated, a key given more than once for a list:
   - what the case starts from: `cosign-of=<case>` adds a signature to that case's JWS, `countersign-of=<case>` a `cSig` to its last signature, `augment-of=<case>` a `sigTst` to each of its signatures. A co-signature's `payload` is what it signs, as for a first signature; that of the other two is the detached content of the JWS they start from, or `-`.

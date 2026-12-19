@@ -1,0 +1,14 @@
+# Cases of tests/dss_jades_bb.rs that cases.tsv has no line for: file, indication, level, content.
+#dss-signatures compact-rs256-countersign.json 2 0
+compact-rs256-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures general-rs384-cosign-countersign-both.json 4 0
+general-rs384-cosign-countersign-both.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures flattened-ps384-countersign-nested.json 3 0
+flattened-ps384-countersign-nested.json	TOTAL_PASSED	JAdES-BASELINE-B
+compact-rs256-tampered.jws	TOTAL_FAILED	JAdES-BASELINE-B
+compact-ed25519-tampered.jws	TOTAL_FAILED	JAdES-BASELINE-B
+#dss-signatures general-rs384-cosign-tampered-second.json 1 1
+general-rs384-cosign-tampered-second.json	TOTAL_FAILED	JAdES-BASELINE-B
+#dss-signatures flattened-ps384-countersign-tampered.json 1 1
+flattened-ps384-countersign-tampered.json	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-ps384-t-tampered-time-stamp.json	TOTAL_PASSED	JAdES-BASELINE-B

@@ -54,7 +54,7 @@ The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md)
 
 ## DSS and JAdES
 
-`dss/CompareJades.java compare tests/pki tests/jades` has DSS build each case of `tests/jades/cases.tsv` (format, how DSS builds the same and the oracle limits in [`tests/jades/README.md`](../tests/jades/README.md)), co-signing, countersigning or augmenting rades' JWS where the case does, and compares both JWS field by field (`JadesFields.java`). A case DSS cannot build fails, and so does any difference `JadesDifferences.java` does not accept.
+`dss/CompareJades.java compare tests/pki tests/jades` has DSS build each case of `tests/jades/cases*.tsv` (format, how DSS builds the same and the oracle limits in [`tests/jades/README.md`](../tests/jades/README.md)), co-signing, countersigning or augmenting rades' JWS where the case does, and compares both JWS field by field (`JadesFields.java`). A case DSS cannot build fails, and so does any difference `JadesDifferences.java` does not accept.
 
 `Dss.java` validates each JWS of `tests/jades` through its `manifest*.tsv`, a `.json` or compact `.jws` file like any other signature.
 

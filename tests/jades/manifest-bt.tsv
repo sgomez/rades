@@ -1,0 +1,11 @@
+# The B-T cases of tests/dss_jades_bt.rs: file, indication, level, content.
+flattened-ps384-t.json	TOTAL_PASSED	JAdES-BASELINE-T
+flattened-ps384-t-t.json	TOTAL_PASSED	JAdES-BASELINE-T
+compact-rs256-t.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures general-rs384-cosign-cosign-t.json 3 0
+general-rs384-cosign-cosign-t.json	TOTAL_PASSED	JAdES-BASELINE-T
+general-uri-t.json	TOTAL_PASSED	JAdES-BASELINE-T	hello.txt,data.bin
+flattened-detached-t.json	TOTAL_PASSED	JAdES-BASELINE-T	data.bin
+flattened-policy-store-t.json	TOTAL_PASSED	JAdES-BASELINE-T
+flattened-ps384-countersign-t.json	TOTAL_PASSED,TOTAL_PASSED	JAdES-BASELINE-T,JAdES-BASELINE-B
+general-content-time-stamp-t.json	TOTAL_PASSED	JAdES-BASELINE-T
