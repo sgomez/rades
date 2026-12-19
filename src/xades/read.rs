@@ -5,6 +5,8 @@ mod dsig;
 mod properties;
 mod time;
 
+pub(crate) use time::signing_time;
+
 pub use coverage::UncoveredElement;
 pub use dsig::{Canonicalization, Reference, Transform, XPathFilter};
 pub use properties::{

@@ -98,6 +98,37 @@ pub enum Error {
         /// The curve of the certificate's key, such as `P-384`.
         curve: &'static str,
     },
+    /// A JSON text is not strict RFC 8259: invalid UTF-8, a byte order mark, a duplicate member,
+    /// bytes after the value, or nesting too deep.
+    Json {
+        /// The byte of the JSON text where reading stopped: the JWS, or the decoded header or
+        /// `etsiU` component that holds the fault.
+        offset: usize,
+        /// What is wrong there.
+        reason: &'static str,
+    },
+    /// The bytes are not a JWS in any serialization of RFC 7515.
+    MalformedJws {
+        /// What is wrong.
+        reason: &'static str,
+    },
+    /// A part of a JWS is not unpadded, canonical base64url.
+    InvalidBase64Url {
+        /// The part, such as `protected` or `etsiU component`.
+        part: &'static str,
+    },
+    /// `crit` names a header parameter rades does not understand (RFC 7515, section 4.1.11).
+    UnknownCritical {
+        /// The name.
+        name: String,
+    },
+    /// A header parameter is in both the protected and the unprotected header.
+    RepeatedHeaderParameter {
+        /// The name.
+        name: String,
+    },
+    /// The JWS payload is not a JSON string.
+    NonStringPayload,
     /// A canonicalization with comments, which rades never creates.
     CanonicalizationWithComments,
     /// An ancestor of what is signed carries an `xml:` attribute that the canonicalization

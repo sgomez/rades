@@ -70,6 +70,19 @@ impl fmt::Display for Error {
             Self::JwsCurveMismatch { identifier, curve } => {
                 write!(f, "{identifier} does not sign with a key on {curve}")
             }
+            Self::Json { offset, reason } => write!(f, "invalid json at byte {offset}: {reason}"),
+            Self::MalformedJws { reason } => write!(f, "malformed jws: {reason}"),
+            Self::InvalidBase64Url { part } => write!(f, "{part} is not strict base64url"),
+            Self::UnknownCritical { name } => {
+                write!(f, "crit names {name}, which rades does not understand")
+            }
+            Self::RepeatedHeaderParameter { name } => {
+                write!(
+                    f,
+                    "header parameter {name} is both protected and unprotected"
+                )
+            }
+            Self::NonStringPayload => f.write_str("jws payload is not a string"),
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }
