@@ -1,6 +1,7 @@
 //! `JAdES` signatures (TS 119 182-1) as JSON Web Signatures (RFC 7515), over a private JSON
 //! engine that only inserts (ADR-0007).
 
+mod attributes;
 mod co_sign;
 mod countersign;
 mod create;
