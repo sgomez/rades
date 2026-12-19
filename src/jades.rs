@@ -2,14 +2,18 @@
 //! engine that only inserts (ADR-0007).
 
 mod create;
+mod defect;
 mod open;
 mod options;
 mod policy;
+mod postal_address;
 mod read;
 
 pub use create::{PendingSignature, sign};
+pub use defect::Defect;
 pub use open::Jws;
 pub use options::Options;
+pub use postal_address::PostalAddress;
 pub use read::{CertificateDigest, ClaimedTime, Component, Encoding, Signature};
 
 /// How the JWS is written (RFC 7515, section 7).

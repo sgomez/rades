@@ -1,5 +1,7 @@
 //! What a `JAdES` signature may carry beyond the members every B-B has.
 
+use super::PostalAddress;
+use crate::CommitmentTypeIndication;
 use crate::{ExplicitPolicy, SignaturePolicyStore};
 
 /// Options of a `JAdES` signature; the default writes only what every B-B carries.
@@ -7,6 +9,8 @@ use crate::{ExplicitPolicy, SignaturePolicyStore};
 #[non_exhaustive]
 pub struct Options {
     unencoded_payload: bool,
+    commitments: Vec<CommitmentTypeIndication>,
+    place: Option<PostalAddress>,
     pub(super) signature_policy: Option<ExplicitPolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
 }
@@ -18,6 +22,29 @@ impl Options {
     pub fn unencoded_payload(mut self) -> Self {
         self.unencoded_payload = true;
         self
+    }
+
+    /// Adds a commitment type to `srCms`, after those already given; a qualifier is refused when
+    /// signing, as TS 119 182-1 defines JSON ones and rades's are DER.
+    #[must_use]
+    pub fn commitment(mut self, commitment: CommitmentTypeIndication) -> Self {
+        self.commitments.push(commitment);
+        self
+    }
+
+    /// Writes the place of signing in `sigPl`.
+    #[must_use]
+    pub fn place(mut self, place: PostalAddress) -> Self {
+        self.place = Some(place);
+        self
+    }
+
+    pub(super) fn place_of_signing(&self) -> Option<&PostalAddress> {
+        self.place.as_ref()
+    }
+
+    pub(super) fn commitments(&self) -> &[CommitmentTypeIndication] {
+        &self.commitments
     }
 
     pub(super) fn is_unencoded_payload(&self) -> bool {

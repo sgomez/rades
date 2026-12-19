@@ -8,8 +8,8 @@ use crate::certificate::{Curve, PublicKey};
 use crate::json::{array, base64url, object, string};
 use crate::signing::{ValueShape, value_shape};
 use crate::{
-    Certificate, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm, SignatureValue,
-    SigningTime, ecdsa,
+    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm,
+    SignatureValue, SigningTime, ecdsa,
 };
 
 /// Phase 1 done: the data to sign, waiting for the signature value.
@@ -78,6 +78,12 @@ pub fn sign(
         ),
         ("x5c", array([string(&Base64::encode_string(&der))])),
     ];
+    if !options.commitments().is_empty() {
+        members.push(("srCms", commitments(options.commitments())?));
+    }
+    if let Some(place) = options.place_of_signing() {
+        members.push(("sigPl", place.to_json()));
+    }
     if let Some(policy) = signature_policy {
         members.push(("sigPId", policy::signature_policy_id(policy)?));
     }
@@ -110,6 +116,26 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
+}
+
+/// `srCms`: each type as its URI, or `urn:oid:` for an OID alone (TS 119 182-1, section 5.2.3).
+fn commitments(commitments: &[CommitmentTypeIndication]) -> Result<String, Error> {
+    let entries = commitments
+        .iter()
+        .map(|commitment| {
+            if !commitment.qualifiers().is_empty() {
+                return Err(Error::JwsCommitmentQualifier);
+            }
+            let kind = commitment.commitment_type();
+            let id = match (kind.uri(), kind.oid()) {
+                (Some(uri), _) => uri.to_owned(),
+                (None, Some(oid)) => format!("urn:oid:{oid}"),
+                (None, None) => return Err(Error::CommitmentTypeWithoutOid),
+            };
+            Ok(object([("commId", object([("id", string(&id))]))]))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(array(entries))
 }
 
 /// The `alg` of RFC 7518, section 3.1, and of RFC 8037 for Ed25519.

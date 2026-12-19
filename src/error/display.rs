@@ -100,6 +100,9 @@ impl fmt::Display for Error {
                     "header parameter {name} is both protected and unprotected"
                 )
             }
+            Self::JwsCommitmentQualifier => {
+                f.write_str("a commitment type with qualifiers cannot be written in a jws")
+            }
             Self::UnencodedPayloadWithPeriod => {
                 f.write_str("an unencoded payload with a period cannot be in a compact jws")
             }

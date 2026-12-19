@@ -141,6 +141,9 @@ pub enum Error {
         /// The name.
         name: String,
     },
+    /// A commitment type with qualifiers cannot be written in `srCms`: its qualifiers are DER, and
+    /// TS 119 182-1 defines JSON ones.
+    JwsCommitmentQualifier,
     /// An unencoded payload in a compact JWS has a period, which would split it (RFC 7797,
     /// section 5.2).
     UnencodedPayloadWithPeriod,

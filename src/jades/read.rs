@@ -6,8 +6,12 @@ use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 mod policy;
 
 use super::open::base64url;
+use super::{Defect, PostalAddress};
 use crate::json::{self, Kind, Value};
-use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
+use crate::{
+    Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
+    SignatureAlgorithm, SigningTime,
+};
 
 /// Header parameters `crit` may name: those of RFC 7515, RFC 7797 and RFC 7519 that rades knows,
 /// and those of TS 119 182-1.
@@ -129,6 +133,7 @@ pub struct Signature {
     value: Vec<u8>,
     components: Vec<Component>,
     certificates: Vec<Certificate>,
+    defects: Vec<Defect>,
 }
 
 impl Signature {
@@ -156,6 +161,7 @@ impl Signature {
             value,
             components: Vec::new(),
             certificates: Vec::new(),
+            defects: Vec::new(),
         };
         if let Some(names) = signature.get("crit").and_then(Value::as_array) {
             if let Some(name) = names
@@ -170,6 +176,10 @@ impl Signature {
         }
         signature.components = signature.read_components()?;
         signature.certificates = signature.read_certificates();
+        signature.defects = super::defect::find(
+            signature.protected.as_ref().map(|header| &header.value),
+            signature.unprotected.as_ref().map(|header| &header.value),
+        );
         Ok(signature)
     }
 
@@ -267,6 +277,12 @@ impl Signature {
         &self.components
     }
 
+    /// What the signature breaks of TS 119 182-1, in the order found; empty when conformant.
+    #[must_use]
+    pub fn defects(&self) -> &[Defect] {
+        &self.defects
+    }
+
     /// The signature value, decoded from base64url.
     #[must_use]
     pub fn signature_value(&self) -> &[u8] {
@@ -326,6 +342,24 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// The commitment types of `srCms` as the shared type; empty if any entry has qualifiers or
+    /// no identifier that converts, so that none is dropped. `desc` and `docs` are not kept; the
+    /// raw member has them.
+    #[must_use]
+    pub fn commitments(&self) -> Vec<CommitmentTypeIndication> {
+        self.get("srCms")
+            .and_then(Value::as_array)
+            .and_then(|entries| entries.iter().map(commitment).collect())
+            .unwrap_or_default()
+    }
+
+    /// `sigPl` as a [`PostalAddress`]; `None` if it has a member that is not one of its string
+    /// fields, so that none is dropped. The raw member has it.
+    #[must_use]
+    pub fn place(&self) -> Option<PostalAddress> {
+        PostalAddress::from_json(self.get("sigPl")?)
+    }
+
     /// `kid`.
     #[must_use]
     pub fn kid(&self) -> Option<&str> {
@@ -374,6 +408,18 @@ impl Signature {
         }
         text.split('.').next()?.parse().ok()
     }
+}
+
+fn commitment(entry: &Value) -> Option<CommitmentTypeIndication> {
+    if entry.get("qualifiers").is_some() {
+        return None;
+    }
+    let id = entry.get("commId")?.get("id")?.as_str()?;
+    let kind = match id.strip_prefix("urn:oid:") {
+        Some(oid) => CommitmentType::from_oid(oid.parse().ok()?),
+        None => CommitmentType::from_uri(id),
+    };
+    Some(CommitmentTypeIndication::new(kind))
 }
 
 /// Strict base64, padded, or strict base64url, unpadded.
