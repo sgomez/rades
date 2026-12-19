@@ -74,6 +74,9 @@ pub fn sign(
     if !options.commitments().is_empty() {
         members.push(("srCms", commitments(options.commitments())?));
     }
+    if let Some(place) = options.place_of_signing() {
+        members.push(("sigPl", place.to_json()));
+    }
     if unencoded {
         members.push(("b64", "false".to_owned()));
         members.push(("crit", array([string("b64")])));

@@ -1,0 +1,4 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-place-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	place=Testville/ES
+flattened-place-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	place=Testville/ES
+general-place-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	place=Testville/ES

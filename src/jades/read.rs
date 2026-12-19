@@ -3,8 +3,8 @@
 
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 
-use super::Defect;
 use super::open::base64url;
+use super::{Defect, PostalAddress};
 use crate::json::{self, Kind, Value};
 use crate::{
     Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
@@ -349,6 +349,13 @@ impl Signature {
             .and_then(Value::as_array)
             .and_then(|entries| entries.iter().map(commitment).collect())
             .unwrap_or_default()
+    }
+
+    /// `sigPl` as a [`PostalAddress`]; `None` if it has a member that is not one of its string
+    /// fields, so that none is dropped. The raw member has it.
+    #[must_use]
+    pub fn place(&self) -> Option<PostalAddress> {
+        PostalAddress::from_json(self.get("sigPl")?)
     }
 
     /// `kid`.
