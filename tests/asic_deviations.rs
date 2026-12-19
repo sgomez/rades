@@ -166,6 +166,27 @@ fn another_root_of_a_xades_file_is_a_deviation() {
 }
 
 #[test]
+fn the_asic_name_in_another_namespace_or_another_name_in_it_is_another_root() {
+    for (root, namespace) in [
+        ("asic:XAdESSignatures", "urn:other"),
+        ("asic:Signatures", ASIC_NS),
+    ] {
+        let xml = format!("<{root} xmlns:asic=\"{namespace}\"/>");
+        let zip = asic_e(vec![
+            Item::deflated("META-INF/manifest.xml", b"<m/>"),
+            Item::deflated("META-INF/signatures.xml", xml.as_bytes()),
+        ]);
+        assert_eq!(
+            deviations(&zip),
+            [Deviation::OtherRoot {
+                name: "META-INF/signatures.xml".into(),
+                root: root.into()
+            }]
+        );
+    }
+}
+
+#[test]
 fn names_that_differ_only_in_case_are_a_deviation() {
     let zip = asic_e(vec![
         Item::deflated("A.txt", b"b"),

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::zip::{Item, Zip, asic_s, crc32};
+use common::zip::{Descriptor, Item, Zip, asic_s, crc32};
 use proptest::prelude::*;
 use rades::Error;
 use rades::asic::{Container, ZipError};
@@ -155,7 +155,7 @@ fn another_compression_method_is_an_error() {
 
 #[test]
 fn an_encrypted_entry_is_an_error() {
-    for flag in [1, 1 << 6 | 1, 1 << 13] {
+    for flag in [1, 1 << 6, 1 << 13] {
         let mut zip = sound();
         zip.items[1].flags |= flag;
         assert_eq!(
@@ -237,6 +237,167 @@ fn an_entry_that_inflates_to_another_size_is_an_error() {
         ZipError::BadData {
             name: name("a.txt")
         }
+    );
+}
+
+#[test]
+fn an_archive_of_no_entries_opens() {
+    assert!(Container::open(&Zip::default().bytes()).is_ok());
+}
+
+#[test]
+fn an_end_record_farther_from_the_end_than_a_comment_reaches_is_not_found() {
+    let bytes = [sound().bytes(), vec![0; 1 << 16]].concat();
+
+    assert_eq!(error(&bytes), ZipError::NoEndRecord);
+}
+
+/// The sound archive with ZIP64 records, `patch` applied to it given where its end record is.
+fn patched_zip64(patch: impl Fn(&mut [u8], usize)) -> Vec<u8> {
+    let built = Zip {
+        zip64: true,
+        ..sound()
+    }
+    .build();
+    let mut bytes = built.bytes;
+    patch(&mut bytes, built.end);
+    bytes
+}
+
+#[test]
+fn a_zip64_end_record_of_another_length_is_not_found() {
+    let bytes = patched_zip64(|bytes, end| bytes[end - 76 + 4] ^= 1);
+
+    assert_eq!(error(&bytes), ZipError::NoEndRecord);
+}
+
+#[test]
+fn any_disk_field_of_the_zip64_end_records_is_several_disks() {
+    let locator = |at: usize| move |bytes: &mut [u8], end: usize| bytes[end - 20 + at] = 2;
+    let record = |at: usize| move |bytes: &mut [u8], end: usize| bytes[end - 76 + at] = 1;
+
+    for (case, bytes) in [
+        ("locator disk", patched_zip64(locator(4))),
+        ("locator disks", patched_zip64(locator(16))),
+        ("record disk", patched_zip64(record(16))),
+        ("record directory disk", patched_zip64(record(20))),
+    ] {
+        assert_eq!(error(&bytes), ZipError::SeveralDisks, "{case}");
+    }
+}
+
+#[test]
+fn a_zip64_archive_whose_central_directory_ends_in_a_comment_opens() {
+    let mut zip = Zip {
+        zip64: true,
+        ..sound()
+    };
+    zip.items[1].comment = vec![b'x'; 20];
+
+    assert!(Container::open(&zip.bytes()).is_ok());
+}
+
+#[test]
+fn the_disk_of_an_entry_is_read_from_its_zip64_field() {
+    let on = |disk| {
+        let mut zip = Zip {
+            zip64: true,
+            ..sound()
+        };
+        zip.items[1].disk = Some(disk);
+        zip.bytes()
+    };
+
+    assert!(Container::open(&on(0)).is_ok());
+    assert_eq!(error(&on(1)), ZipError::SeveralDisks);
+}
+
+#[test]
+fn a_zeroed_crc_without_a_data_descriptor_is_an_error() {
+    let bytes = patched_local(|local| local[14..18].fill(0));
+
+    assert_eq!(
+        error(&bytes),
+        ZipError::HeaderMismatch {
+            name: name("a.txt")
+        }
+    );
+}
+
+#[test]
+fn zip64_sizes_only_in_the_central_record_take_a_64_bit_data_descriptor() {
+    let mut zip = Zip {
+        zip64: true,
+        local32: true,
+        ..sound()
+    };
+    zip.items[1] = zip.items[1].clone().described(Descriptor::ALL_ZERO);
+
+    assert!(Container::open(&zip.bytes()).is_ok());
+}
+
+#[test]
+fn a_stored_entry_of_another_size_is_an_error() {
+    let mut zip = sound();
+    zip.items[1] = Item::stored("a.txt", b"some data object");
+    zip.items[1].size += 1;
+
+    assert_eq!(
+        error(&zip.bytes()),
+        ZipError::BadData {
+            name: name("a.txt")
+        }
+    );
+}
+
+#[test]
+fn an_entry_at_the_ratio_floor_opens() {
+    let zeros = Item {
+        data: deflated_zeros(1 << 20),
+        size: 1 << 20,
+        crc: crc32(&vec![0; 1 << 20]),
+        ..Item::deflated("a.txt", b"")
+    };
+
+    assert!(Container::open(&Zip::new(vec![zeros]).bytes()).is_ok());
+}
+
+#[test]
+fn an_entry_at_the_compression_ratio_opens() {
+    let tail = deflated_zeros(2 << 20);
+    let short = (2 << 20) / 100 - tail.len();
+    let stored = short % 5;
+    let mut data = [0, 0, 0, 0xFF, 0xFF].repeat(short / 5 - 1);
+    let len = u8::try_from(stored).unwrap();
+    data.extend([0, len, 0, !len, 0xFF]);
+    data.extend(vec![0; stored]);
+    data.extend(tail);
+    let size = (2 << 20) + stored;
+    assert_eq!(data.len(), size / 100);
+    let zeros = Item {
+        data,
+        size: size as u64,
+        crc: crc32(&vec![0; size]),
+        ..Item::deflated("a.txt", b"")
+    };
+
+    assert!(Container::open(&Zip::new(vec![zeros]).bytes()).is_ok());
+}
+
+#[test]
+fn a_name_without_the_utf8_flag_is_code_page_437() {
+    let mut zip = sound();
+    zip.items[1] = zip.items[1].clone().cp437(b"\x80.txt");
+    let container = Container::open(&zip.bytes()).unwrap();
+
+    assert_eq!(container.data_objects()[0].name(), "\u{C7}.txt");
+}
+
+#[test]
+fn a_zip_error_says_what_is_wrong() {
+    assert_eq!(
+        ZipError::NoEndRecord.to_string(),
+        "no end of central directory record fits the file"
     );
 }
 

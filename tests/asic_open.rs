@@ -145,6 +145,39 @@ fn a_xades_reference_percent_encoded_covers_the_entry_it_names() {
 }
 
 #[test]
+fn a_same_document_reference_covers_no_entry() {
+    let signature =
+        b"<ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"><ds:SignedInfo>\
+        <ds:Reference URI=\"#a\"/>\
+        </ds:SignedInfo></ds:Signature>";
+    let zip = Zip::new(vec![
+        Item::stored("mimetype", MIMETYPE_E),
+        Item::deflated("#a", b"a"),
+        Item::deflated("META-INF/signatures.xml", signature),
+    ]);
+
+    let container = Container::open(&zip.bytes()).unwrap();
+
+    assert_eq!(names(&container), ["#a"]);
+    assert_eq!(container.data_objects()[0].covered_by(), [""; 0]);
+}
+
+#[test]
+fn a_p7s_or_tst_file_whose_name_says_otherwise_is_no_signature_file() {
+    let zip = Zip::new(vec![
+        Item::stored("mimetype", MIMETYPE_E),
+        Item::deflated("a.txt", b"a"),
+        Item::deflated("META-INF/manifest.xml", &manifest(&[])),
+        Item::deflated("META-INF/sealed.p7s", b"not decoded"),
+        Item::deflated("META-INF/token.tst", b"not decoded"),
+    ]);
+
+    let container = Container::open(&zip.bytes()).unwrap();
+
+    assert_eq!(container.signature_files().len(), 0);
+}
+
+#[test]
 fn an_asic_manifest_and_its_cades_signature_cover_the_data_objects_it_lists() {
     let asic_manifest = b"<asic:ASiCManifest xmlns:asic=\"http://uri.etsi.org/02918/v1.2.1#\">\
         <asic:SigReference URI=\"META-INF/signature001.p7s\" MimeType=\"application/pkcs7-signature\"/>\
@@ -232,6 +265,21 @@ fn mimetype_late_deflated_or_absent_does_not_stop_opening() {
         Container::open(&absent_e.bytes()).unwrap().form(),
         Form::Extended
     );
+}
+
+#[test]
+fn without_mimetype_one_data_object_and_a_manifest_are_an_asic_e() {
+    for manifest in ["META-INF/manifest.xml", "META-INF/ASiCManifest.xml"] {
+        let zip = Zip::new(vec![
+            Item::deflated("a.txt", b"a"),
+            Item::deflated(manifest, b"<m/>"),
+        ]);
+        assert_eq!(
+            Container::open(&zip.bytes()).unwrap().form(),
+            Form::Extended,
+            "{manifest}"
+        );
+    }
 }
 
 #[test]
@@ -340,9 +388,11 @@ fn an_opendocument_file_is_refused_by_name() {
         Item::deflated("META-INF/manifest.xml", &manifest(&[])),
     ]);
 
+    let error = Container::open(&zip.bytes()).unwrap_err();
+    assert_eq!(error, Error::Asic(AsicError::OpenDocument));
     assert_eq!(
-        Container::open(&zip.bytes()).unwrap_err(),
-        Error::Asic(AsicError::OpenDocument)
+        AsicError::OpenDocument.to_string(),
+        "an opendocument file is not an asic container"
     );
 }
 

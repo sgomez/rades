@@ -19,6 +19,8 @@ mod protect;
 mod read;
 mod signature;
 mod signature_time_stamp;
+#[cfg(test)]
+mod tests;
 mod unsigned;
 mod uri;
 

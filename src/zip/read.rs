@@ -163,7 +163,6 @@ fn record(bytes: &Bytes, at: u64) -> Result<(Record, u64), ZipError> {
     let flags = bytes.u16(at + 8)?;
     let name_bytes = bytes.slice(at + 46, name_len)?.to_vec();
     let extra = bytes.slice(at + 46 + name_len, extra_len)?;
-    bytes.slice(at + 46 + name_len + extra_len, comment_len)?;
     let name = if flags & UTF8 == 0 {
         cp437::decode(&name_bytes)
     } else {
