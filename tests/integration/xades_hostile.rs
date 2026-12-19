@@ -53,6 +53,10 @@ fn what_is_not_well_formed_is_refused_where_it_goes_wrong() {
             47,
         ),
         ("<?xml version='1.0'?><?xml version='1.0'?><r/>", 21),
+        ("<?xml version='1.0'encoding='UTF-8'?><r/>", 19),
+        ("<?xml version='1.0' encoding='U@8'?><r/>", 28),
+        ("<r a='1'b='2'/>", 8),
+        ("<r><?pi\"x\"?></r>", 7),
     ] {
         assert_eq!(malformed_at(xml.as_bytes()), offset, "{xml}");
     }
@@ -65,6 +69,8 @@ fn what_is_not_namespace_well_formed_is_refused() {
         ("<r p:a='1'/>", 3),
         ("<r xmlns:a='urn:x' xmlns:b='urn:x' a:i='1' b:i='2'/>", 43),
         ("<r xmlns:p=''/>", 3),
+        ("<r xmlns:='urn:x'/>", 3),
+        ("<r xmlns:a:b='urn:x'/>", 3),
         ("<r xmlns:xmlns='urn:x'/>", 3),
         ("<r xmlns:p='http://www.w3.org/2000/xmlns/'/>", 3),
         ("<r xmlns:xml='urn:x'/>", 3),
@@ -75,6 +81,20 @@ fn what_is_not_namespace_well_formed_is_refused() {
     ] {
         assert_eq!(malformed_at(xml.as_bytes()), offset, "{xml}");
     }
+}
+
+#[test]
+fn a_refusal_says_why() {
+    let malformed = |offset, reason| XmlError::Malformed { offset, reason };
+    assert_eq!(
+        error(b"<xmlns:r/>"),
+        malformed(0, "the xmlns prefix names no element or attribute")
+    );
+    assert_eq!(error(b"<r>abc"), malformed(6, "unclosed element"));
+    assert_eq!(
+        error(&nested(101)).to_string(),
+        "xml exceeds the limit on element depth"
+    );
 }
 
 #[test]
@@ -141,6 +161,20 @@ fn an_encoding_that_contradicts_the_byte_order_mark_is_refused() {
         error(no_mark),
         mismatch("UTF-16", "no utf-16 byte order mark")
     );
+    let utf16be = |text: &str| -> Vec<u8> {
+        std::iter::once(0xFEFF)
+            .chain(text.encode_utf16())
+            .flat_map(u16::to_be_bytes)
+            .collect()
+    };
+    for label in ["UTF-16", "UTF-16BE"] {
+        let xml = utf16be(&format!("<?xml version='1.0' encoding='{label}'?><r/>"));
+        assert!(Document::open(&xml).is_ok(), "{label}");
+    }
+    assert_eq!(
+        error(&utf16be("<?xml version='1.0' encoding='UTF-8'?><r/>")),
+        mismatch("UTF-8", "a utf-16 big-endian byte order mark")
+    );
     let utf16_without_mark: Vec<u8> = "<r/>".encode_utf16().flat_map(u16::to_le_bytes).collect();
     assert_eq!(malformed_at(&utf16_without_mark), 0);
 }
@@ -155,6 +189,12 @@ fn bytes_the_encoding_does_not_define_are_refused() {
     let mut unpaired = utf16le("<r>x</r>");
     unpaired[8..10].copy_from_slice(&0xD800u16.to_le_bytes());
     assert_eq!(malformed_at(&unpaired), 8);
+    let mut after_a_pair = utf16le("<r>\u{10000}x</r>");
+    after_a_pair[12..14].copy_from_slice(&0xD800u16.to_le_bytes());
+    assert_eq!(malformed_at(&after_a_pair), 12);
+    let mut odd = utf16le("<r/>");
+    odd.push(b' ');
+    assert_eq!(malformed_at(&odd), 10);
 }
 
 #[test]
@@ -187,6 +227,8 @@ fn a_document_deeper_than_100_levels_is_refused() {
 
 #[test]
 fn a_document_with_too_many_nodes_is_refused() {
+    let most = ["<r>", &"<a/>".repeat((1 << 20) - 1), "</r>"].concat();
+    assert!(Document::open(most.as_bytes()).is_ok());
     let elements = ["<r>", &"<a/>".repeat(1 << 20), "</r>"].concat();
     assert_eq!(
         error(elements.as_bytes()),
@@ -205,6 +247,9 @@ fn a_document_with_too_many_nodes_is_refused() {
 
 #[test]
 fn a_file_over_64_mib_is_refused() {
+    let mut most = b"<r/>".to_vec();
+    most.resize(64 << 20, b' ');
+    assert!(Document::open(&most).is_ok());
     let mut xml = b"<r>".to_vec();
     xml.resize((64 << 20) + 1 - 4, b'x');
     xml.extend_from_slice(b"</r>");

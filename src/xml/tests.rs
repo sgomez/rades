@@ -2,8 +2,10 @@
 
 mod c14n;
 mod corpus;
+mod insert;
 mod spec;
 mod transform;
+mod tree;
 mod vectors;
 
 use super::Document;

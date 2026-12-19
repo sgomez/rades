@@ -66,7 +66,7 @@ fn a_node_set_left_at_the_end_goes_through_c14n_10_without_comments() {
 }
 
 #[test]
-fn xpointer_keeps_comments_for_a_canonicalization_with_comments() {
+fn only_xpointer_keeps_comments_for_a_canonicalization_with_comments() {
     let with_comments = transform("http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments");
     assert_eq!(
         evaluate(&document("URI=\"#xpointer(id('a'))\"", &with_comments)),
@@ -75,6 +75,11 @@ fn xpointer_keeps_comments_for_a_canonicalization_with_comments() {
     assert_eq!(
         evaluate(&document("URI=\"#a\"", &with_comments)),
         Ok(A.into())
+    );
+    let enveloped = [transform(ENVELOPED), with_comments].concat();
+    assert_eq!(
+        evaluate(&document("URI=\"\"", &enveloped)),
+        Ok(WITHOUT_S.into())
     );
 }
 
