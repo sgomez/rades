@@ -11,7 +11,8 @@ The signing key never enters the crate, so every format signs in two phases. Pha
 - **A commitment type carries an OID, a URI or both** (2026-12-16): CAdES and PAdES write the OID, XAdES only the URI (EN 319 132-1, §5.2.3). The named types of TS 119 172-1 have both, and a format refuses a type it cannot express.
 - **Augmentation is sans-IO.** rades builds the time-stamp request and checks the response; the caller moves the bytes.
 - **In PAdES a content time stamp is added to the pending signature**, not passed as an option (2026-12-13): it covers the bytes around the reserved space, which exist only once phase 1 has laid out the revision. It changes the data to sign, so it goes before signing.
-- **No trait shared by every format yet.** Formats share the types above; a trait is extracted once CAdES and JAdES show what they really have in common.
+- **Formats share phase 2, not phase 1** (2026-12-19): the trait `Pending` gives `data_to_sign` and `complete` of every format's `PendingSignature`, so one function can drive the key for any of them. CAdES and JAdES showed that the content, the options and augmentation differ in each format, so phase 1 stays a function of each.
+- **A scheme without a digest has none** (2026-12-19): `SignatureAlgorithm::digest_algorithm` is an `Option`, empty for Ed25519, and the digest views of its data to sign fail.
 
 ## Considered Options
 
