@@ -1,9 +1,8 @@
 //! Countersigning (O-10): a `cSig` over the raw octets of a signature value, appended to that
 //! signature's `etsiU` in its mode; a compact JWS becomes flattened to carry it.
 
-use super::co_sign::sound;
 use super::open::base64url as decode;
-use super::{Encoding, Jws, Options, Payload, PendingSignature, Serialization, Signature, rewrite};
+use super::{Encoding, Jws, Options, Payload, PendingSignature, Serialization, rewrite};
 use crate::cades::SignerPath;
 use crate::json::{self, Kind, Value, array, base64url, object, string};
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
@@ -13,7 +12,7 @@ impl Jws {
     /// over the signature value of the signature it names.
     ///
     /// Targets are paths in the tree of [`Jws::signatures`] and
-    /// [`Signature::countersignatures`]. Each `cSig` is flattened JSON with a detached payload,
+    /// [`Signature::countersignatures`](super::Signature::countersignatures). Each `cSig` is flattened JSON with a detached payload,
     /// the raw octets of that value, and is appended to its target's `etsiU`, base64url-encoded
     /// unless the components there are clear; a compact JWS becomes flattened. Nothing else
     /// changes but the `etsiU` component that holds a countersigned countersignature, written
@@ -51,13 +50,7 @@ impl Jws {
             if targets[..position].contains(target) {
                 return Err(Error::RepeatedCountersignatureTarget);
             }
-            let signature = target.find_in(&self.signatures, Signature::countersignatures)?;
-            let mut node = &self.signatures[target.signer];
-            sound(target.signer, node)?;
-            for &nested in &target.countersignatures {
-                node = &node.countersignatures()[nested];
-                sound(target.signer, node)?;
-            }
+            let signature = self.sound_target(target)?;
             pending.push(super::sign(
                 Payload::Detached(signature.signature_value()),
                 Serialization::Flattened,
@@ -102,7 +95,7 @@ impl Countersigned {
     }
 }
 
-fn insert(jws: &[u8], target: &SignerPath, component: &str) -> Result<Vec<u8>, Error> {
+pub(super) fn insert(jws: &[u8], target: &SignerPath, component: &str) -> Result<Vec<u8>, Error> {
     if jws
         .first()
         .is_some_and(|b| b.is_ascii_alphanumeric() || b"-_.".contains(b))

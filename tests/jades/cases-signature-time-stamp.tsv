@@ -1,0 +1,5 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+augment-flattened-rs256	flattened	T	attached	true	rsa	SHA-256	1792584000	-	augment-of=flattened-rs256
+augment-general-rs256	general	T	attached	true	rsa	SHA-256	1792584000	-	augment-of=general-rs256
+augment-cosign-general-rs256-es256	general	T	attached	true	rsa	SHA-256	1792584000	-	augment-of=cosign-general-rs256-es256
+augment-dss-flattened-sigd-uri-hash-rs256	flattened	T	object-id-by-uri-hash	true	rsa	SHA-256	1792584000	data.bin:-:data.bin	augment-of=dss-flattened-sigd-uri-hash-rs256
