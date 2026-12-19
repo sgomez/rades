@@ -103,7 +103,7 @@ fn x5t_o_replaces_x5t_s256_with_the_digest_chosen() {
             )
             .as_bytes()
         );
-        assert!(signature.defects().is_empty());
+        assert_eq!(signature.defects(), &[]);
     }
 }
 
@@ -131,7 +131,7 @@ fn the_chain_follows_the_signers_certificate_in_x5c() {
         signature.certificates(),
         [common::certificate("signer-rsa"), intermediate, root].as_slice()
     );
-    assert!(signature.defects().is_empty());
+    assert_eq!(signature.defects(), &[]);
 }
 
 #[test]
