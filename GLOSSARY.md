@@ -97,3 +97,13 @@ _Avoid_: document, payload
 **Signature file**:
 A file under `META-INF/` that holds one CAdES or XAdES signature, with all its signers, or one time stamp.
 _Avoid_: signature (alone)
+
+## Validation
+
+**Finding**:
+A fact that basic validation reports about one signature, countersignature or time stamp, judged at a stated time; never a verdict.
+_Avoid_: result, indication, error, warning
+
+**Weak algorithm**:
+A hash, signature algorithm or key size that TS 119 312's main tables no longer hold reliable at the time judged, whether broken or only past its end date.
+_Avoid_: broken algorithm, deprecated algorithm, legacy algorithm
