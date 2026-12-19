@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::FixedRng;
 use common::zip::{Item, asic_s, records};
 use der::asn1::ObjectIdentifier;
 use rades::asic::{AsicError, Container, DataObject, Deviation, SignatureKind, Target};
@@ -29,6 +30,10 @@ fn hello() -> Container {
 }
 
 fn cades_signed() -> Vec<u8> {
+    cades_signed_with_target().0
+}
+
+fn cades_signed_with_target() -> (Vec<u8>, Target) {
     let pending = hello()
         .sign_cades(
             &common::certificate("signer-rsa"),
@@ -38,7 +43,7 @@ fn cades_signed() -> Vec<u8> {
         )
         .unwrap();
     let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
-    pending.complete(&[value]).unwrap().0
+    pending.complete(&[value]).unwrap()
 }
 
 fn co_sign_cades(container: &Container, file: &str) -> Result<(Vec<u8>, Target), Error> {
@@ -69,10 +74,12 @@ fn a_cades_co_signature_adds_a_signer_to_the_one_signature_file() {
     );
     let decoded = files[0].cades().unwrap();
     assert_eq!(decoded.signers().len(), 2);
-    let Target::Cades(path) = target else {
+    let Target::Cades(value) = target else {
         panic!("not a cades target: {target:?}");
     };
-    let new = (0..2).find(|&i| path == SignerPath::signer(i)).unwrap();
+    let new = (0..2)
+        .find(|&i| decoded.signers()[i].signature_value() == value)
+        .unwrap();
     assert_eq!(
         decoded.signers()[new].certificate(),
         Some(&common::certificate("signer-ecdsa"))
@@ -336,4 +343,46 @@ fn a_foreign_asic_s_keeps_its_extra_meta_inf_files_and_comment_byte_for_byte() {
             .len(),
         2
     );
+}
+
+#[test]
+fn each_cades_target_stamps_its_own_signer_after_a_co_signature() {
+    let (signed, first) = cades_signed_with_target();
+    let (mut bytes, second) = co_sign_cades(&Container::open(&signed).unwrap(), CADES).unwrap();
+    for (target, signer, token) in [
+        (first, "signer-rsa", "bt-asic-s-co-sign-rsa"),
+        (second, "signer-ecdsa", "bt-asic-s-co-sign-ecdsa"),
+    ] {
+        let container = Container::open(&bytes).unwrap();
+        let signature = container.signature_files()[0].bytes();
+        let path = SignerPath::signer(common::tsa::position(signature, signer));
+        let expected = cades::signature_time_stamp_request(
+            signature,
+            &path,
+            DigestAlgorithm::Sha256,
+            None,
+            &mut FixedRng(0x91),
+        )
+        .unwrap();
+        let request = container
+            .signature_time_stamp_request(
+                CADES,
+                &target,
+                DigestAlgorithm::Sha256,
+                None,
+                &mut FixedRng(0x91),
+            )
+            .unwrap();
+        assert_eq!(request.as_bytes(), expected.as_bytes(), "{signer}");
+        let token = common::tsa::token(token, &request);
+        bytes = container
+            .add_signature_time_stamp(CADES, &target, &token)
+            .unwrap();
+    }
+    let decoded = Container::open(&bytes).unwrap().signature_files()[0]
+        .cades()
+        .unwrap();
+    for signer in decoded.signers() {
+        assert_eq!(signer.signature_time_stamps().len(), 1);
+    }
 }

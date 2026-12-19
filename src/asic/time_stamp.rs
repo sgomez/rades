@@ -13,7 +13,7 @@ use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 
 /// The signature to stamp, found in its file.
 enum Stamped<'a> {
-    Cades(&'a [u8], &'a SignerPath),
+    Cades(&'a [u8], SignerPath),
     Xades(xades::Document, SignerPath),
 }
 
@@ -35,7 +35,7 @@ impl Container {
     ) -> Result<TimeStampRequest, Error> {
         match self.stamped(file, target)? {
             Stamped::Cades(bytes, path) => {
-                cades::signature_time_stamp_request(bytes, path, algorithm, policy, rng)
+                cades::signature_time_stamp_request(bytes, &path, algorithm, policy, rng)
             }
             Stamped::Xades(document, path) => document.signature_time_stamp_request(
                 &path,
@@ -58,7 +58,8 @@ impl Container {
     /// - [`AsicError::UnknownSignatureFile`] if the container has no signature file `file`.
     /// - [`AsicError::WrongTarget`] if `target` is not of its format, or it is a time stamp or
     ///   an `ASiCManifest`.
-    /// - [`AsicError::UnknownSignature`] if no XAdES signature of `file` has the `Id`.
+    /// - [`AsicError::UnknownSignature`] if no XAdES signature of `file` has the `Id`, and
+    ///   [`AsicError::UnknownSigner`] if no CAdES signer of `file` has the signature value.
     /// - Those of [`cades::add_signature_time_stamp`] or
     ///   [`xades::Document::add_signature_time_stamp`].
     pub fn add_signature_time_stamp(
@@ -68,7 +69,7 @@ impl Container {
         token: &TimeStampToken,
     ) -> Result<Vec<u8>, Error> {
         let stamped = match self.stamped(file, target)? {
-            Stamped::Cades(bytes, path) => cades::add_signature_time_stamp(bytes, path, token)?,
+            Stamped::Cades(bytes, path) => cades::add_signature_time_stamp(bytes, &path, token)?,
             Stamped::Xades(document, path) => {
                 document.add_signature_time_stamp(&path, Canonicalization::Exclusive, token)?
             }
@@ -87,7 +88,10 @@ impl Container {
                 name: file.to_owned(),
             })?;
         match (names::kind(file), target) {
-            (Some(SignatureKind::Cades), Target::Cades(path)) => {
+            (Some(SignatureKind::Cades), Target::Cades(value)) => {
+                let decoded = cades::decode(&entry.content)?;
+                let path =
+                    signer_of(decoded.signers(), value, None).ok_or(AsicError::UnknownSigner)?;
                 Ok(Stamped::Cades(&entry.content, path))
             }
             (Some(SignatureKind::Xades), Target::Xades(id)) => {
@@ -102,6 +106,26 @@ impl Container {
             .into()),
         }
     }
+}
+
+/// Where the signer with signature value `value` is among `signers`, those of the signer at
+/// `parent`.
+fn signer_of(
+    signers: &[cades::Signer],
+    value: &[u8],
+    parent: Option<&SignerPath>,
+) -> Option<SignerPath> {
+    signers.iter().enumerate().find_map(|(i, signer)| {
+        let path = match parent {
+            Some(parent) => parent.clone().countersignature(i),
+            None => SignerPath::signer(i),
+        };
+        if signer.signature_value() == value {
+            Some(path)
+        } else {
+            signer_of(signer.countersignatures(), value, Some(&path))
+        }
+    })
 }
 
 /// Where the signature with `Id` `id` is among `signatures`, those of the signature at `parent`.

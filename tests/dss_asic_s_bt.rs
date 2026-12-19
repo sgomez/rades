@@ -6,14 +6,17 @@ mod common;
 use common::FixedRng;
 use rades::DigestAlgorithm;
 use rades::asic::{Container, SignatureKind, Target};
-use rades::cades::SignerPath;
 
 /// `container` with its one signature stamped by `tests/tsa/<token>.tsr`.
 fn augment(container: &[u8], token: &str) -> Vec<u8> {
     let container = Container::open(container).unwrap();
     let file = container.signature_files()[0];
     let target = match file.kind() {
-        SignatureKind::Cades => Target::Cades(SignerPath::signer(0)),
+        SignatureKind::Cades => Target::Cades(
+            file.cades().unwrap().signers()[0]
+                .signature_value()
+                .to_vec(),
+        ),
         _ => Target::Xades(
             file.xades().unwrap().signatures()[0]
                 .id()

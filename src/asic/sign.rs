@@ -5,7 +5,7 @@ use rand_core::CryptoRng;
 
 use super::list::NAMESPACE;
 use super::{AsicError, Container, Form, SignatureKind, names};
-use crate::cades::{self, Content, SignerPath};
+use crate::cades::{self, Content};
 use crate::time_stamp::{TimeStampRequest, TimeStampToken};
 use crate::xades::{self, Detached, Root};
 use crate::{
@@ -23,8 +23,9 @@ pub(super) const ROOT: &str = "asic:XAdESSignatures";
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Target {
-    /// A signer of a CAdES signature file.
-    Cades(SignerPath),
+    /// A signer of a CAdES signature file, countersignatures included, by its signature value,
+    /// which later signatures and time stamps do not move.
+    Cades(Vec<u8>),
     /// The `Id` of a signature in a XAdES signature file.
     Xades(String),
 }
@@ -97,8 +98,8 @@ impl PendingSignature {
         let (signature, target) = match self.inner {
             Inner::Cades(pending, earlier) => {
                 let signature = (*pending).complete(values)?;
-                let index = new_signer(&signature, earlier)?;
-                (signature, Target::Cades(SignerPath::signer(index)))
+                let value = new_signer(&signature, earlier)?;
+                (signature, Target::Cades(value))
             }
             Inner::Xades(pending) => {
                 let id = pending.id().to_owned();
@@ -287,16 +288,16 @@ pub(super) fn cades_mime_type<'a>(
     }
 }
 
-/// The position of the one signer of `signature` whose value is not among `earlier`.
-fn new_signer(signature: &[u8], mut earlier: Vec<Vec<u8>>) -> Result<usize, Error> {
+/// The signature value of the one signer of `signature` whose value is not among `earlier`.
+fn new_signer(signature: &[u8], mut earlier: Vec<Vec<u8>>) -> Result<Vec<u8>, Error> {
     let decoded = cades::decode(signature)?;
-    let mut new = 0;
-    for (i, signer) in decoded.signers().iter().enumerate() {
+    let mut new = Vec::new();
+    for signer in decoded.signers() {
         match earlier.iter().position(|v| v == signer.signature_value()) {
             Some(found) => {
                 earlier.swap_remove(found);
             }
-            None => new = i,
+            None => new = signer.signature_value().to_vec(),
         }
     }
     Ok(new)

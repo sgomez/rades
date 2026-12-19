@@ -31,7 +31,12 @@ fn request(container: &Container, file: &str, target: &Target) -> TimeStampReque
 }
 
 fn first_signer() -> Target {
-    Target::Cades(SignerPath::signer(0))
+    cades_signer(&golden("s-cades-rsa-sha256"))
+}
+
+fn cades_signer(container: &Container) -> Target {
+    let decoded = container.signature_files()[0].cades().unwrap();
+    Target::Cades(decoded.signers()[0].signature_value().to_vec())
 }
 
 fn xades_id(container: &Container) -> Target {
@@ -121,7 +126,7 @@ fn a_token_over_another_signature_is_refused() {
     let container = golden("s-cades-ecdsa-sha256");
     assert_eq!(
         container
-            .add_signature_time_stamp(CADES, &first_signer(), &cades_token())
+            .add_signature_time_stamp(CADES, &cades_signer(&container), &cades_token())
             .unwrap_err(),
         Error::TimeStamp(TimeStampError::ImprintMismatch)
     );
@@ -184,6 +189,17 @@ fn a_time_stamp_file_takes_no_signature_time_stamp() {
         Error::Asic(AsicError::WrongTarget {
             name: "META-INF/timestamp.tst".to_owned()
         })
+    );
+}
+
+#[test]
+fn an_unknown_cades_signature_value_is_refused() {
+    let container = golden("s-cades-ecdsa-sha256");
+    assert_eq!(
+        container
+            .add_signature_time_stamp(CADES, &first_signer(), &cades_token())
+            .unwrap_err(),
+        Error::Asic(AsicError::UnknownSigner)
     );
 }
 

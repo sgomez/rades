@@ -5,7 +5,7 @@ mod common;
 use common::zip::{Item, asic_s};
 use der::asn1::ObjectIdentifier;
 use rades::asic::{AsicError, Container, DataObject, Form, SignatureKind, Target};
-use rades::cades::{self, SignerPath};
+use rades::cades;
 use rades::{DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 use sha2::Digest as _;
 
@@ -129,8 +129,9 @@ fn locals(bytes: &[u8]) -> (Vec<Local>, usize) {
 #[test]
 fn the_container_opens_again_with_its_detached_cades() {
     let (bytes, target) = sign(&hello(), &cades::Options::default()).unwrap();
-    assert_eq!(target, Target::Cades(SignerPath::signer(0)));
     let container = Container::open(&bytes).unwrap();
+    let signer = container.signature_files()[0].cades().unwrap().signers()[0].clone();
+    assert_eq!(target, Target::Cades(signer.signature_value().to_vec()));
     assert_eq!(container.form(), Form::Simple);
     assert_eq!(container.deviations(), []);
     let files = container.signature_files();

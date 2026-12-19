@@ -78,6 +78,8 @@ pub enum AsicError {
         /// The `Id`.
         id: String,
     },
+    /// No signer of a CAdES signature file has the target's signature value.
+    UnknownSigner,
 }
 
 impl fmt::Display for AsicError {
@@ -126,6 +128,7 @@ impl fmt::Display for AsicError {
                 write!(f, "the target does not fit signature file {name:?}")
             }
             Self::UnknownSignature { id } => write!(f, "no xades signature with id {id:?}"),
+            Self::UnknownSigner => f.write_str("no cades signer with the target's signature value"),
         }
     }
 }
