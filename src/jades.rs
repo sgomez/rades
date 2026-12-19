@@ -4,11 +4,13 @@
 mod create;
 mod open;
 mod options;
+mod postal_address;
 mod read;
 
 pub use create::{PendingSignature, sign};
 pub use open::Jws;
 pub use options::Options;
+pub use postal_address::PostalAddress;
 pub use read::{CertificateDigest, ClaimedTime, Component, Encoding, Signature};
 
 /// How the JWS is written (RFC 7515, section 7).

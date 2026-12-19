@@ -1,5 +1,6 @@
 //! What a `JAdES` signature may carry beyond the members every B-B has.
 
+use super::PostalAddress;
 use crate::CommitmentTypeIndication;
 
 /// Options of a `JAdES` signature; the default writes only what every B-B carries.
@@ -8,6 +9,7 @@ use crate::CommitmentTypeIndication;
 pub struct Options {
     unencoded_payload: bool,
     commitments: Vec<CommitmentTypeIndication>,
+    place: Option<PostalAddress>,
 }
 
 impl Options {
@@ -25,6 +27,17 @@ impl Options {
     pub fn commitment(mut self, commitment: CommitmentTypeIndication) -> Self {
         self.commitments.push(commitment);
         self
+    }
+
+    /// Writes the place of signing in `sigPl`.
+    #[must_use]
+    pub fn place(mut self, place: PostalAddress) -> Self {
+        self.place = Some(place);
+        self
+    }
+
+    pub(super) fn place_of_signing(&self) -> Option<&PostalAddress> {
+        self.place.as_ref()
     }
 
     pub(super) fn commitments(&self) -> &[CommitmentTypeIndication] {
