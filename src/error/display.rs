@@ -91,12 +91,17 @@ impl fmt::Display for Error {
             Self::JwsCommitmentQualifier => {
                 f.write_str("a commitment type with qualifiers cannot be written in a jws")
             }
+            Self::JwsCertificateDigestIsSha256 => {
+                f.write_str("x5t#o cannot use sha-256, which x5t#s256 already covers")
+            }
             Self::UnencodedPayloadWithPeriod => {
                 f.write_str("an unencoded payload with a period cannot be in a compact jws")
             }
             Self::UnencodedPayloadNotUtf8 => {
                 f.write_str("an unencoded payload carried in a jws must be utf-8")
             }
+            Self::ContentTypeWithSigD => f.write_str("cty cannot be written with a sigd"),
+            Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")

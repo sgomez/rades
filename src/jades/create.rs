@@ -4,8 +4,11 @@ use base64ct::{Base64, Encoding as _};
 use der::Encode;
 use rand_core::CryptoRng;
 
-use super::{Options, Payload, Serialization};
+use super::{Options, Payload, Serialization, sig_d};
+use x509_cert::ext::pkix::name::GeneralName;
+
 use crate::certificate::{Curve, PublicKey};
+use crate::cms::IssuerSerial;
 use crate::json::{array, base64url, object, string};
 use crate::signing::{ValueShape, value_shape};
 use crate::time_stamp::{TimeStampRequest, TimeStampToken};
@@ -27,8 +30,8 @@ pub struct PendingSignature {
 }
 
 /// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
-/// certificate's `x5t#S256` and the certificate in `x5c`, and `b64` with `crit` for an unencoded
-/// payload.
+/// certificate's `x5t#S256` and the certificate in `x5c`, and `sigD` or `b64` with `crit` where the
+/// payload needs them.
 ///
 /// # Errors
 /// - [`Error::AlgorithmMismatch`] or [`Error::UnsupportedCurve`] if `algorithm` does not fit the
@@ -36,9 +39,12 @@ pub struct PendingSignature {
 /// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
 /// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
 ///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
+/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256.
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
+/// - [`Error::ContentTypeWithSigD`] if `cty` is asked with a [`Payload::References`].
+/// - [`Error::SigDWithoutReferences`] if a [`Payload::References`] names no document.
 pub fn sign(
     payload: Payload<'_>,
     serialization: Serialization,
@@ -48,47 +54,81 @@ pub fn sign(
     options: &Options,
 ) -> Result<PendingSignature, Error> {
     let unencoded = options.is_unencoded_payload();
-    let (bytes, attached) = match payload {
-        Payload::Attached(bytes) => (bytes, true),
-        Payload::Detached(bytes) => (bytes, false),
+    let (signed, attached, sig_d) = match payload {
+        Payload::References {
+            mechanism,
+            references,
+        } => {
+            let written = sig_d::write(
+                mechanism,
+                references,
+                sig_d::hash_for(algorithm)?,
+                unencoded,
+            )?;
+            (written.payload, false, Some(written.member))
+        }
+        Payload::Attached(bytes) | Payload::Detached(bytes) => {
+            let attached = matches!(payload, Payload::Attached(_));
+            if unencoded && attached {
+                if std::str::from_utf8(bytes).is_err() {
+                    return Err(Error::UnencodedPayloadNotUtf8);
+                }
+                if serialization == Serialization::Compact && bytes.contains(&b'.') {
+                    return Err(Error::UnencodedPayloadWithPeriod);
+                }
+            }
+            let signed = if unencoded {
+                bytes.to_vec()
+            } else {
+                base64url(bytes).into_bytes()
+            };
+            (signed, attached, None)
+        }
     };
-    if unencoded && attached {
-        if std::str::from_utf8(bytes).is_err() {
-            return Err(Error::UnencodedPayloadNotUtf8);
-        }
-        if serialization == Serialization::Compact && bytes.contains(&b'.') {
-            return Err(Error::UnencodedPayloadWithPeriod);
-        }
-    }
     let shape = value_shape(certificate, algorithm)?;
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let mut members = vec![
-        ("alg", string(alg)),
-        ("iat", iat.to_string()),
-        (
-            "x5t#S256",
-            string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
-        ),
-        ("x5c", array([string(&Base64::encode_string(&der))])),
-    ];
+    let references = certificate_members(&der, options)?;
+    let mut members = vec![("alg", string(alg)), ("iat", iat.to_string())];
+    members.extend(references);
+    if options.has_key_identifier() {
+        members.push((
+            "kid",
+            string(&Base64::encode_string(&issuer_serial(certificate)?)),
+        ));
+    }
+    if let Some(media_type) = options.media_type() {
+        if sig_d.is_some() {
+            return Err(Error::ContentTypeWithSigD);
+        }
+        members.push(("cty", string(media_type)));
+    }
     if !options.commitments().is_empty() {
         members.push(("srCms", commitments(options.commitments())?));
     }
     if !options.content_time_stamps().is_empty() {
-        let covered = signed_bytes(bytes, unencoded);
         members.push((
             "adoTst",
-            content_time_stamps(options.content_time_stamps(), &covered)?,
+            content_time_stamps(options.content_time_stamps(), &signed)?,
         ));
+    }
+    if let Some(place) = options.place_of_signing() {
+        members.push(("sigPl", place.to_json()));
+    }
+    let mut critical = Vec::new();
+    if let Some(member) = sig_d {
+        members.push(("sigD", member));
+        critical.push(string("sigD"));
     }
     if unencoded {
         members.push(("b64", "false".to_owned()));
-        members.push(("crit", array([string("b64")])));
+        critical.insert(0, string("b64"));
+    }
+    if !critical.is_empty() {
+        members.push(("crit", array(critical)));
     }
     let protected = base64url(object(members).as_bytes());
-    let signed = signed_bytes(bytes, unencoded);
     let input = [protected.as_bytes(), b".", &signed].concat();
     let written = attached
         .then(|| String::from_utf8(signed))
@@ -101,15 +141,6 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
-}
-
-/// The payload as the signing input carries it: as is when unencoded, base64url otherwise.
-fn signed_bytes(payload: &[u8], unencoded: bool) -> Vec<u8> {
-    if unencoded {
-        payload.to_vec()
-    } else {
-        base64url(payload).into_bytes()
-    }
 }
 
 /// The request for a content time stamp over `payload` (`adoTst`, TS 119 182-1, section 5.2.6):
@@ -128,8 +159,14 @@ pub fn content_time_stamp_request(
     policy: Option<ObjectIdentifier>,
     rng: &mut impl CryptoRng,
 ) -> Result<TimeStampRequest, Error> {
-    let (Payload::Attached(bytes) | Payload::Detached(bytes)) = payload;
-    let covered = signed_bytes(bytes, options.is_unencoded_payload());
+    let (Payload::Attached(bytes) | Payload::Detached(bytes)) = payload else {
+        return Err(Error::ContentTimeStampMismatch);
+    };
+    let covered = if options.is_unencoded_payload() {
+        bytes.to_vec()
+    } else {
+        base64url(bytes).into_bytes()
+    };
     TimeStampRequest::new(algorithm, &algorithm.digest(&covered), policy, rng)
 }
 
@@ -148,6 +185,56 @@ fn content_time_stamps(tokens: &[TimeStampToken], covered: &[u8]) -> Result<Stri
         })
         .collect::<Result<Vec<_>, Error>>()?;
     Ok(object([("tstTokens", array(entries))]))
+}
+
+/// The certificate reference, `x5t#S256` or `x5t#o`, and `x5c` with the chain after the signer's.
+fn certificate_members(
+    der: &[u8],
+    options: &Options,
+) -> Result<Vec<(&'static str, String)>, Error> {
+    let reference = match options.certificate_digest() {
+        None => (
+            "x5t#S256",
+            string(&base64url(&DigestAlgorithm::Sha256.digest(der))),
+        ),
+        Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
+        Some(digest) => (
+            "x5t#o",
+            object([
+                ("digAlg", string(hash_name(digest))),
+                ("digVal", string(&base64url(&digest.digest(der)))),
+            ]),
+        ),
+    };
+    let mut x5c = vec![string(&Base64::encode_string(der))];
+    for certificate in options.chain() {
+        x5c.push(string(&Base64::encode_string(
+            &certificate.inner().to_der()?,
+        )));
+    }
+    Ok(vec![reference, ("x5c", array(x5c))])
+}
+
+/// The IANA "Named Information Hash Algorithm Registry" name (TS 119 182-1, section 5.2.2.2).
+fn hash_name(digest: DigestAlgorithm) -> &'static str {
+    match digest {
+        DigestAlgorithm::Sha256 => "sha-256",
+        DigestAlgorithm::Sha384 => "sha-384",
+        DigestAlgorithm::Sha512 => "sha-512",
+        DigestAlgorithm::Sha3_256 => "sha3-256",
+        DigestAlgorithm::Sha3_384 => "sha3-384",
+        DigestAlgorithm::Sha3_512 => "sha3-512",
+    }
+}
+
+/// The DER `IssuerSerial` (RFC 5035) of the certificate, as DSS writes `kid`.
+fn issuer_serial(certificate: &Certificate) -> Result<Vec<u8>, Error> {
+    let tbs = certificate.inner().tbs_certificate();
+    Ok(IssuerSerial {
+        issuer: vec![GeneralName::DirectoryName(tbs.issuer().clone())],
+        serial_number: tbs.serial_number().clone(),
+    }
+    .to_der()?)
 }
 
 /// `srCms`: each type as its URI, or `urn:oid:` for an OID alone (TS 119 182-1, section 5.2.3).
