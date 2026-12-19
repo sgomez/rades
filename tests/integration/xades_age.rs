@@ -226,7 +226,8 @@ fn an_element_is_signed_internally_detached() {
     assert_eq!(signature.references()[0].uri(), Some("#header"));
     assert!(is_v1(&signature));
     let xml = String::from_utf8(signed).unwrap();
-    assert!(xml.find("<ds:Signature").unwrap() > xml.find("<section").unwrap());
+    let at = xml.find("<ds:Signature").unwrap();
+    assert!(at > xml.find("<section").unwrap() && at < xml.find("</section>").unwrap());
 }
 
 #[test]
