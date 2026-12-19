@@ -27,6 +27,10 @@ fn sign(options: &Options) -> Result<Vec<u8>, Error> {
     pending.complete(&[value])
 }
 
+fn none() -> Vec<CommitmentTypeIndication> {
+    Vec::new()
+}
+
 fn srcms(jws: &Jws) -> String {
     String::from_utf8(jws.signatures()[0].header_member("srCms").unwrap().to_vec()).unwrap()
 }
@@ -94,7 +98,7 @@ fn a_qualifier_is_refused() {
 fn no_commitment_leaves_srcms_out() {
     let jws = Jws::open(&sign(&Options::default()).unwrap()).unwrap();
     assert_eq!(jws.signatures()[0].header_member("srCms"), None);
-    assert!(jws.signatures()[0].commitments().is_empty());
+    assert_eq!(jws.signatures()[0].commitments(), none());
 }
 
 fn opened(header: &str) -> Jws {
@@ -128,7 +132,7 @@ fn what_does_not_convert_without_loss_stays_raw() {
     ] {
         let jws = opened(&format!(r#"{{"alg":"RS256","srCms":{srcms}}}"#));
         let signature = &jws.signatures()[0];
-        assert!(signature.commitments().is_empty(), "{srcms}");
+        assert_eq!(signature.commitments(), none(), "{srcms}");
         assert_eq!(signature.header_member("srCms"), Some(srcms.as_bytes()));
     }
 }
