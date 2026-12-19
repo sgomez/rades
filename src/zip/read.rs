@@ -3,7 +3,9 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use miniz_oxide::inflate::decompress_to_vec_with_limit;
+use miniz_oxide::inflate::TINFLStatus;
+use miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+use miniz_oxide::inflate::core::{DecompressorOxide, decompress};
 
 use super::crc::crc32;
 use super::{Entry, MAX_ENTRIES, MAX_RATIO, Method, RATIO_FLOOR, Raw, ZipError, cp437};
@@ -344,8 +346,15 @@ fn inflate(name: &str, method: Method, data: &[u8], size: u64) -> Result<Vec<u8>
                 return Err(ZipError::CompressionRatio);
             }
             let limit = usize::try_from(size).map_err(|_| bad())?;
-            let inflated = decompress_to_vec_with_limit(data, limit).map_err(|_| bad())?;
-            if inflated.len() == limit {
+            let mut inflated = vec![0; limit];
+            let (status, consumed, written) = decompress(
+                &mut DecompressorOxide::new(),
+                data,
+                &mut inflated,
+                0,
+                TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+            );
+            if status == TINFLStatus::Done && consumed == data.len() && written == limit {
                 Ok(inflated)
             } else {
                 Err(bad())
