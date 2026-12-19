@@ -5,7 +5,7 @@ use base64ct::{Base64UrlUnpadded, Encoding as _};
 use super::Serialization;
 use super::read::{Header, Signature};
 use crate::Error;
-use crate::json::{self, Value};
+use crate::json::{self, Kind, Value};
 
 /// A JWS as found: reading it says nothing about whether its signatures are valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +136,23 @@ fn serialized_json(bytes: &[u8]) -> Result<Parts, Error> {
         }
     };
     Ok((serialization, payload, signatures))
+}
+
+/// The signature of a `{"cSig":…}` component: a compact JWS or a flattened one.
+pub(super) fn countersignature(component: &[u8]) -> Result<Signature, Error> {
+    let root = json::parse(component)?;
+    let malformed = |reason| Error::MalformedJws { reason };
+    let csig = root
+        .get("cSig")
+        .ok_or(malformed("csig component has no csig"))?;
+    match &csig.kind {
+        Kind::String(text) => Ok(compact(text.as_bytes())?.2.remove(0)),
+        Kind::Object(_) if csig.get("signatures").is_some() => {
+            Err(malformed("csig is a general jws"))
+        }
+        Kind::Object(_) => signature(component, csig),
+        _ => Err(malformed("csig is neither a string nor an object")),
+    }
 }
 
 fn signature(bytes: &[u8], members: &Value) -> Result<Signature, Error> {

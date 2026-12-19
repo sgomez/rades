@@ -123,6 +123,8 @@ fn the_golden_vectors_open() {
             Some("compact") => (Serialization::Compact, 1),
             Some("flattened") => (Serialization::Flattened, 1),
             Some("cosign") => (Serialization::General, 2),
+            // That of the JWS countersigned, which `dss_jades_countersign` opens.
+            Some("countersign") => continue,
             _ => (Serialization::General, 1),
         };
         assert_eq!(jws.serialization(), expected, "{name}");

@@ -3,6 +3,7 @@
 
 mod attributes;
 mod co_sign;
+mod countersign;
 mod create;
 mod defect;
 mod open;

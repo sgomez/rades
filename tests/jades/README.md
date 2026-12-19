@@ -15,7 +15,7 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
   - `x5c=protected|unprotected|etsiU|none`, `protected` by default, and `chain`, which adds the intermediate to it.
   - `etsiU`: `policy-store=<file>` with `policy-spec=<id>` (`sigPSt`), and `etsiu` to write every component in clear instead of base64url.
 
-`dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign: `compact-rsa` and `flattened-uri-hash` as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
+`dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign, countersign or read: `compact-rsa`, `flattened-uri-hash`, `general-rsa-countersign` (a compact `cSig`) and `flattened-pss-countersign` (a flattened one) as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
 
 How the oracle has DSS build the same:
 
@@ -30,6 +30,6 @@ Oracle limits, recorded, not worked around in rades:
 - **DSS reads a compact JWS only if its unencoded payload is base64url text**, so the attached `compact-unencoded` case signs `token.txt` instead of `hello.txt`.
 - **DSS signs a single attached payload, and one detached without `sigD`.** `HttpHeaders` it signs only with `b64` false; this format has no case for it. It refuses an implicit policy (`sigPId` without `id`), and writes `x5t#S256` whenever the digest is SHA-256.
 - **`digest:` in a manifest works only for `object-id-by-uri-hash` with `b64` false**: with `b64` true `hashV` covers the base64url of the content, and without `sigD` DSS needs the content itself.
-- **DSS cannot countersign two signatures at once or a countersignature, nor build a tampered copy**: those stay manifest-only, judged by `Dss.java` alone.
+- **DSS cannot countersign two signatures at once or a countersignature, nor build a tampered copy**: those stay manifest-only, judged by `Dss.java` alone. A countersignature case is `flattened` and `detached`, as rades writes every `cSig`.
 - **DSS time-stamps no countersignature**: `augment-of` a countersigned JWS adds a `sigTst` to the signature only.
 - **A tampered `sigD` document is a copy in `tampered/`** under the name of the original, which DSS matches by name; a manifest line names it as `tampered/<name>`.
