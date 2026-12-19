@@ -109,72 +109,117 @@ fn made(
     method: Method,
     time: DosTime,
 ) -> Result<Vec<u8>, ZipError> {
-    let name_len = u16::try_from(name.len())
-        .ok()
-        .filter(|&l| l != MAX16)
-        .ok_or_else(|| ZipError::NameTooLong {
-            name: name.to_owned(),
-        })?;
-    let name = name.as_bytes();
-    let (method, data) = match method {
-        Method::Stored => (0, content.to_vec()),
-        Method::Deflate => (8, compress_to_vec(content, DEFLATE_LEVEL)),
+    let data = match method {
+        Method::Stored => content.to_vec(),
+        Method::Deflate => compress_to_vec(content, DEFLATE_LEVEL),
     };
-    let crc = crc32(content);
-    let offset = out.len() as u64;
-    let (size, compressed) = (content.len() as u64, data.len() as u64);
-    let large = narrow(size).is_none() || narrow(compressed).is_none();
-    let version = if large || narrow(offset).is_none() {
-        ZIP64_VERSION
-    } else if method == 8 {
-        DEFLATE_VERSION
-    } else {
-        STORED_VERSION
-    };
-    let common = |out: &mut Vec<u8>| {
-        u16_le(out, version);
-        u16_le(out, UTF8);
-        u16_le(out, method);
-        u16_le(out, time.time);
-        u16_le(out, time.date);
-        u32_le(out, crc);
-    };
-    let local_extra = if large {
-        zip64_field(&[size, compressed])
-    } else {
-        Vec::new()
-    };
-    u32_le(out, LOCAL);
-    common(out);
-    u32_le(out, narrow(compressed).filter(|_| !large).unwrap_or(MAX32));
-    u32_le(out, narrow(size).filter(|_| !large).unwrap_or(MAX32));
-    u16_le(out, name_len);
-    #[allow(clippy::cast_possible_truncation, reason = "20 bytes at most")]
-    u16_le(out, local_extra.len() as u16);
-    out.extend(name);
-    out.extend(&local_extra);
-    out.extend(&data);
-
-    let wide: Vec<u64> = [size, compressed, offset]
-        .into_iter()
-        .filter(|&v| narrow(v).is_none())
-        .collect();
-    let central_extra = zip64_field(&wide);
-    let mut central = Vec::new();
-    u32_le(&mut central, CENTRAL);
-    u16_le(&mut central, version);
-    common(&mut central);
-    u32_le(&mut central, narrow(compressed).unwrap_or(MAX32));
-    u32_le(&mut central, narrow(size).unwrap_or(MAX32));
-    u16_le(&mut central, name_len);
-    #[allow(clippy::cast_possible_truncation, reason = "28 bytes at most")]
-    u16_le(&mut central, central_extra.len() as u16);
-    // Comment length, disk, internal and external attributes.
-    central.extend([0; 10]);
-    u32_le(&mut central, narrow(offset).unwrap_or(MAX32));
-    central.extend(name);
-    central.extend(&central_extra);
+    let (local, central) = Headers {
+        name,
+        method,
+        time,
+        crc: crc32(content),
+        size: content.len() as u64,
+        compressed: data.len() as u64,
+        offset: out.len() as u64,
+    }
+    .records()?;
+    out.extend(local);
+    out.extend(data);
     Ok(central)
+}
+
+/// What the headers of a new entry carry, its data aside.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Headers<'a> {
+    pub(super) name: &'a str,
+    pub(super) method: Method,
+    pub(super) time: DosTime,
+    pub(super) crc: u32,
+    pub(super) size: u64,
+    pub(super) compressed: u64,
+    /// Where the local header starts.
+    pub(super) offset: u64,
+}
+
+impl Headers<'_> {
+    /// Its local header and central record.
+    pub(super) fn records(self) -> Result<(Vec<u8>, Vec<u8>), ZipError> {
+        let Self {
+            name,
+            method,
+            time,
+            crc,
+            size,
+            compressed,
+            offset,
+        } = self;
+        let name_len = u16::try_from(name.len())
+            .ok()
+            .filter(|&l| l != MAX16)
+            .ok_or_else(|| ZipError::NameTooLong {
+                name: name.to_owned(),
+            })?;
+        let name = name.as_bytes();
+        let method = match method {
+            Method::Stored => 0,
+            Method::Deflate => 8,
+        };
+        let large = narrow(size).is_none() || narrow(compressed).is_none();
+        let version = if large || narrow(offset).is_none() {
+            ZIP64_VERSION
+        } else if method == 8 {
+            DEFLATE_VERSION
+        } else {
+            STORED_VERSION
+        };
+        let common = |out: &mut Vec<u8>| {
+            u16_le(out, version);
+            u16_le(out, UTF8);
+            u16_le(out, method);
+            u16_le(out, time.time);
+            u16_le(out, time.date);
+            u32_le(out, crc);
+        };
+        let local_extra = if large {
+            zip64_field(&[size, compressed])
+        } else {
+            Vec::new()
+        };
+        let mut local = Vec::new();
+        u32_le(&mut local, LOCAL);
+        common(&mut local);
+        u32_le(
+            &mut local,
+            narrow(compressed).filter(|_| !large).unwrap_or(MAX32),
+        );
+        u32_le(&mut local, narrow(size).filter(|_| !large).unwrap_or(MAX32));
+        u16_le(&mut local, name_len);
+        #[allow(clippy::cast_possible_truncation, reason = "20 bytes at most")]
+        u16_le(&mut local, local_extra.len() as u16);
+        local.extend(name);
+        local.extend(&local_extra);
+
+        let wide: Vec<u64> = [size, compressed, offset]
+            .into_iter()
+            .filter(|&v| narrow(v).is_none())
+            .collect();
+        let central_extra = zip64_field(&wide);
+        let mut central = Vec::new();
+        u32_le(&mut central, CENTRAL);
+        u16_le(&mut central, version);
+        common(&mut central);
+        u32_le(&mut central, narrow(compressed).unwrap_or(MAX32));
+        u32_le(&mut central, narrow(size).unwrap_or(MAX32));
+        u16_le(&mut central, name_len);
+        #[allow(clippy::cast_possible_truncation, reason = "28 bytes at most")]
+        u16_le(&mut central, central_extra.len() as u16);
+        // Comment length, disk, internal and external attributes.
+        central.extend([0; 10]);
+        u32_le(&mut central, narrow(offset).unwrap_or(MAX32));
+        central.extend(name);
+        central.extend(&central_extra);
+        Ok((local, central))
+    }
 }
 
 /// The whole archive of `entries`, in this order, the new ones dated `time`, ending with
@@ -202,11 +247,17 @@ pub(crate) fn write(
     }
     let start = out.len() as u64;
     let size = directory.len() as u64;
-    let count = entries.len() as u64;
     out.extend(directory);
+    out.extend(end(entries.len() as u64, start, size, comment));
+    Ok(out)
+}
+
+/// The records after a central directory of `count` entries and `size` bytes at `start`; ZIP64
+/// only where a value does not fit its field.
+pub(super) fn end(count: u64, start: u64, size: u64, comment: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
     let count16 = u16::try_from(count).ok().filter(|&c| c != MAX16);
     if count16.is_none() || narrow(start).is_none() || narrow(size).is_none() {
-        let record = out.len() as u64;
         u32_le(&mut out, END64);
         u64_le(&mut out, 44);
         u16_le(&mut out, ZIP64_VERSION);
@@ -219,7 +270,7 @@ pub(crate) fn write(
         u64_le(&mut out, start);
         u32_le(&mut out, LOCATOR);
         u32_le(&mut out, 0);
-        u64_le(&mut out, record);
+        u64_le(&mut out, start + size);
         u32_le(&mut out, 1);
     }
     u32_le(&mut out, END);
@@ -234,5 +285,5 @@ pub(crate) fn write(
     )]
     u16_le(&mut out, comment.len() as u16);
     out.extend(comment);
-    Ok(out)
+    out
 }
