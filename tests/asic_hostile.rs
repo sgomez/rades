@@ -254,6 +254,21 @@ fn bytes_after_the_last_deflate_block_are_an_error() {
 }
 
 #[test]
+fn a_deflate_stream_without_its_final_block_is_an_error() {
+    let mut zip = sound();
+    let content = b"some data object";
+    let len = u16::try_from(content.len()).unwrap();
+    zip.items[1].data = [&[0][..], &len.to_le_bytes(), &(!len).to_le_bytes(), content].concat();
+
+    assert_eq!(
+        error(&zip.bytes()),
+        ZipError::BadData {
+            name: name("a.txt")
+        }
+    );
+}
+
+#[test]
 fn an_empty_deflated_data_object_opens() {
     assert!(Container::open(&asic_s("a.txt", b"", None).bytes()).is_ok());
 }

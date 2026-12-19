@@ -347,14 +347,14 @@ fn inflate(name: &str, method: Method, data: &[u8], size: u64) -> Result<Vec<u8>
             }
             let limit = usize::try_from(size).map_err(|_| bad())?;
             let mut inflated = vec![0; limit];
-            let (status, read, written) = decompress(
+            let (status, consumed, written) = decompress(
                 &mut DecompressorOxide::new(),
                 data,
                 &mut inflated,
                 0,
                 TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
             );
-            if status == TINFLStatus::Done && read == data.len() && written == limit {
+            if status == TINFLStatus::Done && consumed == data.len() && written == limit {
                 Ok(inflated)
             } else {
                 Err(bad())
