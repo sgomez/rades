@@ -37,4 +37,4 @@ pub use signature_policy::{
     UserNotice,
 };
 pub use signer_attributes::{SignerAttributesV2, SignerLocation};
-pub use signing::{DataToSign, SignatureValue, SigningTime};
+pub use signing::{DataToSign, Pending, SignatureValue, SigningTime};

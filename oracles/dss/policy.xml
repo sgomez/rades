@@ -567,7 +567,7 @@
 			<Algo>DSA</Algo>
 			<Algo>ECDSA</Algo>
 			<Algo>PLAIN-ECDSA</Algo>
-<!-- 		<Algo>EdDSA</Algo> 				Not referenced in ETSI/SOGIS -->
+			<Algo>EdDSA</Algo> <!-- enabled for rades: JAdES signs with Ed25519 (oracles/README.md) -->
 		</AcceptableEncryptionAlgo>
 		<MiniPublicKeySize>
 			<Algo Size="1024">DSA</Algo>
@@ -575,7 +575,7 @@
 			<Algo Size="786">RSASSA-PSS</Algo>
 			<Algo Size="160">ECDSA</Algo>
 			<Algo Size="160">PLAIN-ECDSA</Algo>
-<!-- 		<Algo Size="24">EdDSA</Algo> 		Not referenced in ETSI/SOGIS -->
+			<Algo Size="24">EdDSA</Algo>
 		</MiniPublicKeySize>
 		<AcceptableDigestAlgo>
 <!--		<Algo>MD2</Algo> 		Not referenced in ETSI/SOGIS -->

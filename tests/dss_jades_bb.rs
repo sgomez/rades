@@ -18,9 +18,9 @@ const SERIALIZATIONS: [(Serialization, &str, &str); 3] = [
 ];
 
 /// Each JWS algorithm with its `cases.tsv` signer and digest.
-fn algorithms() -> [(&'static str, &'static str, &'static str, SignatureAlgorithm); 9] {
+fn algorithms() -> [(&'static str, &'static str, &'static str, SignatureAlgorithm); 10] {
     use DigestAlgorithm::{Sha256, Sha384, Sha512};
-    use SignatureAlgorithm::{Ecdsa, RsaPkcs1v15, RsaPss};
+    use SignatureAlgorithm::{Ecdsa, Ed25519, RsaPkcs1v15, RsaPss};
     [
         ("rs256", "rsa", "SHA-256", RsaPkcs1v15(Sha256)),
         ("rs384", "rsa", "SHA-384", RsaPkcs1v15(Sha384)),
@@ -31,6 +31,7 @@ fn algorithms() -> [(&'static str, &'static str, &'static str, SignatureAlgorith
         ("es256", "ecdsa", "SHA-256", Ecdsa(Sha256)),
         ("es384", "ecdsa-p384", "SHA-384", Ecdsa(Sha384)),
         ("es512", "ecdsa-p521", "SHA-512", Ecdsa(Sha512)),
+        ("ed25519", "ed25519", "SHA-512", Ed25519),
     ]
 }
 
@@ -39,6 +40,7 @@ fn value(signer: &str, data: &DataToSign) -> SignatureValue {
     match data.algorithm() {
         SignatureAlgorithm::RsaPkcs1v15(_) => common::sign_rsa_pkcs1(&key, data),
         SignatureAlgorithm::RsaPss(_) => common::sign_rsa_pss(&key, data),
+        SignatureAlgorithm::Ed25519 => common::sign_ed25519(&key, data),
         _ => common::sign_ecdsa(&key, data),
     }
 }

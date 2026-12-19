@@ -27,7 +27,7 @@ impl fmt::Display for Error {
             }
             Self::SignatureValueLength { expected, actual } => write!(
                 f,
-                "signature value is {actual} bytes long, the RSA modulus {expected}"
+                "signature value is {actual} bytes long, expected {expected}"
             ),
             Self::UnsupportedCurve { curve } => write!(
                 f,
@@ -66,6 +66,12 @@ impl fmt::Display for Error {
             }
             Self::NoJwsAlgorithm { algorithm } => {
                 write!(f, "{algorithm} has no jws algorithm identifier")
+            }
+            Self::AlgorithmNotInFormat { algorithm, format } => {
+                write!(f, "{format} does not sign with {algorithm}")
+            }
+            Self::AlgorithmWithoutDigest { algorithm } => {
+                write!(f, "{algorithm} signs the message itself, not a digest")
             }
             Self::JwsCurveMismatch { identifier, curve } => {
                 write!(f, "{identifier} does not sign with a key on {curve}")
