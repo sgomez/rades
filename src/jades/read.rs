@@ -385,6 +385,26 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// The tokens of the `sigTst` components, in their order; none if any is not a token rades
+    /// reads, so that none is dropped. The raw components have them.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> Vec<TimeStampToken> {
+        self.components
+            .iter()
+            .filter(|component| component.name() == Some("sigTst"))
+            .map(|component| {
+                let container = json::parse(&component.json).ok()?;
+                let entries = container.get("sigTst")?.get("tstTokens")?.as_array()?;
+                entries
+                    .iter()
+                    .map(time_stamp_token)
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|all| all.concat())
+            .unwrap_or_default()
+    }
+
     /// `sigPl` as a [`PostalAddress`]; `None` if it has a member that is not one of its string
     /// fields, so that none is dropped. The raw member has it.
     #[must_use]
