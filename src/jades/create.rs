@@ -87,32 +87,9 @@ pub fn sign(
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let reference = match options.certificate_digest() {
-        None => (
-            "x5t#S256",
-            string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
-        ),
-        Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
-        Some(digest) => (
-            "x5t#o",
-            object([
-                ("digAlg", string(hash_name(digest))),
-                ("digVal", string(&base64url(&digest.digest(&der)))),
-            ]),
-        ),
-    };
-    let mut x5c = vec![string(&Base64::encode_string(&der))];
-    for certificate in options.chain() {
-        x5c.push(string(&Base64::encode_string(
-            &certificate.inner().to_der()?,
-        )));
-    }
-    let mut members = vec![
-        ("alg", string(alg)),
-        ("iat", iat.to_string()),
-        reference,
-        ("x5c", array(x5c)),
-    ];
+    let references = certificate_members(&der, options)?;
+    let mut members = vec![("alg", string(alg)), ("iat", iat.to_string())];
+    members.extend(references);
     if options.has_key_identifier() {
         members.push((
             "kid",
@@ -156,6 +133,34 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
+}
+
+/// The certificate reference, `x5t#S256` or `x5t#o`, and `x5c` with the chain after the signer's.
+fn certificate_members(
+    der: &[u8],
+    options: &Options,
+) -> Result<Vec<(&'static str, String)>, Error> {
+    let reference = match options.certificate_digest() {
+        None => (
+            "x5t#S256",
+            string(&base64url(&DigestAlgorithm::Sha256.digest(der))),
+        ),
+        Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
+        Some(digest) => (
+            "x5t#o",
+            object([
+                ("digAlg", string(hash_name(digest))),
+                ("digVal", string(&base64url(&digest.digest(der)))),
+            ]),
+        ),
+    };
+    let mut x5c = vec![string(&Base64::encode_string(der))];
+    for certificate in options.chain() {
+        x5c.push(string(&Base64::encode_string(
+            &certificate.inner().to_der()?,
+        )));
+    }
+    Ok(vec![reference, ("x5c", array(x5c))])
 }
 
 /// The IANA "Named Information Hash Algorithm Registry" name (TS 119 182-1, section 5.2.2.2).
