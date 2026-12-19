@@ -4,7 +4,10 @@ use base64ct::{Base64, Encoding as _};
 use der::Encode;
 
 use super::{Options, Payload, Serialization};
+use x509_cert::ext::pkix::name::GeneralName;
+
 use crate::certificate::{Curve, PublicKey};
+use crate::cms::IssuerSerial;
 use crate::json::{array, base64url, object, string};
 use crate::signing::{ValueShape, value_shape};
 use crate::{
@@ -34,6 +37,7 @@ pub struct PendingSignature {
 /// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
 /// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
 ///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
+/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256.
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
@@ -62,15 +66,41 @@ pub fn sign(
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let mut members = vec![
-        ("alg", string(alg)),
-        ("iat", iat.to_string()),
-        (
+    let reference = match options.certificate_digest() {
+        None => (
             "x5t#S256",
             string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
         ),
-        ("x5c", array([string(&Base64::encode_string(&der))])),
+        Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
+        Some(digest) => (
+            "x5t#o",
+            object([
+                ("digAlg", string(hash_name(digest))),
+                ("digVal", string(&base64url(&digest.digest(&der)))),
+            ]),
+        ),
+    };
+    let mut x5c = vec![string(&Base64::encode_string(&der))];
+    for certificate in options.chain() {
+        x5c.push(string(&Base64::encode_string(
+            &certificate.inner().to_der()?,
+        )));
+    }
+    let mut members = vec![
+        ("alg", string(alg)),
+        ("iat", iat.to_string()),
+        reference,
+        ("x5c", array(x5c)),
     ];
+    if options.has_key_identifier() {
+        members.push((
+            "kid",
+            string(&Base64::encode_string(&issuer_serial(certificate)?)),
+        ));
+    }
+    if let Some(media_type) = options.media_type() {
+        members.push(("cty", string(media_type)));
+    }
     if !options.commitments().is_empty() {
         members.push(("srCms", commitments(options.commitments())?));
     }
@@ -99,6 +129,28 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
+}
+
+/// The IANA "Named Information Hash Algorithm Registry" name (TS 119 182-1, section 5.2.2.2).
+fn hash_name(digest: DigestAlgorithm) -> &'static str {
+    match digest {
+        DigestAlgorithm::Sha256 => "sha-256",
+        DigestAlgorithm::Sha384 => "sha-384",
+        DigestAlgorithm::Sha512 => "sha-512",
+        DigestAlgorithm::Sha3_256 => "sha3-256",
+        DigestAlgorithm::Sha3_384 => "sha3-384",
+        DigestAlgorithm::Sha3_512 => "sha3-512",
+    }
+}
+
+/// The DER `IssuerSerial` (RFC 5035) of the certificate, as DSS writes `kid`.
+fn issuer_serial(certificate: &Certificate) -> Result<Vec<u8>, Error> {
+    let tbs = certificate.inner().tbs_certificate();
+    Ok(IssuerSerial {
+        issuer: vec![GeneralName::DirectoryName(tbs.issuer().clone())],
+        serial_number: tbs.serial_number().clone(),
+    }
+    .to_der()?)
 }
 
 /// `srCms`: each type as its URI, or `urn:oid:` for an OID alone (TS 119 182-1, section 5.2.3).

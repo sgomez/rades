@@ -91,6 +91,9 @@ impl fmt::Display for Error {
             Self::JwsCommitmentQualifier => {
                 f.write_str("a commitment type with qualifiers cannot be written in a jws")
             }
+            Self::JwsCertificateDigestIsSha256 => {
+                f.write_str("x5t#o cannot use sha-256, which x5t#s256 already covers")
+            }
             Self::UnencodedPayloadWithPeriod => {
                 f.write_str("an unencoded payload with a period cannot be in a compact jws")
             }

@@ -9,16 +9,16 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | Item | B-B | B-T | Covered by |
 | --- | --- | --- | --- |
 | `alg` (§5.1.2) | shall | shall | RS256/384/512, PS256/384/512, ES256/384/512: `jades_sign::each_algorithm_writes_its_identifier`; `EdDSA` for Ed25519: `jades_ed25519::eddsa_is_written_in_each_serialization`; all: `dss_jades_bb::each_serialization_and_algorithm_matches_its_golden_vector` |
-| `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | #408 |
-| `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | #408 |
+| `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | `jades_header::cty_is_written_and_read_back`, `dss_jades_header::each_case_matches_its_golden_vector`; the refusal with `sigD` comes with #402 |
+| `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | `jades_header::kid_is_the_base64_of_the_der_issuer_serial`, `jades_header::no_kid_by_default`, `dss_jades_header::each_case_matches_its_golden_vector` |
 | `x5u` (§5.1.5) | may | may | Excluded: never written; read raw: `jades_read::the_unprotected_header_and_its_components_come_back_raw`, `jades_raw::http_headers_sig_d_and_x5u_open_raw` |
-| `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | Always, the signer's certificate: `jades_sign::compact_carries_the_protected_header_and_the_payload`; the chain on request in #408 |
+| `x5c` (§5.1.8), signed; shall be present under CIR 2026/248 Annex I | conditional | conditional | Always, the signer's certificate: `jades_sign::compact_carries_the_protected_header_and_the_payload`; the chain on request: `jades_header::the_chain_follows_the_signers_certificate_in_x5c`, `dss_jades_header::each_case_matches_its_golden_vector` |
 | `x5c` unsigned, or in `etsiU` | conditional | conditional | Excluded: TS 119 182-1 §4 allows only `etsiU` in the unprotected header, so only a signed `x5c` meets both the TS and the CIR; read in the unprotected header: `jades_read::an_unsigned_x5c_is_read`, in `etsiU` raw |
 | `crit` (§5.1.9), listing `sigD`, and `b64` (RFC 7797 §6) | conditional | conditional | Only when `sigD` or `b64` needs it: `b64` with `crit`: `jades_payload::an_unencoded_attached_payload_is_signed_as_its_bytes`, `jades_payload::an_unencoded_detached_payload_is_signed_but_not_carried`, `dss_jades_payload::each_payload_form_matches_its_golden_vector`; `sigD` in #402 |
 | Claimed signing time: `iat` (§5.1.11), whole-second NumericDate | shall | shall | `jades_sign::compact_carries_the_protected_header_and_the_payload` |
 | Claimed signing time: `sigT` (§5.2.1) | shall not | shall not | Excluded: never created since 2025-07-15; read: `jades_read::sig_t_is_read_when_iat_is_absent` |
 | Signed certificate reference: `x5t#S256` (§5.1.7) | conditional | conditional | By default: `jades_sign::compact_carries_the_protected_header_and_the_payload` |
-| Signed certificate reference: `x5t#o` (§5.2.2.2) | conditional | conditional | #408, on request instead of `x5t#S256` |
+| Signed certificate reference: `x5t#o` (§5.2.2.2) | conditional | conditional | On request instead of `x5t#S256`, with the IANA hash name: `jades_header::x5t_o_replaces_x5t_s256_with_the_digest_chosen`, `dss_jades_header::each_case_matches_its_golden_vector` (SHA-384 and SHA-512); SHA-256 refused, the TS reserves it to `x5t#S256`: `jades_header::x5t_o_with_sha256_is_refused`; DSS's short `digAlg` is an accepted difference |
 | Signed certificate reference: `sigX5ts` (§5.2.2.3) | conditional | conditional | Excluded from creation: one reference of the signer is what Table 1's cardinality asks; read: `jades_read::certificate_digests_read_in_either_base64_alphabet` |
 | `sigD` `ObjectIdByURI` (§5.2.8.3.2) | may | may | #402 |
 | `sigD` `ObjectIdByURIHash` (§5.2.8.3.3) | may | may | #402 |
