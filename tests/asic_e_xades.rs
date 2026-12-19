@@ -326,6 +326,26 @@ fn a_new_signature_goes_into_the_first_signature_file_free() {
 }
 
 #[test]
+fn the_next_signature_file_follows_one_taken_beside_one_data_object() {
+    let zip = Zip::new(vec![
+        Item::stored("mimetype", b"application/vnd.etsi.asic-e+zip"),
+        Item::deflated("b.txt", b"b.txt"),
+        Item::deflated("META-INF/signatures1.xml", b"<x/>"),
+    ]);
+    let (bytes, _) = sign(&Container::open(&zip.bytes()).unwrap(), &["b.txt"]).unwrap();
+    let names: Vec<_> = Container::open(&bytes)
+        .unwrap()
+        .signature_files()
+        .iter()
+        .map(|f| f.name().to_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["META-INF/signatures1.xml", "META-INF/signatures2.xml"]
+    );
+}
+
+#[test]
 fn a_commitment_for_some_objects_passes_through_the_options() {
     let options = xades::Options::default().commitment_type_for_objects(
         CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin),

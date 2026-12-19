@@ -168,6 +168,54 @@ fn a_xades_co_signature_goes_detached_under_the_asic_root_of_the_one_signature_f
     assert_eq!(records(&bytes)[1], records(&signed)[1]);
 }
 
+/// The signature file of [`xades_signed`] with its root start tag `asic:XAdESSignatures` and
+/// prefix `asic` replaced.
+fn xades_rooted(root: &str, prefix: &str) -> Vec<u8> {
+    let signed = Container::open(&xades_signed()).unwrap();
+    let xml = String::from_utf8(signed.signature_files()[0].bytes().to_vec()).unwrap();
+    xml.replace("asic:XAdESSignatures", root)
+        .replace("xmlns:asic=", &format!("xmlns:{prefix}="))
+        .into_bytes()
+}
+
+#[test]
+fn a_xades_co_signature_keeps_the_prefix_of_the_asic_root() {
+    let zip = asic_s(
+        "hello.txt",
+        b"hello",
+        Some((XADES, &xades_rooted("a:XAdESSignatures", "a"))),
+    );
+    let container = Container::open(&zip.bytes()).unwrap();
+    let (bytes, _) = co_sign_xades(&container, XADES, &xades::Options::default()).unwrap();
+    let container = Container::open(&bytes).unwrap();
+    let xml = String::from_utf8(container.signature_files()[0].bytes().to_vec()).unwrap();
+    assert!(xml.contains("<a:XAdESSignatures xmlns:a="), "{xml}");
+    assert_eq!(
+        container.signature_files()[0]
+            .xades()
+            .unwrap()
+            .signatures()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn a_xades_co_signature_refuses_another_root_in_the_asic_namespace() {
+    let zip = asic_s(
+        "hello.txt",
+        b"hello",
+        Some((XADES, &xades_rooted("asic:Signatures", "asic"))),
+    );
+    let container = Container::open(&zip.bytes()).unwrap();
+    assert_eq!(
+        co_sign_xades(&container, XADES, &xades::Options::default()).unwrap_err(),
+        Error::RootMismatch {
+            found: "asic:Signatures".to_owned()
+        }
+    );
+}
+
 fn asic_error(result: Result<(Vec<u8>, Target), Error>) -> AsicError {
     match result {
         Err(Error::Asic(error)) => error,

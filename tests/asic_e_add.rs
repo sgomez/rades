@@ -249,3 +249,19 @@ fn a_signature_file_with_ids_of_another_is_refused() {
     ));
     assert!(sign(&container, &["b.txt"], 60).is_ok());
 }
+
+#[test]
+fn ids_of_a_cades_file_do_not_count_against_a_new_xades_signature() {
+    let signed = signed_one();
+    let signature = Container::open(&signed).unwrap().signature_files()[0]
+        .bytes()
+        .to_vec();
+    let zip = Zip::new(vec![
+        Item::stored("mimetype", b"application/vnd.etsi.asic-e+zip"),
+        Item::deflated("b.txt", b"b.txt"),
+        Item::deflated(MANIFEST, &inflated(&signed, MANIFEST)),
+        Item::deflated("META-INF/signature.p7s", &signature),
+    ]);
+    let opened = Container::open(&zip.bytes()).unwrap();
+    assert!(sign(&opened, &["b.txt"], 0).is_ok());
+}

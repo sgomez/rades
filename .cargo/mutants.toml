@@ -9,4 +9,6 @@ exclude_re = [
     "replace > with >= in Layout::fitted",
     # A side of zero is refused with the same error right after.
     "stamp/preview\\.rs.* replace > with >= in page$",
+    # A data object is among the entries, so a free `signatures<n>.xml` has `n <= taken.len()`.
+    "asic/names\\.rs.* replace \\+ with \\* in next_xades$",
 ]
