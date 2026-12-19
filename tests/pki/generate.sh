@@ -75,10 +75,13 @@ issue signer-ecdsa-p521 "rades test signer ECDSA P-521" "$(signer_ext)" intermed
 key signer-ecdsa-brainpool -algorithm EC -pkeyopt ec_paramgen_curve:brainpoolP256r1
 issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer_ext)" intermediate
 
+key signer-ed25519 -algorithm ED25519
+issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
+
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
 
-signers=(signer-rsa signer-ecdsa signer-ecdsa-p384 signer-ecdsa-p521 signer-ecdsa-brainpool)
+signers=(signer-rsa signer-ecdsa signer-ecdsa-p384 signer-ecdsa-p521 signer-ecdsa-brainpool signer-ed25519)
 
 cat intermediate.crt root.crt >"$work/chain.pem"
 

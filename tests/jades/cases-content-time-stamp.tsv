@@ -1,0 +1,4 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-content-time-stamp-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	content-time-stamp
+flattened-content-time-stamp-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	content-time-stamp
+general-content-time-stamp-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	content-time-stamp

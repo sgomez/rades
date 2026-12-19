@@ -1,0 +1,18 @@
+# file	indication	level	[content]
+#dss-signatures augment-flattened-rs256.json 1 0
+augment-flattened-rs256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-general-rs256.json 1 0
+augment-general-rs256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-cosign-general-rs256-es256.json 2 0
+augment-cosign-general-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-dss-flattened-sigd-uri-hash-rs256.json 1 0
+augment-dss-flattened-sigd-uri-hash-rs256.json	TOTAL_PASSED	JAdES-BASELINE-T	data.bin
+#dss-signatures augment-compact-rs256.json 1 0
+augment-compact-rs256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-dss-compact-rs256.json 1 0
+augment-dss-compact-rs256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-countersign-flattened-rs256-es256.json 2 0
+augment-countersign-flattened-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-signatures augment-dss-general-rsa-countersign.json 2 0
+augment-dss-general-rsa-countersign.json	TOTAL_PASSED	JAdES-BASELINE-T
+augment-flattened-rs256-tampered-sigtst.json	TOTAL_PASSED	JAdES-BASELINE-B

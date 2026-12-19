@@ -1,0 +1,6 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+flattened-policy-oid	flattened	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	policy=urn:oid:1.2.3.4.5.6,policy-hash=c6iy4PILLeNPBG/8qC8Ca16eqvqqpNWq4m8Co9YSfEw=
+compact-policy-uri	compact	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	policy=https://example.test/policy,policy-hash=c6iy4PILLeNPBG/8qC8Ca16eqvqqpNWq4m8Co9YSfEw=
+general-policy-both	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	policy=urn:oid:1.2.3.4.5.6,policy-hash=c6iy4PILLeNPBG/8qC8Ca16eqvqqpNWq4m8Co9YSfEw=,policy-uri=https://example.test/policy
+flattened-policy-store	flattened	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	policy=urn:oid:1.2.3.4.5.6,policy-hash=c6iy4PILLeNPBG/8qC8Ca16eqvqqpNWq4m8Co9YSfEw=,policy-store=policy.txt,policy-spec=urn:oid:1.2.3.4.5.7
+general-policy-store	general	B	attached	true	ecdsa	SHA-256	1792584000	hello.txt:-:hello.txt	policy=urn:oid:1.2.3.4.5.6,policy-hash=c6iy4PILLeNPBG/8qC8Ca16eqvqqpNWq4m8Co9YSfEw=,policy-store=policy.txt,policy-spec=urn:oid:1.2.3.4.5.7
