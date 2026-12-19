@@ -1,6 +1,6 @@
 # Test PKI
 
-Fictitious PKI every rades test and oracle signs with: root CA, intermediate CA, and signers RSA 3072 and ECDSA P-256, P-384 and P-521, plus a brainpoolP256r1 signer for the unsupported-curve test (certificates, keys and PKCS#12 with password `rades`), and a TSA (certificate and key), valid until 2126. No OCSP or CRL.
+Fictitious PKI every rades test and oracle signs with: root CA, intermediate CA, and signers RSA 3072 and ECDSA P-256, P-384 and P-521, plus a brainpoolP256r1 signer for the unsupported-curve test and an Ed25519 signer, which only JAdES signs with (certificates, keys and PKCS#12 with password `rades`), and a TSA (certificate and key), valid until 2126. No OCSP or CRL.
 
 `cades-bb.p7m` is a CAdES B-B made with `openssl cms` (attached content in `content.txt`); `cades-bb-tampered.p7m` has one content byte changed. `cades-bb-ber.p7m` is another, streamed: BER with indefinite lengths and the content, `content.txt` 500 times, in chunks.
 

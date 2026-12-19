@@ -54,7 +54,7 @@ impl PendingSignature {
             options,
             ..self.rebuild
         };
-        let digest = rebuild.algorithm.digest_algorithm();
+        let digest = rebuild.algorithm.digest_in("PAdES")?;
         let cms = rebuild.cms(&self.revision.digest(digest))?;
         let (needed, reserved) = (cms.max_len()?, self.revision.capacity());
         if needed > reserved {

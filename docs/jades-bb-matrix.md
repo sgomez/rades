@@ -8,7 +8,7 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | B-B | B-T | Covered by |
 | --- | --- | --- | --- |
-| `alg` (§5.1.2) | shall | shall | RS256/384/512, PS256/384/512, ES256/384/512: `jades_sign::each_algorithm_writes_its_identifier`, `dss_jades_bb::each_serialization_and_algorithm_matches_its_golden_vector`; `EdDSA` for Ed25519 in #398 |
+| `alg` (§5.1.2) | shall | shall | RS256/384/512, PS256/384/512, ES256/384/512: `jades_sign::each_algorithm_writes_its_identifier`; `EdDSA` for Ed25519: `jades_ed25519::eddsa_is_written_in_each_serialization`; all: `dss_jades_bb::each_serialization_and_algorithm_matches_its_golden_vector` |
 | `cty` (§5.1.3), not with `sigD` or over a countersigned signature | conditional | conditional | #408 |
 | `kid` (§5.1.4), the base64 DER `IssuerSerial` | may | may | #408 |
 | `x5u` (§5.1.5) | may | may | Excluded: never written; read raw (#399) |
@@ -57,7 +57,7 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | --- | --- |
 | RS256/384/512, PS256/384/512 (salt = hash length) | `jades_sign::rsa_values_are_written_as_the_key_gives_them`, DSS over `tests/jades/*-rs*` and `*-ps*` |
 | ES256/384/512 as fixed-length R‖S, the curve bound to the identifier | `jades_sign::ecdsa_values_are_written_as_r_and_s_of_the_curve_length`, `jades_sign::an_ecdsa_identifier_of_another_curve_is_refused`, DSS over `tests/jades/*-es*` |
-| `EdDSA` with Ed25519 (A-07) | #398 |
+| `EdDSA` with Ed25519 (A-07), the 64-byte value as the key gives it | `jades_ed25519::the_value_is_written_as_the_key_gives_it`, `jades_ed25519::a_value_of_another_length_is_refused`, DSS over `tests/jades/*-ed25519*` with `EdDSA` enabled in its policy |
 | Ed448, and the `Ed25519` identifier when writing | Excluded (#388); DSS knows neither |
 | Brainpool, SHA-3, `ES256K`, ML-DSA | Excluded: no JWA identifier in TS 119 312 (#383); SHA-3 refused in `jades_sign::an_algorithm_without_identifier_is_refused` |
 | `HS*`, `none` | Excluded: not signatures |
