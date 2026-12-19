@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/sgomez/rades/compare/v0.3.0...v0.3.1) - 2026-12-19
+
+### Added
+
+- *(asic)* add data objects and signatures to an ASiC-E
+- *(asic)* ASiC-E with XAdES and manifest.xml
+- *(asic)* co-sign an ASiC-S inside its one signature file
+- *(asic)* augment a signature in a container to B-T
+- *(asic)* sign an ASiC-S with XAdES at B-B
+- *(asic)* sign an ASiC-S with CAdES at B-B
+- *(asic)* report deviations and measure opening against DSS and AutoFirma
+- *(asic)* open a container
+
+### Fixed
+
+- *(zip)* refuse bytes after the last deflate block of an entry
+
 ### Added
 
 - *(asic)* `asic::Container`: create ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B, open any container, list its data objects, signature files and deviations, co-sign, add data objects to an ASiC-E and augment a signature to B-T
