@@ -52,12 +52,14 @@ test-one filter:
 
 # Every oracle over the manifest of each signature directory; needs JBang and Java 17+.
 oracles:
-    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades tests/asic
+    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades tests/asic tests/jades
     jbang oracles/dss/Compare.java tests/pki tests/dss
     jbang oracles/dss/ComparePades.java tests/pki tests/pades tests/pades-copies
     jbang oracles/dss/CompareXades.java tests/pki tests/xades
     jbang oracles/dss/CompareAsic.java selftest tests/pki oracles/dss/policy.xml
     jbang oracles/dss/CompareAsic.java compare tests/pki tests/asic
+    jbang oracles/dss/CompareJades.java selftest tests/pki oracles/dss/policy.xml
+    jbang oracles/dss/CompareJades.java compare tests/pki tests/jades
     jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies tests/xades
     jbang oracles/verapdf/VeraPdf.java tests/pdfa
 
