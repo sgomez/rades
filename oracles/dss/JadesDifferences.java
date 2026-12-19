@@ -40,6 +40,8 @@ class JadesDifferences {
         } catch (Exception e) {
             return false;
         }
+    }
+
     /** Whether `rades` is `dss` with its `S<bits>` digAlg named as the IANA registry does. */
     static boolean shortHashName(String dss, String rades) {
         return dss.replaceFirst("\"digAlg\":\"S(\\d+)\"", "\"digAlg\":\"sha-$1\"").equals(rades);
