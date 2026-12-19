@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use base64ct::{Base64UrlUnpadded, Encoding as _};
 use rades::Error;
 use rades::jades::Jws;
@@ -335,4 +337,18 @@ fn huge_numbers_and_strings_open() {
     assert_eq!(signature.expires(), None);
     assert_eq!(signature.not_before(), None);
     assert_eq!(signature.kid(), Some(text.as_str()));
+}
+
+#[test]
+fn many_members_are_checked_for_duplicates_in_linear_time() {
+    let members = (0..200_000).fold(String::new(), |mut members, i| {
+        write!(members, r#","m{i}":0"#).unwrap();
+        members
+    });
+    let header = format!(r#"{{"alg":"RS256"{members},"m0":0}}"#);
+    let at = header.len() - r#""m0":0}"#.len();
+    assert_eq!(
+        error(&compact(header.as_bytes())),
+        json(at, "duplicate member")
+    );
 }

@@ -1,5 +1,6 @@
 //! A strict RFC 8259 reader that keeps the byte span of every value.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::Error;
@@ -285,6 +286,7 @@ impl Reader<'_> {
         }
         self.at += 1;
         let mut members: Vec<(String, Value)> = Vec::new();
+        let mut names = HashSet::new();
         self.skip_whitespace();
         if self.peek() == Some(b'}') {
             self.at += 1;
@@ -297,7 +299,7 @@ impl Reader<'_> {
                 return Err(fail(start, "expected a member name"));
             }
             let name = self.string()?;
-            if members.iter().any(|(member, _)| *member == name) {
+            if !names.insert(name.clone()) {
                 return Err(fail(start, "duplicate member"));
             }
             self.skip_whitespace();
