@@ -2,7 +2,7 @@
 
 use super::PostalAddress;
 use crate::time_stamp::TimeStampToken;
-use crate::{Certificate, CommitmentTypeIndication, DigestAlgorithm};
+use crate::{Certificate, CommitmentTypeIndication, DigestAlgorithm, SignerAttributesV2};
 
 /// Options of a `JAdES` signature; the default writes only what every B-B carries.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -10,6 +10,7 @@ use crate::{Certificate, CommitmentTypeIndication, DigestAlgorithm};
 pub struct Options {
     unencoded_payload: bool,
     commitments: Vec<CommitmentTypeIndication>,
+    signer_attributes: Option<SignerAttributesV2>,
     content_time_stamps: Vec<TimeStampToken>,
     place: Option<PostalAddress>,
     key_identifier: bool,
@@ -33,6 +34,19 @@ impl Options {
     pub fn commitment(mut self, commitment: CommitmentTypeIndication) -> Self {
         self.commitments.push(commitment);
         self
+    }
+
+    /// Writes the signer's roles in `srAts`: claimed roles as text, certified attributes as
+    /// X.509 attribute certificates; signed assertions and other claimed attributes are refused
+    /// when signing.
+    #[must_use]
+    pub fn signer_attributes(mut self, attributes: SignerAttributesV2) -> Self {
+        self.signer_attributes = Some(attributes);
+        self
+    }
+
+    pub(super) fn signer_attributes_ref(&self) -> Option<&SignerAttributesV2> {
+        self.signer_attributes.as_ref()
     }
 
     /// Adds a content time stamp to `adoTst`, which proves the payload existed before the signature;

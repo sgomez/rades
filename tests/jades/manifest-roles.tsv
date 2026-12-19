@@ -1,0 +1,13 @@
+# file	indication	level	[content]
+compact-roles-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-roles-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
+general-roles-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
+compact-certified-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-certified-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
+general-certified-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
+compact-roles-rs256-tampered-protected.jws	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-roles-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+general-roles-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+compact-certified-rs256-tampered-protected.jws	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-certified-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+general-certified-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B

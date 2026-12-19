@@ -9,7 +9,7 @@ use crate::json::{self, Kind, Value};
 use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
-    SignatureAlgorithm, SigningTime,
+    SignatureAlgorithm, SignerAttributesV2, SigningTime,
 };
 
 /// Header parameters `crit` may name: those of RFC 7515, RFC 7797 and RFC 7519 that rades knows,
@@ -350,6 +350,14 @@ impl Signature {
             .and_then(Value::as_array)
             .and_then(|entries| entries.iter().map(commitment).collect())
             .unwrap_or_default()
+    }
+
+    /// The roles of `srAts` as the shared type; `None` if the member is absent or holds signed
+    /// assertions, an `otherAttrCert` or another media type than text, so that none is dropped.
+    /// The raw member has them.
+    #[must_use]
+    pub fn signer_attributes(&self) -> Option<SignerAttributesV2> {
+        super::attributes::read(self.get("srAts")?)
     }
 
     /// The tokens of `adoTst`; empty if any entry is not a token rades reads, so that none is
