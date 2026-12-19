@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/sgomez/rades/compare/v0.3.0...v0.4.0) - 2026-12-19
+
+### Added
+
+- *(jades)* augment signatures to B-T by SignerPath (O-11)
+- *(jades)* countersign signatures by SignerPath (O-10)
+- *(jades)* co-sign a JWS (O-04)
+- *(jades)* sign and read several documents with sigD
+- *(jades)* kid, x5t#o, certificate chain and cty
+- *(jades)* sign and read signer roles in srAts
+- *(jades)* sign and read a content time stamp in adoTst
+- *(jades)* sign and read the place of signing in sigPl
+- *(jades)* sign and read commitment types in srCms
+- *(jades)* list the defects of a signature and measure DSS's corpus
+- *(jades)* signature policy (sigPId and sigPSt)
+- *(jades)* sign a detached payload and with b64:false
+- *(jades)* read EdDSA and Ed25519 as SignatureAlgorithm::Ed25519
+- *(jades)* open a JWS in any serialization
+- *(jades)* sign an attached payload in the three serializations
+- *(asic)* add data objects and signatures to an ASiC-E
+- *(asic)* ASiC-E with XAdES and manifest.xml
+- *(asic)* co-sign an ASiC-S inside its one signature file
+- *(asic)* augment a signature in a container to B-T
+- *(asic)* sign an ASiC-S with XAdES at B-B
+- *(asic)* sign an ASiC-S with CAdES at B-B
+- *(asic)* report deviations and measure opening against DSS and AutoFirma
+- *(asic)* open a container
+
+### Changed
+
+- *(jades)* [**breaking**] sign with Ed25519 and drive any format through Pending
+
+### Fixed
+
+- *(json)* check duplicate member names in linear time
+- *(zip)* refuse bytes after the last deflate block of an entry
+
 ### Changed
 
 - **Breaking:** `SignatureAlgorithm::digest_algorithm()` returns `Option<DigestAlgorithm>`, `None` for Ed25519: call `.expect(..)` or match where the algorithm is known to hash
