@@ -5,14 +5,15 @@ use base64ct::{Base64UrlUnpadded, Encoding as _};
 use super::Serialization;
 use super::read::{Header, Signature};
 use crate::Error;
-use crate::json::{self, Value};
+use crate::json::{self, Kind, Value};
 
 /// A JWS as found: reading it says nothing about whether its signatures are valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Jws {
-    serialization: Serialization,
-    payload: Option<Vec<u8>>,
-    signatures: Vec<Signature>,
+    pub(super) source: Vec<u8>,
+    pub(super) serialization: Serialization,
+    pub(super) payload: Option<Vec<u8>>,
+    pub(super) signatures: Vec<Signature>,
 }
 
 impl Jws {
@@ -26,14 +27,20 @@ impl Jws {
     /// - [`Error::UnknownCritical`] if `crit` names a parameter rades does not understand.
     /// - [`Error::RepeatedHeaderParameter`] if a name is in both headers of a signature.
     pub fn open(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes
+        let (serialization, payload, signatures) = if bytes
             .first()
             .is_some_and(|b| is_base64url(*b) || *b == b'.')
         {
-            compact(bytes)
+            compact(bytes)?
         } else {
-            serialized_json(bytes)
-        }
+            serialized_json(bytes)?
+        };
+        Ok(Self {
+            source: bytes.to_vec(),
+            serialization,
+            payload,
+            signatures,
+        })
     }
 
     /// How the JWS is written.
@@ -63,7 +70,9 @@ pub(super) fn base64url(text: &str, part: &'static str) -> Result<Vec<u8>, Error
     Base64UrlUnpadded::decode_vec(text).map_err(|_| Error::InvalidBase64Url { part })
 }
 
-fn compact(bytes: &[u8]) -> Result<Jws, Error> {
+type Parts = (Serialization, Option<Vec<u8>>, Vec<Signature>);
+
+fn compact(bytes: &[u8]) -> Result<Parts, Error> {
     let end = bytes
         .iter()
         .rposition(|b| !matches!(b, b'\r' | b'\n'))
@@ -80,14 +89,10 @@ fn compact(bytes: &[u8]) -> Result<Jws, Error> {
     let payload = (!payload.is_empty())
         .then(|| decode_payload(payload, &[&signature]))
         .transpose()?;
-    Ok(Jws {
-        serialization: Serialization::Compact,
-        payload,
-        signatures: vec![signature],
-    })
+    Ok((Serialization::Compact, payload, vec![signature]))
 }
 
-fn serialized_json(bytes: &[u8]) -> Result<Jws, Error> {
+fn serialized_json(bytes: &[u8]) -> Result<Parts, Error> {
     let root = json::parse(bytes)?;
     if root.as_object().is_none() {
         return Err(Error::MalformedJws {
@@ -130,11 +135,24 @@ fn serialized_json(bytes: &[u8]) -> Result<Jws, Error> {
             )?)
         }
     };
-    Ok(Jws {
-        serialization,
-        payload,
-        signatures,
-    })
+    Ok((serialization, payload, signatures))
+}
+
+/// The signature of a `{"cSig":…}` component: a compact JWS or a flattened one.
+pub(super) fn countersignature(component: &[u8]) -> Result<Signature, Error> {
+    let root = json::parse(component)?;
+    let malformed = |reason| Error::MalformedJws { reason };
+    let csig = root
+        .get("cSig")
+        .ok_or(malformed("csig component has no csig"))?;
+    match &csig.kind {
+        Kind::String(text) => Ok(compact(text.as_bytes())?.2.remove(0)),
+        Kind::Object(_) if csig.get("signatures").is_some() => {
+            Err(malformed("csig is a general jws"))
+        }
+        Kind::Object(_) => signature(component, csig),
+        _ => Err(malformed("csig is neither a string nor an object")),
+    }
 }
 
 fn signature(bytes: &[u8], members: &Value) -> Result<Signature, Error> {

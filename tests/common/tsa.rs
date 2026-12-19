@@ -74,3 +74,14 @@ pub fn stamp_xml(
         .add_signature_time_stamp(path, canonicalization, &token(name, &request))
         .unwrap()
 }
+
+/// The JWS with the signature at `path` stamped by `tests/tsa/<name>.tsr`.
+pub fn stamp_jws(jws: &[u8], path: &SignerPath, algorithm: DigestAlgorithm, name: &str) -> Vec<u8> {
+    let opened = rades::jades::Jws::open(jws).unwrap();
+    let request = opened
+        .signature_time_stamp_request(path, algorithm, None, &mut FixedRng(0x91))
+        .unwrap();
+    opened
+        .add_signature_time_stamp(path, &token(name, &request))
+        .unwrap()
+}

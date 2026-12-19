@@ -1,0 +1,4 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-roles-rs256	compact	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	role=supplier,role=tester
+flattened-roles-rs256	flattened	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	role=supplier,role=tester
+general-roles-rs256	general	B	attached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	role=supplier,role=tester

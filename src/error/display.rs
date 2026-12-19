@@ -103,14 +103,38 @@ impl fmt::Display for Error {
             Self::JwsCommitmentQualifier => {
                 f.write_str("a commitment type with qualifiers cannot be written in a jws")
             }
+            Self::JwsCertificateDigestIsSha256 => {
+                f.write_str("x5t#o cannot use sha-256, which x5t#s256 already covers")
+            }
             Self::UnencodedPayloadWithPeriod => {
                 f.write_str("an unencoded payload with a period cannot be in a compact jws")
             }
             Self::UnencodedPayloadNotUtf8 => {
                 f.write_str("an unencoded payload carried in a jws must be utf-8")
             }
+            Self::ContentTypeWithSigD => f.write_str("cty cannot be written with a sigd"),
             Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
+            Self::DefectiveSignature { signature, defect } => {
+                write!(f, "signature {signature} of the jws is defective: {defect}")
+            }
+            Self::HttpHeadersSigD { signature } => {
+                write!(
+                    f,
+                    "signature {signature} of the jws has an httpheaders sigd"
+                )
+            }
+            Self::UnreadableSigD => f.write_str("the sigd of the jws is not one rades reads"),
+            Self::DetachedContentCount { expected, actual } => write!(
+                f,
+                "the jws signs {expected} detached documents, {actual} were given"
+            ),
+            Self::SigDHashMismatch { index } => {
+                write!(f, "document {index} does not match its hash in sigd")
+            }
+            Self::UnencodedPayloadMismatch => {
+                f.write_str("the jws payload is base64url-encoded, not unencoded")
+            }
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }

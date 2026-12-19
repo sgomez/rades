@@ -198,6 +198,14 @@ impl TimeStampToken {
         &self.bytes
     }
 
+    /// Whether the token is over `data`, in whichever digest it names that rades computes.
+    pub(crate) fn is_over(&self, data: &[u8]) -> bool {
+        DigestAlgorithm::ALL
+            .into_iter()
+            .find(|algorithm| algorithm.oid() == self.imprint.algorithm)
+            .is_some_and(|algorithm| algorithm.digest(data) == self.imprint.digest)
+    }
+
     /// The `ContentInfo` in DER, with every value the TSA signed unchanged.
     pub(crate) fn to_der(&self) -> Result<Vec<u8>, Error> {
         Element::from_ber(&self.bytes)

@@ -8,9 +8,10 @@ mod policy;
 use super::open::base64url;
 use super::{Defect, PostalAddress, SigD};
 use crate::json::{self, Kind, Value};
+use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
-    SignatureAlgorithm, SigningTime,
+    SignatureAlgorithm, SignerAttributesV2, SigningTime,
 };
 
 /// Header parameters `crit` may name: those of RFC 7515, RFC 7797 and RFC 7519 that rades knows,
@@ -134,6 +135,7 @@ pub struct Signature {
     components: Vec<Component>,
     certificates: Vec<Certificate>,
     defects: Vec<Defect>,
+    countersignatures: Vec<Signature>,
 }
 
 impl Signature {
@@ -162,6 +164,7 @@ impl Signature {
             components: Vec::new(),
             certificates: Vec::new(),
             defects: Vec::new(),
+            countersignatures: Vec::new(),
         };
         if let Some(names) = signature.get("crit").and_then(Value::as_array) {
             if let Some(name) = names
@@ -175,6 +178,12 @@ impl Signature {
             }
         }
         signature.components = signature.read_components()?;
+        signature.countersignatures = signature
+            .components
+            .iter()
+            .filter(|component| component.name() == Some("cSig"))
+            .map(|component| super::open::countersignature(&component.json))
+            .collect::<Result<_, _>>()?;
         signature.certificates = signature.read_certificates();
         signature.defects = super::defect::find(
             signature.protected.as_ref().map(|header| &header.value),
@@ -187,7 +196,7 @@ impl Signature {
         self.protected.iter().chain(&self.unprotected)
     }
 
-    fn get(&self, name: &str) -> Option<&Value> {
+    pub(super) fn get(&self, name: &str) -> Option<&Value> {
         self.headers().find_map(|header| header.value.get(name))
     }
 
@@ -277,6 +286,12 @@ impl Signature {
         &self.components
     }
 
+    /// The countersignatures of its `cSig` components, in their order.
+    #[must_use]
+    pub fn countersignatures(&self) -> &[Signature] {
+        &self.countersignatures
+    }
+
     /// What the signature breaks of TS 119 182-1, in the order found; empty when conformant.
     #[must_use]
     pub fn defects(&self) -> &[Defect] {
@@ -350,6 +365,45 @@ impl Signature {
         self.get("srCms")
             .and_then(Value::as_array)
             .and_then(|entries| entries.iter().map(commitment).collect())
+            .unwrap_or_default()
+    }
+
+    /// The roles of `srAts` as the shared type; `None` if the member is absent or holds signed
+    /// assertions, an `otherAttrCert` or another media type than text, so that none is dropped.
+    /// The raw member has them.
+    #[must_use]
+    pub fn signer_attributes(&self) -> Option<SignerAttributesV2> {
+        super::attributes::read(self.get("srAts")?)
+    }
+
+    /// The tokens of `adoTst`; empty if any entry is not a token rades reads, so that none is
+    /// dropped. The raw member has the rest.
+    #[must_use]
+    pub fn content_time_stamps(&self) -> Vec<TimeStampToken> {
+        self.get("adoTst")
+            .and_then(|container| container.get("tstTokens"))
+            .and_then(Value::as_array)
+            .and_then(|entries| entries.iter().map(time_stamp_token).collect())
+            .unwrap_or_default()
+    }
+
+    /// The tokens of the `sigTst` components, in their order; none if any is not a token rades
+    /// reads, so that none is dropped. The raw components have them.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> Vec<TimeStampToken> {
+        self.components
+            .iter()
+            .filter(|component| component.name() == Some("sigTst"))
+            .map(|component| {
+                let container = json::parse(&component.json).ok()?;
+                let entries = container.get("sigTst")?.get("tstTokens")?.as_array()?;
+                entries
+                    .iter()
+                    .map(time_stamp_token)
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|all| all.concat())
             .unwrap_or_default()
     }
 
@@ -427,6 +481,11 @@ fn commitment(entry: &Value) -> Option<CommitmentTypeIndication> {
         None => CommitmentType::from_uri(id),
     };
     Some(CommitmentTypeIndication::new(kind))
+}
+
+fn time_stamp_token(entry: &Value) -> Option<TimeStampToken> {
+    let der = base64_either(entry.get("val")?.as_str()?)?;
+    TimeStampToken::read_attribute(&der).ok()
 }
 
 /// Strict base64, padded, or strict base64url, unpadded.
