@@ -51,7 +51,8 @@ pub struct PendingSignature {
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
-/// - [`Error::ContentTypeWithSigD`] if `cty` is asked with a [`Payload::References`].
+/// - [`Error::ContentTypeWithSigD`] if `cty` is asked with a [`Payload::References`], and
+///   [`Error::ContentTimeStampWithSigD`] if a content time stamp is.
 /// - [`Error::SigDWithoutReferences`] if a [`Payload::References`] names no document.
 pub fn sign(
     payload: Payload<'_>,
@@ -119,6 +120,9 @@ pub fn sign(
         members.push(("srAts", super::attributes::write(attributes)?));
     }
     if !options.content_time_stamps().is_empty() {
+        if sig_d.is_some() {
+            return Err(Error::ContentTimeStampWithSigD);
+        }
         members.push((
             "adoTst",
             content_time_stamps(options.content_time_stamps(), &signed)?,
@@ -187,7 +191,8 @@ fn signature_policy(
 /// [`Options::content_time_stamp`].
 ///
 /// # Errors
-/// [`Error::DigestLength`] if the request cannot be built.
+/// - [`Error::ContentTimeStampWithSigD`] if `payload` is a [`Payload::References`].
+/// - [`Error::DigestLength`] if the request cannot be built.
 pub fn content_time_stamp_request(
     payload: Payload<'_>,
     options: &Options,
@@ -196,7 +201,7 @@ pub fn content_time_stamp_request(
     rng: &mut impl CryptoRng,
 ) -> Result<TimeStampRequest, Error> {
     let (Payload::Attached(bytes) | Payload::Detached(bytes)) = payload else {
-        return Err(Error::ContentTimeStampMismatch);
+        return Err(Error::ContentTimeStampWithSigD);
     };
     let covered = if options.is_unencoded_payload() {
         bytes.to_vec()
@@ -374,7 +379,7 @@ impl PendingSignature {
             })
             .collect::<Result<Vec<_>, Error>>()?;
         if let Some(countersigned) = self.countersigned {
-            return countersigned.complete(&self.protected, &signatures);
+            return countersigned.complete(&self.protected, &self.etsi_u, &signatures);
         }
         let signature = &signatures[0];
         if self.serialization == Serialization::Compact {

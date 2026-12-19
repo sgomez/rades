@@ -218,3 +218,35 @@ fn what_is_not_a_token_stays_raw() {
         assert_eq!(signature.header_member("adoTst"), Some(adotst.as_bytes()));
     }
 }
+
+#[test]
+fn a_payload_of_references_takes_no_content_time_stamp() {
+    let references = [jades::Reference::new("hello.txt", HELLO)];
+    for mechanism in [
+        jades::Mechanism::ObjectIdByUri,
+        jades::Mechanism::ObjectIdByUriHash,
+    ] {
+        let payload = Payload::References {
+            mechanism,
+            references: &references,
+        };
+        let error = jades::content_time_stamp_request(
+            payload,
+            &Options::default(),
+            DigestAlgorithm::Sha256,
+            None,
+            &mut FixedRng(0x91),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, Error::ContentTimeStampWithSigD),
+            "{error:?}"
+        );
+        let options = Options::default().content_time_stamp(attached_token());
+        let error = sign(payload, Serialization::Flattened, &options).unwrap_err();
+        assert!(
+            matches!(error, Error::ContentTimeStampWithSigD),
+            "{error:?}"
+        );
+    }
+}

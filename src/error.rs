@@ -156,6 +156,8 @@ pub enum Error {
     SigDWithoutReferences,
     /// `cty` was asked with `sigD`, which TS 119 182-1 section 5.1.3 forbids.
     ContentTypeWithSigD,
+    /// `adoTst` was asked with `sigD`, whose documents the JWS payload does not carry.
+    ContentTimeStampWithSigD,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
     /// A compact JWS has no unprotected header, which the attribute needs.

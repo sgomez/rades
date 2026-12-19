@@ -14,9 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- *(jades)* `jades::sign`: JAdES B-B in compact, flattened and general JSON serialization, `Jws::open` to read any JWS, co-sign, countersign and augment a signature to B-T
+- *(jades)* JAdES B-B and B-T complete in the three serializations, with [their requirements matrix](docs/jades-bb-matrix.md)
 - *(jades)* Ed25519 as `EdDSA`; CAdES, PAdES and XAdES refuse it with `Error::AlgorithmNotInFormat`
 - The trait `Pending`, implemented by every format's `PendingSignature`, so one function drives the key over any of them
-
 - *(asic)* `asic::Container`: create ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B, open any container, list its data objects, signature files and deviations, co-sign, add data objects to an ASiC-E and augment a signature to B-T
 - *(asic)* ASiC B-B and B-T complete in the three baseline forms, with [their requirements matrix](docs/asic-bb-matrix.md)
 

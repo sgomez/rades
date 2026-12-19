@@ -13,7 +13,8 @@ impl Jws {
     ///
     /// Targets are paths in the tree of [`Jws::signatures`] and
     /// [`Signature::countersignatures`](super::Signature::countersignatures). Each `cSig` is flattened JSON with a detached payload,
-    /// the raw octets of that value, and is appended to its target's `etsiU`, base64url-encoded
+    /// the raw octets of that value, with its own `etsiU` for `sigPSt`, and is appended to its
+    /// target's `etsiU`, base64url-encoded
     /// unless the components there are clear; a compact JWS becomes flattened. Nothing else
     /// changes but the `etsiU` component that holds a countersigned countersignature, written
     /// again around it.
@@ -80,14 +81,26 @@ pub(super) struct Countersigned {
 }
 
 impl Countersigned {
-    /// The JWS with a `cSig` of `protected` and each of `signatures` appended to its target.
-    pub(super) fn complete(self, protected: &str, signatures: &[String]) -> Result<Vec<u8>, Error> {
+    /// The JWS with a `cSig` of `protected`, the `etsiU` of `components` and each of
+    /// `signatures` appended to its target.
+    pub(super) fn complete(
+        self,
+        protected: &str,
+        components: &[String],
+        signatures: &[String],
+    ) -> Result<Vec<u8>, Error> {
         let mut jws = self.jws;
+        let header = (!components.is_empty()).then(|| {
+            let elements = array(components.iter().map(|c| string(c)));
+            ("header", object([("etsiU", elements)]))
+        });
         for (target, signature) in self.targets.iter().zip(signatures) {
-            let csig = object([
-                ("protected", string(protected)),
-                ("signature", string(signature)),
-            ]);
+            let members = [
+                Some(("protected", string(protected))),
+                header.clone(),
+                Some(("signature", string(signature))),
+            ];
+            let csig = object(members.into_iter().flatten());
             let component = object([("cSig", csig)]);
             jws = insert(&jws, target, &component)?;
         }

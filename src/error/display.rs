@@ -113,6 +113,7 @@ impl fmt::Display for Error {
                 f.write_str("an unencoded payload carried in a jws must be utf-8")
             }
             Self::ContentTypeWithSigD => f.write_str("cty cannot be written with a sigd"),
+            Self::ContentTimeStampWithSigD => f.write_str("adotst cannot be written with a sigd"),
             Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
             Self::DefectiveSignature { signature, defect } => {

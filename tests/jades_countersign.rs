@@ -329,3 +329,46 @@ fn a_compact_csig_of_dss_becomes_flattened_to_be_countersigned() {
     assert_eq!(rewritten.countersignatures().len(), 1);
     assert_eq!(reopened.payload(), opened.payload());
 }
+
+#[test]
+fn a_countersignature_carries_its_own_policy_store() {
+    use rades::{
+        DocSpecification, ExplicitPolicy, PolicyDocument, PolicyHashAlgorithm, SignaturePolicyStore,
+    };
+    use sha2::Digest as _;
+    let document = b"rades JAdES signature policy\n";
+    let policy = ExplicitPolicy::new(
+        "1.2.3.4.5.6"
+            .parse::<der::asn1::ObjectIdentifier>()
+            .unwrap(),
+        PolicyHashAlgorithm::Digest(DigestAlgorithm::Sha256),
+        sha2::Sha256::digest(document).to_vec(),
+    );
+    let store = SignaturePolicyStore::new(
+        DocSpecification::Uri("https://example.test/spec".to_owned()),
+        PolicyDocument::Encoded(document.to_vec()),
+    );
+    let options = Options::default()
+        .signature_policy(policy.clone())
+        .signature_policy_store(store.clone());
+    let jws = first(Payload::Attached(PAYLOAD), Serialization::Flattened);
+    let pending = Jws::open(&jws)
+        .unwrap()
+        .countersign(
+            &[SignerPath::signer(0)],
+            &common::certificate("signer-ecdsa"),
+            ES256,
+            time(),
+            &options,
+        )
+        .unwrap();
+    let value = common::sign_ecdsa("signer-ecdsa", &pending.data_to_sign()[0]);
+    let countersigned = Jws::open(&pending.complete(&[value]).unwrap()).unwrap();
+    let [countersignature] = countersigned.signatures()[0].countersignatures() else {
+        panic!("not one countersignature");
+    };
+    assert_eq!(countersignature.signature_policy(), Some(policy));
+    assert_eq!(countersignature.signature_policy_store(), Some(store));
+    assert_eq!(countersignature.components()[0].name(), Some("sigPSt"));
+    assert_eq!(countersignature.defects(), []);
+}
