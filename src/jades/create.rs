@@ -74,6 +74,9 @@ pub fn sign(
     if !options.commitments().is_empty() {
         members.push(("srCms", commitments(options.commitments())?));
     }
+    if let Some(attributes) = options.signer_attributes_ref() {
+        members.push(("srAts", super::attributes::write(attributes)?));
+    }
     if unencoded {
         members.push(("b64", "false".to_owned()));
         members.push(("crit", array([string("b64")])));

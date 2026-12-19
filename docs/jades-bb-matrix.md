@@ -23,8 +23,8 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `sigD` `ObjectIdByURI` (§5.2.8.3.2) | may | may | #402 |
 | `sigD` `ObjectIdByURIHash` (§5.2.8.3.3) | may | may | #402 |
 | `sigD` `HttpHeaders` (§5.2.8.2) | may | may | Excluded: neither created nor understood; read raw, co-signing and augmentation refused (#400, #409, #411) |
-| `srAts` (§5.2.5), claimed and certified | may | may | #406 |
-| `srAts` signed assertions | may | may | Excluded: cannot be expressed, only read raw (#406) |
+| `srAts` (§5.2.5), claimed and certified | may | may | `jades_roles::claimed_roles_are_written_as_text_and_read_back`, `jades_roles::certified_attributes_are_written_as_x509_attribute_certificates_and_read_back`, `jades_roles::claimed_and_certified_are_written_together`, `dss_jades_roles::each_case_matches_its_golden_vector`; an `otherAttrCert` is refused: `jades_roles::certified_attributes_that_are_not_x509_are_refused`; DSS writes no certified attributes, so `certified` is judged by the manifest alone |
+| `srAts` signed assertions | may | may | Excluded: cannot be expressed, only read raw: `jades_roles::what_does_not_convert_without_loss_stays_raw` |
 | `srCms` (§5.2.3) | may | may | `jades_commitment::one_commitment_type_is_written_by_its_uri_and_read_back`, `jades_commitment::several_commitment_types_keep_their_order`, `jades_commitment::a_type_with_an_oid_alone_is_written_as_a_urn`, `dss_jades_commitment::each_case_matches_its_golden_vector`; a qualifier is refused: `jades_commitment::a_qualifier_is_refused`; DSS's `desc` is an accepted difference of the comparison |
 | `sigPl` (§5.2.4) | may | may | #405 |
 | `sigPId` (§5.2.7), explicit | may | may | #403 |
