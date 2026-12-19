@@ -81,26 +81,7 @@ What no oracle judges, such as the look of a stamp, is for a person. `just human
 
 ## ETSI Signatures Conformance Checker
 
-A manual step, since the checker is web upload only, with no API: closing a format includes running its signatures through it. It checks structure and the signature value against the standard, not the chain or validity dates, so DSS stays the validity oracle.
-
-1. Log in at <https://signatures-conformance-checker.etsi.org/pub/index.php> (free registration).
-2. For PAdES, take the signatures from the `vectors` of `just human-run`. Pick the format's checker and its baseline profile: for CAdES, ETSI EN 319 122-1 v1.1.1.
-3. Upload the signature. The CAdES checker takes only `.p7m` files. Upload only signatures made with `tests/pki`.
-4. Download the report zip. `CAdES-signature-1/docs/errorsandwarnings.html` lists errors and warnings; `fullreport.html` states whether the validation succeeded.
-
-A signature passes with no errors.
-
-For XAdES, upload `tests/xades/manifest-two.xml`, made with `tests/pki`, to confirm that the checker accepts its one `DataObjectFormat`, for the manifest's reference.
-
-The checker fails a detached XAdES countersignature at `SignedProperties-{CheckSchemaForChildren}`, for the missing `SignedDataObjectProperties`: it judges it as a standalone signature, while EN 319 132-1 6.3 (k) requires a countersignature that signs only the countersigned signature to have none. The same countersignature inside `CounterSignature` passes. Not an error of the run; rades keeps what the standard requires.
-
-The checker fails every `IndividualDataObjectsTimeStamp` at `EncapsulatedTimeStamp-{CheckIfMssgImpIsAsInSpec}`: it computes the imprint over no data (`e3b0c442…`, the SHA-256 of empty input) because it never resolves the `Include` elements. The token's imprint is the SHA-256 of the data the `Include`d references point to after their transforms, in `Include` order, as EN 319 132-1 5.2.8.3 asks, and DSS judges every token intact and its tampered copy broken. The `AllDataObjectsTimeStamp` of the same vectors passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
-
-The checker fails every signature that carries a `SignaturePolicyStore` (embedded or by URI, alone, co-signed and countersigned) at `UnsignedSignatureProperties-{CheckSchemaForChildren}`: its schema for `UnsignedSignatureProperties` has no `SignaturePolicyStore`, only `CounterSignature` and the v1.4.1 references and time stamps. EN 319 132-1 5.2.10 defines `xadesv141:SignaturePolicyStore` as an unsigned signature property, DSS adds it in the same place, and the same signature without the store (`policy-store-base.xml`) passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
-
-PAdES uses ETSI EN 319 142-1 v1.1.1, one profile for B-B and B-T. A run over 18 vectors of `just human-run` (text, rubric, both, a turned page, several pages, an existing field, certification with a stamp, and a document time stamp after a visible signature) found no errors and no warnings. It finds no signature in the encrypted vectors, and says nothing about why: it has no field for the user password. The same nine encrypted cases, signed over inputs with an empty user password (the RC4 and AES ciphers, and B-T by both routes on AES-128), gave one signature each, with no errors and no warnings. Adobe's reader draws a several-page stamp, a turned page and an encrypted file as expected, and reports the document as not modified. A run over one golden vector of `tests/pades` of each kind (the algorithms, the optional attributes, several signatures, an existing field, certification, a lock, and B-T by both routes) found no errors and no warnings. The checker crashes with a `NullPointerException` on `bb-content.pdf` when it computes the imprint of the content time stamp, a fault of the tool: DSS checks that imprint.
-
- The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.
+A manual step, run by hand when a format closes: the procedure and every run are in [`etsi-checker.md`](etsi-checker.md).
 
 In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
 
