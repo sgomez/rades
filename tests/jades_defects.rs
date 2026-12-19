@@ -304,3 +304,19 @@ fn each_defect_says_what_it_is() {
         assert_eq!(defect.to_string(), message);
     }
 }
+
+#[test]
+fn the_golden_vectors_rades_signs_have_no_defects() {
+    let mut opened = 0;
+    for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/jades")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jws" || e == "json") {
+            let jws = Jws::open(&std::fs::read(&path).unwrap()).unwrap();
+            for signature in jws.signatures() {
+                assert_eq!(signature.defects(), [], "{}", path.display());
+            }
+            opened += 1;
+        }
+    }
+    assert!(opened > 0);
+}

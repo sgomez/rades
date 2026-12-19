@@ -25,6 +25,7 @@ Oracle limits, recorded, not worked around in rades:
 - **A B-T is compared only through `augment-of`.** DSS writes its own protected header, so its signature value, and so the imprint, differ from rades'. `compare` fails any other by name.
 - **DSS writes no unprotected header in a compact JWS**, and does not augment, co-sign into or countersign a compact one: `x5c=unprotected|etsiU`, `policy-store` and `etsiu` are refused there. A compact `cSig` is not countersigned in turn.
 - **DSS co-signs only into `general`**, with the `b64` of the signatures already there, and refuses a countersignature in `general`.
+- **DSS reads a compact JWS only if its unencoded payload is base64url text**, so the attached `compact-unencoded` case signs `token.txt` instead of `hello.txt`.
 - **DSS signs a single attached payload, and one detached without `sigD`.** `HttpHeaders` it signs only with `b64` false; this format has no case for it. It refuses an implicit policy (`sigPId` without `id`), and writes `x5t#S256` whenever the digest is SHA-256.
 - **`digest:` in a manifest works only for `object-id-by-uri-hash` with `b64` false**: with `b64` true `hashV` covers the base64url of the content, and without `sigD` DSS needs the content itself.
 - **DSS cannot countersign two signatures at once or a countersignature, nor build a tampered copy**: those stay manifest-only, judged by `Dss.java` alone.

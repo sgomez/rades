@@ -1,0 +1,10 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-detached-rs256	compact	B	detached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+compact-unencoded-rs256	compact	B	attached	false	rsa	SHA-256	1792584000	token.txt:-:token.txt	-
+compact-unencoded-detached-rs256	compact	B	detached	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+flattened-detached-rs256	flattened	B	detached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+flattened-unencoded-rs256	flattened	B	attached	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+flattened-unencoded-detached-rs256	flattened	B	detached	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+general-detached-rs256	general	B	detached	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+general-unencoded-rs256	general	B	attached	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
+general-unencoded-detached-rs256	general	B	detached	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt	-
