@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * A signature rades gave a `SignaturePolicyStore` in `tests/dss_xades_policy_store.rs`, to which DSS adds the same store.
+ * A signature rades gave a `SignaturePolicyStore` in `tests/integration/dss_xades_policy_store.rs`, to which DSS adds the same store.
  * DSS adds it to every signature with the policy, so the co-signature and the countersignature, whose signers share one,
  * are not compared; and it refuses a document whose SHA-1 digest it computes, so the AGE ones carry a local URI only.
  */

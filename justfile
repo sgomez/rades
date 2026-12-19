@@ -50,6 +50,10 @@ mutants *args:
 test-one filter:
     cargo test --quiet {{ filter }}
 
+# Rewrites the golden vectors one test at a time in name order, so one derived from another follows it.
+bless filter="":
+    RADES_BLESS=1 cargo test --quiet {{ filter }} -- --test-threads=1
+
 # Every oracle over the manifest of each signature directory; needs JBang and Java 17+.
 oracles:
     jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades tests/asic tests/jades

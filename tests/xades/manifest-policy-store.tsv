@@ -1,4 +1,4 @@
-# The policy stores of tests/dss_xades_policy_store.rs: file, indication, level.
+# The policy stores of tests/integration/dss_xades_policy_store.rs: file, indication, level.
 policy-store-base.xml	TOTAL_PASSED	XAdES-BASELINE-B
 policy-store.xml	TOTAL_PASSED	XAdES-BASELINE-B
 policy-store-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B

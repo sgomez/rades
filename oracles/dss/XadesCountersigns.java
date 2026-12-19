@@ -18,7 +18,7 @@ import org.w3c.dom.Element;
 
 /**
  * The countersignature cases of `CompareXades`: DSS countersigns the last signature of the same input, three hours
- * later, as `tests/dss_xades_countersign.rs` does; it has no detached countersignature.
+ * later, as `tests/integration/dss_xades_countersign.rs` does; it has no detached countersignature.
  */
 class XadesCountersigns {
     /** A regular expression over `<case>: <field>`, to the reason rades and DSS may differ there. */

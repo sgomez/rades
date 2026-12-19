@@ -57,7 +57,7 @@ import org.bouncycastle.tsp.TimeStampResponse;
 import org.bouncycastle.tsp.TimeStampToken;
 import org.bouncycastle.util.encoders.Hex;
 
-/** Signs the cases of `tests/dss_cades_bb.rs` and `tests/dss_cades_bt.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
+/** Signs the cases of `tests/integration/dss_cades_bb.rs` and `tests/integration/dss_cades_bt.rs` with DSS and fails on any field that differs from rades' and is not expected to. */
 public class Compare {
     private static final long SIGNING_TIME = 1_792_584_000L;
     private static final long YEAR_2050 = 2_524_608_000L;

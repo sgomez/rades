@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** The visible signatures of `ComparePades`, in the boxes of `tests/pades_stamp.rs` and `tests/pades_rubric.rs`. */
+/** The visible signatures of `ComparePades`, in the boxes of `tests/integration/pades_stamp.rs` and `tests/integration/pades_rubric.rs`. */
 class PadesStamps {
     /** The directory of the JPEG rubrics, set by `main` before any case signs. */
     static Path jpegs;
@@ -45,7 +45,7 @@ class PadesStamps {
 
     /** The visible signatures of `tests/pades` that DSS can make. */
     static List<ComparePades.Case> cases() {
-        // The box of `tests/pades_stamp.rs`, from the upper left corner of the page once turned.
+        // The box of `tests/integration/pades_stamp.rs`, from the upper left corner of the page once turned.
         List<ComparePades.Case> cases = new ArrayList<>(List.of(
                 ComparePades.rsa("bb-stamp-0", rubric(null, true, 0)),
                 ComparePades.rsa("bb-stamp-90", rubric(null, true, 1)),
@@ -65,7 +65,7 @@ class PadesStamps {
         return cases;
     }
 
-    /** The field `Approval` takes the text of `tests/pades_stamp.rs` in the box it already has. */
+    /** The field `Approval` takes the text of `tests/integration/pades_stamp.rs` in the box it already has. */
     private static ComparePades.Case existingStamp(String name) {
         return new ComparePades.Case(name, SignatureAlgorithm.RSA_SHA256, "signer-rsa", p -> {
             SignatureImageTextParameters text = new SignatureImageTextParameters();
@@ -92,7 +92,7 @@ class PadesStamps {
         return cases;
     }
 
-    /** Those of `tests/pades_combined.rs`. */
+    /** Those of `tests/integration/pades_combined.rs`. */
     private static List<ComparePades.Case> combined() {
         List<ComparePades.Case> cases = new ArrayList<>();
         for (String cipher : List.of("rc4-40", "rc4-40-r3", "rc4-64", "rc4-128", "v4-rc4-128-clear-metadata", "aes-128", "aes-256")) {

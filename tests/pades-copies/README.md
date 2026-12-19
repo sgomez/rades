@@ -1,6 +1,6 @@
 # PAdES golden vectors of stamps on several pages, and of stamps with everything else
 
-Like those of [`../pades`](../pades/README.md): `tests/pades_stamp_copies.rs` builds, signs and compares them, and `manifest.tsv` has the verdicts of the oracles.
+Like those of [`../pades`](../pades/README.md): `tests/integration/pades_stamp_copies.rs` builds, signs and compares them, and `manifest.tsv` has the verdicts of the oracles.
 
 The PDF has four pages of 200 by 300, turned 0, 90, 180 and 270 degrees, and an empty field `Approval` in the second one. Every stamp is a text over a JPEG, and it is on the four pages:
 
@@ -12,7 +12,7 @@ The PDF has four pages of 200 by 300, turned 0, 90, 180 and 270 degrees, and an 
 
 `new-field-tampered-copy` has the `/NM` of a stamp copy changed.
 
-`manifest-combined.tsv` has those of `tests/pades_combined.rs`. The encrypted ones are the `../encrypted/unsigned-*` with a second page, turned 90 degrees:
+`manifest-combined.tsv` has those of `tests/integration/pades_combined.rs`. The encrypted ones are the `../encrypted/unsigned-*` with a second page, turned 90 degrees:
 
 * `encrypted-stamp-<cipher>`: a text over a JPEG in a new field, with a copy in the second page. `-tampered-appearance` has a byte of the encrypted appearance changed.
 * `bt-encrypted-stamp-<cipher>`: the same with a signature time stamp.

@@ -1,4 +1,4 @@
-# XAdES B-B golden vectors of tests/dss_xades_bb.rs: file, indication, level.
+# XAdES B-B golden vectors of tests/integration/dss_xades_bb.rs: file, indication, level.
 enveloped-alone-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 enveloped-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-content-c14n10-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B

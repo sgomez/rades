@@ -1,6 +1,6 @@
 # PAdES golden vectors
 
-PDFs the integration tests build and sign with rades from fixed inputs and compare byte for byte; `RADES_BLESS=1 cargo test` rewrites them. `manifest.tsv` lists the verdict each one expects from the oracles (`oracles/README.md`).
+PDFs the integration tests build and sign with rades from fixed inputs and compare byte for byte; `just bless` rewrites them. `manifest.tsv` lists the verdict each one expects from the oracles (`oracles/README.md`).
 
 The PDFs have a blank page. Where the name says nothing else, they start with no form, no fields and no annotations:
 
