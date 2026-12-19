@@ -15,16 +15,18 @@ use crate::{
 /// Phase 1 done: the data to sign, waiting for the signature value.
 #[derive(Debug, Clone)]
 pub struct PendingSignature {
-    /// The base64url of the protected header and of the payload.
+    /// The base64url of the protected header.
     protected: String,
-    payload: String,
+    /// The payload as the JWS writes it, `None` when detached.
+    payload: Option<String>,
     serialization: Serialization,
     shape: ValueShape,
     data_to_sign: Vec<DataToSign>,
 }
 
 /// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
-/// certificate's `x5t#S256` and the certificate in `x5c`.
+/// certificate's `x5t#S256` and the certificate in `x5c`, and `b64` with `crit` for an unencoded
+/// payload.
 ///
 /// # Errors
 /// - [`Error::AlgorithmMismatch`] or [`Error::UnsupportedCurve`] if `algorithm` does not fit the
@@ -32,6 +34,9 @@ pub struct PendingSignature {
 /// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
 /// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
 ///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
+/// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
+///   serialization is compact.
+/// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
 pub fn sign(
     payload: Payload<'_>,
     serialization: Serialization,
@@ -40,13 +45,24 @@ pub fn sign(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    let Options {} = options;
-    let Payload::Attached(bytes) = payload;
+    let unencoded = options.is_unencoded_payload();
+    let (bytes, attached) = match payload {
+        Payload::Attached(bytes) => (bytes, true),
+        Payload::Detached(bytes) => (bytes, false),
+    };
+    if unencoded && attached {
+        if std::str::from_utf8(bytes).is_err() {
+            return Err(Error::UnencodedPayloadNotUtf8);
+        }
+        if serialization == Serialization::Compact && bytes.contains(&b'.') {
+            return Err(Error::UnencodedPayloadWithPeriod);
+        }
+    }
     let shape = value_shape(certificate, algorithm)?;
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let header = object([
+    let mut members = vec![
         ("alg", string(alg)),
         ("iat", iat.to_string()),
         (
@@ -54,13 +70,25 @@ pub fn sign(
             string(&base64url(&DigestAlgorithm::Sha256.digest(&der))),
         ),
         ("x5c", array([string(&Base64::encode_string(&der))])),
-    ]);
-    let protected = base64url(header.as_bytes());
-    let payload = base64url(bytes);
-    let input = format!("{protected}.{payload}").into_bytes();
+    ];
+    if unencoded {
+        members.push(("b64", "false".to_owned()));
+        members.push(("crit", array([string("b64")])));
+    }
+    let protected = base64url(object(members).as_bytes());
+    let signed = if unencoded {
+        bytes.to_vec()
+    } else {
+        base64url(bytes).into_bytes()
+    };
+    let input = [protected.as_bytes(), b".", &signed].concat();
+    let written = attached
+        .then(|| String::from_utf8(signed))
+        .transpose()
+        .map_err(|_| Error::UnencodedPayloadNotUtf8)?;
     Ok(PendingSignature {
         protected,
-        payload,
+        payload: written,
         serialization,
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
@@ -124,7 +152,8 @@ impl PendingSignature {
             ValueShape::Rsa { .. } | ValueShape::Ed25519 => value.as_bytes().to_vec(),
         });
         if self.serialization == Serialization::Compact {
-            return Ok(format!("{}.{}.{signature}", self.protected, self.payload).into_bytes());
+            let payload = self.payload.unwrap_or_default();
+            return Ok(format!("{}.{payload}.{signature}", self.protected).into_bytes());
         }
         let (protected, signature) = (string(&self.protected), string(&signature));
         let members = if self.serialization == Serialization::General {
@@ -133,12 +162,8 @@ impl PendingSignature {
         } else {
             vec![("protected", protected), ("signature", signature)]
         };
-        Ok(object(
-            [("payload", string(&self.payload))]
-                .into_iter()
-                .chain(members),
-        )
-        .into_bytes())
+        let payload = self.payload.map(|payload| ("payload", string(&payload)));
+        Ok(object(payload.into_iter().chain(members)).into_bytes())
     }
 }
 

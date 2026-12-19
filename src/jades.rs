@@ -28,4 +28,6 @@ pub enum Serialization {
 pub enum Payload<'a> {
     /// Bytes the JWS carries, base64url-encoded.
     Attached(&'a [u8]),
+    /// Bytes the caller keeps apart: signed, but left out of the JWS (RFC 7515, appendix F).
+    Detached(&'a [u8]),
 }
