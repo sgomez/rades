@@ -150,6 +150,8 @@ pub enum Error {
     /// An unencoded payload carried in a JWS is not UTF-8, so no JWS text holds it (RFC 7797,
     /// section 5.2).
     UnencodedPayloadNotUtf8,
+    /// A `sigD` names no document.
+    SigDWithoutReferences,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
     /// A canonicalization with comments, which rades never creates.

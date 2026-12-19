@@ -1,0 +1,14 @@
+name	serialization	level	packaging	b64	signer	digest	time	payload	options
+compact-sigd-uri-rs256	compact	B	object-id-by-uri	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+compact-sigd-uri-hash-rs256	compact	B	object-id-by-uri-hash	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+compact-sigd-uri-unencoded-rs256	compact	B	object-id-by-uri	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+compact-sigd-uri-hash-unencoded-rs256	compact	B	object-id-by-uri-hash	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+flattened-sigd-uri-rs256	flattened	B	object-id-by-uri	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+flattened-sigd-uri-hash-rs256	flattened	B	object-id-by-uri-hash	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+flattened-sigd-uri-unencoded-rs256	flattened	B	object-id-by-uri	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+flattened-sigd-uri-hash-unencoded-rs256	flattened	B	object-id-by-uri-hash	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+general-sigd-uri-rs256	general	B	object-id-by-uri	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+general-sigd-uri-hash-rs256	general	B	object-id-by-uri-hash	true	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+general-sigd-uri-unencoded-rs256	general	B	object-id-by-uri	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+general-sigd-uri-hash-unencoded-rs256	general	B	object-id-by-uri-hash	false	rsa	SHA-256	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-
+flattened-sigd-uri-hash-ed25519	flattened	B	object-id-by-uri-hash	true	ed25519	SHA-512	1792584000	hello.txt:-:hello.txt|second.txt:-:second.txt	-

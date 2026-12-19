@@ -59,6 +59,7 @@ The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md)
 | Field | DSS | rades | Why |
 | --- | --- | --- | --- |
 | `srCms` commitment | id with DSS's own `desc` | id alone | `desc` is optional; the id is checked by `Dss.java` through `#dss-commitment`. Any other difference in `srCms` fails |
+| `sigD` `ctys` | the media type of each document, `octet-stream` for one it does not know | absent | `ctys` is optional and rades has no media type to give. Any other difference in `sigD` fails |
 
 `Dss.java` validates each JWS of `tests/jades` through its `manifest*.tsv`, a `.json` or compact `.jws` file like any other signature.
 
