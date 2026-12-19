@@ -422,12 +422,21 @@ fn with_attributes(claimed: &[u8], extra: &[u8]) -> SignerAttributesV2 {
 fn lossy_attributes() -> Vec<SignerAttributesV2> {
     let readable = role(&tlv(0x0c, b"first"));
     let certified = tlv(0xa1, &tlv(0x30, &tlv(0x04, b"abcdefg")));
+    let mut attributes = vec![
+        with_attributes(&readable, &certified),
+        with_attributes(&[], &certified),
+    ];
+    attributes.extend(unwritable_attributes());
+    attributes
+}
+
+/// Decoded attributes no format can sign again.
+pub(crate) fn unwritable_attributes() -> Vec<SignerAttributesV2> {
+    let readable = role(&tlv(0x0c, b"first"));
     let assertions = tlv(0xa2, &tlv(0x30, &tlv(0x04, b"wxyz")));
     let unreadable = role(&role_syntax(false));
     let other = encoded_attribute(b"\x06\x03\x2a\x03\x04", &tlv(0x0c, b"claim"));
     vec![
-        with_attributes(&readable, &certified),
-        with_attributes(&[], &certified),
         with_attributes(&readable, &assertions),
         with_attributes(&[], &assertions),
         with_attributes(&unreadable, &[]),

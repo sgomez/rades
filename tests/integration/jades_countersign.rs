@@ -296,6 +296,20 @@ fn a_countersignature_is_countersigned_and_its_component_written_again() {
 }
 
 #[test]
+fn the_second_countersignature_is_the_one_countersigned() {
+    let jws = first(Payload::Attached(PAYLOAD), Serialization::Flattened);
+    let (_, once) = countersigned(&jws, &[SignerPath::signer(0)]);
+    let (_, twice) = countersigned(&once, &[SignerPath::signer(0)]);
+    let (_, nested) = countersigned(&twice, &[SignerPath::signer(0).countersignature(1)]);
+    let opened = Jws::open(&nested).unwrap();
+    let [first, second] = opened.signatures()[0].countersignatures() else {
+        panic!("not two countersignatures");
+    };
+    assert_eq!(first.countersignatures().len(), 0);
+    assert_eq!(second.countersignatures().len(), 1);
+}
+
+#[test]
 fn a_clear_countersignature_is_countersigned_in_clear() {
     let jws = first(Payload::Attached(PAYLOAD), Serialization::Flattened);
     let clear = with_header(&jws, r#"{"etsiU":[{"x-a":1}]}"#);

@@ -318,6 +318,38 @@ fn documents_that_do_not_match_their_hashes_are_refused_before_signing() {
     }
 }
 
+#[test]
+fn sha384_and_sha512_hashes_are_checked_too() {
+    for (digest, name) in [
+        (DigestAlgorithm::Sha384, "S384"),
+        (DigestAlgorithm::Sha512, "S512"),
+    ] {
+        let references = [
+            Reference::new("first.txt", PAYLOAD),
+            Reference::new("second.bin", b"\x00\xff"),
+        ];
+        let pending = jades::sign(
+            Payload::References {
+                mechanism: Mechanism::ObjectIdByUriHash,
+                references: &references,
+            },
+            Serialization::Flattened,
+            &common::certificate("signer-rsa"),
+            SignatureAlgorithm::RsaPkcs1v15(digest),
+            time(),
+            &Options::default(),
+        )
+        .unwrap();
+        let value = common::sign_rsa_pkcs1("signer-rsa", &pending.data_to_sign()[0]);
+        let jws = pending.complete(&[value]).unwrap();
+        let opened = Jws::open(&jws).unwrap();
+        assert_eq!(opened.signatures()[0].sig_d().unwrap().hash_method(), Some(name));
+        let error = co_sign_error(&jws, &[PAYLOAD, b"\x00\xfe"]);
+        assert_eq!(error, Error::SigDHashMismatch { index: 1 }, "{name}");
+        co_signed(&jws, &[PAYLOAD, b"\x00\xff"], &Options::default());
+    }
+}
+
 /// A flattened JWS with this protected header, its signature value a placeholder.
 fn with_header(header: &str) -> Vec<u8> {
     format!(
