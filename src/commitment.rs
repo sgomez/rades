@@ -72,6 +72,15 @@ impl CommitmentType {
             .find(|named| named.oid() == Some(oid))
             .unwrap_or_else(|| Self::Other(OtherCommitmentType::from_oid(oid)))
     }
+
+    /// The named type for `uri`, or [`Other`](Self::Other).
+    #[must_use]
+    pub fn from_uri(uri: &str) -> Self {
+        Self::NAMED
+            .into_iter()
+            .find(|named| named.uri() == Some(uri))
+            .unwrap_or_else(|| Self::Other(OtherCommitmentType::from_uri(uri)))
+    }
 }
 
 /// A commitment type outside TS 119 172-1, named by an OID, a URI or both.
