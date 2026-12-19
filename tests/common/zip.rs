@@ -52,6 +52,8 @@ pub struct Item {
     pub descriptor: Option<Descriptor>,
     /// Where an earlier record already holds its local header, which is then not written.
     pub at: Option<u64>,
+    /// The disk its entry starts on, put in the ZIP64 field of its central record.
+    pub disk: Option<u32>,
 }
 
 impl Item {
@@ -68,6 +70,7 @@ impl Item {
             comment: Vec::new(),
             descriptor: None,
             at: None,
+            disk: None,
         }
     }
 
@@ -100,6 +103,8 @@ pub struct Zip {
     pub comment: Vec<u8>,
     /// ZIP64 sizes, offsets and end records for every entry.
     pub zip64: bool,
+    /// Whether, with `zip64`, the local headers still have 32-bit sizes and no ZIP64 field.
+    pub local32: bool,
     /// The number of this disk in the end record.
     pub disk: u16,
     /// Bytes between the last entry and the central directory.
@@ -211,8 +216,9 @@ impl Zip {
     fn local(&self, out: &mut Vec<u8>, item: &Item) {
         let compressed = item.data.len() as u64;
         let zeroed = item.descriptor.map_or([false; 3], |d| d.zeroed);
+        let local64 = self.zip64 && !self.local32;
         let mut extra = Vec::new();
-        if self.zip64 {
+        if local64 {
             u16le(&mut extra, 1);
             u16le(&mut extra, 16);
             u64le(&mut extra, if zeroed[2] { 0 } else { item.size });
@@ -225,7 +231,7 @@ impl Zip {
         u16le(out, item.method);
         u32le(out, 0);
         u32le(out, if zeroed[0] { 0 } else { item.crc });
-        let (compressed32, size32) = match (self.zip64, zeroed) {
+        let (compressed32, size32) = match (local64, zeroed) {
             (true, _) => (MAX32, MAX32),
             (false, [_, c, s]) => (
                 if c { 0 } else { narrow(compressed) },
@@ -256,13 +262,20 @@ impl Zip {
 
     fn central(&self, out: &mut Vec<u8>, item: &Item, offset: u64) {
         let compressed = item.data.len() as u64;
-        let mut extra = Vec::new();
+        let mut zip64 = Vec::new();
         if self.zip64 {
+            u64le(&mut zip64, item.size);
+            u64le(&mut zip64, compressed);
+            u64le(&mut zip64, offset);
+        }
+        if let Some(disk) = item.disk {
+            u32le(&mut zip64, disk);
+        }
+        let mut extra = Vec::new();
+        if !zip64.is_empty() {
             u16le(&mut extra, 1);
-            u16le(&mut extra, 24);
-            u64le(&mut extra, item.size);
-            u64le(&mut extra, compressed);
-            u64le(&mut extra, offset);
+            u16le(&mut extra, len16(&zip64));
+            extra.extend_from_slice(&zip64);
         }
         extra.extend_from_slice(&item.central_extra);
         u32le(out, 0x0201_4b50);
@@ -282,7 +295,7 @@ impl Zip {
         u16le(out, len16(&item.name));
         u16le(out, len16(&extra));
         u16le(out, len16(&item.comment));
-        u16le(out, 0);
+        u16le(out, if item.disk.is_some() { 0xFFFF } else { 0 });
         u16le(out, 0);
         u32le(out, 0);
         u32le(out, if self.zip64 { MAX32 } else { narrow(offset) });
