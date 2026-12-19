@@ -62,7 +62,7 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | ASiC-E with CAdES, and containers holding only a time stamp (F-43, F-44, F-45) | P2 gives them no baseline level and rFirma uses neither: M5b. Their signature files are recognized when opening, not created |
 | B-LT, B-LTA and `ASiCArchiveManifest` | M14, M15 |
-| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | M13; tampered copies of rades' containers are in the tests |
+| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | M13a with CAdES, M13c with XAdES; tampered copies of rades' containers are in the tests |
 | Evidence records (`evidencerecord.*`, `ASiCEvidenceRecordManifest`) | A preservation service's concern |
 | ASiC with JAdES | JAdES does not exist yet (M6) |
 | OpenDocument | Signed with XAdES in a ZIP, but its own standard; `open` refuses it by name (#360) |
@@ -104,7 +104,7 @@ Obligation is that of a generator at the level of the row.
 | `ASiC-E/XBT`, `XAdES/BT/1`, `/3`; `/4` with a claimed role | In | `dss_asic_e_xades::b_b_containers_reach_b_t` (`/1` `e-xades-bt`; `/4` `e-xades-all-bt`, with a claimed role and no individual time stamp), `asic_e_xades::a_signature_file_of_an_asic_e_reaches_b_t_by_augmentation`; DSS validates and extends rades' B-B with the same tokens. `/3`, a second time stamp, is a second call to the same `xades::Document` step, `xades_bt::a_second_time_stamp_goes_after_the_first` |
 | `ASiC-E/XBT`, `XAdES/BT/2` | Out | An individual time stamp, out as `XAdES/BB/12` |
 | `*/CBLT`, `*/CBLTA`, `*/XBLT`, `*/XBLTA`, and the §7 augmentation from B-T to B-LTA | Out | M14, M15 |
-| `*/CBBN`, `*/CBTN`, `*/XBBN`, `*/XBTN` | Out of creation | M13; tampered copies of rades' containers in the tests |
+| `*/CBBN`, `*/CBTN`, `*/XBBN`, `*/XBTN` | Out of creation | M13a and M13c; tampered copies of rades' containers in the tests |
 | TS 119 164-3, the additional containers | Out | M5b |
 
 No ETSI case augments to B-T, so O-11 is covered by rades' own cases: `asic_time_stamp`, `dss_asic_s_bt` and `dss_asic_e_xades::b_b_containers_reach_b_t`.
