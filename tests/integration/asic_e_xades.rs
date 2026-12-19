@@ -1,6 +1,6 @@
 //! ASiC-E with XAdES at B-B and B-T: creating, signing and opening again.
 
-mod common;
+use crate::common;
 
 use common::FixedRng;
 use common::zip::{Item, Zip, records};

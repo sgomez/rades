@@ -1,6 +1,6 @@
 //! Co-signing an ASiC-S (O-06): the new signature goes into its one signature file.
 
-mod common;
+use crate::common;
 
 use common::FixedRng;
 use common::zip::{Item, asic_s, records};

@@ -1,6 +1,6 @@
 //! Building RFC 3161 time-stamp requests.
 
-mod common;
+use crate::common;
 
 use common::FixedRng;
 use rades::time_stamp::TimeStampRequest;

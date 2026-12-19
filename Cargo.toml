@@ -32,6 +32,7 @@ missing_docs = "warn"
 pedantic = { level = "warn", priority = -1 }
 
 [dev-dependencies]
+automod = "1.0.17"
 ecdsa = { version = "0.17", features = ["algorithm", "der"] }
 ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 p256 = { version = "0.14", features = ["ecdsa"] }

@@ -1,6 +1,6 @@
 //! What names an explicit signature policy, and how CAdES writes it.
 
-mod common;
+use crate::common;
 
 use rades::cades::{self, Content, Options};
 use rades::{

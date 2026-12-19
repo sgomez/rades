@@ -1,6 +1,6 @@
 //! `AutoFirma`'s raw PKCS#1 mode (`NONE`): the signature value over the content as is.
 
-mod common;
+use crate::common;
 
 use der::{DecodePem, Encode};
 use rades::{Error, SignatureValue, pkcs1};
