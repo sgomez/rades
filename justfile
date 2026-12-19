@@ -83,6 +83,10 @@ dss-asic checkout:
     RADES_DSS_ASIC={{ checkout }} cargo test --release --test dss_asic -- --ignored --nocapture
     RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic::tests -- --ignored --nocapture
 
+# Opens every JWS of a DSS checkout and matches what DSS's tests expect of it, never committing them; prints the totals and the reason of each mismatch.
+dss-jades checkout:
+    RADES_DSS_JADES={{ checkout }} cargo test --release --test dss_jades -- --ignored --nocapture
+
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:
     jbang oracles/pdfbox/HumanRun.java tests {{ out }}
