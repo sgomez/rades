@@ -3,7 +3,7 @@ import eu.europa.esig.dss.enumerations.CommitmentTypeEnum;
 import eu.europa.esig.dss.model.CommonCommitmentType;
 import java.util.List;
 
-/** The commitments of `tests/dss_xades_commitment_objects.rs`; DSS names a reference `r-<id>-<n>`. */
+/** The commitments of `tests/integration/dss_xades_commitment_objects.rs`; DSS names a reference `r-<id>-<n>`. */
 class XadesCommitments {
     static List<CommitmentType> objects(String id) {
         return List.of(

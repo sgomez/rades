@@ -50,6 +50,10 @@ mutants *args:
 test-one filter:
     cargo test --quiet {{ filter }}
 
+# Rewrites the golden vectors one test at a time in name order, so one derived from another follows it.
+bless filter="":
+    RADES_BLESS=1 cargo test --quiet {{ filter }} -- --test-threads=1
+
 # Every oracle over the manifest of each signature directory; needs JBang and Java 17+.
 oracles:
     jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades tests/asic tests/jades
@@ -70,22 +74,22 @@ c14n-vectors dir:
 
 # Opens and signs the PDFs of a DSS checkout, then has DSS judge them; needs OpenSSL, JBang and Java 17+.
 dss-pdfs checkout out:
-    RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test dss_pdfs -- --ignored --nocapture
+    RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test integration -- dss_pdfs:: --ignored --nocapture
     jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}
 
 # Opens every XML file of a DSS checkout and matches its signatures, never committing them; prints the totals and the reason of each failure.
 dss-xades checkout:
-    RADES_DSS_XADES={{ checkout }} cargo test --release --test dss_xades -- --ignored --nocapture
+    RADES_DSS_XADES={{ checkout }} cargo test --release --test integration -- dss_xades:: --ignored --nocapture
     RADES_DSS_XADES={{ checkout }} cargo test --release --lib xml::tests::corpus -- --ignored --nocapture
 
 # Opens every ZIP of a DSS checkout as ASiC, decodes its signature files and rewrites it, never committing them; prints the totals and the reason of each file left out.
 dss-asic checkout:
-    RADES_DSS_ASIC={{ checkout }} cargo test --release --test dss_asic -- --ignored --nocapture
+    RADES_DSS_ASIC={{ checkout }} cargo test --release --test integration -- dss_asic:: --ignored --nocapture
     RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic::tests -- --ignored --nocapture
 
 # Opens every JWS of a DSS checkout and matches what DSS's tests expect of it, never committing them; prints the totals and the reason of each mismatch.
 dss-jades checkout:
-    RADES_DSS_JADES={{ checkout }} cargo test --release --test dss_jades -- --ignored --nocapture
+    RADES_DSS_JADES={{ checkout }} cargo test --release --test integration -- dss_jades:: --ignored --nocapture
 
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:

@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 
-/** The FacturaE recipe of `tests/dss_xades_facturae.rs`: enveloped alone, inclusive C14N 1.0 everywhere, a signed KeyInfo. */
+/** The FacturaE recipe of `tests/integration/dss_xades_facturae.rs`: enveloped alone, inclusive C14N 1.0 everywhere, a signed KeyInfo. */
 class XadesFacturae {
     static final String POLICY =
             "http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf";

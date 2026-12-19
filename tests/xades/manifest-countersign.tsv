@@ -1,4 +1,4 @@
-# XAdES countersignatures of tests/dss_xades_countersign.rs: file, indication, level; DSS judges every signature of each file, countersignatures included.
+# XAdES countersignatures of tests/integration/dss_xades_countersign.rs: file, indication, level; DSS judges every signature of each file, countersignatures included.
 # DSS labels a detached countersignature XAdES-BES: it does not see it as a countersignature, which EN 319 132-1 6.3 (k) exempts from DataObjectFormat.
 autofirma-countersigned-rsa-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures autofirma-countersigned-rsa-countersign.xml 3 0

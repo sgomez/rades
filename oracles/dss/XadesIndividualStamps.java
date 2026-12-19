@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bouncycastle.tsp.TimeStampResponse;
 
-/** The inputs of `tests/dss_xades_individual_time_stamp.rs` that DSS needs beyond the content; `r-<id>-<n>` names a reference. */
+/** The inputs of `tests/integration/dss_xades_individual_time_stamp.rs` that DSS needs beyond the content; `r-<id>-<n>` names a reference. */
 class XadesIndividualStamps {
     static void apply(XAdESSignatureParameters parameters, String name, Path tsa, String c14n) throws Exception {
         String id = parameters.getDeterministicId();

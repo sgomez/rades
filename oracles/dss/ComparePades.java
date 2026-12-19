@@ -110,7 +110,7 @@ public class ComparePades {
         System.out.println("rades signs PDFs like DSS on " + cases.size() + " cases");
     }
 
-    /** Those of `tests/pades_encrypted_sign.rs`, but the tampered ones and those whose strings DSS encrypts against `/StrF`. */
+    /** Those of `tests/integration/pades_encrypted_sign.rs`, but the tampered ones and those whose strings DSS encrypts against `/StrF`. */
     private static List<Case> encrypted(Iterable<String> files) {
         List<Case> cases = new ArrayList<>();
         for (String file : files) {

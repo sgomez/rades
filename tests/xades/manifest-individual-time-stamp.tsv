@@ -1,4 +1,4 @@
-# The individual time stamps of tests/dss_xades_individual_time_stamp.rs: file, indication, level.
+# The individual time stamps of tests/integration/dss_xades_individual_time_stamp.rs: file, indication, level.
 enveloping-individual-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-individual-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 enveloping-individual-all-time-stamps.xml	TOTAL_PASSED	XAdES-BASELINE-B

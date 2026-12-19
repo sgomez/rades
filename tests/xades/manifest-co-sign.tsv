@@ -1,4 +1,4 @@
-# XAdES co-signatures of tests/dss_xades_co_sign.rs: file, indication, level; DSS judges every signature of each file.
+# XAdES co-signatures of tests/integration/dss_xades_co_sign.rs: file, indication, level; DSS judges every signature of each file.
 enveloped-open-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures enveloped-open-cosign.xml 2 0
 enveloped-open-cosign-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B

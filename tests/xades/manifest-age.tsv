@@ -1,4 +1,4 @@
-# The AGE 1.9 recipe of tests/dss_xades_age.rs: file, indication, level. Not baseline: EN 319 132-1 forbids its v1 properties in a new signature; the level is what DSS reports, not a claim.
+# The AGE 1.9 recipe of tests/integration/dss_xades_age.rs: file, indication, level. Not baseline: EN 319 132-1 forbids its v1 properties in a new signature; the level is what DSS reports, not a claim.
 age-enveloped-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B
 age-enveloped-alone-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
 age-enveloped-alone-tampered-role.xml	TOTAL_FAILED	XAdES-BASELINE-B

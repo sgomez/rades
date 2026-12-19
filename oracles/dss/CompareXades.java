@@ -54,8 +54,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Signs the cases of `tests/dss_xades_bb.rs` with DSS, and extends those of `tests/dss_xades_bt.rs` to B-T with the same
- * tokens, adds the policy stores of `tests/dss_xades_policy_store.rs`, and fails on any field that differs from rades' and is not expected to.
+ * Signs the cases of `tests/integration/dss_xades_bb.rs` with DSS, and extends those of `tests/integration/dss_xades_bt.rs` to B-T with the same
+ * tokens, adds the policy stores of `tests/integration/dss_xades_policy_store.rs`, and fails on any field that differs from rades' and is not expected to.
  */
 public class CompareXades {
     private static final long SIGNING_TIME = 1_792_584_000L;
@@ -176,7 +176,7 @@ public class CompareXades {
             cases.add(new Case(e[0], SignaturePackaging.ENVELOPED, List.of(new Doc(e[1], input, MimeTypeEnum.XML, false)),
                     rsa, EXCLUSIVE, e[2], e[3]));
         }
-        // DSS co-signs the same first signature, an hour later, as the second signer of tests/dss_xades_co_sign.rs.
+        // DSS co-signs the same first signature, an hour later, as the second signer of tests/integration/dss_xades_co_sign.rs.
         // It refuses to co-sign AutoFirma's, whose enveloped-signature transform it takes for the alone form.
         Object[][] coSigned = {
             {"enveloped-open-cosign", "enveloped-open.xml", "open", C14N11, SignatureAlgorithm.ECDSA_SHA256},
@@ -188,7 +188,7 @@ public class CompareXades {
                     List.of(new Doc((String) e[1], input, MimeTypeEnum.XML, false)), (SignatureAlgorithm) e[4], EXCLUSIVE,
                     (String) e[2], (String) e[3]));
         }
-        // DSS signs the same content detached, an hour later, as the second signer of tests/dss_xades_co_sign.rs; it
+        // DSS signs the same content detached, an hour later, as the second signer of tests/integration/dss_xades_co_sign.rs; it
         // is compared with rades' co-signature alone. DSS cannot wrap an enveloping signature and its co-signature in
         // a new root, so `enveloping-cosign` and `autofirma-enveloping-rsa-cosign` are not comparable.
         byte[] content = Files.readAllBytes(dir.resolveSibling("pki").resolve("content.txt"));

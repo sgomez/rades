@@ -1,5 +1,4 @@
 //! Test PKI, test keys and golden vectors shared by the integration tests.
-#![allow(dead_code)]
 
 pub mod cms;
 pub mod countersign;
@@ -161,15 +160,20 @@ pub fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// Compares with the committed file; `RADES_BLESS=1` rewrites it instead.
+/// Compares with the committed file; `just bless` rewrites it instead.
 pub fn assert_golden(relative: &str, bytes: &[u8]) {
     if std::env::var_os("RADES_BLESS").is_some() {
-        std::fs::write(path(relative), bytes).unwrap();
+        let golden = path(relative);
+        let mut partial = golden.clone().into_os_string();
+        partial.push(format!(".{:?}.tmp", std::thread::current().id()));
+        // Parallel readers never see the golden half written, nor writers each other's partial.
+        std::fs::write(&partial, bytes).unwrap();
+        std::fs::rename(&partial, golden).unwrap();
         return;
     }
     assert!(
         read(relative) == bytes,
-        "{relative} differs from the golden vector; RADES_BLESS=1 rewrites it"
+        "{relative} differs from the golden vector; `just bless` rewrites it"
     );
 }
 

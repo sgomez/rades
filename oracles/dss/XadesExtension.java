@@ -19,7 +19,7 @@ import org.bouncycastle.tsp.TimeStampToken;
 import org.bouncycastle.util.encoders.Hex;
 
 /**
- * A B-B signature rades time-stamped in `tests/dss_xades_bt.rs`, which DSS extends to B-T with the same `tokens` of
+ * A B-B signature rades time-stamped in `tests/integration/dss_xades_bt.rs`, which DSS extends to B-T with the same `tokens` of
  * `tests/tsa`, named without `bt-xades-`: several of them cover the same digest.
  */
 record XadesExtension(String name, String input, String c14n, List<String> detached, List<String> tokens) {

@@ -32,7 +32,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Judges the output of `tests/dss_pdfs.rs`: each `<id>.in.pdf` is a PDF of a DSS checkout, `<id>.pdf` has rades'
+ * Judges the output of `tests/integration/dss_pdfs.rs`: each `<id>.in.pdf` is a PDF of a DSS checkout, `<id>.pdf` has rades'
  * B-B signature on top and `<id>.t.pdf` a document time stamp after it; `<id>.password` opens the three. It prints the totals, and a line for every
  * earlier signature whose verdict or warnings changed and for every new signature DSS does not pass at its level.
  */

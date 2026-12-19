@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 
 /** What `ComparePades` needs for the encrypted PDFs. */
 class PadesEncrypted {
-    /** The texts of `tests/pades_encrypted_sign.rs`. */
+    /** The texts of `tests/integration/pades_encrypted_sign.rs`. */
     static final Consumer<PAdESSignatureParameters> TEXTS = parameters -> {
         parameters.setSignerName("Test Signer");
         parameters.setReason("Approval");
