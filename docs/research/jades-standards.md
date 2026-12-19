@@ -10,6 +10,7 @@ Resolves [#383](https://github.com/sgomez/rades/issues/383). Researched 2026-12-
 - **DSS 6.5.1 implements J.** It writes `iat` by default and `sigT` only on request, puts only `sigD` (and `b64`) in `crit`, and ships `19182-unprotected-jsonSchema-v1.2.1.json`.
 - **The ETSI checker has both profiles**, V1.2.1 (default) and V1.1.1 (§9).
 - **CIR Annex I names J V1.2.1** with one change, to §5.1.8 (§5). It applies from 2027-02-23 (CIR Art. 6).
+- **An EN is on the way, not yet out.** ETSI's work programme lists EN 319 182-1 (work item `REN/ESI-0019182-1v131`, "EN Draft built on TS 119 182-1v1.2.1", scope "Fill the gap identified for EUDI Wallet"). Its status is "Start of EN Approval Procedure", with latest version 1.3.0 and cover date 2026-12-21. A public draft V1.2.4 (2026-06) sits in ETSI's docbox `Latest_Drafts`, behind a login, and was not read. The EN-approval vote that follows normally takes months, and the CIR cites the TS by version. So **the target stays J V1.2.1 plus the CIR**, and the EN is re-checked when it is published. **UNVERIFIED**: what the draft changes, the §5.1.8 (`x5c`) rewording included.
 
 ### What changed from J1 to J (J Annex F, §5.1.9 notes)
 
@@ -234,6 +235,32 @@ Read, never written:
 
 The `kid`, `x5u` and Annex A references are read as hints or raw.
 
+## 11. Faults when reading: what the standards say
+
+J defines conformance, not reader behaviour: creation, augmentation and validation procedures are out of its scope (J §1). So a fault is either a JWS error, which RFC 7515 settles, or a non-conformant JAdES that is still a JWS.
+
+| Fault | Standard | Strength |
+| --- | --- | --- |
+| `crit` names a parameter the reader does not understand | "the JWS is invalid" | RFC 7515 §4.1.11, §5.2 step 5 (MUST) |
+| `crit` empty, with duplicates, naming an absent parameter or one RFC 7515/7518 defines | producers MUST NOT; recipients **MAY** consider the JWS invalid | RFC 7515 §4.1.11 |
+| `crit` in the unprotected header | MUST occur only in the protected header | RFC 7515 §4.1.11 |
+| `sigD` present, `crit` missing or without `"sigD"` | not conformant JAdES | J §5.1.9 (shall) |
+| `b64` present, `crit` without `"b64"` | MUST be included | RFC 7797 §6 |
+| Duplicate header names, or a name in both `protected` and `header` | parsers MUST reject, or keep only the lexically last member; the two sets MUST be disjoint | RFC 7515 §4, §5.2 step 4, §7.2.1 |
+| `etsiU` mixing clear and base64url elements | not conformant | J §5.3.1 (shall not) |
+| `etsiU` not an array, or empty | not conformant; the schema says `"type": "array"`, `"minItems": 1` | J §5.3.1 (shall) |
+| An `etsiU` element with zero or several members | not conformant (`minProperties`/`maxProperties` 1) | schema |
+| Anything besides `etsiU` in the unprotected header | should not (§5.3.1); shall not (§4) and the schema | J |
+| `x5t` present, or neither `iat` nor `sigT`, or both | not conformant | J §5.1.6; protected schema |
+
+*Inference*: rades refuses the RFC 7515 MUST cases, as any JWS reader has to. It reads the J faults but refuses to co-sign, countersign or augment them, because each of those operations writes under a rule the fault breaks: appending to a mixed `etsiU`, say. `crit` faults that only "MAY" invalidate are read.
+
+## 12. Optional items with no standard-side pull
+
+- **`HttpHeaders`**: `sigD` is "may" at every level, and J ranks none of its three mechanisms above the others (§5.2.8.1). Nothing requires it at B-B or B-T. CIR is silent.
+- **Ed448**: TS 119 312 recommends EdDSA, Ed448 included (A §6.2.2.4), but neither J nor CIR requires any particular algorithm. A creator that offers Ed25519 alone conforms.
+- **`kid` and `x5u` next to `x5c`**: "may" at every level (Table 1), **neither required nor discouraged**. `kid` "shall be used as a hint" when other parameters reference or carry the signing certificate, and its content should be a base64 DER `IssuerSerial` (§5.1.4). `x5u` "shall be used as a hint" (§5.1.5). The "should not include `kid`" and "shall not include `x5u`" of Table 1 (f, g) apply to the references inside `xRefs`/`axRefs` (Annex A), not to these headers.
+
 ## Recommendation
 
 1. **J V1.2.1 with CIR's adaptation is the target.** J1 forms are read, not created.
@@ -242,14 +269,18 @@ The `kid`, `x5u` and Annex A references are read as hints or raw.
    - **`x5c` always, signed**, the chain as the caller gives it, signer first;
    - **one certificate reference, `x5t#S256`**, or `x5t#o` when the caller asks for another digest;
    - `crit` only for `sigD` and `b64`, and listing only those;
-   - optional: `kid` as base64 `IssuerSerial`, `cty`, and the optional attributes already done for CAdES and XAdES (`sigPId`, `srCms`, `sigPl`, `srAts` claimed, `adoTst`).
+   - no `x5u`: it is a hint to fetch from, and no consumer asks for it;
+   - optional: `kid`, only when the caller asks, and then always as base64 `IssuerSerial`; `cty`; and the optional attributes already done for CAdES and XAdES (`sigPId`, `srCms`, `sigPl`, `srAts` claimed, `adoTst`).
 3. **Serializations**: create all three. Compact only at B-B with nothing in `etsiU`. Co-signing yields general JSON, and B-T on a compact signature yields flattened.
 4. **Payloads**: attached, detached, `b64:false`. Unencoded attached is refused where RFC 7797 §5 forbids it (`.` in compact, non-UTF-8 in JSON). `sigD` with `ObjectIdByURI` and `ObjectIdByURIHash`: the caller supplies each object's bytes with its URI, and rades never dereferences.
 5. **`etsiU` written in base64url mode.** Clear mode is read, and augmented in its own mode at B-T. Nothing at B-B or B-T needs a JSON canonical form.
 6. **B-T** appends one `sigTst` per token over the `signature` string. **O-04, O-10 and O-11 append only**: `protected`, `signature`, the payload, other signatures and earlier `etsiU` elements are kept byte for byte.
 7. **`cSig`** over the raw signature octets, as DSS reads it, with no `cty`.
 8. **Algorithms**: `PS*`, `ES*` (DER from the signer converted to R‖S, curve and hash bound as JWA says), `RS*`. **`EdDSA` for Ed25519** (A-07), the identifier DSS reads. Reading also accepts `Ed25519`.
-9. **The scope list** is J Table 1: every B-B/B-T row above in or excluded by name, plus the mechanisms and modes named here.
+9. **Reading faults**, as §11 lists them:
+   - refused: the RFC 7515 MUST cases (unknown `crit` name, duplicate or overlapping names, `crit` outside the protected header);
+   - read, and refused for co-signing, countersigning or augmenting: J's faults (mixed or non-array `etsiU`, `sigD` without `crit`, extra unprotected headers).
+10. **The scope list** is J Table 1: every B-B/B-T row above in or excluded by name, plus the mechanisms and modes named here.
 
 ### Alternatives rejected
 
@@ -275,6 +306,7 @@ The `kid`, `x5u` and Annex A references are read as hints or raw.
 
 ### UNVERIFIED
 
+- What draft EN 319 182-1 V1.2.4 / V1.3.0 changes for B-B and B-T. Re-read when it is published.
 - How the conformance checker takes detached payloads and compact input, and whether its V1.2.1 profile accepts `iat` alone. Read from its UI bundle, not run.
 - Whether `x5t#o` together with `x5t#S256` passes the checker: J's note allows it, Table 1 and DSS do not.
 - Whether the ETSI JAdES Plugtests (2021) produced public cases. None are published in `deliver` (C-11).
@@ -283,6 +315,7 @@ The `kid`, `x5u` and Annex A references are read as hints or raw.
 
 - [TS 119 182-1 V1.2.1](https://www.etsi.org/deliver/etsi_ts/119100_119199/11918201/01.02.01_60/ts_11918201v010201p.pdf) and [V1.1.1](https://www.etsi.org/deliver/etsi_ts/119100_119199/11918201/01.01.01_60/ts_11918201v010101p.pdf); the [folder listing](https://www.etsi.org/deliver/etsi_ts/119100_119199/11918201/) holds no later version
 - JSON schemas at forge.etsi.org, tag `v1.2.1`: [`19182-jsonSchema.json`](https://forge.etsi.org/rep/esi/x19_182_JAdES/raw/v1.2.1/19182-jsonSchema.json), [`19182-protected-jsonSchema.json`](https://forge.etsi.org/rep/esi/x19_182_JAdES/raw/v1.2.1/19182-protected-jsonSchema.json), [`19182-unprotected-jsonSchema.json`](https://forge.etsi.org/rep/esi/x19_182_JAdES/raw/v1.2.1/19182-unprotected-jsonSchema.json), [`rfcs/rfc7515.json`](https://forge.etsi.org/rep/esi/x19_182_JAdES/raw/v1.2.1/rfcs/rfc7515.json)
+- [ETSI work item `REN/ESI-0019182-1v131`](https://portal.etsi.org/webapp/WorkProgram/Report_WorkItem.asp?WKI_ID=74930) (EN 319 182-1), read 2026-12-19; [draft V1.2.4](https://docbox.etsi.org/ESI/Open/Latest_Drafts/ETSI%20DRAFT%20EN_319_182-1v1.2.4-public.pdf), behind a login, not read
 - [TS 119 312 V2.1.1](https://www.etsi.org/deliver/etsi_ts/119300_119399/119312/02.01.01_60/ts_119312v020101p.pdf), Tables 1–4, §6.2.2, §8.4, §10
 - [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515) §3, §4.1.6–4.1.11, §7.2, App. F; [RFC 7797](https://www.rfc-editor.org/rfc/rfc7797) §3, §5, §6; [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) §3.3–3.5; [RFC 8037](https://www.rfc-editor.org/rfc/rfc8037) §3.1; [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) §4.1; [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) §2, §4.1.6
 - [IANA JOSE registries](https://www.iana.org/assignments/jose/jose.xhtml), read 2026-12-19: algorithm statuses. None of J's header parameters is registered, despite J Annex E.
