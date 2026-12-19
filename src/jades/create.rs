@@ -4,6 +4,7 @@ use base64ct::{Base64, Encoding as _};
 use der::Encode;
 use rand_core::CryptoRng;
 
+use super::countersign::Countersigned;
 use super::rewrite::Splice;
 use super::{Options, Payload, Serialization, sig_d};
 use x509_cert::ext::pkix::name::GeneralName;
@@ -30,6 +31,8 @@ pub struct PendingSignature {
     data_to_sign: Vec<DataToSign>,
     /// The JWS a co-signature joins.
     co_signed: Option<Splice>,
+    /// The JWS and the signatures a countersignature goes into, one for each data to sign.
+    countersigned: Option<Countersigned>,
 }
 
 /// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
@@ -144,6 +147,7 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
         co_signed: None,
+        countersigned: None,
     })
 }
 
@@ -300,7 +304,19 @@ impl PendingSignature {
         }
     }
 
-    /// The data to sign: one, the JWS signing input.
+    /// One pending signature for it and `others`, which differ only in their data to sign.
+    pub(super) fn countersigning(
+        mut self,
+        others: Vec<Self>,
+        countersigned: Countersigned,
+    ) -> Self {
+        self.data_to_sign
+            .extend(others.into_iter().flat_map(|other| other.data_to_sign));
+        self.countersigned = Some(countersigned);
+        self
+    }
+
+    /// The data to sign: the JWS signing input, one for each countersignature.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {
         &self.data_to_sign
@@ -313,22 +329,31 @@ impl PendingSignature {
     /// [`Error::SignatureValueCount`], [`Error::SignatureValueLength`] or
     /// [`Error::InvalidEcdsaSignature`] if the values have the wrong count or shape.
     pub fn complete(self, values: &[SignatureValue]) -> Result<Vec<u8>, Error> {
-        let [value] = values else {
+        if values.len() != self.data_to_sign.len() {
             return Err(Error::SignatureValueCount {
-                expected: 1,
+                expected: self.data_to_sign.len(),
                 actual: values.len(),
             });
-        };
-        self.shape.check(value)?;
-        let signature = base64url(&match self.shape {
-            ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
-            ValueShape::Rsa { .. } | ValueShape::Ed25519 => value.as_bytes().to_vec(),
-        });
+        }
+        let signatures = values
+            .iter()
+            .map(|value| {
+                self.shape.check(value)?;
+                Ok(base64url(&match self.shape {
+                    ValueShape::Ecdsa { order_len } => ecdsa::to_raw(value.as_bytes(), order_len)?,
+                    ValueShape::Rsa { .. } | ValueShape::Ed25519 => value.as_bytes().to_vec(),
+                }))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        if let Some(countersigned) = self.countersigned {
+            return countersigned.complete(&self.protected, &signatures);
+        }
+        let signature = &signatures[0];
         if self.serialization == Serialization::Compact {
             let payload = self.payload.unwrap_or_default();
             return Ok(format!("{}.{payload}.{signature}", self.protected).into_bytes());
         }
-        let (protected, signature) = (string(&self.protected), string(&signature));
+        let (protected, signature) = (string(&self.protected), string(signature));
         if let Some(jws) = self.co_signed {
             return Ok(jws.join(&object([
                 ("protected", protected),

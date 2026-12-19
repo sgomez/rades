@@ -17,8 +17,8 @@ const COUNTERSIGNATURE_LEVELS: usize = 4;
 /// Where a signer is in the signer tree of a [`DecodedSignature`](super::DecodedSignature).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SignerPath {
-    pub(super) signer: usize,
-    pub(super) countersignatures: Vec<usize>,
+    pub(crate) signer: usize,
+    pub(crate) countersignatures: Vec<usize>,
 }
 
 impl SignerPath {

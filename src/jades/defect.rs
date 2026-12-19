@@ -15,6 +15,8 @@ pub enum Defect {
     EmptyComponents,
     /// `etsiU` mixes base64url and clear components.
     MixedComponents,
+    /// `etsiU` is in the protected header, where nothing can be appended to it.
+    SignedComponents,
     /// `sigD` or `b64` is present and `crit` does not name it.
     NotCritical {
         /// The header parameter.
@@ -71,6 +73,7 @@ impl fmt::Display for Defect {
             Self::ComponentsNotArray => f.write_str("etsiU is not an array"),
             Self::EmptyComponents => f.write_str("etsiU is empty"),
             Self::MixedComponents => f.write_str("etsiU mixes base64url and clear components"),
+            Self::SignedComponents => f.write_str("etsiU is in the protected header"),
             Self::NotCritical { name } => write!(f, "{name} is not in crit"),
             Self::NoSigningTime => f.write_str("neither iat nor sigT"),
             Self::IatAndSigT => f.write_str("both iat and sigT"),
@@ -111,6 +114,9 @@ pub(super) fn find(protected: Option<&Value>, unprotected: Option<&Value>) -> Ve
     let signed = |name: &str| protected.and_then(|header| header.get(name)).is_some();
     let mut defects = Vec::new();
     components(get("etsiU"), &mut defects);
+    if signed("etsiU") {
+        defects.push(Defect::SignedComponents);
+    }
     let critical = crit(get("crit"), |name| get(name).is_some(), &mut defects);
     for name in ["sigD", "b64"] {
         if get(name).is_some() && !critical.contains(&name) {

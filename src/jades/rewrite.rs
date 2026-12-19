@@ -62,6 +62,21 @@ pub(super) fn add_signature(jws: &[u8], serialization: Serialization) -> Result<
 }
 
 fn from_compact(jws: &[u8]) -> Result<Splice, Error> {
+    let [protected, payload, signature] = compact_parts(jws)?;
+    let payload = payload_member(payload);
+    let before = format!(
+        "{{{payload}\"signatures\":[{{\"protected\":{},\"signature\":{}}},",
+        string(protected),
+        string(signature)
+    );
+    Ok(Splice {
+        before: before.into_bytes(),
+        after: b"]}".to_vec(),
+    })
+}
+
+/// The protected header, payload and signature of a compact JWS, CR and LF after it dropped.
+pub(super) fn compact_parts(jws: &[u8]) -> Result<[&str; 3], Error> {
     let end = jws
         .iter()
         .rposition(|b| !matches!(b, b'\r' | b'\n'))
@@ -74,18 +89,26 @@ fn from_compact(jws: &[u8]) -> Result<Splice, Error> {
             reason: "compact jws has not three parts",
         });
     };
-    let payload = if payload.is_empty() {
+    Ok([protected, payload, signature])
+}
+
+/// A compact JWS as flattened JSON with `header`, a JSON object, as its unprotected header.
+pub(super) fn flattened(jws: &[u8], header: &str) -> Result<Vec<u8>, Error> {
+    let [protected, payload, signature] = compact_parts(jws)?;
+    let payload = payload_member(payload);
+    Ok(format!(
+        "{{{payload}\"protected\":{},\"header\":{header},\"signature\":{}}}",
+        string(protected),
+        string(signature)
+    )
+    .into_bytes())
+}
+
+/// `"payload":…,` for a payload carried, nothing for a detached one.
+fn payload_member(payload: &str) -> String {
+    if payload.is_empty() {
         String::new()
     } else {
         format!("\"payload\":{},", string(payload))
-    };
-    let before = format!(
-        "{{{payload}\"signatures\":[{{\"protected\":{},\"signature\":{}}},",
-        string(protected),
-        string(signature)
-    );
-    Ok(Splice {
-        before: before.into_bytes(),
-        after: b"]}".to_vec(),
-    })
+    }
 }

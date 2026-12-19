@@ -2,6 +2,7 @@
 //! engine that only inserts (ADR-0007).
 
 mod co_sign;
+mod countersign;
 mod create;
 mod defect;
 mod open;

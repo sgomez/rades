@@ -133,6 +133,7 @@ pub struct Signature {
     components: Vec<Component>,
     certificates: Vec<Certificate>,
     defects: Vec<Defect>,
+    countersignatures: Vec<Signature>,
 }
 
 impl Signature {
@@ -161,6 +162,7 @@ impl Signature {
             components: Vec::new(),
             certificates: Vec::new(),
             defects: Vec::new(),
+            countersignatures: Vec::new(),
         };
         if let Some(names) = signature.get("crit").and_then(Value::as_array) {
             if let Some(name) = names
@@ -174,6 +176,12 @@ impl Signature {
             }
         }
         signature.components = signature.read_components()?;
+        signature.countersignatures = signature
+            .components
+            .iter()
+            .filter(|component| component.name() == Some("cSig"))
+            .map(|component| super::open::countersignature(&component.json))
+            .collect::<Result<_, _>>()?;
         signature.certificates = signature.read_certificates();
         signature.defects = super::defect::find(
             signature.protected.as_ref().map(|header| &header.value),
@@ -274,6 +282,12 @@ impl Signature {
     #[must_use]
     pub fn components(&self) -> &[Component] {
         &self.components
+    }
+
+    /// The countersignatures of its `cSig` components, in their order.
+    #[must_use]
+    pub fn countersignatures(&self) -> &[Signature] {
+        &self.countersignatures
     }
 
     /// What the signature breaks of TS 119 182-1, in the order found; empty when conformant.

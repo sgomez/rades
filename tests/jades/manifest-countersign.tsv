@@ -1,0 +1,27 @@
+# file	indication	level	[content]
+#dss-signatures countersign-flattened-rs256-es256.json 2 0
+countersign-flattened-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-general-rs256-es256.json 2 0
+countersign-general-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-general-detached-rs256-es256.json 2 0
+countersign-general-detached-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
+#dss-signatures countersign-cosign-general-rs256-es256-es256.json 3 0
+countersign-cosign-general-rs256-es256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-dss-flattened-sigd-uri-hash-rs256-es256.json 2 0
+countersign-dss-flattened-sigd-uri-hash-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B	data.bin
+#dss-signatures countersign-compact-rs256-es256.json 2 0
+countersign-compact-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-both-cosign-general-rs256-es256-es256.json 4 0
+countersign-both-cosign-general-rs256-es256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-nested-flattened-rs256-es256-es256.json 3 0
+countersign-nested-flattened-rs256-es256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-nested-dss-general-rsa-countersign-es256.json 3 0
+countersign-nested-dss-general-rsa-countersign-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures countersign-flattened-rs256-es256-tampered-csig.json 1 1
+countersign-flattened-rs256-es256-tampered-csig.json	TOTAL_FAILED	JAdES-BASELINE-B
+#dss-signatures countersign-flattened-rs256-es256-tampered-etsiu.json 1 1
+countersign-flattened-rs256-es256-tampered-etsiu.json	TOTAL_FAILED	JAdES-BASELINE-B
+#dss-signatures dss-general-rsa-countersign.json 2 0
+dss-general-rsa-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-signatures dss-flattened-pss-countersign.json 2 0
+dss-flattened-pss-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
