@@ -1,0 +1,28 @@
+# ETSI Signatures Conformance Checker
+
+A manual step, since the checker is web upload only, with no API: closing a format includes running its signatures through it. It checks structure and the signature value against the standard, not the chain or validity dates, so DSS stays the validity oracle.
+
+1. Log in at <https://signatures-conformance-checker.etsi.org/pub/index.php> (free registration).
+2. For PAdES, take the signatures from the `vectors` of `just human-run`. Pick the format's checker and its baseline profile: for CAdES, ETSI EN 319 122-1 v1.1.1; for ASiC, ETSI EN 319 162-1 v1.1.1.
+3. Upload the signature. The CAdES checker takes only `.p7m` files. Upload only signatures made with `tests/pki`.
+4. Download the report zip. `CAdES-signature-1/docs/errorsandwarnings.html` lists errors and warnings; `fullreport.html` states whether the validation succeeded.
+
+A signature passes with no errors.
+
+For XAdES, upload `tests/xades/manifest-two.xml`, made with `tests/pki`, to confirm that the checker accepts its one `DataObjectFormat`, for the manifest's reference.
+
+The checker fails a detached XAdES countersignature at `SignedProperties-{CheckSchemaForChildren}`, for the missing `SignedDataObjectProperties`: it judges it as a standalone signature, while EN 319 132-1 6.3 (k) requires a countersignature that signs only the countersigned signature to have none. The same countersignature inside `CounterSignature` passes. Not an error of the run; rades keeps what the standard requires.
+
+The checker fails every `IndividualDataObjectsTimeStamp` at `EncapsulatedTimeStamp-{CheckIfMssgImpIsAsInSpec}`: it computes the imprint over no data (`e3b0c442…`, the SHA-256 of empty input) because it never resolves the `Include` elements. The token's imprint is the SHA-256 of the data the `Include`d references point to after their transforms, in `Include` order, as EN 319 132-1 5.2.8.3 asks, and DSS judges every token intact and its tampered copy broken. The `AllDataObjectsTimeStamp` of the same vectors passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
+
+The checker fails every signature that carries a `SignaturePolicyStore` (embedded or by URI, alone, co-signed and countersigned) at `UnsignedSignatureProperties-{CheckSchemaForChildren}`: its schema for `UnsignedSignatureProperties` has no `SignaturePolicyStore`, only `CounterSignature` and the v1.4.1 references and time stamps. EN 319 132-1 5.2.10 defines `xadesv141:SignaturePolicyStore` as an unsigned signature property, DSS adds it in the same place, and the same signature without the store (`policy-store-base.xml`) passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
+
+PAdES uses ETSI EN 319 142-1 v1.1.1, one profile for B-B and B-T. A run over 18 vectors of `just human-run` (text, rubric, both, a turned page, several pages, an existing field, certification with a stamp, and a document time stamp after a visible signature) found no errors and no warnings. It finds no signature in the encrypted vectors, and says nothing about why: it has no field for the user password. The same nine encrypted cases, signed over inputs with an empty user password (the RC4 and AES ciphers, and B-T by both routes on AES-128), gave one signature each, with no errors and no warnings. Adobe's reader draws a several-page stamp, a turned page and an encrypted file as expected, and reports the document as not modified. A run over one golden vector of `tests/pades` of each kind (the algorithms, the optional attributes, several signatures, an existing field, certification, a lock, and B-T by both routes) found no errors and no warnings. The checker crashes with a `NullPointerException` on `bb-content.pdf` when it computes the imprint of the content time stamp, a fault of the tool: DSS checks that imprint.
+
+ASiC has its own checker, ETSI EN 319 162-1 v1.1.1, which takes `.asics` and `.asice` and runs the CAdES or XAdES checker over each signature file; it does not judge `mimetype` or `manifest.xml`. A run over every container of `tests/asic` but the tampered ones and AutoFirma's (ASiC-S with CAdES and with XAdES, ASiC-E with XAdES, B-B and B-T, co-signed, with data objects added, and over DSS's containers) found no error of rades. The CAdES signatures warn only on the `mimeType` attribute (OID 1.2.840.113549.1.9.52), which the checker does not know. Three faults of the tool hide part of the run:
+
+- It finds no signature in a container with an entry two folders deep (`docs/sub folder/hello.txt`, or `docs/sub/hello.txt`); one folder (`sub folder/hello.txt`, DSS's `docs/data.bin`) is read. That covers every ASiC-E of `tests/asic` but `e-xades-one`, `e-xades-add-data` and `e-xades-content-time-stamp`, so those cases were rebuilt with `sub folder/hello.txt` for the run: their B-T time stamps and signed properties pass.
+- It decodes only `%20` in a `ds:Reference` URI before it looks for the entry, so `%C3%B1and%C3%BA%20100%25.txt` is not found: `SignedInfo/Reference[1]/DigestValue-{CheckSignedInfoReference}` fails, and with it both `DataObjectFormat` checks and the imprint of an `AllDataObjectsTimeStamp`. rades writes the URI as RFC 3986 asks; DSS leaves non-ASCII characters as they are (`café%20notes.txt`), which the checker reads. DSS judges both intact.
+- It finds no signature with RSASSA-PSS (`http://www.w3.org/2007/05/xmldsig-more#sha256-rsa-MGF1`, RFC 9231), in a container or in `tests/xades/enveloping-pss-sha256.xml` on its own. DSS checks those.
+
+The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.

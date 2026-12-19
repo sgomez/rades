@@ -136,6 +136,11 @@ impl Options {
         self.insertion_point.as_deref()
     }
 
+    /// Whether what rades writes is canonicalized with exclusive C14N.
+    pub(crate) fn is_exclusive(&self) -> bool {
+        self.signature_canonicalization == Canonicalization::Exclusive
+    }
+
     /// For the packagings that write a new document.
     pub(super) fn no_insertion_point(&self) -> Result<(), Error> {
         match self.insertion_point {

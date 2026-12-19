@@ -10,6 +10,7 @@ pub mod mutation;
 pub mod pades;
 pub mod pdf;
 pub mod tsa;
+pub mod zip;
 
 use std::path::PathBuf;
 

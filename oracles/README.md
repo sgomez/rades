@@ -26,6 +26,32 @@ DSS does not take a UTF-16 document as XML: `CompareXades.java` gives it the sam
 
 `dss/Corpus.java` judges what `just dss-pdfs <DSS checkout> <directory>` writes: rades' B-B signature over each PDF of the checkout's `dss-pades/src/test/resources`, and a document time stamp over that. It prints the totals, and every earlier signature whose verdict, level or warnings changed. The encrypted ones are opened with the passwords of DSS's own tests; one whose permissions allow only the fields it has is signed in an empty one, with no document time stamp. DSS's PDFs are never committed, so it is not part of `just oracles`. A level that rises, and the time stamp itself, do not count as changes.
 
+## DSS and ASiC
+
+`dss/CompareAsic.java compare tests/pki tests/asic` has DSS build each case of `tests/asic/cases.tsv` (format in [`tests/asic/README.md`](../tests/asic/README.md)), co-signing or augmenting rades' container where the case does, and compares both containers: entry names and order, each entry's compression method, `mimetype`, `manifest.xml` and any `ASiCManifest` element by element, the inner CAdES as `Compare.java` and the inner XAdES as `XadesFields.java` list their fields, and the SHA-256 of every other entry. ASiC-E signature files pair in archive order. A case DSS cannot build fails, and so does any difference `AsicDifferences.java` does not accept:
+
+| Field | DSS | rades | Why |
+| --- | --- | --- | --- |
+| Signature file name in ASiC-E | `signatures001.xml` | `signatures1.xml` | The standard allows both |
+| Entry order in ASiC-E | signature file before `manifest.xml` | `manifest.xml` first | Only `mimetype` is ordered |
+| XML declaration | serialized again | rades's own | As in the XAdES comparison |
+| `IssuerSerialV2` | present | absent | EN 319 132-1 says it should not be present |
+| `CommitmentTypeId/Description` | present | absent | rades writes the URI only |
+| Non-ASCII names in `ds:Reference/@URI` | IRI | percent-encoded | RFC 3986: the same name once decoded |
+| Data objects added in O-06 | left out of `manifest.xml`; existing types guessed from the extension | listed, with the caller's types | DSS's limits |
+
+`Dss.java` validates each container of `tests/asic` through its `manifest*.tsv`, at the lowest level of its signatures.
+
+`CompareAsic.java selftest tests/pki oracles/dss/policy.xml`, in `just oracles`, checks the oracle without rades: DSS signs, validates and compares cases of its own. It then rewrites one of DSS's containers as rades writes it, which the comparison accepts, and with one other change each (`AsicMutations.java`), which it fails.
+
+Oracle limits, recorded, not worked around in rades:
+
+- **XAdES at B-T is compared only through augmentation** (`augment-of`): DSS's `Id`s change what it signs, and so the time stamp. Built in one step, only a CAdES B-T with RSA PKCS#1 v1.5 is compared. `compare` fails any other by name.
+- **A CAdES co-signature by the same certificate twice is not compared**: `Fields.java` keys signers by serial number. `compare` fails it by name.
+- **Byte-for-byte copying is judged by the corpus recipe**, not by DSS, which rewrites every entry.
+
+The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md).
+
 ## veraPDF
 
 `verapdf/VeraPdf.java` runs veraPDF 1.28.2 over `tests/pdfa`: PDF/A files made by `tests/pdfa.rs`, one for each part of the standard, before and after an invisible signature. A manifest line says `file flavour PASS` or `file flavour FAIL <rule>[,<rule>]`, so both a regression and a fix of conformance are seen.
@@ -55,26 +81,7 @@ What no oracle judges, such as the look of a stamp, is for a person. `just human
 
 ## ETSI Signatures Conformance Checker
 
-A manual step, since the checker is web upload only, with no API: closing a format includes running its signatures through it. It checks structure and the signature value against the standard, not the chain or validity dates, so DSS stays the validity oracle.
-
-1. Log in at <https://signatures-conformance-checker.etsi.org/pub/index.php> (free registration).
-2. For PAdES, take the signatures from the `vectors` of `just human-run`. Pick the format's checker and its baseline profile: for CAdES, ETSI EN 319 122-1 v1.1.1.
-3. Upload the signature. The CAdES checker takes only `.p7m` files. Upload only signatures made with `tests/pki`.
-4. Download the report zip. `CAdES-signature-1/docs/errorsandwarnings.html` lists errors and warnings; `fullreport.html` states whether the validation succeeded.
-
-A signature passes with no errors.
-
-For XAdES, upload `tests/xades/manifest-two.xml`, made with `tests/pki`, to confirm that the checker accepts its one `DataObjectFormat`, for the manifest's reference.
-
-The checker fails a detached XAdES countersignature at `SignedProperties-{CheckSchemaForChildren}`, for the missing `SignedDataObjectProperties`: it judges it as a standalone signature, while EN 319 132-1 6.3 (k) requires a countersignature that signs only the countersigned signature to have none. The same countersignature inside `CounterSignature` passes. Not an error of the run; rades keeps what the standard requires.
-
-The checker fails every `IndividualDataObjectsTimeStamp` at `EncapsulatedTimeStamp-{CheckIfMssgImpIsAsInSpec}`: it computes the imprint over no data (`e3b0c442…`, the SHA-256 of empty input) because it never resolves the `Include` elements. The token's imprint is the SHA-256 of the data the `Include`d references point to after their transforms, in `Include` order, as EN 319 132-1 5.2.8.3 asks, and DSS judges every token intact and its tampered copy broken. The `AllDataObjectsTimeStamp` of the same vectors passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
-
-The checker fails every signature that carries a `SignaturePolicyStore` (embedded or by URI, alone, co-signed and countersigned) at `UnsignedSignatureProperties-{CheckSchemaForChildren}`: its schema for `UnsignedSignatureProperties` has no `SignaturePolicyStore`, only `CounterSignature` and the v1.4.1 references and time stamps. EN 319 132-1 5.2.10 defines `xadesv141:SignaturePolicyStore` as an unsigned signature property, DSS adds it in the same place, and the same signature without the store (`policy-store-base.xml`) passes. A fault of the tool, not an error of the run; rades keeps what the standard requires.
-
-PAdES uses ETSI EN 319 142-1 v1.1.1, one profile for B-B and B-T. A run over 18 vectors of `just human-run` (text, rubric, both, a turned page, several pages, an existing field, certification with a stamp, and a document time stamp after a visible signature) found no errors and no warnings. It finds no signature in the encrypted vectors, and says nothing about why: it has no field for the user password. The same nine encrypted cases, signed over inputs with an empty user password (the RC4 and AES ciphers, and B-T by both routes on AES-128), gave one signature each, with no errors and no warnings. Adobe's reader draws a several-page stamp, a turned page and an encrypted file as expected, and reports the document as not modified. A run over one golden vector of `tests/pades` of each kind (the algorithms, the optional attributes, several signatures, an existing field, certification, a lock, and B-T by both routes) found no errors and no warnings. The checker crashes with a `NullPointerException` on `bb-content.pdf` when it computes the imprint of the content time stamp, a fault of the tool: DSS checks that imprint.
-
- The CAdES checker warns on the `smimeCapabilities` attribute (OID 1.2.840.113549.1.9.15) that `openssl cms` adds: it does not know it and skips it.
+A manual step, run by hand when a format closes: the procedure and every run are in [`etsi-checker.md`](etsi-checker.md).
 
 In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
 

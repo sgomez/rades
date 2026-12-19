@@ -102,7 +102,7 @@ pub(super) fn derive_id(parts: &[&[u8]]) -> String {
 }
 
 /// Text or attribute value escaped as canonical XML writes it.
-pub(super) fn escape(text: &str, attribute: bool) -> String {
+pub(crate) fn escape(text: &str, attribute: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -467,6 +467,11 @@ impl PendingSignature {
     /// The whole document with the signatures in place and their values empty.
     pub(super) fn unsigned(&self) -> Vec<u8> {
         self.document(&vec![String::new(); self.parts.len()])
+    }
+
+    /// The `Id` of the first signature.
+    pub(crate) fn id(&self) -> &str {
+        &self.parts[0].draft.id
     }
 
     /// The data to sign, one for each signature value.

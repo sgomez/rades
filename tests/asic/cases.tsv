@@ -1,0 +1,54 @@
+name	form	format	level	signer	digest	time	data	options
+s-cades-rsa-sha256	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-rsa-sha384	S	CAdES	B	rsa	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-rsa-sha512	S	CAdES	B	rsa	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-rsa-pss-sha256	S	CAdES	B	rsa-pss	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-rsa-pss-sha512	S	CAdES	B	rsa-pss	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-ecdsa-sha256	S	CAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-ecdsa-p384-sha384	S	CAdES	B	ecdsa-p384	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-ecdsa-p521-sha512	S	CAdES	B	ecdsa-p521	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-content-time-stamp	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	content-time-stamp
+s-cades-commitment	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	commitment=proof-of-origin
+s-cades-role	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	role=supplier
+s-cades-policy	S	CAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+s-xades-rsa-sha256	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-sha384	S	XAdES	B	rsa	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-sha512	S	XAdES	B	rsa	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-pss-sha256	S	XAdES	B	rsa-pss	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-rsa-pss-sha512	S	XAdES	B	rsa-pss	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-sha256	S	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-p384-sha384	S	XAdES	B	ecdsa-p384	SHA-384	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-ecdsa-p521-sha512	S	XAdES	B	ecdsa-p521	SHA-512	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-xades-content-time-stamp	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	content-time-stamp
+s-xades-commitment	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	commitment=proof-of-origin
+s-xades-role	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	role=supplier
+s-xades-place	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	place=Madrid/ES
+s-xades-policy	S	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+s-xades-difficult-name	S	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt	-
+s-cades-bt	S	CAdES	T	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+s-cades-ecdsa-bt	S	CAdES	T	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-cades-ecdsa-sha256
+s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-xades-rsa-sha256
+s-xades-ecdsa-bt	S	XAdES	T	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	augment-of=s-xades-ecdsa-sha256
+foreign-s-cades-bt	S	CAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics,augment-of=foreign
+foreign-s-xades-bt	S	XAdES	T	rsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics,augment-of=foreign
+e-xades-one	E	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	-
+e-xades-two	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	-
+e-xades-rsa-pss-sha512	E	XAdES	B	rsa-pss	SHA-512	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	-
+e-xades-ecdsa-sha256	E	XAdES	B	ecdsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	-
+e-xades-ecdsa-p384-sha384	E	XAdES	B	ecdsa-p384	SHA-384	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	-
+e-xades-commitment	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	commitment=proof-of-origin
+e-xades-role	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	role=supplier
+e-xades-place	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	place=Madrid/ES
+e-xades-policy	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+e-xades-content-time-stamp	E	XAdES	B	rsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	content-time-stamp
+e-xades-all	E	XAdES	B	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	content-time-stamp,commitment=proof-of-origin,role=supplier,place=Madrid/ES,policy=1.2.3.4.5.6,policy-hash=WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=
+e-xades-bt	E	XAdES	T	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	augment-of=e-xades-two
+e-xades-all-bt	E	XAdES	T	rsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	augment-of=e-xades-all
+s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	cosign-of=s-cades-rsa-sha256
+s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt	cosign-of=s-xades-rsa-sha256
+foreign-s-cades-cosign	S	CAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-cades.data-1	foreign=dss-s-cades.asics
+foreign-s-xades-cosign	S	XAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-s-xades.data-1	foreign=dss-s-xades.asics
+e-xades-cosign	E	XAdES	B	ecdsa	SHA-256	1792584000	ñandú 100%25.txt:text/plain:../cades/content.txt|docs/sub folder/hello.txt:application/octet-stream:../dss/hello.txt	cosign-of=e-xades-two
+e-xades-add-data	E	XAdES	B	ecdsa	SHA-256	1792584000	content.txt:text/plain:../cades/content.txt|hello.txt:text/plain:../dss/hello.txt	cosign-of=e-xades-one,add-data
+foreign-e-xades-cosign	E	XAdES	B	ecdsa	SHA-256	1792584000	café notes.txt:text/plain:foreign/dss-e-xades-two.data-1|docs/data.bin:application/octet-stream:foreign/dss-e-xades-two.data-2	foreign=dss-e-xades-two.asice
+foreign-e-xades-add-data	E	XAdES	B	ecdsa	SHA-256	1792584000	hello.txt:text/plain:foreign/dss-e-xades-one.data-1|added.txt:text/plain:../dss/hello.txt	foreign=dss-e-xades-one.asice,add-data

@@ -37,7 +37,7 @@ impl<'a> Root<'a> {
         }
     }
 
-    fn tags(&self) -> Result<(String, String), Error> {
+    pub(super) fn tags(&self) -> Result<(String, String), Error> {
         let start = match self.namespace {
             None => format!("<{}>", self.name),
             Some(namespace) => {
@@ -52,6 +52,12 @@ impl<'a> Root<'a> {
             }
         };
         Ok((start, format!("</{}>", self.name)))
+    }
+
+    /// The prefix the start tag binds and its namespace.
+    pub(super) fn binding(&self) -> Option<(&'a str, &'a str)> {
+        let namespace = self.namespace?;
+        Some((self.name.split_once(':')?.0, namespace))
     }
 
     /// Whether `document`'s root has this name and namespace.
@@ -199,6 +205,55 @@ impl Document {
         self.co_sign_in_root(root, detached, &theirs, b"co-sign-detached", signer)
     }
 
+    /// Phase 1 of a B-B detached signature over `references`, added last to `root`, which holds
+    /// the earlier signatures; unlike [`Document::co_sign_detached`], the references need not be
+    /// theirs.
+    pub(crate) fn co_sign_detached_in_root(
+        &self,
+        root: Root,
+        references: &[Detached],
+        certificate: &Certificate,
+        algorithm: SignatureAlgorithm,
+        signing_time: SigningTime,
+        options: &Options,
+    ) -> Result<PendingSignature, Error> {
+        let detached = external_references(references, algorithm)?;
+        let external: Vec<&str> = self
+            .xml
+            .elements()
+            .filter(|&e| self.xml.is(e, DSIG, "Reference"))
+            .filter_map(|e| self.xml.attribute(e, "URI"))
+            .filter(|uri| !uri.is_empty() && !uri.starts_with('#'))
+            .collect();
+        let signer = Signer {
+            certificate: certificate.clone(),
+            algorithm,
+            time: signing_time,
+            options: options.clone(),
+        };
+        self.co_sign_in_root(
+            root,
+            detached,
+            &external,
+            b"co-sign-detached-in-root",
+            signer,
+        )
+    }
+
+    /// The MIME type an earlier signature's `DataObjectFormat` gives the first of its references
+    /// whose URI `covers` accepts.
+    pub(crate) fn detached_mime_type(&self, covers: impl Fn(&str) -> bool) -> Option<String> {
+        self.xml
+            .elements()
+            .filter(|&e| self.xml.is(e, DSIG, "Signature"))
+            .find_map(|signature| {
+                self.content_references(signature)
+                    .into_iter()
+                    .filter(|&r| self.xml.attribute(r, "URI").is_some_and(&covers))
+                    .find_map(|r| self.format_mime_type(signature, r))
+            })
+    }
+
     fn co_sign_in_root(
         &self,
         root: Root,
@@ -323,9 +378,12 @@ impl Document {
 
     /// The MIME type of the `DataObjectFormat` of `signature` for `reference`.
     fn mime_type(&self, signature: NodeId, reference: NodeId) -> String {
-        let Some(id) = self.xml.attribute(reference, "Id") else {
-            return UNKNOWN_MIME_TYPE.to_owned();
-        };
+        self.format_mime_type(signature, reference)
+            .unwrap_or_else(|| UNKNOWN_MIME_TYPE.to_owned())
+    }
+
+    fn format_mime_type(&self, signature: NodeId, reference: NodeId) -> Option<String> {
+        let id = self.xml.attribute(reference, "Id")?;
         let target = format!("#{id}");
         self.xml
             .elements()
@@ -340,6 +398,23 @@ impl Document {
             .find(|&c| self.xml.element(c).is_some_and(|c| c.local == "MimeType"))
             .map(|m| self.xml.text_content(m).trim().to_owned())
             .filter(|m| !m.is_empty())
-            .unwrap_or_else(|| UNKNOWN_MIME_TYPE.to_owned())
     }
+}
+
+impl PendingSignature {
+    /// Every `Id` attribute of the document, in document order.
+    pub(crate) fn element_ids(&self) -> Vec<String> {
+        ids_of(&self.unsigned())
+    }
+}
+
+/// Every `Id` attribute of the XML `bytes`, in document order; none if it does not parse.
+pub(crate) fn ids_of(bytes: &[u8]) -> Vec<String> {
+    let Ok(document) = xml::Document::parse(bytes) else {
+        return Vec::new();
+    };
+    document
+        .elements()
+        .filter_map(|e| document.attribute(e, "Id").map(str::to_owned))
+        .collect()
 }

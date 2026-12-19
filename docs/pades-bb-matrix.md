@@ -4,7 +4,7 @@ The creation side of PAdES B-B and B-T, from ETSI TS 119 144-2 (`PAdES/BB` and `
 
 Obligation is that of a generator at the level of the row, from EN 319 142-1 §6.3 Table 1.
 
-Both levels are complete: no row is open, and the exclusions are `PAdES/BB/5`, `/6` and `/7`, with the PAdES-E profiles and `adbe.*` signatures left out by the spec (#139). The ETSI conformance checker reports no error on any signature: see [the oracles](../oracles/README.md#etsi-signatures-conformance-checker).
+Both levels are complete: no row is open, and the exclusions are `PAdES/BB/5`, `/6` and `/7`, with the PAdES-E profiles and `adbe.*` signatures left out by the spec (#139). The ETSI conformance checker reports no error on any signature: see [the oracles](../oracles/etsi-checker.md).
 
 TS 119 144-2 has no case for a visible signature or an encrypted PDF: the rows of the appearance are in [their own matrix](pades-appearance-matrix.md), and those for encrypted PDFs (EN 319 142-1 §5.5) in [another](pades-encrypted-matrix.md). Nothing of either is excluded but what the spec #181 leaves out: revision 5 and public-key handlers, SASLprep, CMYK rubrics, the EXIF orientation, and a font other than Courier.
 

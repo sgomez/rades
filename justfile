@@ -52,10 +52,12 @@ test-one filter:
 
 # Every oracle over the manifest of each signature directory; needs JBang and Java 17+.
 oracles:
-    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades
+    jbang oracles/dss/Dss.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt tests/pki tests/autofirma tests/cades tests/dss tests/pades tests/pades-copies tests/xades tests/asic
     jbang oracles/dss/Compare.java tests/pki tests/dss
     jbang oracles/dss/ComparePades.java tests/pki tests/pades tests/pades-copies
     jbang oracles/dss/CompareXades.java tests/pki tests/xades
+    jbang oracles/dss/CompareAsic.java selftest tests/pki oracles/dss/policy.xml
+    jbang oracles/dss/CompareAsic.java compare tests/pki tests/asic
     jbang oracles/autofirma/AutoFirma.java tests/pki tests/autofirma tests/cades tests/pades tests/pades-copies tests/xades
     jbang oracles/verapdf/VeraPdf.java tests/pdfa
 
@@ -73,6 +75,11 @@ dss-pdfs checkout out:
 dss-xades checkout:
     RADES_DSS_XADES={{ checkout }} cargo test --release --test dss_xades -- --ignored --nocapture
     RADES_DSS_XADES={{ checkout }} cargo test --release --lib xml::tests::corpus -- --ignored --nocapture
+
+# Opens every ZIP of a DSS checkout as ASiC, decodes its signature files and rewrites it, never committing them; prints the totals and the reason of each file left out.
+dss-asic checkout:
+    RADES_DSS_ASIC={{ checkout }} cargo test --release --test dss_asic -- --ignored --nocapture
+    RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic::tests -- --ignored --nocapture
 
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:
