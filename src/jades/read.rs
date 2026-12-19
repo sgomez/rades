@@ -3,6 +3,7 @@
 
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 
+use super::Defect;
 use super::open::base64url;
 use crate::json::{self, Kind, Value};
 use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
@@ -127,6 +128,7 @@ pub struct Signature {
     value: Vec<u8>,
     components: Vec<Component>,
     certificates: Vec<Certificate>,
+    defects: Vec<Defect>,
 }
 
 impl Signature {
@@ -154,6 +156,7 @@ impl Signature {
             value,
             components: Vec::new(),
             certificates: Vec::new(),
+            defects: Vec::new(),
         };
         if let Some(names) = signature.get("crit").and_then(Value::as_array) {
             if let Some(name) = names
@@ -168,6 +171,10 @@ impl Signature {
         }
         signature.components = signature.read_components()?;
         signature.certificates = signature.read_certificates();
+        signature.defects = super::defect::find(
+            signature.protected.as_ref().map(|header| &header.value),
+            signature.unprotected.as_ref().map(|header| &header.value),
+        );
         Ok(signature)
     }
 
@@ -263,6 +270,12 @@ impl Signature {
     #[must_use]
     pub fn components(&self) -> &[Component] {
         &self.components
+    }
+
+    /// What the signature breaks of TS 119 182-1, in the order found; empty when conformant.
+    #[must_use]
+    pub fn defects(&self) -> &[Defect] {
+        &self.defects
     }
 
     /// The signature value, decoded from base64url.
