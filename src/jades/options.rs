@@ -6,11 +6,24 @@ use crate::{ExplicitPolicy, SignaturePolicyStore};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Options {
+    unencoded_payload: bool,
     pub(super) signature_policy: Option<ExplicitPolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
 }
 
 impl Options {
+    /// Signs the payload as its own bytes, not base64url-encoded, with `b64:false` in `crit`
+    /// (RFC 7797).
+    #[must_use]
+    pub fn unencoded_payload(mut self) -> Self {
+        self.unencoded_payload = true;
+        self
+    }
+
+    pub(super) fn is_unencoded_payload(&self) -> bool {
+        self.unencoded_payload
+    }
+
     /// The explicit signature policy the signer follows, written as `sigPId`.
     ///
     /// A policy named by both identifiers is written as `urn:oid` in `id` and the URI as an

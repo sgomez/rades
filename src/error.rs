@@ -141,6 +141,12 @@ pub enum Error {
         /// The name.
         name: String,
     },
+    /// An unencoded payload in a compact JWS has a period, which would split it (RFC 7797,
+    /// section 5.2).
+    UnencodedPayloadWithPeriod,
+    /// An unencoded payload carried in a JWS is not UTF-8, so no JWS text holds it (RFC 7797,
+    /// section 5.2).
+    UnencodedPayloadNotUtf8,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
     /// A compact JWS has no unprotected header, which the attribute needs.

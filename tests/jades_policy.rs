@@ -453,3 +453,28 @@ fn a_jws_without_the_attributes_reads_none() {
     assert_eq!(jws.signatures()[0].signature_policy(), None);
     assert_eq!(jws.signatures()[0].signature_policy_store(), None);
 }
+
+#[test]
+fn a_store_goes_with_a_detached_payload_and_an_unencoded_one() {
+    let options = Options::default()
+        .signature_policy(policy(oid(OID)))
+        .signature_policy_store(store())
+        .unencoded_payload();
+    for payload in [Payload::Detached(PAYLOAD), Payload::Attached(PAYLOAD)] {
+        let pending = rades::jades::sign(
+            payload,
+            Serialization::General,
+            &common::certificate("signer-ecdsa"),
+            ES256,
+            SigningTime::from_unix_seconds(TIME).unwrap(),
+            &options,
+        )
+        .unwrap();
+        let value = common::sign_ecdsa_der("signer-ecdsa", &pending.data_to_sign()[0]);
+        let bytes = pending.complete(&[SignatureValue::new(value)]).unwrap();
+        let jws = Jws::open(&bytes).unwrap();
+        let signature = &jws.signatures()[0];
+        assert_eq!(signature.signature_policy(), Some(policy(oid(OID))));
+        assert_eq!(signature.signature_policy_store(), Some(store()));
+    }
+}
