@@ -109,6 +109,7 @@ impl fmt::Display for Error {
             Self::UnencodedPayloadNotUtf8 => {
                 f.write_str("an unencoded payload carried in a jws must be utf-8")
             }
+            Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")

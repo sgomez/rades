@@ -6,7 +6,7 @@ use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 mod policy;
 
 use super::open::base64url;
-use super::{Defect, PostalAddress};
+use super::{Defect, PostalAddress, SigD};
 use crate::json::{self, Kind, Value};
 use crate::{
     Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
@@ -358,6 +358,13 @@ impl Signature {
     #[must_use]
     pub fn place(&self) -> Option<PostalAddress> {
         PostalAddress::from_json(self.get("sigPl")?)
+    }
+
+    /// `sigD` as a [`SigD`]; `None` if it is absent, `HttpHeaders` or another mechanism, or has a
+    /// member that does not read strictly. The raw member has it.
+    #[must_use]
+    pub fn sig_d(&self) -> Option<SigD> {
+        SigD::from_json(self.get("sigD")?)
     }
 
     /// `kid`.
