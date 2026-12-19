@@ -158,6 +158,21 @@ pub enum Error {
     ContentTypeWithSigD,
     /// The JWS payload is not a JSON string.
     NonStringPayload,
+    /// A compact JWS has no unprotected header, which the attribute needs.
+    UnprotectedHeaderInCompact {
+        /// The header parameter or `etsiU` component, such as `sigPSt`.
+        attribute: &'static str,
+    },
+    /// `JAdES` has no `digAlg` identifier for the hash algorithm of a signature policy.
+    PolicyHashNotInJades {
+        /// The algorithm of the policy's hash.
+        algorithm: PolicyHashAlgorithm,
+    },
+    /// A signature policy qualifier that `JAdES` cannot write.
+    PolicyQualifierNotInJades {
+        /// The qualifier, such as `SPUserNotice`.
+        qualifier: &'static str,
+    },
     /// A signature of the JWS breaks TS 119 182-1, so rades does not build on it.
     DefectiveSignature {
         /// Its position in the JWS.

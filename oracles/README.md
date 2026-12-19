@@ -59,6 +59,7 @@ The requirements matrix is [`docs/asic-bb-matrix.md`](../docs/asic-bb-matrix.md)
 | Field | DSS | rades | Why |
 | --- | --- | --- | --- |
 | `srCms` commitment | id with DSS's own `desc` | id alone | `desc` is optional; the id is checked by `Dss.java` through `#dss-commitment`. Any other difference in `srCms` fails |
+| `sigPSt` `sigPolDoc` | padded base64 | unpadded base64url | the document is the same; TS 119 182-1 says base64url. Any other difference in `sigPSt` fails |
 | `x5t#o` `digAlg` | DSS's short name (`S384`) | IANA registry name (`sha-384`) | TS 119 182-1 5.2.2.2 asks for the IANA "Named Information Hash Algorithm Registry"; `digVal` and the rest must match. DSS writes `x5t#S256` for SHA-256, which the TS reserves to it, so `x5t-o` cases use SHA-384 and SHA-512 |
 | `sigD` `ctys` | the media type of each document, `octet-stream` for one it does not know | absent | `ctys` is optional and rades has no media type to give. Any other difference in `sigD` fails |
 

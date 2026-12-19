@@ -3,6 +3,8 @@
 
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 
+mod policy;
+
 use super::open::base64url;
 use super::{Defect, PostalAddress, SigD};
 use crate::json::{self, Kind, Value};
@@ -482,18 +484,19 @@ fn commitment(entry: &Value) -> Option<CommitmentTypeIndication> {
 }
 
 fn time_stamp_token(entry: &Value) -> Option<TimeStampToken> {
-    let text = entry.get("val")?.as_str()?;
-    let der = Base64::decode_vec(text)
-        .or_else(|_| Base64UrlUnpadded::decode_vec(text))
-        .ok()?;
+    let der = base64_either(entry.get("val")?.as_str()?)?;
     TimeStampToken::read_attribute(&der).ok()
 }
 
-fn certificate_digest(value: &Value) -> Option<CertificateDigest> {
-    let text = value.get("digVal")?.as_str()?;
-    let digest = Base64::decode_vec(text)
+/// Strict base64, padded, or strict base64url, unpadded.
+fn base64_either(text: &str) -> Option<Vec<u8>> {
+    Base64::decode_vec(text)
         .or_else(|_| Base64UrlUnpadded::decode_vec(text))
-        .ok()?;
+        .ok()
+}
+
+fn certificate_digest(value: &Value) -> Option<CertificateDigest> {
+    let digest = base64_either(value.get("digVal")?.as_str()?)?;
     Some(CertificateDigest {
         digest_method: value.get("digAlg")?.as_str()?.to_owned(),
         digest,

@@ -6,7 +6,7 @@ use rand_core::CryptoRng;
 
 use super::countersign::Countersigned;
 use super::rewrite::Splice;
-use super::{Options, Payload, Serialization, sig_d};
+use super::{Options, Payload, Serialization, policy, sig_d};
 use x509_cert::ext::pkix::name::GeneralName;
 
 use crate::certificate::{Curve, PublicKey};
@@ -27,6 +27,8 @@ pub struct PendingSignature {
     /// The payload as the JWS writes it, `None` when detached.
     payload: Option<String>,
     serialization: Serialization,
+    /// The base64url `etsiU` components of the unprotected header.
+    etsi_u: Vec<String>,
     shape: ValueShape,
     data_to_sign: Vec<DataToSign>,
     /// The JWS a co-signature joins.
@@ -125,6 +127,7 @@ pub fn sign(
     if let Some(place) = options.place_of_signing() {
         members.push(("sigPl", place.to_json()));
     }
+    let etsi_u = signature_policy(options, serialization, &mut members)?;
     let mut critical = Vec::new();
     if let Some(member) = sig_d {
         members.push(("sigD", member));
@@ -147,11 +150,33 @@ pub fn sign(
         protected,
         payload: written,
         serialization,
+        etsi_u,
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
         co_signed: None,
         countersigned: None,
     })
+}
+
+/// `sigPId` into `members`, and the `etsiU` components of `sigPSt`.
+fn signature_policy(
+    options: &Options,
+    serialization: Serialization,
+    members: &mut Vec<(&'static str, String)>,
+) -> Result<Vec<String>, Error> {
+    let Options {
+        signature_policy,
+        signature_policy_store,
+        ..
+    } = options;
+    if let Some(policy) = signature_policy {
+        members.push(("sigPId", policy::signature_policy_id(policy)?));
+    }
+    signature_policy_store
+        .as_ref()
+        .map(|store| policy::store_component(store, signature_policy.as_ref(), serialization))
+        .transpose()
+        .map(|component| component.into_iter().collect())
 }
 
 /// The request for a content time stamp over `payload` (`adoTst`, TS 119 182-1, section 5.2.6):
@@ -356,18 +381,23 @@ impl PendingSignature {
             let payload = self.payload.unwrap_or_default();
             return Ok(format!("{}.{payload}.{signature}", self.protected).into_bytes());
         }
-        let (protected, signature) = (string(&self.protected), string(signature));
+        let protected = ("protected", string(&self.protected));
+        let signature = ("signature", string(signature));
+        let unprotected = (!self.etsi_u.is_empty()).then(|| {
+            let components = array(self.etsi_u.iter().map(|c| string(c)));
+            ("header", object([("etsiU", components)]))
+        });
+        let parts: Vec<_> = [Some(protected), unprotected, Some(signature)]
+            .into_iter()
+            .flatten()
+            .collect();
         if let Some(jws) = self.co_signed {
-            return Ok(jws.join(&object([
-                ("protected", protected),
-                ("signature", signature),
-            ])));
+            return Ok(jws.join(&object(parts)));
         }
         let members = if self.serialization == Serialization::General {
-            let entry = object([("protected", protected), ("signature", signature)]);
-            vec![("signatures", array([entry]))]
+            vec![("signatures", array([object(parts)]))]
         } else {
-            vec![("protected", protected), ("signature", signature)]
+            parts
         };
         let payload = self.payload.map(|payload| ("payload", string(&payload)));
         Ok(object(payload.into_iter().chain(members)).into_bytes())

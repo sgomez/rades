@@ -77,6 +77,18 @@ impl fmt::Display for Error {
                 write!(f, "{identifier} does not sign with a key on {curve}")
             }
             Self::Json { offset, reason } => write!(f, "invalid json at byte {offset}: {reason}"),
+            Self::UnprotectedHeaderInCompact { attribute } => {
+                write!(f, "a compact jws has no unprotected header for {attribute}")
+            }
+            Self::PolicyHashNotInJades { algorithm } => {
+                write!(
+                    f,
+                    "jades has no identifier for the {algorithm} hash of a policy"
+                )
+            }
+            Self::PolicyQualifierNotInJades { qualifier } => {
+                write!(f, "jades cannot write the {qualifier} policy qualifier")
+            }
             Self::MalformedJws { reason } => write!(f, "malformed jws: {reason}"),
             Self::InvalidBase64Url { part } => write!(f, "{part} is not strict base64url"),
             Self::UnknownCritical { name } => {

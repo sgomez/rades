@@ -290,10 +290,19 @@ class JadesMutations {
     }
 
     /** The changes `JadesDifferences` accepts, one for each of its entries the case reaches. */
+    @SuppressWarnings("unchecked")
     private static List<Mutation> accepted(JadesCase c) {
         List<Mutation> all = new ArrayList<>();
         if (c.has("commitment") && c.base() == null) {
             all.add(new Mutation("srCms desc left out", JadesMutations::withoutDesc));
+        }
+        if (c.has("policy-store") && c.base() == null) {
+            all.add(new Mutation("sigPolDoc unpadded base64url", jws -> {
+                Map<String, Object> component = jws.component("sigPSt");
+                Map<String, Object> store = new LinkedHashMap<>((Map<String, Object>) component.get("sigPSt"));
+                store.put("sigPolDoc", ((String) store.get("sigPolDoc")).replace("=", "").replace('+', '-').replace('/', '_'));
+                component.put("sigPSt", store);
+            }));
         }
         return all;
     }

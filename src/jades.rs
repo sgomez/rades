@@ -8,6 +8,7 @@ mod create;
 mod defect;
 mod open;
 mod options;
+mod policy;
 mod postal_address;
 mod read;
 mod rewrite;
