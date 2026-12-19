@@ -3,6 +3,7 @@
 mod display;
 
 use crate::asic::{AsicError, ZipError};
+use crate::json::JsonError;
 use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
 use crate::xades::XmlError;
@@ -306,6 +307,16 @@ pub enum Error {
     Pdf(PdfError),
     /// An XML cannot be read.
     Xml(XmlError),
+    /// A JSON text of a JWS cannot be read.
+    Json(JsonError),
+    /// The bytes are not a JWS of RFC 7515 and RFC 7797.
+    NotJws(&'static str),
+    /// A part of a JWS is not strict base64url.
+    JwsBase64Url(&'static str),
+    /// A header is both in the protected and the unprotected header.
+    JwsHeaderOverlap(String),
+    /// `crit` names a header rades does not understand, which makes the JWS invalid.
+    UnknownCriticalHeader(String),
     /// The ZIP of a container cannot be read.
     Zip(ZipError),
     /// A container cannot be opened or take an operation.
@@ -337,6 +348,12 @@ impl From<PdfError> for Error {
 impl From<XmlError> for Error {
     fn from(error: XmlError) -> Self {
         Self::Xml(error)
+    }
+}
+
+impl From<JsonError> for Error {
+    fn from(error: JsonError) -> Self {
+        Self::Json(error)
     }
 }
 
