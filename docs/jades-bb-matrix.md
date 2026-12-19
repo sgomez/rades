@@ -29,7 +29,7 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 | `sigPl` (§5.2.4) | may | may | #405 |
 | `sigPId` (§5.2.7), explicit | may | may | #403 |
 | `sigPSt` (§5.3.3), only with a `digVal` in `sigPId` (Table 1 (b)) | conditional | conditional | #403 |
-| `adoTst` (§5.2.6) | may | may | #407 |
+| `adoTst` (§5.2.6) | may | may | `jades_content_time_stamp::the_token_is_signed_into_the_protected_header_and_read_back`, `jades_content_time_stamp::the_request_is_over_the_base64url_of_the_payload`, `jades_content_time_stamp::an_unencoded_payload_is_stamped_as_its_own_bytes`, `jades_content_time_stamp::a_token_over_other_content_is_refused`, `dss_jades_content_time_stamp::each_case_matches_its_golden_vector` |
 | `cSig` (§5.3.2) | may | may | #410 |
 | `sigTst` (§5.3.4), one token each (Table 1 (c), (d)) | \* | shall | #411 |
 | `xVals`, `rVals`, `axVals`, `arVals`, `anyValData`, `tstVD` | \* | \* | Excluded: B-LT (M14); read raw: `jades_raw::components_above_b_t_open_raw`, and over DSS's files by `just dss-jades` |

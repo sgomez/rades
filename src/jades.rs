@@ -7,7 +7,7 @@ mod open;
 mod options;
 mod read;
 
-pub use create::{PendingSignature, sign};
+pub use create::{PendingSignature, content_time_stamp_request, sign};
 pub use defect::Defect;
 pub use open::Jws;
 pub use options::Options;

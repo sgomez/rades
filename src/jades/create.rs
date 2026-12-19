@@ -2,14 +2,16 @@
 
 use base64ct::{Base64, Encoding as _};
 use der::Encode;
+use rand_core::CryptoRng;
 
 use super::{Options, Payload, Serialization};
 use crate::certificate::{Curve, PublicKey};
 use crate::json::{array, base64url, object, string};
 use crate::signing::{ValueShape, value_shape};
+use crate::time_stamp::{TimeStampRequest, TimeStampToken};
 use crate::{
-    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, SignatureAlgorithm,
-    SignatureValue, SigningTime, ecdsa,
+    Certificate, CommitmentTypeIndication, DataToSign, DigestAlgorithm, Error, ObjectIdentifier,
+    SignatureAlgorithm, SignatureValue, SigningTime, ecdsa,
 };
 
 /// Phase 1 done: the data to sign, waiting for the signature value.
@@ -74,16 +76,19 @@ pub fn sign(
     if !options.commitments().is_empty() {
         members.push(("srCms", commitments(options.commitments())?));
     }
+    if !options.content_time_stamps().is_empty() {
+        let covered = signed_bytes(bytes, unencoded);
+        members.push((
+            "adoTst",
+            content_time_stamps(options.content_time_stamps(), &covered)?,
+        ));
+    }
     if unencoded {
         members.push(("b64", "false".to_owned()));
         members.push(("crit", array([string("b64")])));
     }
     let protected = base64url(object(members).as_bytes());
-    let signed = if unencoded {
-        bytes.to_vec()
-    } else {
-        base64url(bytes).into_bytes()
-    };
+    let signed = signed_bytes(bytes, unencoded);
     let input = [protected.as_bytes(), b".", &signed].concat();
     let written = attached
         .then(|| String::from_utf8(signed))
@@ -96,6 +101,53 @@ pub fn sign(
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
     })
+}
+
+/// The payload as the signing input carries it: as is when unencoded, base64url otherwise.
+fn signed_bytes(payload: &[u8], unencoded: bool) -> Vec<u8> {
+    if unencoded {
+        payload.to_vec()
+    } else {
+        base64url(payload).into_bytes()
+    }
+}
+
+/// The request for a content time stamp over `payload` (`adoTst`, TS 119 182-1, section 5.2.6):
+/// its imprint is the digest of what the signing input carries as payload, base64url-encoded
+/// unless `options` ask for an unencoded one.
+///
+/// [`TimeStampRequest::check`] turns the TSA's response into the token for
+/// [`Options::content_time_stamp`].
+///
+/// # Errors
+/// [`Error::DigestLength`] if the request cannot be built.
+pub fn content_time_stamp_request(
+    payload: Payload<'_>,
+    options: &Options,
+    algorithm: DigestAlgorithm,
+    policy: Option<ObjectIdentifier>,
+    rng: &mut impl CryptoRng,
+) -> Result<TimeStampRequest, Error> {
+    let (Payload::Attached(bytes) | Payload::Detached(bytes)) = payload;
+    let covered = signed_bytes(bytes, options.is_unencoded_payload());
+    TimeStampRequest::new(algorithm, &algorithm.digest(&covered), policy, rng)
+}
+
+/// `adoTst`: a `tstContainer` of the tokens, each checked to be over `covered`.
+fn content_time_stamps(tokens: &[TimeStampToken], covered: &[u8]) -> Result<String, Error> {
+    let entries = tokens
+        .iter()
+        .map(|token| {
+            if !token.is_over(covered) {
+                return Err(Error::ContentTimeStampMismatch);
+            }
+            Ok(object([(
+                "val",
+                string(&Base64::encode_string(&token.to_der()?)),
+            )]))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(object([("tstTokens", array(entries))]))
 }
 
 /// `srCms`: each type as its URI, or `urn:oid:` for an OID alone (TS 119 182-1, section 5.2.3).
