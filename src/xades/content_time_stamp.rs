@@ -68,12 +68,7 @@ impl PendingSignature {
 
 /// Whether `token` is over `data`, in whichever digest it names.
 pub(super) fn check(token: &TimeStampToken, data: &[u8]) -> Result<(), Error> {
-    let imprint = token.imprint();
-    let algorithm = DigestAlgorithm::ALL
-        .into_iter()
-        .find(|algorithm| algorithm.oid() == imprint.algorithm())
-        .ok_or(Error::ContentTimeStampMismatch)?;
-    if algorithm.digest(data) == imprint.digest() {
+    if token.is_over(data) {
         Ok(())
     } else {
         Err(Error::ContentTimeStampMismatch)

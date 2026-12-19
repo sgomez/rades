@@ -1,6 +1,7 @@
 //! What a `JAdES` signature may carry beyond the members every B-B has.
 
 use super::PostalAddress;
+use crate::time_stamp::TimeStampToken;
 use crate::{Certificate, CommitmentTypeIndication, DigestAlgorithm};
 
 /// Options of a `JAdES` signature; the default writes only what every B-B carries.
@@ -9,6 +10,7 @@ use crate::{Certificate, CommitmentTypeIndication, DigestAlgorithm};
 pub struct Options {
     unencoded_payload: bool,
     commitments: Vec<CommitmentTypeIndication>,
+    content_time_stamps: Vec<TimeStampToken>,
     place: Option<PostalAddress>,
     key_identifier: bool,
     x5t_o: Option<DigestAlgorithm>,
@@ -31,6 +33,20 @@ impl Options {
     pub fn commitment(mut self, commitment: CommitmentTypeIndication) -> Self {
         self.commitments.push(commitment);
         self
+    }
+
+    /// Adds a content time stamp to `adoTst`, which proves the payload existed before the signature;
+    /// the token of [`content_time_stamp_request`](super::content_time_stamp_request) comes from
+    /// [`TimeStampRequest::check`](crate::time_stamp::TimeStampRequest::check). Signing refuses a
+    /// token that is not over the payload.
+    #[must_use]
+    pub fn content_time_stamp(mut self, token: TimeStampToken) -> Self {
+        self.content_time_stamps.push(token);
+        self
+    }
+
+    pub(super) fn content_time_stamps(&self) -> &[TimeStampToken] {
+        &self.content_time_stamps
     }
 
     /// Writes the place of signing in `sigPl`.

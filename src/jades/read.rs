@@ -6,6 +6,7 @@ use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
 use super::open::base64url;
 use super::{Defect, PostalAddress, SigD};
 use crate::json::{self, Kind, Value};
+use crate::time_stamp::TimeStampToken;
 use crate::{
     Certificate, CommitmentType, CommitmentTypeIndication, DigestAlgorithm, Error,
     SignatureAlgorithm, SigningTime,
@@ -351,6 +352,17 @@ impl Signature {
             .unwrap_or_default()
     }
 
+    /// The tokens of `adoTst`; empty if any entry is not a token rades reads, so that none is
+    /// dropped. The raw member has the rest.
+    #[must_use]
+    pub fn content_time_stamps(&self) -> Vec<TimeStampToken> {
+        self.get("adoTst")
+            .and_then(|container| container.get("tstTokens"))
+            .and_then(Value::as_array)
+            .and_then(|entries| entries.iter().map(time_stamp_token).collect())
+            .unwrap_or_default()
+    }
+
     /// `sigPl` as a [`PostalAddress`]; `None` if it has a member that is not one of its string
     /// fields, so that none is dropped. The raw member has it.
     #[must_use]
@@ -425,6 +437,14 @@ fn commitment(entry: &Value) -> Option<CommitmentTypeIndication> {
         None => CommitmentType::from_uri(id),
     };
     Some(CommitmentTypeIndication::new(kind))
+}
+
+fn time_stamp_token(entry: &Value) -> Option<TimeStampToken> {
+    let text = entry.get("val")?.as_str()?;
+    let der = Base64::decode_vec(text)
+        .or_else(|_| Base64UrlUnpadded::decode_vec(text))
+        .ok()?;
+    TimeStampToken::read_attribute(&der).ok()
 }
 
 fn certificate_digest(value: &Value) -> Option<CertificateDigest> {

@@ -11,7 +11,7 @@ mod read;
 mod rewrite;
 mod sig_d;
 
-pub use create::{PendingSignature, sign};
+pub use create::{PendingSignature, content_time_stamp_request, sign};
 pub use defect::Defect;
 pub use open::Jws;
 pub use options::Options;
