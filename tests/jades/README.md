@@ -30,3 +30,4 @@ Oracle limits, recorded, not worked around in rades:
 - **`digest:` in a manifest works only for `object-id-by-uri-hash` with `b64` false**: with `b64` true `hashV` covers the base64url of the content, and without `sigD` DSS needs the content itself.
 - **DSS cannot countersign two signatures at once or a countersignature, nor build a tampered copy**: those stay manifest-only, judged by `Dss.java` alone.
 - **DSS time-stamps no countersignature**: `augment-of` a countersigned JWS adds a `sigTst` to the signature only.
+- **A tampered `sigD` document is a copy in `tampered/`** under the name of the original, which DSS matches by name; a manifest line names it as `tampered/<name>`.

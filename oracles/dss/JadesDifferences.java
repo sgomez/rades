@@ -12,7 +12,26 @@ class JadesDifferences {
             new Difference(".*: (.* )?protected srCms",
                     "DSS adds its own name of each commitment type as the optional desc; rades writes the id alone, "
                             + "which Dss.java checks through #dss-commitment",
-                    JadesDifferences::descDropped));
+                    JadesDifferences::descDropped),
+            new Difference(".*: (.* )?protected sigD",
+                    "DSS adds ctys, the optional media type of each document, with octet-stream for one it does not know; "
+                            + "rades has no media type to give and writes none",
+                    JadesDifferences::ctysDropped));
+
+    /** Whether `rades` is `dss` with its `ctys` left out. */
+    @SuppressWarnings("unchecked")
+    static boolean ctysDropped(String dss, String rades) {
+        try {
+            Object value = JsonUtil.parseJson("{\"v\":" + dss + "}").get("v");
+            if (!(value instanceof Map<?, ?> sigD)) {
+                return false;
+            }
+            ((Map<String, Object>) sigD).remove("ctys");
+            return JadesFields.canon(value).equals(rades);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     /** Whether `rades` is `dss` with the `desc` of every `commId` left out. */
     @SuppressWarnings("unchecked")
