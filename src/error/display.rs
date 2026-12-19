@@ -88,6 +88,12 @@ impl fmt::Display for Error {
                     "header parameter {name} is both protected and unprotected"
                 )
             }
+            Self::UnencodedPayloadWithPeriod => {
+                f.write_str("an unencoded payload with a period cannot be in a compact jws")
+            }
+            Self::UnencodedPayloadNotUtf8 => {
+                f.write_str("an unencoded payload carried in a jws must be utf-8")
+            }
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
