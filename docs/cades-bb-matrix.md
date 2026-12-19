@@ -4,7 +4,7 @@ The creation side of CAdES B-B and B-T, from ETSI TS 119 124-2 (`CAdES/BB` and `
 
 Obligation is that of a generator at the level of the row, from EN 319 122-1 §6.3 Table 1 and the CMS structure.
 
-Rows of the negative cases `CAdES/BBN/1..11` and `CAdES/BTN/1..7` are about validating a foreign signature: M13.
+Rows of the negative cases `CAdES/BBN/1..11` and `CAdES/BTN/1..7` are about validating a foreign signature: M13a.
 
 ## TS 119 124-2: interoperability cases
 

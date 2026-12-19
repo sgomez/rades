@@ -519,17 +519,18 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 - [x] A-01 SHA-256/384/512 — TS 119 312 §5.1
 - [x] A-02 SHA3-256/384/512 — TS 119 312 §5.1
-- [ ] A-03 SHA-1, SHA-224 (verification of legacy only) — TS 119 312 Annex D
+- [ ] A-03 SHA-1, SHA-224 verification (creation on request is A-14) — TS 119 312 Table 1
 - [x] A-04 RSA PKCS#1 v1.5 (legacy) — TS 119 312 §6.2.2.1
 - [x] A-05 RSA-PSS (recommended; parameters in CMS, XML, JOSE) — TS 119 312 §6.2.2.1; RFC 8017
-- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpool and FRP256v1 in M13)
+- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate)
 - [ ] A-07 EdDSA Ed25519, Ed448 — TS 119 312 §6.2.2.4; RFC 8032
 - [ ] A-08 DSA (verification) — TS 119 312 §6.2.2.2
 - [ ] A-09 ML-DSA (pure) verification; creation optional — TS 119 312 §6.2.2.5, Annex A
 - [ ] A-10 SLH-DSA (pure in CMS) verification — TS 119 312 §6.2.2.6, Annex A
 - [ ] A-11 LMS / XMSS verification (TSTs) — TS 119 312 §6.2.2.7, A.9
-- [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; Annex D end dates) — TS 119 312 §8.4, Annex D
+- [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) — TS 119 312 §8.4, Tables 1, 3 and 6
 - [x] A-13 Reject MD5 as a digest — EN 319 122-1 §6.2.1 (and the same clause in the other ENs)
+- [ ] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
 
 ### Validation
 
@@ -584,7 +585,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] C-11 JAdES: no ETSI test specification; derive from TS 119 182-1 Table 1 — etsi.org/deliver listing
 - [x] C-12 ETSI Signatures Conformance Checker run per format — signatures-conformance-checker.etsi.org
 - [x] C-13 DSS 6.5.x validation in CI (REST `validateSignature`, simple and ETSI reports) — DSS docs §15.1; `CXFConfig`
-- [ ] C-14 AutoFirma round-trip (AutoFirma signs, rades validates, and the reverse) — ADR-0001 (AutoFirma verifies rades since M0; rades validates AutoFirma from M13; rades opens, co-signs and augments AutoFirma's ASiC-S since M5)
+- [ ] C-14 AutoFirma round-trip (AutoFirma signs, rades validates, and the reverse) — ADR-0001 (AutoFirma verifies rades since M0; rades validates AutoFirma from M13a, and its XAdES from M13c; rades opens, co-signs and augments AutoFirma's ASiC-S since M5)
 - [ ] C-15 ETSI Plugtests participation (CB-AdES 2026; future AdES/LTA events) — ETSI CTI
 
 ## References

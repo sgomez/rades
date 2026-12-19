@@ -13,6 +13,14 @@ A format item is done when:
 5. AutoFirma's signatures of the same kind verify in rades, and rades' in AutoFirma (C-14), when AutoFirma has the format;
 6. the conformance table of the README shows it, in the PR that closes it.
 
+A validation item is done when:
+
+1. every finding it can report has a test with a generated signature that produces it, and a correct signature reports no finding but the missing chain;
+2. on every case the DSS oracle runs, rades agrees with DSS, with the generated root trusted: no finding where DSS gives `TOTAL_PASSED`, and the finding that matches DSS's sub-indication where it gives one;
+3. its findings are reproducible under the injected time (B-36);
+4. a signature that fails to verify is still read;
+5. the conformance table of the README shows it, in the PR that closes it.
+
 ## Milestones
 
 ### M0. Harness
@@ -29,7 +37,7 @@ DER and CMS, the first signed attributes, and the hashes and signature algorithm
 
 B-01, B-02, B-03, B-04, F-01, F-02, F-03, F-53, A-01, A-02, A-04, A-05, A-06, A-13, C-01, C-03
 
-A-06 covers P-256, P-384 and P-521 here; brainpool and FRP256v1 come with M13, where validating foreign signatures needs them.
+A-06 covers P-256, P-384 and P-521 here; brainpoolP256r1 and brainpoolP384r1 come with M13a, where verifying foreign signatures needs them; brainpoolP512r1 and FRP256v1 have no RustCrypto crate and are reported unsupported.
 
 ### M2. Signed attributes and policies (EPES)
 
@@ -45,7 +53,7 @@ The RFC 3161 client, shared by every format from here on.
 
 B-12, F-04
 
-Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for PAdES, XAdES and ASiC too and for JAdES in M6, and B-13 in M13.
+Done: `rades::time_stamp` builds the request and checks the response, and CAdES reaches B-T. O-11 is done for PAdES, XAdES and ASiC too and for JAdES in M6, and B-13 in M13a.
 
 ### M4. CAdES co-signatures and countersignatures
 
@@ -83,7 +91,7 @@ Second wall: a parser that keeps what C14N needs, the C14N variants and the tran
 
 B-19, B-20, B-21, B-22
 
-Done: the reader, the six canonicalizations (B-19, B-20) and the algorithm URIs (B-22). B-21 is done in part: the engine creates canonicalization, base64, `enveloped-signature` and one fixed XPath Filter 2.0 filter, and recognizes the known spellings of "leave out the signatures" in XPath 1.0 and Filter 2.0. General XPath and general Filter 2.0 wait for M13, XSLT is never run, and the OOXML relationship transform waits until rades handles OOXML. Each is a row of [the XAdES matrix](xades-bb-matrix.md).
+Done: the reader, the six canonicalizations (B-19, B-20) and the algorithm URIs (B-22). B-21 is done in part: the engine creates canonicalization, base64, `enveloped-signature` and one fixed XPath Filter 2.0 filter, and recognizes the known spellings of "leave out the signatures" in XPath 1.0 and Filter 2.0. General XPath and general Filter 2.0 wait for M13c, XSLT is never run, and the OOXML relationship transform waits until rades handles OOXML. Each is a row of [the XAdES matrix](xades-bb-matrix.md).
 
 ### M11. XAdES B-B and B-T
 
@@ -91,7 +99,7 @@ Every packaging, co-signatures and countersignatures.
 
 F-09, F-10, F-11, F-12, F-13, F-14, O-03, O-08, O-09, C-05, C-06
 
-Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-09, B-11 for XAdES, with the certified attributes left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names every case of TS 119 134-2 for B-B and B-T, covered or excluded (C-05, C-06). The level is complete (⭐). Reading signatures is in the same module; deciding whether they are valid is M13.
+Done: XAdES B-B and B-T in the four packagings, with co-signatures, both countersignatures, content time stamps, the AGE 1.9 recipe (F-52, ADR-0005) and the optional properties (B-05, B-06, B-07, B-09, B-11 for XAdES, with the certified attributes left out), and augmentation to B-T (O-11 for XAdES). Its requirements are in [the XAdES matrix](xades-bb-matrix.md), which also names every case of TS 119 134-2 for B-B and B-T, covered or excluded (C-05, C-06). The level is complete (⭐). Reading signatures is in the same module; deciding whether they are valid is M13c.
 
 ### M5. ASiC baseline
 
@@ -99,13 +107,13 @@ The ZIP container and its manifests, with CAdES and XAdES in the three forms EN 
 
 B-32, F-40, F-41, F-42, O-06, C-09, C-10
 
-Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13.
+Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13a with CAdES and M13c with XAdES.
 
 B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M5b.
 
 ### M5b. Additional ASiC forms
 
-The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES, but for public bodies to accept, which is M13's.
+The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES, but for public bodies to accept, which is M13a's.
 
 B-33, F-43, F-44, F-45
 
@@ -115,7 +123,7 @@ JWS with AdES headers. Public bodies must accept it from 2027-02-23 (CIR 2026/24
 
 B-05, B-06, B-07, B-11, B-29, B-30, B-31, F-29, F-30, F-31, F-32, F-33, F-34, F-38, F-39, O-04, O-10, O-11, A-07, C-11
 
-Done: JAdES B-B and B-T, in compact, flattened and general JSON, attached, detached, unencoded and with `sigD`, read from any source, co-signed (O-04), countersigned (O-10) and augmented to B-T (O-11 for JAdES), with the optional attributes (B-05, B-06, B-07, B-11 for JAdES). A-07 and F-32 are done in part: Ed448 and `sigD` by `HttpHeaders` are out. Its requirements are in [the JAdES matrix](jades-bb-matrix.md), and the ETSI conformance checker reports no error (C-11). The level is complete (⭐). Deciding whether a JWS is valid is M13.
+Done: JAdES B-B and B-T, in compact, flattened and general JSON, attached, detached, unencoded and with `sigD`, read from any source, co-signed (O-04), countersigned (O-10) and augmented to B-T (O-11 for JAdES), with the optional attributes (B-05, B-06, B-07, B-11 for JAdES). A-07 and F-32 are done in part: Ed448 and `sigD` by `HttpHeaders` are out. Its requirements are in [the JAdES matrix](jades-bb-matrix.md), and the ETSI conformance checker reports no error (C-11). The level is complete (⭐). Deciding whether a JWS is valid is M13a.
 
 ### M12a. FacturaE
 
@@ -125,11 +133,23 @@ F-50
 
 Done: B-B and B-T, enveloped, in versions 3.2, 3.2.1 and 3.2.2, with the signer's role. Its requirements are in [the FacturaE matrix](facturae-matrix.md). F-51 (XAdES-X-L) waits in M18.
 
-### M13. Basic validation
+### M13a. Reading and verifying CMS and JWS signatures
 
-Validating at the current time without long-term material: what rFirma needs to show a document's signatures. **With M13, rFirma no longer needs the Java bridge for signing or reading signatures.**
+Basic validation at the current time, with no trust anchor and no long-term material, for CAdES, the signatures of a PDF, ASiC with CAdES and JAdES. Each signature, countersignature and time stamp gets typed findings, named after EN 319 102-1's sub-indications where one exists, and no indication. A signature that fails to verify is still read. rFirma can stop reading and verifying these through the Java bridge.
 
-V-01, V-02, V-05, V-06, V-07, V-08, V-16, V-28, B-13, B-17, B-18, A-03, O-24
+V-01, V-02, V-06, V-07, V-08, B-13, A-03, A-14
+
+V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else, the one exception to point 2 of [Done means](#done-means).
+
+### M13b. PDF revisions
+
+What changed in a signed PDF after each signature, and whether its certification and field locks allowed it.
+
+V-28, O-24
+
+### M13c. XAdES verification
+
+M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for XAdES, and general XPath and general Filter 2.0, the rest of B-21. XSLT is never run. **With M13c, rFirma no longer needs the Java bridge for signing or reading signatures.**
 
 ### M14. Revocation and B-LT
 
@@ -147,11 +167,11 @@ F-06, F-16, F-17, F-23, F-36, O-13, O-14
 
 EN 319 102-1 with time, past validation, POE, the constraints model and the ETSI validation report.
 
-V-03, V-04, V-09, V-10, V-11, V-12, V-13, V-14, V-15, V-17, V-18, V-29, V-30, A-12
+B-17, B-18, V-03, V-04, V-05, V-09, V-10, V-11, V-12, V-13, V-14, V-15, V-16, V-17, V-18, V-29, V-30, A-12
 
 ### M17. Trusted lists and qualified status
 
-What turns "valid" into "qualified": LOTL, national lists, QCStatements and the legal validation profile of CIR 2025/1945.
+What turns "valid" into "qualified": LOTL, national lists, QCStatements and the legal validation profile of CIR 2025/1945. Trusted-list anchors for B-17 come here.
 
 V-19, V-20, V-21, V-22, V-23, V-24, V-25, V-26, V-27
 

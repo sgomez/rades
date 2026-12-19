@@ -8,7 +8,7 @@ Both levels are complete: no row is open, and the exclusions are `PAdES/BB/5`, `
 
 TS 119 144-2 has no case for a visible signature or an encrypted PDF: the rows of the appearance are in [their own matrix](pades-appearance-matrix.md), and those for encrypted PDFs (EN 319 142-1 §5.5) in [another](pades-encrypted-matrix.md). Nothing of either is excluded but what the spec #181 leaves out: revision 5 and public-key handlers, SASLprep, CMYK rubrics, the EXIF orientation, and a font other than Courier.
 
-Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about validating a foreign signature: M13 (`docs/roadmap.md`).
+Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about validating a foreign signature: M13a and M13b (`docs/roadmap.md`).
 
 ## TS 119 144-2: interoperability cases
 

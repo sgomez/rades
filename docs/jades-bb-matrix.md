@@ -69,7 +69,7 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | Reason |
 | --- | --- |
-| Deciding whether a JWS is valid | M13 |
+| Deciding whether a JWS is valid | M13a |
 | ASiC with JAdES | No ETSI text defines it, DSS has none and the CIR requires none (#384) |
 | QWAC 2 TLS certificate binding (TS 119 411-5) | Not a Table 1 row (#388) |
 | Interoperability with AutoFirma (C-14) | AutoFirma has no JAdES |

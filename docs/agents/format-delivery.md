@@ -9,7 +9,7 @@ What counts as done is in [Done means](../roadmap.md#done-means); how each oracl
 Propose the levels to close and get the maintainer's yes before writing anything.
 
 - Take whole levels, so the result can be declared complete. If an optional part of one level needs what the next level builds, take both: B-B's content time stamp needs B-T's client.
-- List what is left out, each item with its reason. Deciding whether a signature is valid stays out until M13.
+- List what is left out, each item with its reason. Deciding whether a signature is valid stays out until M13a to M13c.
 
 Done when every creation case of the format's ETSI interoperability tests is either in scope or excluded by name. Where ETSI publishes none (JAdES), the list is the standard's own requirements table.
 
