@@ -32,6 +32,10 @@ _Avoid_: counter-sign
 The signers of a signature, each with the countersignatures over its signature value, which may have their own.
 _Avoid_: signature hierarchy
 
+**Defect**:
+A fault of a read signature that its format's standard forbids but that does not stop it being read; such a signature cannot be co-signed, countersigned or augmented.
+_Avoid_: fault, error, invalid
+
 ## Time stamps
 
 **Content time stamp**:
