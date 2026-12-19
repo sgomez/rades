@@ -103,6 +103,26 @@ impl fmt::Display for Error {
             Self::ContentTypeWithSigD => f.write_str("cty cannot be written with a sigd"),
             Self::SigDWithoutReferences => f.write_str("a sigd must name at least one document"),
             Self::NonStringPayload => f.write_str("jws payload is not a string"),
+            Self::DefectiveSignature { signature, defect } => {
+                write!(f, "signature {signature} of the jws is defective: {defect}")
+            }
+            Self::HttpHeadersSigD { signature } => {
+                write!(
+                    f,
+                    "signature {signature} of the jws has an httpheaders sigd"
+                )
+            }
+            Self::UnreadableSigD => f.write_str("the sigd of the jws is not one rades reads"),
+            Self::DetachedContentCount { expected, actual } => write!(
+                f,
+                "the jws signs {expected} detached documents, {actual} were given"
+            ),
+            Self::SigDHashMismatch { index } => {
+                write!(f, "document {index} does not match its hash in sigd")
+            }
+            Self::UnencodedPayloadMismatch => {
+                f.write_str("the jws payload is base64url-encoded, not unencoded")
+            }
             Self::CanonicalizationWithComments => {
                 f.write_str("a canonicalization with comments is never created")
             }

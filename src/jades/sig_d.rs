@@ -42,7 +42,7 @@ impl<'a> Reference<'a> {
 }
 
 /// The octets one document adds to the payload: its bytes, base64url-encoded unless `b64` is false.
-fn octets(content: &[u8], unencoded: bool) -> Vec<u8> {
+pub(super) fn octets(content: &[u8], unencoded: bool) -> Vec<u8> {
     if unencoded {
         content.to_vec()
     } else {

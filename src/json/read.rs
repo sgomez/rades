@@ -46,6 +46,24 @@ impl Value {
         }
     }
 
+    /// Each member of an object read from `text` with its name and the text from that name to the
+    /// end of its value, as found.
+    pub(crate) fn member_texts<'a>(&'a self, text: &'a [u8]) -> Vec<(&'a str, &'a [u8])> {
+        let mut at = self.span.start + 1;
+        self.as_object()
+            .unwrap_or_default()
+            .iter()
+            .map(|(name, value)| {
+                while matches!(text[at], b' ' | b'\t' | b'\r' | b'\n' | b',') {
+                    at += 1;
+                }
+                let member = &text[at..value.span.end];
+                at = value.span.end;
+                (name.as_str(), member)
+            })
+            .collect()
+    }
+
     pub(crate) fn get(&self, name: &str) -> Option<&Value> {
         self.as_object()?
             .iter()

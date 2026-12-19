@@ -3,6 +3,7 @@
 use base64ct::{Base64, Encoding as _};
 use der::Encode;
 
+use super::rewrite::Splice;
 use super::{Options, Payload, Serialization, sig_d};
 use x509_cert::ext::pkix::name::GeneralName;
 
@@ -25,6 +26,8 @@ pub struct PendingSignature {
     serialization: Serialization,
     shape: ValueShape,
     data_to_sign: Vec<DataToSign>,
+    /// The JWS a co-signature joins.
+    co_signed: Option<Splice>,
 }
 
 /// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
@@ -132,6 +135,7 @@ pub fn sign(
         serialization,
         shape,
         data_to_sign: vec![DataToSign::new(input, algorithm)],
+        co_signed: None,
     })
 }
 
@@ -237,6 +241,13 @@ fn identifier(
 }
 
 impl PendingSignature {
+    pub(super) fn co_signing(self, jws: Splice) -> Self {
+        Self {
+            co_signed: Some(jws),
+            ..self
+        }
+    }
+
     /// The data to sign: one, the JWS signing input.
     #[must_use]
     pub fn data_to_sign(&self) -> &[DataToSign] {
@@ -266,6 +277,12 @@ impl PendingSignature {
             return Ok(format!("{}.{payload}.{signature}", self.protected).into_bytes());
         }
         let (protected, signature) = (string(&self.protected), string(&signature));
+        if let Some(jws) = self.co_signed {
+            return Ok(jws.join(&object([
+                ("protected", protected),
+                ("signature", signature),
+            ])));
+        }
         let members = if self.serialization == Serialization::General {
             let entry = object([("protected", protected), ("signature", signature)]);
             vec![("signatures", array([entry]))]
