@@ -3,7 +3,7 @@
 use base64ct::{Base64, Encoding as _};
 use der::Encode;
 
-use super::{Options, Payload, Serialization};
+use super::{Options, Payload, Serialization, sig_d};
 use x509_cert::ext::pkix::name::GeneralName;
 
 use crate::certificate::{Curve, PublicKey};
@@ -28,8 +28,8 @@ pub struct PendingSignature {
 }
 
 /// Phase 1 of a B-B JWS over `payload`: its protected header carries `alg`, `iat`, the
-/// certificate's `x5t#S256` and the certificate in `x5c`, and `b64` with `crit` for an unencoded
-/// payload.
+/// certificate's `x5t#S256` and the certificate in `x5c`, and `sigD` or `b64` with `crit` where the
+/// payload needs them.
 ///
 /// # Errors
 /// - [`Error::AlgorithmMismatch`] or [`Error::UnsupportedCurve`] if `algorithm` does not fit the
@@ -41,6 +41,8 @@ pub struct PendingSignature {
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
+/// - [`Error::ContentTypeWithSigD`] if `cty` is asked with a [`Payload::References`].
+/// - [`Error::SigDWithoutReferences`] if a [`Payload::References`] names no document.
 pub fn sign(
     payload: Payload<'_>,
     serialization: Serialization,
@@ -50,18 +52,37 @@ pub fn sign(
     options: &Options,
 ) -> Result<PendingSignature, Error> {
     let unencoded = options.is_unencoded_payload();
-    let (bytes, attached) = match payload {
-        Payload::Attached(bytes) => (bytes, true),
-        Payload::Detached(bytes) => (bytes, false),
+    let (signed, attached, sig_d) = match payload {
+        Payload::References {
+            mechanism,
+            references,
+        } => {
+            let written = sig_d::write(
+                mechanism,
+                references,
+                sig_d::hash_for(algorithm)?,
+                unencoded,
+            )?;
+            (written.payload, false, Some(written.member))
+        }
+        Payload::Attached(bytes) | Payload::Detached(bytes) => {
+            let attached = matches!(payload, Payload::Attached(_));
+            if unencoded && attached {
+                if std::str::from_utf8(bytes).is_err() {
+                    return Err(Error::UnencodedPayloadNotUtf8);
+                }
+                if serialization == Serialization::Compact && bytes.contains(&b'.') {
+                    return Err(Error::UnencodedPayloadWithPeriod);
+                }
+            }
+            let signed = if unencoded {
+                bytes.to_vec()
+            } else {
+                base64url(bytes).into_bytes()
+            };
+            (signed, attached, None)
+        }
     };
-    if unencoded && attached {
-        if std::str::from_utf8(bytes).is_err() {
-            return Err(Error::UnencodedPayloadNotUtf8);
-        }
-        if serialization == Serialization::Compact && bytes.contains(&b'.') {
-            return Err(Error::UnencodedPayloadWithPeriod);
-        }
-    }
     let shape = value_shape(certificate, algorithm)?;
     let alg = identifier(algorithm, certificate)?;
     let der = certificate.inner().to_der()?;
@@ -99,6 +120,9 @@ pub fn sign(
         ));
     }
     if let Some(media_type) = options.media_type() {
+        if sig_d.is_some() {
+            return Err(Error::ContentTypeWithSigD);
+        }
         members.push(("cty", string(media_type)));
     }
     if !options.commitments().is_empty() {
@@ -107,16 +131,19 @@ pub fn sign(
     if let Some(place) = options.place_of_signing() {
         members.push(("sigPl", place.to_json()));
     }
+    let mut critical = Vec::new();
+    if let Some(member) = sig_d {
+        members.push(("sigD", member));
+        critical.push(string("sigD"));
+    }
     if unencoded {
         members.push(("b64", "false".to_owned()));
-        members.push(("crit", array([string("b64")])));
+        critical.insert(0, string("b64"));
+    }
+    if !critical.is_empty() {
+        members.push(("crit", array(critical)));
     }
     let protected = base64url(object(members).as_bytes());
-    let signed = if unencoded {
-        bytes.to_vec()
-    } else {
-        base64url(bytes).into_bytes()
-    };
     let input = [protected.as_bytes(), b".", &signed].concat();
     let written = attached
         .then(|| String::from_utf8(signed))

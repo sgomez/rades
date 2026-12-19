@@ -165,3 +165,20 @@ fn no_cty_by_default() {
     let jws = sign(Serialization::Compact, &Options::default()).unwrap();
     assert_eq!(jws.signatures()[0].content_type(), None);
 }
+
+#[test]
+fn cty_is_refused_with_sig_d() {
+    let references = [jades::Reference::new("first.txt", b"x")];
+    let result = jades::sign(
+        Payload::References {
+            mechanism: jades::Mechanism::ObjectIdByUri,
+            references: &references,
+        },
+        Serialization::Flattened,
+        &common::certificate("signer-rsa"),
+        RS256,
+        SigningTime::from_unix_seconds(TIME).unwrap(),
+        &Options::default().content_type("text/plain"),
+    );
+    assert!(matches!(result, Err(Error::ContentTypeWithSigD)));
+}
