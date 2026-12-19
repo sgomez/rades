@@ -165,8 +165,8 @@ pub fn assert_golden(relative: &str, bytes: &[u8]) {
     if std::env::var_os("RADES_BLESS").is_some() {
         let golden = path(relative);
         let mut partial = golden.clone().into_os_string();
-        partial.push(".tmp");
-        // A test reading the golden in parallel never sees it half written.
+        partial.push(format!(".{:?}.tmp", std::thread::current().id()));
+        // Parallel readers never see the golden half written, nor writers each other's partial.
         std::fs::write(&partial, bytes).unwrap();
         std::fs::rename(&partial, golden).unwrap();
         return;
