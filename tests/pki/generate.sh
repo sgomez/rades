@@ -81,6 +81,11 @@ issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
 
+# A multi-valued RDN and every character RFC 4514 escapes, for the certificate accessors.
+[[ -e dn.crt ]] || openssl req -new -x509 -key signer-ecdsa.key -sha256 -days "$DAYS" -utf8 \
+  -subj '/C=ES/O= #rades, "test"; <ñ> \\ \+ /OU=#unit+serialNumber=TINES-00000000T/organizationIdentifier=VATES-00000000/CN=rades test DN' \
+  -out dn.crt
+
 signers=(signer-rsa signer-ecdsa signer-ecdsa-p384 signer-ecdsa-p521 signer-ecdsa-brainpool signer-ed25519)
 
 cat intermediate.crt root.crt >"$work/chain.pem"
