@@ -534,8 +534,8 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 ### Validation
 
-- [ ] V-01 Format checking per format — EN 319 102-1 §5.2.2
-- [ ] V-02 Signing certificate identification — EN 319 102-1 §5.2.3
+- [ ] V-01 Format checking per format (CAdES signers done; PAdES and time stamps are not) — EN 319 102-1 §5.2.2
+- [ ] V-02 Signing certificate identification (CAdES signers done; JAdES and time stamps are not) — EN 319 102-1 §5.2.3
 - [ ] V-03 Validation context initialization (policy and constraints) — EN 319 102-1 §5.2.4
 - [ ] V-04 Revocation freshness checker — EN 319 102-1 §5.2.5
 - [ ] V-05 X.509 certificate validation — EN 319 102-1 §5.2.6

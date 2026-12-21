@@ -4,7 +4,9 @@ mod algorithm;
 mod finding;
 mod verify;
 
-pub use finding::{Finding, FindingKind, JudgedAt, Material, SignedObject, SubIndication};
+pub use finding::{
+    Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
+};
 
 use std::time::Duration;
 
