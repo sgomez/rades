@@ -5,10 +5,10 @@ use crate::common;
 use der::{DecodePem, Encode};
 use rades::{Error, SignatureValue, pkcs1};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey};
-use rsa::{Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, PrivateKey, PublicKey};
 use x509_cert::Certificate;
 
-fn public_key(signer: &str) -> RsaPublicKey {
+fn public_key(signer: &str) -> PublicKey {
     let pem = std::fs::read_to_string(common::path(&format!("pki/{signer}.crt"))).unwrap();
     let certificate = Certificate::from_pem(pem).unwrap();
     let spki = certificate
@@ -16,12 +16,12 @@ fn public_key(signer: &str) -> RsaPublicKey {
         .subject_public_key_info()
         .to_der()
         .unwrap();
-    RsaPublicKey::from_public_key_der(&spki).unwrap()
+    PublicKey::from_public_key_der(&spki).unwrap()
 }
 
 fn sign(content: &[u8]) -> Vec<u8> {
     let pem = std::fs::read_to_string(common::path("pki/signer-rsa.key")).unwrap();
-    RsaPrivateKey::from_pkcs8_pem(&pem)
+    PrivateKey::from_pkcs8_pem(&pem)
         .unwrap()
         .sign(Pkcs1v15Sign::new_unprefixed(), content)
         .unwrap()
