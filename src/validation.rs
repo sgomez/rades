@@ -1,0 +1,108 @@
+//! Basic validation (EN 319 102-1): findings about each signature, never an indication.
+
+mod algorithm;
+mod finding;
+mod verify;
+
+pub use finding::{Finding, FindingKind, JudgedAt, Material, SignedObject, SubIndication};
+
+use std::time::Duration;
+
+pub(crate) use algorithm::signature_scheme;
+pub(crate) use verify::{Verification, verify};
+
+use crate::Certificate;
+
+/// What validation needs from outside the signature.
+#[derive(Debug, Clone, Copy)]
+pub struct Context<'a> {
+    now: Duration,
+    detached_content: Option<&'a [u8]>,
+}
+
+impl<'a> Context<'a> {
+    /// Validates at `now`, the current time since the Unix epoch.
+    #[must_use]
+    pub fn new(now: Duration) -> Self {
+        Self {
+            now,
+            detached_content: None,
+        }
+    }
+
+    /// Gives the signed content of a signature that does not carry it; one that does ignores it.
+    #[must_use]
+    pub fn detached_content(mut self, content: &'a [u8]) -> Self {
+        self.detached_content = Some(content);
+        self
+    }
+
+    pub(crate) fn content(&self) -> Option<&'a [u8]> {
+        self.detached_content
+    }
+
+    /// A finding of `kind`, judged now.
+    pub(crate) fn finding(&self, kind: FindingKind) -> Finding {
+        Finding::new(kind, JudgedAt::Now(self.now))
+    }
+}
+
+/// What validation found of each signature; it never says that one is valid (ADR-0008).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationReport {
+    signatures: Vec<SignatureReport>,
+}
+
+impl ValidationReport {
+    pub(crate) fn new(signatures: Vec<SignatureReport>) -> Self {
+        Self { signatures }
+    }
+
+    /// The roots of the signer tree, in encoding order; empty if nothing is signed.
+    #[must_use]
+    pub fn signatures(&self) -> &[SignatureReport] {
+        &self.signatures
+    }
+}
+
+/// A node of the signer tree: what was read of it and its own findings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignatureReport {
+    pub(crate) summary: SignatureSummary,
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) countersignatures: Vec<SignatureReport>,
+}
+
+impl SignatureReport {
+    /// What the signature says, unverified.
+    #[must_use]
+    pub fn summary(&self) -> &SignatureSummary {
+        &self.summary
+    }
+
+    /// The findings about this signature alone, not about its countersignatures.
+    #[must_use]
+    pub fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+
+    /// The countersignatures over its signature value, in encoding order.
+    #[must_use]
+    pub fn countersignatures(&self) -> &[SignatureReport] {
+        &self.countersignatures
+    }
+}
+
+/// What a signature says of itself, read without verifying it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignatureSummary {
+    pub(crate) signing_certificate: Option<Certificate>,
+}
+
+impl SignatureSummary {
+    /// The certificate the signature identifies as the signer's, `None` if it does not carry it.
+    #[must_use]
+    pub fn signing_certificate(&self) -> Option<&Certificate> {
+        self.signing_certificate.as_ref()
+    }
+}

@@ -69,6 +69,8 @@ pub struct Signer {
     signature_algorithm: AlgorithmIdentifier,
     signature_value: Vec<u8>,
     signed_attributes: Vec<Attribute>,
+    /// The `SET OF` its signature value covers, `None` when it covers the content.
+    pub(super) signed_attributes_der: Option<Vec<u8>>,
     unsigned_attributes: Vec<Attribute>,
     message_digest: Option<Vec<u8>>,
     signing_time: Option<SigningTime>,
@@ -420,6 +422,7 @@ fn signer(
             .transpose()?,
         content_time_stamps: Vec::new(),
         signature_time_stamps: Vec::new(),
+        signed_attributes_der: signed_attributes_der(&signed_attrs)?,
         signed_attributes: signed_attributes(signed_attrs)?,
         unsigned_attributes: unsigned_attributes(&info.unsigned_attrs),
         countersignatures,
@@ -496,6 +499,20 @@ fn policy_store(
         [value] => value.decode().map(Some),
         _ => Err(ber::Error::Der(Tag::Set.value_error().into())),
     }
+}
+
+fn signed_attributes_der(
+    attributes: &[x509_cert::attr::Attribute],
+) -> ber::Result<Option<Vec<u8>>> {
+    if attributes.is_empty() {
+        return Ok(None);
+    }
+    let mut encoded = attributes
+        .iter()
+        .map(Encode::to_der)
+        .collect::<der::Result<Vec<_>>>()?;
+    encoded.sort_unstable();
+    ber::tlv(&[read::SET], &encoded.concat()).map(Some)
 }
 
 fn signed_attributes(attributes: Vec<x509_cert::attr::Attribute>) -> der::Result<Vec<Attribute>> {

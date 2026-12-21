@@ -18,6 +18,7 @@ mod signature_policy;
 mod signer_attributes;
 mod signing;
 pub mod time_stamp;
+pub mod validation;
 pub mod xades;
 mod xml;
 mod zip;

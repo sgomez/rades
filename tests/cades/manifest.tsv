@@ -144,3 +144,4 @@ bt-autofirma-countersign-ecdsa-by-rsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BA
 bt-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T
 bt-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 #dss-content-time-stamp bt-content-time-stamp.p7m intact
+bb-attached-rsa-sha256-no-null.p7m	TOTAL_PASSED	CAdES-BASELINE-B
