@@ -91,6 +91,10 @@ dss-asic checkout:
 dss-jades checkout:
     RADES_DSS_JADES={{ checkout }} cargo test --release --test integration -- dss_jades:: --ignored --nocapture
 
+# Reads every CMS and JWS file of a DSS checkout, never committing them; prints the totals and the reason of each failure.
+dss-cms checkout:
+    RADES_DSS_CMS={{ checkout }} cargo test --release --test integration -- dss_cms:: --ignored --nocapture
+
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:
     jbang oracles/pdfbox/HumanRun.java tests {{ out }}
