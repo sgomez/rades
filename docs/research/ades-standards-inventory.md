@@ -522,7 +522,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] A-03 SHA-1, SHA-224 verification (CAdES signers done; time stamps are not; creation on request is A-14) — TS 119 312 Table 1
 - [x] A-04 RSA PKCS#1 v1.5 (legacy) — TS 119 312 §6.2.2.1
 - [x] A-05 RSA-PSS (recommended; parameters in CMS, XML, JOSE) — TS 119 312 §6.2.2.1; RFC 8017
-- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate)
+- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 verification done in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate and are reported unsupported)
 - [ ] A-07 EdDSA Ed25519, Ed448 — TS 119 312 §6.2.2.4; RFC 8032
 - [ ] A-08 DSA (verification) — TS 119 312 §6.2.2.2
 - [ ] A-09 ML-DSA (pure) verification; creation optional — TS 119 312 §6.2.2.5, Annex A

@@ -3,3 +3,5 @@
 cades-bb.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 cades-bb-tampered.p7m	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
 cades-bb-ber.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict cades-bb-brainpool512.p7m UNSUPPORTED_ALGORITHM rades does not verify on brainpoolP512r1, which DSS does
+cades-bb-brainpool512.p7m	TOTAL_PASSED	CAdES-BASELINE-B

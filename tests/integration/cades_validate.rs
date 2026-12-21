@@ -390,14 +390,14 @@ fn a_key_rades_does_not_compute_is_unsupported() {
         Content::Attached(b"hello"),
         &Options::default(),
     );
-    // Its curve is brainpoolP256r1.
-    let brainpool = on_the_key_of(&ecdsa, "signer-ecdsa-brainpool");
+    // Its curve is brainpoolP512r1.
+    let brainpool = on_the_key_of(&ecdsa, "signer-ecdsa-brainpool512");
     assert_eq!(
         findings(&brainpool),
         [
             // The signature still references the certificate of `signer-ecdsa`.
             FindingKind::NoSigningCertificateFound,
-            unsupported(Material::SignatureValue, "1.3.36.3.3.2.8.1.1.7")
+            unsupported(Material::SignatureValue, "1.3.36.3.3.2.8.1.1.13")
         ]
     );
 }

@@ -99,9 +99,10 @@ pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
 /// A DER `ECDSA-Sig-Value` over a digest of any length.
 pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
     macro_rules! rfc6979 {
-        ($curve:ident, $curve_type:ty, $hash:ty, $pem:expr) => {{
-            use $curve::pkcs8::DecodePrivateKey;
-            let secret = $curve::SecretKey::from_pkcs8_pem($pem).unwrap();
+        ($curve:path, $curve_type:ty, $hash:ty, $pem:expr) => {{
+            use p256::pkcs8::DecodePrivateKey;
+            use $curve as curve;
+            let secret = curve::SecretKey::from_pkcs8_pem($pem).unwrap();
             let (signature, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<$curve_type, $hash>(
                 &secret.to_nonzero_scalar(),
                 digest,
@@ -111,7 +112,11 @@ pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
         }};
     }
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
-    if signer.ends_with("p384") {
+    if signer.ends_with("brainpool") {
+        rfc6979!(bp256::r1, bp256::BrainpoolP256r1, sha2::Sha256, &pem)
+    } else if signer.ends_with("brainpool384") {
+        rfc6979!(bp384::r1, bp384::BrainpoolP384r1, sha2::Sha384, &pem)
+    } else if signer.ends_with("p384") {
         rfc6979!(p384, p384::NistP384, sha2::Sha384, &pem)
     } else if signer.ends_with("p521") {
         rfc6979!(p521, p521::NistP521, sha2::Sha512, &pem)

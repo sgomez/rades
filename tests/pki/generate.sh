@@ -77,6 +77,11 @@ issue signer-ecdsa-p521 "rades test signer ECDSA P-521" "$(signer_ext)" intermed
 key signer-ecdsa-brainpool -algorithm EC -pkeyopt ec_paramgen_curve:brainpoolP256r1
 issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer_ext)" intermediate
 
+for bits in 384 512; do
+  key "signer-ecdsa-brainpool$bits" -algorithm EC -pkeyopt "ec_paramgen_curve:brainpoolP${bits}r1"
+  issue "signer-ecdsa-brainpool$bits" "rades test signer ECDSA brainpoolP${bits}r1" "$(signer_ext)" intermediate
+done
+
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
@@ -114,7 +119,7 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa; do
+for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,1024,2048} signer-sha1-issued tsa; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
@@ -137,7 +142,12 @@ if [[ ! -e cades-bb-ber.p7m ]]; then
     -certfile "$work/chain.pem" -out cades-bb-ber.p7m
 fi
 
-for fixture in cades-bb.p7m cades-bb-ber.p7m; do
+# A curve rades does not verify on, signed by OpenSSL since rades does not create on it.
+[[ -e cades-bb-brainpool512.p7m ]] || openssl cms -sign -binary -cades -md sha512 -nodetach -outform DER \
+  -in content.txt -signer signer-ecdsa-brainpool512.crt -inkey signer-ecdsa-brainpool512.key \
+  -certfile "$work/chain.pem" -out cades-bb-brainpool512.p7m
+
+for fixture in cades-bb.p7m cades-bb-ber.p7m cades-bb-brainpool512.p7m; do
   openssl cms -verify -binary -inform DER -in "$fixture" -CAfile root.crt -out /dev/null 2>/dev/null ||
     { echo "$fixture does not verify" >&2; exit 1; }
 done
