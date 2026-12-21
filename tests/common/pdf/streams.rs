@@ -53,7 +53,7 @@ fn png_rows(data: &[u8]) -> Vec<u8> {
                 0 => 0,
                 1 => left,
                 2 => up,
-                3 => (left + up) / 2,
+                3 => i32::midpoint(left, up),
                 _ => [left, up, corner]
                     .into_iter()
                     .min_by_key(|value| (estimate - value).abs())

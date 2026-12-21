@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
 use rsa::pkcs8::DecodePrivateKey;
-use rsa::{Pkcs1v15Sign, Pss, RsaPrivateKey};
+use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 
 const SHA256_DIGEST_INFO: &[u8] =
     b"\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20";
@@ -70,7 +70,7 @@ pub fn sign_rsa_pkcs1(signer: &str, data: &DataToSign) -> SignatureValue {
 /// The bytes of [`sign_rsa_pkcs1`].
 pub fn sign_rsa_pkcs1_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
-    let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
+    let key = PrivateKey::from_pkcs8_pem(&pem).unwrap();
     key.sign(Pkcs1v15Sign::new_unprefixed(), &data.digest_info().unwrap())
         .unwrap()
 }
@@ -79,7 +79,7 @@ pub fn sign_rsa_pkcs1_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
 pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
     use sha2::Digest as _;
     let pem = std::fs::read_to_string(path("pki/signer-rsa.key")).unwrap();
-    let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
+    let key = PrivateKey::from_pkcs8_pem(&pem).unwrap();
     let digest_info = [SHA256_DIGEST_INFO, &sha2::Sha256::digest(bytes)].concat();
     key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info)
         .unwrap()
@@ -137,19 +137,24 @@ pub fn sign_rsa_pss(signer: &str, data: &DataToSign) -> SignatureValue {
 pub fn sign_rsa_pss_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
     use rand_chacha::rand_core::SeedableRng;
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
-    let key = RsaPrivateKey::from_pkcs8_pem(&pem).unwrap();
-    let scheme = match data.algorithm().digest_algorithm().unwrap() {
-        DigestAlgorithm::Sha256 => Pss::new::<sha2_10::Sha256>(),
-        DigestAlgorithm::Sha384 => Pss::new::<sha2_10::Sha384>(),
-        DigestAlgorithm::Sha512 => Pss::new::<sha2_10::Sha512>(),
-        DigestAlgorithm::Sha3_256 => Pss::new::<sha3_10::Sha3_256>(),
-        DigestAlgorithm::Sha3_384 => Pss::new::<sha3_10::Sha3_384>(),
-        DigestAlgorithm::Sha3_512 => Pss::new::<sha3_10::Sha3_512>(),
-        _ => unreachable!(),
-    };
+    let key = PrivateKey::from_pkcs8_pem(&pem).unwrap();
+    let digest = data.digest().unwrap();
     let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(0);
-    key.sign_with_rng(&mut rng, scheme, &data.digest().unwrap())
-        .unwrap()
+    macro_rules! pss {
+        ($hash:ty) => {
+            key.sign_with_rng(&mut rng, Pss::<$hash>::new(), &digest)
+        };
+    }
+    match data.algorithm().digest_algorithm().unwrap() {
+        DigestAlgorithm::Sha256 => pss!(sha2::Sha256),
+        DigestAlgorithm::Sha384 => pss!(sha2::Sha384),
+        DigestAlgorithm::Sha512 => pss!(sha2::Sha512),
+        DigestAlgorithm::Sha3_256 => pss!(sha3::Sha3_256),
+        DigestAlgorithm::Sha3_384 => pss!(sha3::Sha3_384),
+        DigestAlgorithm::Sha3_512 => pss!(sha3::Sha3_512),
+        _ => unreachable!(),
+    }
+    .unwrap()
 }
 
 pub fn hex(bytes: &[u8]) -> String {

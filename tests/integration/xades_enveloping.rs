@@ -232,7 +232,7 @@ fn the_signature_value_verifies_over_the_data_to_sign() {
             .unwrap(),
     );
     let key =
-        rsa::RsaPublicKey::from_public_key_der(&common::certificate_spki("signer-rsa")).unwrap();
+        rsa::PublicKey::from_public_key_der(&common::certificate_spki("signer-rsa")).unwrap();
     key.verify(
         rsa::Pkcs1v15Sign::new_unprefixed(),
         &data.digest_info().unwrap(),

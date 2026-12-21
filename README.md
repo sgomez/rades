@@ -126,7 +126,7 @@ The HTTP call is yours: rades has no network code, and `check` does not verify t
 
 Pure Rust, with no system libraries: the CI runs the tests on Linux, macOS and Windows.
 
-The minimum supported Rust version is 1.85.
+The minimum supported Rust version is 1.87.
 
 ## Security
 
