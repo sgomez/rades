@@ -48,7 +48,9 @@ pub fn add_signature_policy_store(
         Some(SignaturePolicy::Explicit(policy)) if !policy.has_zero_hash() => policy,
         _ => return Err(Error::UnknownPolicyHash),
     };
-    if target.signature_policy_store().is_some() {
+    // A malformed store counts too.
+    let mut unsigned = target.unsigned_attributes().iter();
+    if unsigned.any(|a| a.oid() == ID_SIGNATURE_POLICY_STORE) {
         return Err(Error::SignaturePolicyStorePresent);
     }
     if !store.fits(policy) {

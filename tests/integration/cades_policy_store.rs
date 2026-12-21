@@ -7,7 +7,7 @@ use common::cms::{
     with_signer_infos, with_unsigned,
 };
 use der::asn1::ObjectIdentifier;
-use rades::cades::{self, Content, Options, SignerPath};
+use rades::cades::{self, Content, Defect, Options, SignerPath};
 use rades::{
     DigestAlgorithm, DocSpecification, Error, ExplicitPolicy, PolicyDocument, PolicyHashAlgorithm,
     SignatureAlgorithm, SignaturePolicyStore, SigningTime,
@@ -129,7 +129,7 @@ fn decoding_returns_the_store_and_its_specification() {
 }
 
 #[test]
-fn a_malformed_store_is_an_error() {
+fn a_malformed_store_is_a_defect_and_no_other_is_added() {
     let signature = signature();
     let info = &signer_infos(&signature)[0];
     let document = tlv(0x04, b"x");
@@ -143,8 +143,15 @@ fn a_malformed_store_is_an_error() {
             .concat(),
     ] {
         let malformed = with_unsigned(info, &attribute(STORE_TLV, &value));
-        let error = cades::decode(&with_signer_infos(&signature, &[malformed])).unwrap_err();
-        assert!(matches!(error, Error::MalformedSignature(_)), "{error}");
+        let malformed = with_signer_infos(&signature, &[malformed]);
+        let decoded = cades::decode(&malformed).unwrap();
+        assert_eq!(decoded.signers()[0].signature_policy_store(), None);
+        let oid = ObjectIdentifier::new_unwrap("0.4.0.19122.1.3");
+        assert_eq!(decoded.defects(), [Defect::MalformedAttribute { oid }]);
+        assert_eq!(
+            add(&malformed, &store(b"x")).unwrap_err(),
+            Error::SignaturePolicyStorePresent
+        );
     }
 }
 
