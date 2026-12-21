@@ -4,7 +4,7 @@ use super::{DecodedSignature, Signer};
 use crate::DigestAlgorithm;
 use crate::validation::{
     Context, FindingKind, Material, SignatureReport, SignatureSummary, SignedObject,
-    ValidationReport, Verification, signature_scheme, verify,
+    ValidationReport, Verification, acceptance, signature_scheme, verify,
 };
 
 impl DecodedSignature {
@@ -28,6 +28,9 @@ impl Signer {
     pub fn summary(&self) -> SignatureSummary {
         SignatureSummary {
             signing_certificate: self.certificate().cloned(),
+            claimed_signing_time: self
+                .signing_time()
+                .map(|time| time.date_time().unix_duration()),
         }
     }
 }
@@ -44,13 +47,16 @@ fn report(
         check_value(signer, bytes),
         Some(FindingKind::NoCertificateChainFound),
     ];
+    let summary = signer.summary();
+    let mut findings: Vec<_> = kinds
+        .into_iter()
+        .flatten()
+        .map(|kind| context.finding(kind))
+        .collect();
+    findings.extend(acceptance(&summary, context));
     SignatureReport {
-        summary: signer.summary(),
-        findings: kinds
-            .into_iter()
-            .flatten()
-            .map(|kind| context.finding(kind))
-            .collect(),
+        summary,
+        findings,
         countersignatures: signer
             .countersignatures()
             .iter()

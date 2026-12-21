@@ -436,17 +436,25 @@ fn a_signature_without_signed_attributes_covers_the_content_itself() {
     let signature = with_signer_infos(&signature, &[tlv(0x30, &fields.concat())]);
 
     let context = Context::new(NOW).detached_content(b"hello");
-    assert_eq!(kinds(&validate(&signature, &context)), []);
+    // The signing time went with the attributes.
+    let untimed = FindingKind::NoClaimedSigningTime;
+    assert_eq!(
+        kinds(&validate(&signature, &context)),
+        std::slice::from_ref(&untimed)
+    );
     let context = Context::new(NOW).detached_content(b"jello");
     assert_eq!(
         kinds(&validate(&signature, &context)),
-        [FindingKind::SigCryptoFailure]
+        [FindingKind::SigCryptoFailure, untimed.clone()]
     );
     assert_eq!(
         findings(&signature),
-        [FindingKind::SignedDataNotFound {
-            object: SignedObject::Content
-        }]
+        [
+            FindingKind::SignedDataNotFound {
+                object: SignedObject::Content
+            },
+            untimed
+        ]
     );
 }
 
