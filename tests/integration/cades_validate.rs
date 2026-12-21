@@ -430,14 +430,16 @@ fn a_signature_without_signed_attributes_covers_the_content_itself() {
     // Without signed attributes nothing references the certificate.
     let unbound = FindingKind::NoSigningCertificateReference;
     let context = Context::new(NOW).detached_content(b"hello");
+    // The signing time went with the attributes.
+    let untimed = FindingKind::NoClaimedSigningTime;
     assert_eq!(
         kinds(&validate(&signature, &context)),
-        std::slice::from_ref(&unbound)
+        [unbound.clone(), untimed.clone()]
     );
     let context = Context::new(NOW).detached_content(b"jello");
     assert_eq!(
         kinds(&validate(&signature, &context)),
-        [unbound.clone(), FindingKind::SigCryptoFailure]
+        [unbound.clone(), FindingKind::SigCryptoFailure, untimed.clone()]
     );
     assert_eq!(
         findings(&signature),
@@ -445,7 +447,8 @@ fn a_signature_without_signed_attributes_covers_the_content_itself() {
             FindingKind::SignedDataNotFound {
                 object: SignedObject::Content
             },
-            unbound
+            unbound,
+            untimed
         ]
     );
 }

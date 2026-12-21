@@ -19,6 +19,8 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `bt-*` are finished signatures with a `signature-time-stamp` of `../tsa`: `bt-cosign-of-*` stamp the co-signer of a B-T and of a B-B, `bt-countersign` a countersigner, `bt-autofirma-*` start from `../autofirma` and `bt-openssl-ber` from `../pki/cades-bb-ber.p7m`. `-twice` has two time stamps of the same signer; `-foreign` has that of another signature, so DSS does not give it B-T.
 
+`-no-signing-time` has the attribute taken out and is signed again, and `-claimed-before-certificate` claims a time before its certificate's validity. `-expired` and `-not-yet-valid` are of signers outside their validity.
+
 `-no-null` leaves out the NULL parameters of the PKCS#1 v1.5 `DigestInfo`, which rades verifies and does not make.
 
 `-other-certificate-digest`, `-issuer-serial`, `-no-signing-certificate`, `-two-signing-certificates`, `-no-message-digest` and `-no-content-type` are signed again with their signed attributes edited, to reproduce one finding of `validate` each.

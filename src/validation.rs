@@ -1,5 +1,6 @@
 //! Basic validation (EN 319 102-1): findings about each signature, never an indication.
 
+mod acceptance;
 mod algorithm;
 mod finding;
 mod verify;
@@ -10,6 +11,7 @@ pub use finding::{
 
 use std::time::Duration;
 
+pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
 pub(crate) use verify::{Verification, verify};
 
@@ -99,6 +101,7 @@ impl SignatureReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureSummary {
     pub(crate) signing_certificate: Option<Certificate>,
+    pub(crate) claimed_signing_time: Option<Duration>,
 }
 
 impl SignatureSummary {
@@ -106,5 +109,11 @@ impl SignatureSummary {
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&Certificate> {
         self.signing_certificate.as_ref()
+    }
+
+    /// When the signer says they signed, since the Unix epoch.
+    #[must_use]
+    pub fn claimed_signing_time(&self) -> Option<Duration> {
+        self.claimed_signing_time
     }
 }
