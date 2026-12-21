@@ -1,15 +1,20 @@
 //! Basic validation (EN 319 102-1): findings about each signature, never an indication.
 
 mod algorithm;
+mod end_dates;
 mod finding;
+mod hash;
 mod verify;
 
+pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use finding::{Finding, FindingKind, JudgedAt, Material, SignedObject, SubIndication};
+pub use hash::HashFunction;
 
 use std::time::Duration;
 
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use verify::{Verification, verify};
+pub(crate) use end_dates::{judge_certificate, judge_digest, judge_value};
+pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
 
@@ -39,6 +44,10 @@ impl<'a> Context<'a> {
 
     pub(crate) fn content(&self) -> Option<&'a [u8]> {
         self.detached_content
+    }
+
+    pub(crate) fn now(&self) -> Duration {
+        self.now
     }
 
     /// A finding of `kind`, judged now.
@@ -97,6 +106,7 @@ impl SignatureReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureSummary {
     pub(crate) signing_certificate: Option<Certificate>,
+    pub(crate) algorithm: ReadAlgorithm,
 }
 
 impl SignatureSummary {
@@ -104,5 +114,11 @@ impl SignatureSummary {
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&Certificate> {
         self.signing_certificate.as_ref()
+    }
+
+    /// The algorithm of the signature value.
+    #[must_use]
+    pub fn algorithm(&self) -> &ReadAlgorithm {
+        &self.algorithm
     }
 }

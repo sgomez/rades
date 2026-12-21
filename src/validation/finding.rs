@@ -60,7 +60,20 @@ pub enum FindingKind {
     },
     /// The signature value does not verify with the signing certificate's key.
     SigCryptoFailure,
-    /// An algorithm rades does not compute, so the check was not done.
+    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
+    WeakAlgorithm {
+        /// What the algorithm protects.
+        material: Material,
+        /// The name of the hash function, or `RSA` when it is the key.
+        algorithm: String,
+        /// The length of the RSA modulus in bits, `None` for a hash function. Of the key of a
+        /// certificate's issuer only its bytes are known, so it is a multiple of 8.
+        key_size: Option<usize>,
+        /// The last day it was reliable, at 00:00 UTC since the Unix epoch; `None` for a key too
+        /// short to have one.
+        end_date: Option<Duration>,
+    },
+    /// An algorithm rades does not compute, so what it protects was not checked.
     UnsupportedAlgorithm {
         /// What the algorithm protects.
         material: Material,
@@ -79,6 +92,7 @@ impl FindingKind {
             Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
             Self::HashFailure { .. } => Some(SubIndication::HashFailure),
             Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
+            Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::UnsupportedAlgorithm { .. } => None,
         }
     }
@@ -102,6 +116,10 @@ pub enum Material {
     SignatureValue,
     /// The digest of the signed object.
     MessageDigest,
+    /// The digest that names the signing certificate in a signed attribute.
+    SigningCertificateReference,
+    /// The signature of its issuer on the signing certificate, which rades does not verify.
+    SigningCertificateSignature,
 }
 
 /// A sub-indication of EN 319 102-1; it displays as the standard names it.
@@ -118,6 +136,8 @@ pub enum SubIndication {
     HashFailure,
     /// `SIG_CRYPTO_FAILURE`.
     SigCryptoFailure,
+    /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
+    CryptoConstraintsFailureNoPoe,
 }
 
 impl fmt::Display for SubIndication {
@@ -128,6 +148,7 @@ impl fmt::Display for SubIndication {
             Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",
             Self::HashFailure => "HASH_FAILURE",
             Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
+            Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
         })
     }
 }

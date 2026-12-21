@@ -14,6 +14,9 @@ const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Formats `validate` does not read yet, by the extension of their files.
 const OTHER_FORMATS: [&str; 6] = ["pdf", "xml", "asics", "asice", "json", "jws"];
 
+/// The verdict of a `#rades-verdict` line for an algorithm DSS verifies and rades does not.
+const UNSUPPORTED_ALGORITHM: &str = "UNSUPPORTED_ALGORITHM";
+
 /// The report and its countersignatures, all of which the manifests count as signatures.
 fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     let children = report.countersignatures().iter().flat_map(nodes);
@@ -27,12 +30,13 @@ fn agrees(verdict: &str, report: &SignatureReport) -> bool {
     let mut failures = kinds()
         .filter_map(FindingKind::sub_indication)
         .filter(|sub| *sub != SubIndication::NoCertificateChainFound);
+    let unverified = || kinds().any(|k| matches!(k, FindingKind::UnsupportedAlgorithm { .. }));
+    if verdict == UNSUPPORTED_ALGORITHM {
+        return unverified();
+    }
     match verdict.split_once(':') {
         Some((_, expected)) => failures.any(|sub| sub.to_string() == expected),
-        None if verdict == "TOTAL_PASSED" => {
-            let unverified = |kind| matches!(kind, &FindingKind::UnsupportedAlgorithm { .. });
-            failures.next().is_none() && !kinds().any(unverified)
-        }
+        None if verdict == "TOTAL_PASSED" => failures.next().is_none() && !unverified(),
         None => failures.next().is_some(),
     }
 }
@@ -53,6 +57,15 @@ fn verdicts<'a>(manifest: &'a str, entry: &[&'a str]) -> Vec<&'a str> {
     let [file, column, levels] = entry[..3] else {
         panic!("not a signature: {entry:?}")
     };
+    // Where rades differs from DSS on purpose: file, verdict, reason.
+    let exception = manifest
+        .lines()
+        .filter_map(|line| line.strip_prefix("#rades-verdict "))
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .find(|entry| entry[0] == file);
+    if let Some(entry) = exception {
+        return vec![entry[1]];
+    }
     let counts = manifest
         .lines()
         .filter_map(|line| line.strip_prefix("#dss-signatures "))

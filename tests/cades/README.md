@@ -19,6 +19,8 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `bt-*` are finished signatures with a `signature-time-stamp` of `../tsa`: `bt-cosign-of-*` stamp the co-signer of a B-T and of a B-B, `bt-countersign` a countersigner, `bt-autofirma-*` start from `../autofirma` and `bt-openssl-ber` from `../pki/cades-bb-ber.p7m`. `-twice` has two time stamps of the same signer; `-foreign` has that of another signature, so DSS does not give it B-T.
 
+`*-sha1`, `*-sha224` and `*-md5` use hash functions rades reads and does not sign with, and `rsa-512`, `rsa-1024` and `rsa-2048` weak or legacy keys. `-issued-sha1` has a certificate signed with SHA-1, and `-reference-sha1` a `signing-certificate` (v1). The two `#rades-verdict` lines are where rades differs from DSS on purpose.
+
 `-no-null` leaves out the NULL parameters of the PKCS#1 v1.5 `DigestInfo`, which rades verifies and does not make.
 
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

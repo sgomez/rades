@@ -20,6 +20,9 @@ fn oid(text: &str) -> ObjectIdentifier {
 
 fn digest(algorithm: ObjectIdentifier, data: &[u8]) -> Vec<u8> {
     match algorithm.to_string().as_str() {
+        "1.2.840.113549.2.5" => md5::Md5::digest(data).to_vec(),
+        "1.3.14.3.2.26" => sha1::Sha1::digest(data).to_vec(),
+        "2.16.840.1.101.3.4.2.4" => sha2::Sha224::digest(data).to_vec(),
         "2.16.840.1.101.3.4.2.1" => sha2::Sha256::digest(data).to_vec(),
         "2.16.840.1.101.3.4.2.2" => sha2::Sha384::digest(data).to_vec(),
         "2.16.840.1.101.3.4.2.3" => sha2::Sha512::digest(data).to_vec(),
@@ -109,7 +112,10 @@ fn every_golden_vector_decodes_to_its_inputs() {
         assert_eq!(decoded.content(), attached.then_some(content.as_slice()));
         let name = signer_named(signer);
         assert_signer(signer, &name, content, *signing_time);
-        if columns[2].starts_with("CAdES") {
+        if columns[0].contains("-reference-sha1") {
+            let reference = signer.signing_certificate();
+            assert!(matches!(reference, Some(SigningCertificate::V1(_))));
+        } else if columns[2].starts_with("CAdES") {
             assert_signing_certificate_v2(signer, &name);
         } else {
             assert_eq!(signer.signing_certificate(), None, "{}", columns[0]);

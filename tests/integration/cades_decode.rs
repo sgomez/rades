@@ -8,6 +8,7 @@ use rades::{ObjectIdentifier, SigningTime};
 use sha2::{Digest, Sha256, Sha384};
 
 const SHA256: &str = "2.16.840.1.101.3.4.2.1";
+const MD5: &str = "1.2.840.113549.2.5";
 const SHA256_WITH_RSA: &str = "1.2.840.113549.1.1.11";
 
 fn oid(text: &str) -> ObjectIdentifier {
@@ -220,31 +221,30 @@ const SHA256_TLV: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01";
 const MD5_TLV: &[u8] = b"\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05";
 
 #[test]
-fn md5_as_the_digest_algorithm_is_rejected() {
+fn md5_as_the_digest_algorithm_is_read() {
     let signature = common::read("cades/bb-detached-rsa-sha256.p7m");
     let md5 = replace_tlv(&signature, SHA256_TLV, MD5_TLV);
     assert_ne!(md5, signature);
-    assert_eq!(
-        cades::decode(&md5).unwrap_err().to_string(),
-        "rejected digest algorithm MD5"
-    );
+    let decoded = cades::decode(&md5).unwrap();
+    assert_eq!(decoded.signers()[0].digest_algorithm().oid(), oid(MD5));
 }
 
 #[test]
-fn md5_with_rsa_as_the_signature_algorithm_is_rejected() {
+fn md5_with_rsa_as_the_signature_algorithm_is_read() {
     let signature = common::read("cades/bb-detached-rsa-sha256.p7m");
     let sha256_with_rsa = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
     let md5_with_rsa = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x04";
     let md5 = replace_tlv(&signature, sha256_with_rsa, md5_with_rsa);
     assert_ne!(md5, signature);
+    let decoded = cades::decode(&md5).unwrap();
     assert_eq!(
-        cades::decode(&md5).unwrap_err().to_string(),
-        "rejected digest algorithm MD5"
+        decoded.signers()[0].signature_algorithm().oid(),
+        oid("1.2.840.113549.1.1.4")
     );
 }
 
 #[test]
-fn md5_in_a_countersignature_is_rejected() {
+fn md5_in_a_countersignature_is_read() {
     let signature = common::read("autofirma/countersign-ecdsa-by-rsa.p7s");
     let countersignature = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x09\x06";
     let md5 = replace_tlv_after(
@@ -255,11 +255,9 @@ fn md5_in_a_countersignature_is_rejected() {
         MD5_TLV,
     );
     assert_ne!(md5, signature);
-    cades::decode(&replace_tlv(&md5, MD5_TLV, SHA256_TLV)).unwrap();
-    assert_eq!(
-        cades::decode(&md5).unwrap_err().to_string(),
-        "rejected digest algorithm MD5"
-    );
+    let decoded = cades::decode(&md5).unwrap();
+    let countersignature = &decoded.signers()[0].countersignatures()[0];
+    assert_eq!(countersignature.digest_algorithm().oid(), oid(MD5));
 }
 
 #[test]
