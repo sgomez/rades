@@ -15,13 +15,13 @@ mod validate;
 pub use co_sign::co_sign;
 pub use countersign::{SignerPath, countersign};
 pub use decode::{
-    AlgorithmIdentifier, Attribute, CertId, DecodedSignature, IssuerAndSerial, Signer,
+    AlgorithmIdentifier, Attribute, CertId, DecodedSignature, Defect, IssuerAndSerial, Signer,
     SignerIdentifier, SigningCertificate, decode,
 };
 pub use policy_store::add_signature_policy_store;
 pub use signature_time_stamp::{add_signature_time_stamp, signature_time_stamp_request};
 
-pub(crate) use decode::{decode_without_time_stamps, reject_md5};
+pub(crate) use decode::{decode_padded, decode_without_time_stamps, reject_md5};
 use der::Encode;
 use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
 use x509_cert::attr::Attribute as DerAttribute;

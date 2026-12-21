@@ -4,7 +4,7 @@ doc.pdf
 validation/DSS-1683.pdf
 validation/DSS-1983.pdf
 validation/DSS-2025.pdf
-!validation/DSS-2155.pdf
+validation/DSS-2155.pdf
 validation/DSS-2199.pdf
 validation/DSS-2601.pdf
 validation/DSS-2821.pdf
@@ -22,7 +22,7 @@ validation/Signature-P-HU_MIC-1.pdf
 validation/Signature-P-HU_NET-2.pdf
 validation/Signature-P-HU_POL-3.pdf
 validation/Signature-P-HU_POL-7.pdf
-!validation/Signature-P-PK7-2.pdf
+validation/Signature-P-PK7-2.pdf
 validation/Signature-P-SK-6.pdf
 validation/TEST2_signed_with_zero_policy_hash.pdf
 validation/Test.signed_Certipost-2048-SHA512.extended-LTA.pdf
@@ -60,7 +60,7 @@ validation/pades-enveloping-cms.pdf
 validation/pades-enveloping-empty-bytes-cms.pdf
 validation/pades-enveloping-other-pdf.pdf
 validation/pades-epes.pdf
-!validation/pades-level-b-sig-policy-invalid-digest-algo.pdf
+validation/pades-level-b-sig-policy-invalid-digest-algo.pdf
 validation/pades-lt-extended-abde.pdf
 validation/pades-lt-extended-dss.pdf
 validation/pades-lta-copied-doctst.pdf
@@ -89,7 +89,7 @@ validation/pades_with_orphan_ocsp_cert_refs.pdf
 validation/pdf-byterange-overlap.pdf
 validation/pdf-double-signer-info.pdf
 validation/pdf-eof.pdf
-!validation/pdf-removed-pages.pdf
+validation/pdf-removed-pages.pdf
 validation/pdf-self-issued-ocsp.pdf
 validation/pdf-signed-added-page.pdf
 !validation/pdf-signed-corrupted.pdf
