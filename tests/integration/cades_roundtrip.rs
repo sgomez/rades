@@ -20,7 +20,7 @@ use rades::{
     SignerAttributesV2, SigningTime,
 };
 use rsa::pkcs8::DecodePublicKey;
-use rsa::{Pkcs1v15Sign, Pss, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, Pss, PublicKey};
 use sha2::Digest as _;
 use strategies::{Case, case, countersigner};
 
@@ -158,7 +158,7 @@ fn verify(
     let spki = common::certificate_spki(signer);
     match algorithm {
         SignatureAlgorithm::RsaPkcs1v15(_) => {
-            RsaPublicKey::from_public_key_der(&spki)
+            PublicKey::from_public_key_der(&spki)
                 .unwrap()
                 .verify(
                     Pkcs1v15Sign::new_unprefixed(),
@@ -168,19 +168,22 @@ fn verify(
                 .unwrap();
         }
         SignatureAlgorithm::RsaPss(digest) => {
-            let scheme = match digest {
-                DigestAlgorithm::Sha256 => Pss::new::<sha2_10::Sha256>(),
-                DigestAlgorithm::Sha384 => Pss::new::<sha2_10::Sha384>(),
-                DigestAlgorithm::Sha512 => Pss::new::<sha2_10::Sha512>(),
-                DigestAlgorithm::Sha3_256 => Pss::new::<sha3_10::Sha3_256>(),
-                DigestAlgorithm::Sha3_384 => Pss::new::<sha3_10::Sha3_384>(),
-                DigestAlgorithm::Sha3_512 => Pss::new::<sha3_10::Sha3_512>(),
+            let key = PublicKey::from_public_key_der(&spki).unwrap();
+            macro_rules! pss {
+                ($hash:ty) => {
+                    key.verify(Pss::<$hash>::new(), hash, value)
+                };
+            }
+            match digest {
+                DigestAlgorithm::Sha256 => pss!(sha2::Sha256),
+                DigestAlgorithm::Sha384 => pss!(sha2::Sha384),
+                DigestAlgorithm::Sha512 => pss!(sha2::Sha512),
+                DigestAlgorithm::Sha3_256 => pss!(sha3::Sha3_256),
+                DigestAlgorithm::Sha3_384 => pss!(sha3::Sha3_384),
+                DigestAlgorithm::Sha3_512 => pss!(sha3::Sha3_512),
                 _ => unreachable!(),
-            };
-            RsaPublicKey::from_public_key_der(&spki)
-                .unwrap()
-                .verify(scheme, hash, value)
-                .unwrap();
+            }
+            .unwrap();
         }
         SignatureAlgorithm::Ecdsa(_) => {
             let point = common::certificate_point(signer);

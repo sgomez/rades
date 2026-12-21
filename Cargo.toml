@@ -2,7 +2,7 @@
 name = "rades"
 version = "0.4.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.87"
 license = "EUPL-1.2"
 description = "AdES signature formats from the ETSI standards: CAdES, PAdES, XAdES, JAdES and ASiC"
 repository = "https://github.com/sgomez/rades"
@@ -39,9 +39,7 @@ p256 = { version = "0.14", features = ["ecdsa"] }
 p384 = { version = "0.14", features = ["ecdsa"] }
 p521 = { version = "0.14", features = ["ecdsa", "pem"] }
 proptest = "1.11.0"
-rand_chacha = "0.3"
-rsa = "0.9"
+rand_chacha = "0.10"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 sha1 = "0.11"
-sha2_10 = { version = "0.10", package = "sha2" }
 sha3 = "0.12.0"
-sha3_10 = { version = "0.10", package = "sha3" }

@@ -24,7 +24,7 @@ fn string(value: &Any) -> String {
         | Tag::VisibleString => std::str::from_utf8(bytes).ok().map(str::to_owned),
         // T.61 in name only: issuers put Latin-1 in it.
         Tag::TeletexString => Some(bytes.iter().copied().map(char::from).collect()),
-        Tag::BmpString if bytes.len() % 2 == 0 => String::from_utf16(
+        Tag::BmpString if bytes.len().is_multiple_of(2) => String::from_utf16(
             &bytes
                 .chunks_exact(2)
                 .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
