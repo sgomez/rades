@@ -45,16 +45,23 @@ fn validate(signature: &[u8], now: Duration) -> SignatureReport {
     signature.clone()
 }
 
-/// The findings but the chain that is never found.
+/// The findings about the signature and its algorithms: without the chain that is never found, nor
+/// the certificate's validity, which some of the dates judged here precede.
 fn findings(signature: &[u8], now: Duration) -> Vec<FindingKind> {
     let report = validate(signature, now);
     let kinds = report.findings().iter().map(|finding| {
         assert_eq!(finding.judged_at(), JudgedAt::Now(now));
         finding.kind().clone()
     });
-    kinds
+    let (validity, others): (Vec<_>, Vec<_>) = kinds
         .filter(|kind| *kind != FindingKind::NoCertificateChainFound)
-        .collect()
+        .partition(|kind| *kind == FindingKind::OutOfBoundsNoPoe);
+    let outside = report
+        .summary()
+        .signing_certificate()
+        .is_some_and(|c| now < c.not_before() || now > c.not_after());
+    assert_eq!(validity.len(), usize::from(outside));
+    others
 }
 
 fn algorithm(signature: &[u8]) -> ReadAlgorithm {

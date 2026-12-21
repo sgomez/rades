@@ -72,6 +72,12 @@ pub enum FindingKind {
     },
     /// The signature value does not verify with the signing certificate's key.
     SigCryptoFailure,
+    /// The signature does not say when it was made.
+    NoClaimedSigningTime,
+    /// The claimed signing time is outside the validity of the signing certificate.
+    ClaimedSigningTimeOutsideCertificate,
+    /// The current time is outside the validity of the certificate of the signer or the TSA.
+    OutOfBoundsNoPoe,
     /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
     WeakAlgorithm {
         /// What the algorithm protects.
@@ -105,6 +111,10 @@ impl FindingKind {
             Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
             Self::HashFailure { .. } => Some(SubIndication::HashFailure),
             Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
+            Self::NoClaimedSigningTime | Self::ClaimedSigningTimeOutsideCertificate => {
+                Some(SubIndication::SigConstraintsFailure)
+            }
+            Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::IssuerSerialMismatch
             | Self::NoSigningCertificateReference
@@ -164,6 +174,10 @@ pub enum SubIndication {
     HashFailure,
     /// `SIG_CRYPTO_FAILURE`.
     SigCryptoFailure,
+    /// `SIG_CONSTRAINTS_FAILURE`.
+    SigConstraintsFailure,
+    /// `OUT_OF_BOUNDS_NO_POE`.
+    OutOfBoundsNoPoe,
     /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
     CryptoConstraintsFailureNoPoe,
 }
@@ -177,6 +191,8 @@ impl fmt::Display for SubIndication {
             Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",
             Self::HashFailure => "HASH_FAILURE",
             Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
+            Self::SigConstraintsFailure => "SIG_CONSTRAINTS_FAILURE",
+            Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
             Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
         })
     }

@@ -7,7 +7,7 @@ use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
-    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification,
+    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
     judge_certificate, judge_digest, judge_value, signature_scheme, verify,
 };
 use crate::{Certificate, ObjectIdentifier};
@@ -33,6 +33,9 @@ impl Signer {
     pub fn summary(&self) -> SignatureSummary {
         SignatureSummary {
             signing_certificate: self.certificate().cloned(),
+            claimed_signing_time: self
+                .signing_time()
+                .map(|time| time.date_time().unix_duration()),
             algorithm: ReadAlgorithm::new(self.scheme(), self.certificate()),
         }
     }
@@ -57,9 +60,12 @@ fn report(
         .chain(check_value(signer, bytes))
         .chain(judge_algorithms(signer, context.now()))
         .chain([FindingKind::NoCertificateChainFound]);
+    let summary = signer.summary();
+    let mut findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
+    findings.extend(acceptance(&summary, context));
     SignatureReport {
-        summary: signer.summary(),
-        findings: kinds.map(|kind| context.finding(kind)).collect(),
+        summary,
+        findings,
         countersignatures: signer
             .countersignatures()
             .iter()

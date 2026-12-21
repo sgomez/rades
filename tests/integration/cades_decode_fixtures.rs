@@ -15,13 +15,17 @@ const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
 const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
 /// The names of the signatures made to fail a check of `validate`.
-const REPRODUCTIONS: [&str; 6] = [
+const REPRODUCTIONS: [&str; 10] = [
     "-other-certificate-digest",
     "-issuer-serial",
     "-no-signing-certificate",
     "-two-signing-certificates",
     "-no-message-digest",
     "-no-content-type",
+    "-no-signing-time",
+    "-claimed-before-certificate",
+    "-expired",
+    "-not-yet-valid",
 ];
 
 fn oid(text: &str) -> ObjectIdentifier {

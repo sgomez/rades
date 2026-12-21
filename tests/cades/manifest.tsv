@@ -155,6 +155,11 @@ bb-attached-rsa-sha256-two-signing-certificates.p7m	TOTAL_PASSED	CMS-NOT-ETSI
 bb-attached-rsa-sha256-no-message-digest.p7m	TOTAL_FAILED	CMS-NOT-ETSI
 # Exception: rades says FORMAT_FAILURE (EN 319 102-1), DSS SIG_CRYPTO_FAILURE, so no suffix.
 bb-attached-rsa-sha256-no-content-type.p7m	TOTAL_FAILED	CMS-NOT-ETSI
+bb-attached-rsa-sha256-no-signing-time.p7m	INDETERMINATE:SIG_CONSTRAINTS_FAILURE	CAdES-BES
+bb-attached-rsa-sha256-claimed-before-certificate.p7m	INDETERMINATE:SIG_CONSTRAINTS_FAILURE	CAdES-BASELINE-B
+bb-attached-rsa-sha256-expired.p7m	INDETERMINATE:OUT_OF_BOUNDS_NO_POE	CAdES-BASELINE-B
+# Exception: rades says OUT_OF_BOUNDS_NO_POE, DSS takes now as the best signature time and says NOT_YET_VALID.
+bb-attached-rsa-sha256-not-yet-valid.p7m	TOTAL_FAILED	CAdES-BASELINE-B
 bb-attached-ecdsa-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B
 bb-attached-ecdsa-sha224.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-ecdsa-sha256-issued-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B

@@ -38,14 +38,16 @@ key() { # name genpkey-options...
   [[ -e "$name.key" ]] || openssl genpkey "$@" -out "$name.key" 2>/dev/null
 }
 
-issue() { # name common-name extensions parent [digest]
-  local name=$1 cn=$2 ext=$3 parent=$4 digest=${5:-sha384}
+issue() { # name common-name extensions parent [not-before not-after digest]
+  local name=$1 cn=$2 ext=$3 parent=$4 digest=${7:-sha384}
   [[ -e "$name.crt" ]] && return
-  not_before=$(openssl x509 -in "$parent.crt" -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')
+  not_before=${5:-$(openssl x509 -in "$parent.crt" -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')}
+  local validity=(-days "$DAYS")
+  [[ -n "${6:-}" ]] && validity=(-not_after "$6")
   printf '%s\n' "$ext" >"$work/$name.ext"
   openssl req -new -key "$name.key" -subj "$SUBJECT_BASE/CN=$cn" -out "$work/$name.csr"
   openssl x509 -req -in "$work/$name.csr" -CA "$parent.crt" -CAkey "$parent.key" \
-    -CAcreateserial -CAserial "$work/serial" "-$digest" -not_before "$not_before" -days "$DAYS" \
+    -CAcreateserial -CAserial "$work/serial" "-$digest" -not_before "$not_before" "${validity[@]}" \
     -extfile "$work/$name.ext" -out "$name.crt" 2>/dev/null
 }
 
@@ -78,6 +80,13 @@ issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
+# Outside their validity whenever the tests run.
+key signer-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue signer-expired "rades test signer expired" "$(signer_ext)" intermediate 20200101000000Z 20210101000000Z
+
+key signer-not-yet-valid -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue signer-not-yet-valid "rades test signer not yet valid" "$(signer_ext)" intermediate 20900101000000Z 20910101000000Z
+
 # Weak or legacy keys, and a certificate with a weak signature, for the validation findings.
 for bits in 512 1024 2048; do
   key "signer-rsa-$bits" -algorithm RSA -pkeyopt "rsa_keygen_bits:$bits"
@@ -85,7 +94,7 @@ for bits in 512 1024 2048; do
 done
 
 key signer-sha1-issued -algorithm EC -pkeyopt ec_paramgen_curve:P-256
-issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" intermediate sha1
+issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" intermediate "" "" sha1
 
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
@@ -107,6 +116,11 @@ done
 
 for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
+    { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
+done
+
+for signer in signer-expired signer-not-yet-valid; do
+  openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
 
