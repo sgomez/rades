@@ -34,7 +34,7 @@ pub(super) fn page(
     height: f64,
     rotate: u16,
 ) -> Result<Vec<u8>, PdfError> {
-    if rotate % 90 != 0 {
+    if !rotate.is_multiple_of(90) {
         return Err(PdfError::InvalidRotation(rotate));
     }
     let rotate = rotate % 360;

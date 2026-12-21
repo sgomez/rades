@@ -46,7 +46,7 @@ impl Bits {
     /// The lowest `count` bits of `code`, the highest first.
     fn huffman(&mut self, code: u32, count: u32) {
         for bit in (0..count).rev() {
-            if self.used % 8 == 0 {
+            if self.used.is_multiple_of(8) {
                 self.bytes.push(0);
             }
             let bit = u8::from(code >> bit & 1 == 1);

@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use base64ct::{Base64, Encoding as _};
 use der::Decode as _;
+use der::asn1::UintRef;
 use ecdsa::signature::hazmat::PrehashVerifier as _;
-use rsa::pkcs1::DecodeRsaPublicKey as _;
-use rsa::{BigUint, Pkcs1v15Sign, Pss, RsaPublicKey};
+use rsa::{BoxedUint, Pkcs1v15Sign, Pss, PublicKey};
 use sha2::Digest as _;
 
 use crate::xml::DSIG;
@@ -115,7 +115,7 @@ fn signature_method(uri: &str) -> Option<(Scheme, Hash)> {
 }
 
 enum Key {
-    Rsa(RsaPublicKey),
+    Rsa(PublicKey),
     Ec(Vec<u8>),
     Unsupported(String),
 }
@@ -127,7 +127,11 @@ impl Key {
         let bits = spki.subject_public_key.raw_bytes();
         Some(match spki.algorithm.oid.to_string().as_str() {
             "1.2.840.113549.1.1.1" | "1.2.840.113549.1.1.10" => {
-                Self::Rsa(RsaPublicKey::from_pkcs1_der(bits).ok()?)
+                let key = rsa::pkcs1::RsaPublicKey::<UintRef<'_>>::from_der(bits).ok()?;
+                Self::Rsa(rsa_key(
+                    key.modulus.as_bytes(),
+                    key.public_exponent.as_bytes(),
+                )?)
             }
             "1.2.840.10045.2.1" => {
                 let curve = spki
@@ -158,16 +162,21 @@ impl Key {
                     value,
                 )
                 .is_ok(),
-            (Self::Rsa(key), Scheme::Pss) => {
-                let pss = match hash {
-                    Hash::Sha224 => Pss::new::<sha2_10::Sha224>(),
-                    Hash::Sha256 => Pss::new::<sha2_10::Sha256>(),
-                    Hash::Sha384 => Pss::new::<sha2_10::Sha384>(),
-                    Hash::Sha512 => Pss::new::<sha2_10::Sha512>(),
-                    Hash::Sha1 => return false,
-                };
-                key.verify(pss, &digest, value).is_ok()
-            }
+            (Self::Rsa(key), Scheme::Pss) => match hash {
+                Hash::Sha224 => key
+                    .verify(Pss::<sha2::Sha224>::new(), &digest, value)
+                    .is_ok(),
+                Hash::Sha256 => key
+                    .verify(Pss::<sha2::Sha256>::new(), &digest, value)
+                    .is_ok(),
+                Hash::Sha384 => key
+                    .verify(Pss::<sha2::Sha384>::new(), &digest, value)
+                    .is_ok(),
+                Hash::Sha512 => key
+                    .verify(Pss::<sha2::Sha512>::new(), &digest, value)
+                    .is_ok(),
+                Hash::Sha1 => false,
+            },
             (Self::Ec(point), Scheme::Ecdsa) => {
                 macro_rules! check {
                     ($curve:ident) => {
@@ -189,6 +198,16 @@ impl Key {
     }
 }
 
+/// Without the default 1024-bit floor: DSS has smaller keys.
+fn rsa_key(modulus: &[u8], exponent: &[u8]) -> Option<PublicKey> {
+    PublicKey::new_with_size_limits(
+        BoxedUint::from_be_slice_vartime(modulus),
+        BoxedUint::from_be_slice_vartime(exponent),
+        0..=4096,
+    )
+    .ok()
+}
+
 fn base64(text: &str) -> Option<Vec<u8>> {
     let compact: String = text.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     Base64::decode_vec(&compact).ok()
@@ -207,14 +226,7 @@ fn keys(doc: &Document, signature: NodeId) -> Vec<Key> {
         } else if doc.is(node, DSIG, "RSAKeyValue") {
             let part = |local| base64(&doc.text_content(doc.child(node, DSIG, local)?));
             if let (Some(modulus), Some(exponent)) = (part("Modulus"), part("Exponent")) {
-                keys.extend(
-                    RsaPublicKey::new(
-                        BigUint::from_bytes_be(&modulus),
-                        BigUint::from_bytes_be(&exponent),
-                    )
-                    .ok()
-                    .map(Key::Rsa),
-                );
+                keys.extend(rsa_key(&modulus, &exponent).map(Key::Rsa));
             }
         }
     }
