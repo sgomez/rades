@@ -5,7 +5,8 @@ use der::asn1::ObjectIdentifier;
 use sha2::Digest;
 use x509_cert::ext::pkix::name::GeneralName;
 
-use super::{AlgorithmIdentifier, algorithm, single_value};
+use super::attributes::{single_value, tolerate};
+use super::{AlgorithmIdentifier, Defect, algorithm};
 use crate::DigestAlgorithm;
 use crate::cms::read::{self, ID_SIGNING_CERTIFICATE};
 use crate::cms::{ID_SIGNING_CERTIFICATE_V2, IssuerSerial};
@@ -92,29 +93,38 @@ impl IssuerAndSerial {
     }
 }
 
-/// The v2 attribute if present, else the v1.
+/// The v2 attribute if present and well formed, else the v1.
 pub(super) fn decode(
     attributes: &[x509_cert::attr::Attribute],
-) -> der::Result<Option<SigningCertificate>> {
-    if let Some(v2) =
+    defects: &mut Vec<Defect>,
+) -> Option<SigningCertificate> {
+    tolerate(ID_SIGNING_CERTIFICATE_V2, v2(attributes), defects)
+        .or_else(|| tolerate(ID_SIGNING_CERTIFICATE, v1(attributes), defects))
+}
+
+fn v2(attributes: &[x509_cert::attr::Attribute]) -> der::Result<Option<SigningCertificate>> {
+    let Some(v2) =
         single_value::<read::SigningCertificateV2>(attributes, ID_SIGNING_CERTIFICATE_V2)?
-    {
-        return v2
-            .certs
-            .into_iter()
-            .map(|id| {
-                Ok(CertId {
-                    hash_algorithm: match id.hash_algorithm {
-                        Some(identifier) => algorithm(identifier)?,
-                        None => algorithm(DigestAlgorithm::Sha256.identifier())?,
-                    },
-                    hash: id.cert_hash.into_bytes().into_vec(),
-                    issuer_serial: id.issuer_serial.and_then(issuer_serial),
-                })
+    else {
+        return Ok(None);
+    };
+    v2.certs
+        .into_iter()
+        .map(|id| {
+            Ok(CertId {
+                hash_algorithm: match id.hash_algorithm {
+                    Some(identifier) => algorithm(identifier)?,
+                    None => algorithm(DigestAlgorithm::Sha256.identifier())?,
+                },
+                hash: id.cert_hash.into_bytes().into_vec(),
+                issuer_serial: id.issuer_serial.and_then(issuer_serial),
             })
-            .collect::<der::Result<_>>()
-            .map(|certs| Some(SigningCertificate::V2(certs)));
-    }
+        })
+        .collect::<der::Result<_>>()
+        .map(|certs| Some(SigningCertificate::V2(certs)))
+}
+
+fn v1(attributes: &[x509_cert::attr::Attribute]) -> der::Result<Option<SigningCertificate>> {
     let Some(v1) = single_value::<read::SigningCertificate>(attributes, ID_SIGNING_CERTIFICATE)?
     else {
         return Ok(None);

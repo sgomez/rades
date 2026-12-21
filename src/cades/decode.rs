@@ -1,13 +1,19 @@
 //! Decoding a CMS `SignedData` (RFC 5652) into its content and signers, without verifying it.
 
+mod attributes;
 mod signing_certificate;
 
 pub use signing_certificate::{CertId, IssuerAndSerial, SigningCertificate};
 
 use der::asn1::{ObjectIdentifier, OctetString};
-use der::{Decode, Encode, Tag};
+use der::{Decode, Encode};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 use x509_cert::time::Time;
+
+use self::attributes::{
+    commitment_types, policy_store, signed_attributes, signed_attributes_der, single_der,
+    single_value, tolerate, unsigned_attributes,
+};
 
 use crate::ber::{self, Element};
 use crate::cms::read::{self, ID_COUNTERSIGNATURE};
@@ -38,6 +44,20 @@ pub struct DecodedSignature {
     content_type: ObjectIdentifier,
     content: Option<Vec<u8>>,
     signers: Vec<Signer>,
+    defects: Vec<Defect>,
+}
+
+/// What `decode` tolerates in a signature; never a finding of its validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Defect {
+    /// A known attribute that does not parse, left uninterpreted.
+    MalformedAttribute {
+        /// The attribute type.
+        oid: ObjectIdentifier,
+    },
+    /// Bytes after the CMS, other than the zeros that pad a PDF's `/Contents`.
+    TrailingBytes,
 }
 
 impl DecodedSignature {
@@ -57,6 +77,12 @@ impl DecodedSignature {
     #[must_use]
     pub fn signers(&self) -> &[Signer] {
         &self.signers
+    }
+
+    /// What was tolerated to read the signature.
+    #[must_use]
+    pub fn defects(&self) -> &[Defect] {
+        &self.defects
     }
 }
 
@@ -262,15 +288,31 @@ impl Attribute {
 
 /// Decodes a CMS signature, `.p7s` or `.p7m`, in BER or DER.
 ///
-/// Certificates must be in DER, and excessive nesting is an error.
+/// Certificates must be in DER, and excessive nesting is an error. A malformed attribute or bytes
+/// after the CMS are a [`Defect`] instead.
 ///
 /// # Errors
 /// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
 /// [`Error::TimeStamp`] if a content or signature time stamp is not a time-stamp token,
 /// [`Error::RejectedDigestAlgorithm`] if it uses MD5 anywhere.
 pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
+    decode_first(ber, |trailing| !trailing.is_empty())
+}
+
+/// [`decode`] of a CMS followed by the zeros that pad a PDF's `/Contents`.
+pub(crate) fn decode_padded(contents: &[u8]) -> Result<DecodedSignature, Error> {
+    decode_first(contents, |trailing| trailing.iter().any(|byte| *byte != 0))
+}
+
+/// Decodes the first element of `input`; `defective` judges what follows it.
+fn decode_first(input: &[u8], defective: fn(&[u8]) -> bool) -> Result<DecodedSignature, Error> {
+    let element = Element::first(input).map_err(|e| malformed(&e))?;
+    let (ber, trailing) = input.split_at(element.raw().len());
     let mut decoded = decode_without_time_stamps(ber)?;
     read_time_stamps(&mut decoded.signers)?;
+    if defective(trailing) {
+        decoded.defects.push(Defect::TrailingBytes);
+    }
     Ok(decoded)
 }
 
@@ -312,15 +354,17 @@ fn signed_data(
     let signed_data = read::SignedData::from_element(content)?;
     algorithms.extend(signed_data.digest_algorithms.iter().map(|a| a.oid));
     let certificates = certificates(&signed_data.certificates)?;
+    let mut defects = Vec::new();
     let signers = signed_data
         .signer_infos
         .into_iter()
-        .map(|info| signer(info, &certificates, algorithms))
+        .map(|info| signer(info, &certificates, algorithms, &mut defects))
         .collect::<ber::Result<_>>()?;
     Ok(DecodedSignature {
         content_type: signed_data.content_type,
         content: signed_data.content,
         signers,
+        defects,
     })
 }
 
@@ -372,6 +416,7 @@ fn signer(
     info: read::SignerInfo<'_>,
     certificates: &[x509_cert::Certificate],
     algorithms: &mut Vec<ObjectIdentifier>,
+    defects: &mut Vec<Defect>,
 ) -> ber::Result<Signer> {
     let signed_attrs = info.signed_attrs;
     let mut countersignatures = Vec::new();
@@ -382,10 +427,10 @@ fn signer(
     {
         for value in &countersignature.values {
             let info = read::SignerInfo::from_element(*value)?;
-            countersignatures.push(signer(info, certificates, algorithms)?);
+            countersignatures.push(signer(info, certificates, algorithms, defects)?);
         }
     }
-    let signing_certificate = signing_certificate::decode(&signed_attrs)?;
+    let signing_certificate = signing_certificate::decode(&signed_attrs, defects);
     let certificate = identified(&info.sid, signing_certificate.as_ref(), certificates);
     let signer = Signer {
         identifier: match info.sid {
@@ -403,20 +448,52 @@ fn signer(
         digest_algorithm: algorithm(info.digest_algorithm)?,
         signature_algorithm: algorithm(info.signature_algorithm)?,
         signature_value: info.signature,
-        message_digest: single_value::<OctetString>(&signed_attrs, ID_MESSAGE_DIGEST)?
-            .map(|digest| digest.into_bytes().into_vec()),
-        signing_time: single_value::<Time>(&signed_attrs, ID_SIGNING_TIME)?
-            .map(SigningTime::from_time),
+        message_digest: tolerate(
+            ID_MESSAGE_DIGEST,
+            single_value::<OctetString>(&signed_attrs, ID_MESSAGE_DIGEST),
+            defects,
+        )
+        .map(|digest| digest.into_bytes().into_vec()),
+        signing_time: tolerate(
+            ID_SIGNING_TIME,
+            single_value::<Time>(&signed_attrs, ID_SIGNING_TIME),
+            defects,
+        )
+        .map(SigningTime::from_time),
         signing_certificate,
-        signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
-        policy_store: policy_store(&info.unsigned_attrs)?,
-        commitment_types: commitment_types(&signed_attrs)?,
-        location: single_der(&signed_attrs, ID_SIGNER_LOCATION)?
-            .map(|der| SignerLocation::from_der(&der))
-            .transpose()?,
-        attributes: single_der(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)?
-            .map(|der| SignerAttributesV2::from_der(&der))
-            .transpose()?,
+        signature_policy: tolerate(
+            ID_SIGNATURE_POLICY,
+            single_value(&signed_attrs, ID_SIGNATURE_POLICY),
+            defects,
+        ),
+        policy_store: tolerate(
+            ID_SIGNATURE_POLICY_STORE,
+            policy_store(&info.unsigned_attrs),
+            defects,
+        ),
+        commitment_types: tolerate(
+            ID_COMMITMENT_TYPE_INDICATION,
+            commitment_types(&signed_attrs).map(Some),
+            defects,
+        )
+        .unwrap_or_default(),
+        location: tolerate(
+            ID_SIGNER_LOCATION,
+            single_der(&signed_attrs, ID_SIGNER_LOCATION)
+                .map_err(ber::Error::from)
+                .and_then(|der| der.map(|der| SignerLocation::from_der(&der)).transpose()),
+            defects,
+        ),
+        attributes: tolerate(
+            ID_SIGNER_ATTRIBUTES_V2,
+            single_der(&signed_attrs, ID_SIGNER_ATTRIBUTES_V2)
+                .map_err(ber::Error::from)
+                .and_then(|der| {
+                    der.map(|der| SignerAttributesV2::from_der(&der))
+                        .transpose()
+                }),
+            defects,
+        ),
         content_time_stamps: Vec::new(),
         signature_time_stamps: Vec::new(),
         signed_attributes_der: signed_attributes_der(&signed_attrs)?,
@@ -462,95 +539,6 @@ fn identifies(sid: &read::SignerIdentifier, certificate: &x509_cert::Certificate
             .filter(|e| e.extn_id == SUBJECT_KEY_IDENTIFIER)
             .any(|e| OctetString::from_der(e.extn_value.as_bytes()).is_ok_and(|v| v == *ski)),
     }
-}
-
-fn commitment_types(
-    attributes: &[x509_cert::attr::Attribute],
-) -> der::Result<Vec<CommitmentTypeIndication>> {
-    attributes
-        .iter()
-        .filter(|a| a.oid == ID_COMMITMENT_TYPE_INDICATION)
-        .flat_map(|attribute| attribute.values.iter())
-        .map(|value| CommitmentTypeIndication::from_der(&value.to_der()?))
-        .collect()
-}
-
-/// The value of the attribute of type `oid`, which must have exactly one.
-fn single_value<T: for<'a> Decode<'a, Error = der::Error>>(
-    attributes: &[x509_cert::attr::Attribute],
-    oid: ObjectIdentifier,
-) -> der::Result<Option<T>> {
-    single_der(attributes, oid)?
-        .map(|der| T::from_der(&der))
-        .transpose()
-}
-
-fn single_der(
-    attributes: &[x509_cert::attr::Attribute],
-    oid: ObjectIdentifier,
-) -> der::Result<Option<Vec<u8>>> {
-    let Some(attribute) = attributes.iter().find(|a| a.oid == oid) else {
-        return Ok(None);
-    };
-    match attribute.values.as_slice() {
-        [value] => value.to_der().map(Some),
-        _ => Err(Tag::Set.value_error().into()),
-    }
-}
-
-fn policy_store(
-    attributes: &[read::UnsignedAttribute<'_>],
-) -> ber::Result<Option<SignaturePolicyStore>> {
-    let Some(attribute) = attributes
-        .iter()
-        .find(|a| a.oid == ID_SIGNATURE_POLICY_STORE)
-    else {
-        return Ok(None);
-    };
-    match attribute.values.as_slice() {
-        [value] => value.decode().map(Some),
-        _ => Err(ber::Error::Der(Tag::Set.value_error().into())),
-    }
-}
-
-fn signed_attributes_der(
-    attributes: &[x509_cert::attr::Attribute],
-) -> ber::Result<Option<Vec<u8>>> {
-    if attributes.is_empty() {
-        return Ok(None);
-    }
-    let mut encoded = attributes
-        .iter()
-        .map(Encode::to_der)
-        .collect::<der::Result<Vec<_>>>()?;
-    encoded.sort_unstable();
-    ber::tlv(&[read::SET], &encoded.concat()).map(Some)
-}
-
-fn signed_attributes(attributes: Vec<x509_cert::attr::Attribute>) -> der::Result<Vec<Attribute>> {
-    attributes
-        .into_iter()
-        .map(|attribute| {
-            Ok(Attribute {
-                oid: attribute.oid,
-                values: attribute
-                    .values
-                    .iter()
-                    .map(Encode::to_der)
-                    .collect::<der::Result<_>>()?,
-            })
-        })
-        .collect()
-}
-
-fn unsigned_attributes(attributes: &[read::UnsignedAttribute<'_>]) -> Vec<Attribute> {
-    attributes
-        .iter()
-        .map(|attribute| Attribute {
-            oid: attribute.oid,
-            values: attribute.values.iter().map(|v| v.raw().to_vec()).collect(),
-        })
-        .collect()
 }
 
 fn algorithm(identifier: AlgorithmIdentifierOwned) -> der::Result<AlgorithmIdentifier> {

@@ -155,3 +155,7 @@ bb-attached-rsa-sha256-two-signing-certificates.p7m	TOTAL_PASSED	CMS-NOT-ETSI
 bb-attached-rsa-sha256-no-message-digest.p7m	TOTAL_FAILED	CMS-NOT-ETSI
 # Exception: rades says FORMAT_FAILURE (EN 319 102-1), DSS SIG_CRYPTO_FAILURE, so no suffix.
 bb-attached-rsa-sha256-no-content-type.p7m	TOTAL_FAILED	CMS-NOT-ETSI
+bb-attached-rsa-sha256-policy-hash.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-policy-qualifier.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-location-type.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-trailing-bytes.p7m	TOTAL_PASSED	CAdES-BASELINE-B

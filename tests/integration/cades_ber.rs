@@ -31,6 +31,8 @@ fn every_signature_decodes_in_ber_as_in_der() {
             let name = path.file_name().unwrap().to_str().unwrap();
             if !path.extension().is_some_and(|e| e == "p7m" || e == "p7s")
                 || name == "cades-bb-ber.p7m"
+                // Not one element, so it cannot be written over again in BER.
+                || name.ends_with("-trailing-bytes.p7m")
             {
                 continue;
             }
@@ -232,16 +234,6 @@ fn an_indefinite_length_on_a_primitive_is_an_error() {
     assert_eq!(
         error(&with_content(b"\x04\x80a\x00\x00")),
         "malformed signature: indefinite length on a primitive"
-    );
-}
-
-#[test]
-fn bytes_after_the_signature_are_an_error() {
-    let mut signature = with_content(b"\x04\x01a");
-    signature.push(0);
-    assert_eq!(
-        error(&signature),
-        "malformed signature: unexpected data after the last element"
     );
 }
 

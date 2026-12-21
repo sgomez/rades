@@ -5,7 +5,7 @@ use crate::common;
 use common::cms::{attribute as encoded_attribute, children, resigned, tlv};
 use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
-use rades::cades::{self, Certificates, Content, Options};
+use rades::cades::{self, Certificates, Content, Defect, Options};
 use rades::{
     DigestAlgorithm, Error, SignatureAlgorithm, SignerAttributesV2, SignerLocation, SigningTime,
 };
@@ -229,15 +229,19 @@ fn a_role_is_read_in_every_directory_string() {
 }
 
 #[test]
-fn a_malformed_location_is_an_error() {
+fn a_malformed_location_is_a_defect() {
     for value in [
         tlv(0x30, &tlv(0xa0, &tlv(0x1c, b"\0\0A"))),
         tlv(0x30, &tlv(0xa0, &tlv(0x1c, b"\0\x11\0\0"))),
         tlv(0x30, &tlv(0xa0, &tlv(0x02, b"\x01"))),
         tlv(0x30, &tlv(0xa3, &tlv(0x0c, b"A"))),
     ] {
-        let error = cades::decode(&signed_with_value(SIGNER_LOCATION, &value)).unwrap_err();
-        assert!(matches!(error, Error::MalformedSignature(_)), "{error}");
+        let decoded = cades::decode(&signed_with_value(SIGNER_LOCATION, &value)).unwrap();
+        assert_eq!(decoded.signers()[0].signer_location(), None);
+        assert!(matches!(
+            decoded.defects(),
+            [Defect::MalformedAttribute { .. }]
+        ));
     }
 }
 
