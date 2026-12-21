@@ -14,6 +14,14 @@ const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
 /// 2026-10-21T18:00:31Z, when it made those with the AGE policy.
 const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
+/// The vectors that claim another time, or none; `cades_acceptance` checks them.
+const ACCEPTANCE: [&str; 4] = [
+    "-no-signing-time.p7m",
+    "-claimed-before-certificate.p7m",
+    "-expired.p7m",
+    "-not-yet-valid.p7m",
+];
+
 fn oid(text: &str) -> ObjectIdentifier {
     ObjectIdentifier::new_unwrap(text)
 }
@@ -88,7 +96,7 @@ fn every_golden_vector_decodes_to_its_inputs() {
         let columns: Vec<&str> = row.split('\t').collect();
         let decoded = cades::decode(&common::read(&format!("cades/{}", columns[0])))
             .unwrap_or_else(|e| panic!("{}: {e}", columns[0]));
-        if columns[0].contains("-tampered") {
+        if columns[0].contains("-tampered") || ACCEPTANCE.iter().any(|s| columns[0].ends_with(s)) {
             continue;
         }
         let co_signed = columns[0].contains("cosign");

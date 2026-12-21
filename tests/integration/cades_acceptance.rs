@@ -119,7 +119,8 @@ fn both_ends_of_the_validity_are_within_it() {
     for time in [not_before, not_after] {
         assert_eq!(findings(&sign("signer-expired", time), time), []);
     }
-    for time in [not_before - SECOND, not_after + SECOND] {
+    let before = not_before.checked_sub(SECOND).unwrap();
+    for time in [before, not_after + SECOND] {
         let claimed = sign("signer-expired", time);
         assert_eq!(findings(&claimed, not_after), [claimed_outside(time)]);
         let signature = sign("signer-expired", not_after);
