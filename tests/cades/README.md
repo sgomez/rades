@@ -21,4 +21,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `-no-null` leaves out the NULL parameters of the PKCS#1 v1.5 `DigestInfo`, which rades verifies and does not make.
 
+`-other-certificate-digest`, `-issuer-serial`, `-no-signing-certificate`, `-two-signing-certificates`, `-no-message-digest` and `-no-content-type` are signed again with their signed attributes edited, to reproduce one finding of `validate` each.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

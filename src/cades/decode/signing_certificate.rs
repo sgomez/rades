@@ -1,6 +1,8 @@
 //! The `signing-certificate` (RFC 2634) and `signing-certificate-v2` (RFC 5035) attributes.
 
+use der::Encode;
 use der::asn1::ObjectIdentifier;
+use sha2::Digest;
 use x509_cert::ext::pkix::name::GeneralName;
 
 use super::{AlgorithmIdentifier, algorithm, single_value};
@@ -9,6 +11,7 @@ use crate::cms::read::{self, ID_SIGNING_CERTIFICATE};
 use crate::cms::{ID_SIGNING_CERTIFICATE_V2, IssuerSerial};
 
 const SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
+const SHA224: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.4");
 
 /// The certificates a signer binds to its signature, first its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +21,15 @@ pub enum SigningCertificate {
     V1(Vec<CertId>),
     /// `signing-certificate-v2`.
     V2(Vec<CertId>),
+}
+
+impl SigningCertificate {
+    /// The reference to the signer's own certificate.
+    pub(crate) fn first(&self) -> Option<&CertId> {
+        match self {
+            Self::V1(certs) | Self::V2(certs) => certs.first(),
+        }
+    }
 }
 
 /// One certificate of a [`SigningCertificate`].
@@ -39,6 +51,17 @@ impl CertId {
     #[must_use]
     pub fn hash(&self) -> &[u8] {
         &self.hash
+    }
+
+    /// Whether the hash is that of `certificate`, `None` if rades does not compute its algorithm.
+    pub(crate) fn binds(&self, certificate: &x509_cert::Certificate) -> Option<bool> {
+        let der = certificate.to_der().ok()?;
+        let digest = match self.hash_algorithm.oid {
+            SHA1 => sha1::Sha1::digest(&der).to_vec(),
+            SHA224 => sha2::Sha224::digest(&der).to_vec(),
+            oid => DigestAlgorithm::from_oid(oid)?.digest(&der),
+        };
+        Some(digest == self.hash)
     }
 
     /// The certificate's issuer and serial number, when present as a directory name.
