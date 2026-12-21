@@ -4,7 +4,7 @@ use crate::common;
 
 use std::time::Duration;
 
-use common::cms::{children, content_info, resigned, signed_data, signer_infos, tlv, with_signer_infos};
+use common::cms::{children, content_info, signed_data, signer_infos, tlv, with_signer_infos};
 use der::Encode;
 use rades::cades::{self, Certificates, Content, DecodedSignature, Options};
 use rades::validation::{
@@ -18,7 +18,7 @@ use sha2::Digest;
 const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
-const NOW: Duration = Duration::from_secs(SIGNING_TIME);
+pub(crate) const NOW: Duration = Duration::from_secs(SIGNING_TIME);
 const DIGESTS: [DigestAlgorithm; 6] = [
     DigestAlgorithm::Sha256,
     DigestAlgorithm::Sha384,
@@ -31,7 +31,7 @@ const DIGESTS: [DigestAlgorithm; 6] = [
 /// Positions of the fields of a `SignerInfo` with signed attributes.
 const SIGNED_ATTRIBUTES: usize = 3;
 const SIGNATURE_ALGORITHM: usize = 4;
-const SIGNATURE_VALUE: usize = 5;
+pub(crate) const SIGNATURE_VALUE: usize = 5;
 
 fn sign_with(
     signer: &str,
@@ -56,11 +56,11 @@ fn sign_with(
     pending.complete(&[value]).unwrap()
 }
 
-fn sign(content: Content<'_>) -> Vec<u8> {
+pub(crate) fn sign(content: Content<'_>) -> Vec<u8> {
     sign_with("signer-rsa", RSA_SHA256, content, &Options::default())
 }
 
-fn validate(signature: &[u8], context: &Context<'_>) -> SignatureReport {
+pub(crate) fn validate(signature: &[u8], context: &Context<'_>) -> SignatureReport {
     let report = cades::decode(signature).unwrap().validate(context);
     let [signature] = report.signatures() else {
         panic!("one signer expected")
@@ -69,11 +69,11 @@ fn validate(signature: &[u8], context: &Context<'_>) -> SignatureReport {
 }
 
 /// The findings of an attached signature, but the chain that is never found.
-fn findings(signature: &[u8]) -> Vec<FindingKind> {
+pub(crate) fn findings(signature: &[u8]) -> Vec<FindingKind> {
     kinds(&validate(signature, &Context::new(NOW)))
 }
 
-fn kinds(report: &SignatureReport) -> Vec<FindingKind> {
+pub(crate) fn kinds(report: &SignatureReport) -> Vec<FindingKind> {
     let (chain, others): (Vec<_>, Vec<_>) = report
         .findings()
         .iter()
@@ -84,14 +84,14 @@ fn kinds(report: &SignatureReport) -> Vec<FindingKind> {
 }
 
 /// The only signer with one field of its `SignerInfo` replaced.
-fn with_field(signature: &[u8], field: usize, value: Vec<u8>) -> Vec<u8> {
+pub(crate) fn with_field(signature: &[u8], field: usize, value: Vec<u8>) -> Vec<u8> {
     let mut fields = children(&signer_infos(signature)[0]);
     fields[field] = value;
     with_signer_infos(signature, &[tlv(0x30, &fields.concat())])
 }
 
 /// The bytes the only signer signs: its attributes as a `SET OF`.
-fn signed_bytes(signature: &[u8]) -> Vec<u8> {
+pub(crate) fn signed_bytes(signature: &[u8]) -> Vec<u8> {
     let attributes = &children(&signer_infos(signature)[0])[SIGNED_ATTRIBUTES];
     tlv(0x31, common::split(attributes).1)
 }
@@ -101,7 +101,7 @@ fn rsa_key() -> PrivateKey {
     PrivateKey::from_pkcs8_pem(&pem).unwrap()
 }
 
-fn oid(text: &str) -> Vec<u8> {
+pub(crate) fn oid(text: &str) -> Vec<u8> {
     ObjectIdentifier::new_unwrap(text).to_der().unwrap()
 }
 
@@ -111,7 +111,7 @@ fn content_hash_failure() -> FindingKind {
     }
 }
 
-fn unsupported(material: Material, algorithm: &str) -> FindingKind {
+pub(crate) fn unsupported(material: Material, algorithm: &str) -> FindingKind {
     FindingKind::UnsupportedAlgorithm {
         material,
         algorithm: algorithm.to_owned(),
@@ -395,10 +395,11 @@ fn a_key_rades_does_not_compute_is_unsupported() {
     let brainpool = on_the_key_of(&ecdsa, "signer-ecdsa-brainpool");
     assert_eq!(
         findings(&brainpool),
-        [unsupported(
-            Material::SignatureValue,
-            "1.3.36.3.3.2.8.1.1.7"
-        )]
+        [
+            // The signature still references the certificate of `signer-ecdsa`.
+            FindingKind::NoSigningCertificateFound,
+            unsupported(Material::SignatureValue, "1.3.36.3.3.2.8.1.1.7")
+        ]
     );
 }
 
@@ -419,15 +420,6 @@ fn a_signature_without_its_certificate_is_not_verified_but_its_content_is() {
 }
 
 #[test]
-fn signed_attributes_without_a_message_digest_do_not_cover_the_content() {
-    let message_digest = oid("1.2.840.113549.1.9.4");
-    let signature = resigned(&sign(Content::Attached(b"hello")), |attributes| {
-        attributes.retain(|a| children(a)[0] != message_digest);
-    });
-    assert_eq!(findings(&signature), [content_hash_failure()]);
-}
-
-#[test]
 fn a_signature_without_signed_attributes_covers_the_content_itself() {
     let signature = sign(Content::Detached(b"hello"));
     let mut fields = children(&signer_infos(&signature)[0]);
@@ -435,17 +427,19 @@ fn a_signature_without_signed_attributes_covers_the_content_itself() {
     fields.remove(SIGNED_ATTRIBUTES);
     let signature = with_signer_infos(&signature, &[tlv(0x30, &fields.concat())]);
 
+    // Without signed attributes nothing references the certificate.
+    let unbound = FindingKind::NoSigningCertificateReference;
     let context = Context::new(NOW).detached_content(b"hello");
     // The signing time went with the attributes.
     let untimed = FindingKind::NoClaimedSigningTime;
     assert_eq!(
         kinds(&validate(&signature, &context)),
-        std::slice::from_ref(&untimed)
+        [unbound.clone(), untimed.clone()]
     );
     let context = Context::new(NOW).detached_content(b"jello");
     assert_eq!(
         kinds(&validate(&signature, &context)),
-        [FindingKind::SigCryptoFailure, untimed.clone()]
+        [unbound.clone(), FindingKind::SigCryptoFailure, untimed.clone()]
     );
     assert_eq!(
         findings(&signature),
@@ -453,6 +447,7 @@ fn a_signature_without_signed_attributes_covers_the_content_itself() {
             FindingKind::SignedDataNotFound {
                 object: SignedObject::Content
             },
+            unbound,
             untimed
         ]
     );
