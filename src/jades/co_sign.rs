@@ -4,7 +4,7 @@ use super::{Jws, Mechanism, Options, Payload, PendingSignature, Reference, Seria
 use super::{Signature, rewrite, sig_d};
 use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 
-const HTTP_HEADERS: &str = "http://uri.etsi.org/19182/HttpHeaders";
+pub(super) const HTTP_HEADERS: &str = "http://uri.etsi.org/19182/HttpHeaders";
 
 impl Jws {
     /// Phase 1 of a B-B co-signature, added last; a compact or flattened JWS becomes general,
@@ -16,6 +16,7 @@ impl Jws {
     /// hashes the documents must match.
     ///
     /// # Errors
+    /// - [`Error::MalformedJws`] if the JWS has no signature to join.
     /// - [`Error::DefectiveSignature`] or [`Error::HttpHeadersSigD`] if a signature has a defect
     ///   or an `HttpHeaders` `sigD`.
     /// - [`Error::UnreadableSigD`] if the `sigD` is not one [`Signature::sig_d`] reads.
@@ -35,7 +36,9 @@ impl Jws {
         for (index, signature) in self.signatures.iter().enumerate() {
             sound(index, signature)?;
         }
-        let first = &self.signatures[0];
+        let first = self.signatures.first().ok_or(Error::MalformedJws {
+            reason: "signatures is empty",
+        })?;
         let unencoded = !first.b64();
         if options.is_unencoded_payload() && !unencoded {
             return Err(Error::UnencodedPayloadMismatch);

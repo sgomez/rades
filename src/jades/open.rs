@@ -55,7 +55,7 @@ impl Jws {
         self.payload.as_deref()
     }
 
-    /// The signatures, in the order of the JWS.
+    /// The signatures, in the order of the JWS; empty if its `signatures` is.
     #[must_use]
     pub fn signatures(&self) -> &[Signature] {
         &self.signatures
@@ -112,11 +112,6 @@ fn serialized_json(bytes: &[u8]) -> Result<Parts, Error> {
             let entries = entries.as_array().ok_or(Error::MalformedJws {
                 reason: "signatures is not an array",
             })?;
-            if entries.is_empty() {
-                return Err(Error::MalformedJws {
-                    reason: "signatures is empty",
-                });
-            }
             let signatures = entries
                 .iter()
                 .map(|entry| signature(bytes, entry))

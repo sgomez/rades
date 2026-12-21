@@ -56,6 +56,8 @@ pub enum FindingKind {
     /// The `IssuerSerial` of the signing-certificate reference does not name the certificate
     /// whose digest it carries.
     IssuerSerialMismatch,
+    /// The issuer and serial number in the `kid` of a JWS are not those of the signing certificate.
+    KeyIdentifierMismatch,
     /// No signed attribute references the signing certificate.
     NoSigningCertificateReference,
     /// More than one signed attribute references the signing certificate.
@@ -95,7 +97,8 @@ pub enum FindingKind {
     UnsupportedAlgorithm {
         /// What the algorithm protects.
         material: Material,
-        /// The object identifier of the algorithm, or of the key or curve.
+        /// The object identifier of the algorithm, or of the key or curve; in a JWS, the name it is
+        /// written with, empty without `alg`.
         algorithm: String,
     },
 }
@@ -117,6 +120,7 @@ impl FindingKind {
             Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::IssuerSerialMismatch
+            | Self::KeyIdentifierMismatch
             | Self::NoSigningCertificateReference
             | Self::SeveralSigningCertificateReferences
             | Self::UnsupportedAlgorithm { .. } => None,
@@ -142,6 +146,15 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
+    /// A document the `sigD` of a JWS names.
+    Reference {
+        /// Its URI, as written.
+        uri: String,
+    },
+    /// The protected header and the payload of a JWS. No digest of them is carried apart from the
+    /// signature value, so its [`HashFailure`](FindingKind::HashFailure) comes with a
+    /// [`SigCryptoFailure`](FindingKind::SigCryptoFailure): either may be what changed.
+    SigningInput,
 }
 
 /// What an algorithm protects.

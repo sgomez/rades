@@ -17,6 +17,8 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
 
 `dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign, countersign or read: `compact-rsa`, `flattened-uri-hash`, `general-rsa-countersign` (a compact `cSig`) and `flattened-pss-countersign` (a flattened one) as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
 
+`manifest-validate.tsv` has the reproductions of `Jws::validate`'s findings: `-other-certificate-digest` references another certificate than its `x5c`, `-no-certificate` has a digest and no certificate, `-other-kid` the `kid` of another certificate, and the detached ones lack a content. The `#rades-verdict` lines are where rades differs from DSS on purpose.
+
 How the oracle has DSS build the same:
 
 - Time stamps are the tokens of rades' JWS: DSS gets each signature time stamp by its imprint, at the digest algorithm of rades' first, and embeds as content time stamps those of rades' JWS that the JWS it starts from lacks.
