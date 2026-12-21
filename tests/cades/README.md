@@ -27,4 +27,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `-other-certificate-digest`, `-issuer-serial`, `-no-signing-certificate`, `-two-signing-certificates`, `-no-message-digest` and `-no-content-type` are signed again with their signed attributes edited, to reproduce one finding of `validate` each.
 
+`-policy-hash`, `-policy-qualifier`, `-location-type` and `-trailing-bytes` each have one oddity that `decode` tolerates and reports as a `Defect`.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

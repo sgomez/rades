@@ -27,11 +27,9 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
     }
     let decoded = match sub_filter {
         Some("ETSI.CAdES.detached" | "adbe.pkcs7.detached" | "adbe.pkcs7.sha1") => {
-            unpadded(contents).and_then(|der| {
-                cades::decode(der)
-                    .map(SignatureContent::Cms)
-                    .map_err(|error| error.to_string())
-            })
+            cades::decode_padded(contents)
+                .map(SignatureContent::Cms)
+                .map_err(|error| error.to_string())
         }
         Some("ETSI.RFC3161") => unpadded(contents).and_then(|der| {
             TimeStampToken::read_attribute(der)

@@ -14,8 +14,8 @@ const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
 /// 2026-10-21T18:00:31Z, when it made those with the AGE policy.
 const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
-/// The names of the signatures made to fail a check of `validate`.
-const REPRODUCTIONS: [&str; 10] = [
+/// The names of the signatures made to fail a check of `validate` or with a defect.
+const REPRODUCTIONS: [&str; 14] = [
     "-other-certificate-digest",
     "-issuer-serial",
     "-no-signing-certificate",
@@ -26,6 +26,10 @@ const REPRODUCTIONS: [&str; 10] = [
     "-claimed-before-certificate",
     "-expired",
     "-not-yet-valid",
+    "-policy-hash",
+    "-policy-qualifier",
+    "-location-type",
+    "-trailing-bytes",
 ];
 
 fn oid(text: &str) -> ObjectIdentifier {

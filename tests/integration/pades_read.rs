@@ -137,7 +137,7 @@ fn what_cannot_be_decoded_comes_back_raw_with_the_reason() {
         ),
         ("/SubFilter /ETSI.RFC3161", der.clone(), "token"),
         (
-            "/SubFilter /ETSI.CAdES.detached",
+            "/SubFilter /ETSI.RFC3161",
             [der, vec![1]].concat(),
             "padding",
         ),
