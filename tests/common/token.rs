@@ -84,16 +84,16 @@ impl Token {
         attributes.sort();
         let signed = attributes.concat();
         let names = names(&self.certificate);
-        let mut signer = children(&signer_infos(&original)[0]);
-        signer[1] = tlv(0x30, &[names.issuer, names.serial].concat());
-        signer[3] = tlv(0xa0, &signed);
+        let mut info_fields = children(&signer_infos(&original)[0]);
+        info_fields[1] = tlv(0x30, &[names.issuer, names.serial].concat());
+        info_fields[3] = tlv(0xa0, &signed);
         let value = super::sign_rsa_sha256_with(&self.key, &tlv(0x31, &signed));
-        signer[5] = tlv(0x04, &value);
+        info_fields[5] = tlv(0x04, &value);
         let mut fields = signed_data(&original);
         let content = tlv(0xa0, &tlv(0x04, &info));
         fields[2] = tlv(0x30, &[self.content_type.clone(), content].concat());
         fields[3] = tlv(0xa0, &self.certificate);
-        fields[4] = tlv(0x31, &tlv(0x30, &signer.concat()));
+        fields[4] = tlv(0x31, &tlv(0x30, &info_fields.concat()));
         content_info(&fields)
     }
 }

@@ -2,16 +2,15 @@
 
 use der::Encode;
 use der::asn1::ObjectIdentifier;
-use sha2::Digest;
 use x509_cert::ext::pkix::name::GeneralName;
 
 use super::{AlgorithmIdentifier, algorithm, single_value};
 use crate::DigestAlgorithm;
 use crate::cms::read::{self, ID_SIGNING_CERTIFICATE};
 use crate::cms::{ID_SIGNING_CERTIFICATE_V2, IssuerSerial};
+use crate::validation::HashFunction;
 
 const SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
-const SHA224: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.2.4");
 
 /// The certificates a signer binds to its signature, first its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,11 +55,7 @@ impl CertId {
     /// Whether the hash is that of `certificate`, `None` if rades does not compute its algorithm.
     pub(crate) fn binds(&self, certificate: &x509_cert::Certificate) -> Option<bool> {
         let der = certificate.to_der().ok()?;
-        let digest = match self.hash_algorithm.oid {
-            SHA1 => sha1::Sha1::digest(&der).to_vec(),
-            SHA224 => sha2::Sha224::digest(&der).to_vec(),
-            oid => DigestAlgorithm::from_oid(oid)?.digest(&der),
-        };
+        let digest = HashFunction::from_oid(self.hash_algorithm.oid)?.digest(&der);
         Some(digest == self.hash)
     }
 

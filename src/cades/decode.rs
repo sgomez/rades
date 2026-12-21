@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// `md5` and `md5WithRSAEncryption`.
-pub(crate) const MD5: [ObjectIdentifier; 2] = [
+const MD5: [ObjectIdentifier; 2] = [
     ObjectIdentifier::new_unwrap("1.2.840.113549.2.5"),
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.4"),
 ];
@@ -269,16 +269,36 @@ impl Attribute {
 /// Certificates must be in DER, and excessive nesting is an error.
 ///
 /// # Errors
-/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
-/// [`Error::RejectedDigestAlgorithm`] if it uses MD5 anywhere.
+/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`.
 pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
-    let mut decoded = decode_without_time_stamps(ber)?;
-    time_stamps::read(&mut decoded.signers)?;
+    decode_with_algorithms(ber).map(|(decoded, _)| decoded)
+}
+
+/// [`decode`] for adding to the signature, which EN 319 122-1 section 6.2.1 forbids MD5 in.
+pub(super) fn decode_to_extend(ber: &[u8]) -> Result<DecodedSignature, Error> {
+    let (decoded, algorithms) = decode_with_algorithms(ber)?;
+    reject_md5(&algorithms)?;
     Ok(decoded)
 }
 
-/// The time stamps of a token are not read, so reading one never reads another inside it.
-pub(crate) fn decode_without_time_stamps(ber: &[u8]) -> Result<DecodedSignature, Error> {
+fn decode_with_algorithms(ber: &[u8]) -> Result<(DecodedSignature, Vec<ObjectIdentifier>), Error> {
+    let (mut decoded, algorithms) = decode_without_time_stamps(ber)?;
+    time_stamps::read(&mut decoded.signers)?;
+    Ok((decoded, algorithms))
+}
+
+pub(crate) fn reject_md5(algorithms: &[ObjectIdentifier]) -> Result<(), Error> {
+    if algorithms.iter().any(|oid| MD5.contains(oid)) {
+        return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
+    }
+    Ok(())
+}
+
+/// The signature and every algorithm it names. The time stamps of a token are not read, so reading
+/// one never reads another inside it.
+pub(crate) fn decode_without_time_stamps(
+    ber: &[u8],
+) -> Result<(DecodedSignature, Vec<ObjectIdentifier>), Error> {
     let content_info = read::ContentInfo::from_ber(ber).map_err(|e| malformed(&e))?;
     if content_info.content_type != ID_SIGNED_DATA {
         return Err(Error::MalformedSignature(format!(
@@ -288,10 +308,7 @@ pub(crate) fn decode_without_time_stamps(ber: &[u8]) -> Result<DecodedSignature,
     }
     let mut algorithms = Vec::new();
     let decoded = signed_data(content_info.content, &mut algorithms).map_err(|e| malformed(&e))?;
-    if algorithms.iter().any(|oid| MD5.contains(oid)) {
-        return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
-    }
-    Ok(decoded)
+    Ok((decoded, algorithms))
 }
 
 pub(super) fn malformed(error: &ber::Error) -> Error {

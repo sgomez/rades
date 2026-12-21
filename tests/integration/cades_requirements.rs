@@ -105,6 +105,8 @@ fn no_golden_vector_uses_md5() {
         .lines()
         .filter(|l| !l.starts_with('#'))
         .map(|l| l.split('\t').next().unwrap())
+        // Made by the tests, for `validate` to report.
+        .filter(|file| *file != "bb-attached-rsa-md5.p7m")
     {
         let signature = common::read(&format!("cades/{file}"));
         assert!(!signature.windows(MD5.len()).any(|w| w == MD5), "{file}");

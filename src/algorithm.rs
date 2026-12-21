@@ -88,10 +88,6 @@ impl DigestAlgorithm {
         })
     }
 
-    pub(crate) fn from_oid(oid: ObjectIdentifier) -> Option<Self> {
-        Self::ALL.into_iter().find(|digest| digest.oid() == oid)
-    }
-
     /// Identifier with absent parameters, as RFC 5754 asks for CMS.
     pub(crate) fn identifier(self) -> AlgorithmIdentifierOwned {
         AlgorithmIdentifierOwned {

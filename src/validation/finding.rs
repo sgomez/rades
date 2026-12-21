@@ -83,7 +83,20 @@ pub enum FindingKind {
     NotTimeStampingCertificate,
     /// The `tsa` name of the time stamp is not one of its certificate's.
     TsaNameMismatch,
-    /// An algorithm rades does not compute, so the check was not done.
+    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
+    WeakAlgorithm {
+        /// What the algorithm protects.
+        material: Material,
+        /// The name of the hash function, or `RSA` when it is the key.
+        algorithm: String,
+        /// The length of the RSA modulus in bits, `None` for a hash function. Of the key of a
+        /// certificate's issuer only its bytes are known, so it is a multiple of 8.
+        key_size: Option<usize>,
+        /// The last day it was reliable, at 00:00 UTC since the Unix epoch; `None` for a key too
+        /// short to have one.
+        end_date: Option<Duration>,
+    },
+    /// An algorithm rades does not compute, so what it protects was not checked.
     UnsupportedAlgorithm {
         /// What the algorithm protects.
         material: Material,
@@ -108,6 +121,7 @@ impl FindingKind {
             }
             Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
             Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
+            Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::IssuerSerialMismatch
             | Self::NoSigningCertificateReference
             | Self::SeveralSigningCertificateReferences
@@ -156,6 +170,8 @@ pub enum Material {
     SigningCertificateReference,
     /// The digest a time stamp is over, judged at its `genTime`.
     TimeStampImprint,
+    /// The signature of its issuer on the signing certificate, which rades does not verify.
+    SigningCertificateSignature,
 }
 
 /// A sub-indication of EN 319 102-1; it displays as the standard names it.
@@ -180,6 +196,8 @@ pub enum SubIndication {
     ChainConstraintsFailure,
     /// `OUT_OF_BOUNDS_NO_POE`.
     OutOfBoundsNoPoe,
+    /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
+    CryptoConstraintsFailureNoPoe,
 }
 
 impl fmt::Display for SubIndication {
@@ -194,6 +212,7 @@ impl fmt::Display for SubIndication {
             Self::SigConstraintsFailure => "SIG_CONSTRAINTS_FAILURE",
             Self::ChainConstraintsFailure => "CHAIN_CONSTRAINTS_FAILURE",
             Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
+            Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
         })
     }
 }

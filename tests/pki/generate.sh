@@ -38,8 +38,8 @@ key() { # name genpkey-options...
   [[ -e "$name.key" ]] || openssl genpkey "$@" -out "$name.key" 2>/dev/null
 }
 
-issue() { # name common-name extensions parent [not-before not-after]
-  local name=$1 cn=$2 ext=$3 parent=$4
+issue() { # name common-name extensions parent [not-before not-after digest]
+  local name=$1 cn=$2 ext=$3 parent=$4 digest=${7:-sha384}
   [[ -e "$name.crt" ]] && return
   not_before=${5:-$(openssl x509 -in "$parent.crt" -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')}
   local validity=(-days "$DAYS")
@@ -47,7 +47,7 @@ issue() { # name common-name extensions parent [not-before not-after]
   printf '%s\n' "$ext" >"$work/$name.ext"
   openssl req -new -key "$name.key" -subj "$SUBJECT_BASE/CN=$cn" -out "$work/$name.csr"
   openssl x509 -req -in "$work/$name.csr" -CA "$parent.crt" -CAkey "$parent.key" \
-    -CAcreateserial -CAserial "$work/serial" -sha384 -not_before "$not_before" "${validity[@]}" \
+    -CAcreateserial -CAserial "$work/serial" "-$digest" -not_before "$not_before" "${validity[@]}" \
     -extfile "$work/$name.ext" -out "$name.crt" 2>/dev/null
 }
 
@@ -87,6 +87,15 @@ issue signer-expired "rades test signer expired" "$(signer_ext)" intermediate 20
 key signer-not-yet-valid -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue signer-not-yet-valid "rades test signer not yet valid" "$(signer_ext)" intermediate 20900101000000Z 20910101000000Z
 
+# Weak or legacy keys, and a certificate with a weak signature, for the validation findings.
+for bits in 512 1024 2048; do
+  key "signer-rsa-$bits" -algorithm RSA -pkeyopt "rsa_keygen_bits:$bits"
+  issue "signer-rsa-$bits" "rades test signer RSA $bits" "$(signer_ext)" intermediate
+done
+
+key signer-sha1-issued -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" intermediate "" "" sha1
+
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
 
@@ -112,7 +121,7 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" tsa tsa-no-purpose; do
+for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa tsa-no-purpose; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done

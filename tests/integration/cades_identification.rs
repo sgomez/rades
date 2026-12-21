@@ -81,7 +81,13 @@ fn a_reference_is_matched_with_its_own_digest_algorithm() {
     assert_eq!(findings(&sha224), []);
 
     let v1 = with_reference(&signature(), |_| sha1_reference());
-    assert_eq!(findings(&v1), []);
+    assert!(matches!(
+        findings(&v1)[..],
+        [FindingKind::WeakAlgorithm {
+            material: Material::SigningCertificateReference,
+            ..
+        }]
+    ));
 }
 
 #[test]

@@ -5,6 +5,7 @@ pub mod countersign;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;
+pub mod legacy;
 pub mod mutation;
 pub mod pades;
 pub mod pdf;
@@ -98,13 +99,18 @@ pub fn sign_ecdsa(signer: &str, data: &DataToSign) -> SignatureValue {
 
 /// The bytes of [`sign_ecdsa`].
 pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
+    sign_ecdsa_prehash(signer, &data.digest().unwrap())
+}
+
+/// A DER `ECDSA-Sig-Value` over a digest of any length.
+pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
     macro_rules! rfc6979 {
         ($curve:ident, $curve_type:ty, $hash:ty, $pem:expr) => {{
             use $curve::pkcs8::DecodePrivateKey;
             let secret = $curve::SecretKey::from_pkcs8_pem($pem).unwrap();
             let (signature, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<$curve_type, $hash>(
                 &secret.to_nonzero_scalar(),
-                &data.digest().unwrap(),
+                digest,
                 &[],
             );
             signature.to_der().as_bytes().to_vec()

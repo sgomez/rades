@@ -13,7 +13,7 @@ use common::token::{
 };
 use rades::cades;
 use rades::validation::{
-    Context, FindingKind, FormatFault, JudgedAt, Material, SignedObject,
+    Context, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject,
     SubIndication, TimeStampReport,
 };
 
@@ -22,6 +22,7 @@ const CONTENT_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.20";
 const ID_DATA: &str = "1.2.840.113549.1.7.1";
 /// The token over the signature value of `bb-detached-rsa-sha256.p7m`, and when it was made.
 const TOKEN: &str = "bt-detached-rsa";
+const SHA1: &str = "1.3.14.3.2.26";
 const IN_2020: &[u8] = b"20200601000000Z";
 /// 2020-06-01T00:00:00Z, within the validity of `tsa-expired`.
 const IN_2020_SECONDS: Duration = Duration::from_secs(1_590_969_600);
@@ -66,7 +67,7 @@ fn report(signature: &[u8]) -> TimeStampReport {
 
 /// The findings of a time stamp, but the chain that is never found.
 fn stamp_kinds(report: &TimeStampReport) -> Vec<FindingKind> {
-    let kinds = report.findings().iter().map(|finding| finding.kind());
+    let kinds = report.findings().iter().map(Finding::kind);
     let (chain, others): (Vec<_>, Vec<_>) =
         kinds.partition(|kind| **kind == FindingKind::NoCertificateChainFound);
     assert_eq!(chain.len(), 1, "one missing chain expected");
@@ -269,13 +270,13 @@ fn an_expired_tsa_certificate_is_out_of_bounds_now_whatever_the_time_it_claims()
     let signature = content_stamped(&token.sign());
     let judged = |now: Duration| {
         let content = content();
-        let context = Context::new(now).detached_content(&content);
-        let stamp = validate(&signature, &context).content_time_stamps()[0].clone();
+        let at_now = Context::new(now).detached_content(&content);
+        let stamp = validate(&signature, &at_now).content_time_stamps()[0].clone();
         assert_eq!(stamp.gen_time(), Some(IN_2020_SECONDS));
-        let out = |f: &&rades::validation::Finding| *f.kind() == FindingKind::OutOfBoundsNoPoe;
+        let out = |f: &&Finding| *f.kind() == FindingKind::OutOfBoundsNoPoe;
         let found: Vec<_> = stamp.findings().iter().filter(out).cloned().collect();
         assert_eq!(stamp_kinds(&stamp).len(), found.len());
-        found.iter().map(|f| f.judged_at()).collect::<Vec<_>>()
+        found.iter().map(Finding::judged_at).collect::<Vec<_>>()
     };
     let not_after = common::certificate("tsa-expired").not_after();
     assert_eq!(judged(not_after), []);
@@ -357,10 +358,49 @@ fn what_is_not_a_token_over_a_time_stamp_is_a_format_failure() {
     assert_eq!(found, [failure, FindingKind::SigCryptoFailure]);
 }
 
-/// The algorithms of a token and the time each is judged at.
+#[test]
+fn a_weak_imprint_hash_is_judged_at_the_time_of_the_token() {
+    use sha2::Digest as _;
+    let signature = common::read("cades/bb-detached-rsa-sha256.p7m");
+    let value = children(&signer_infos(&signature)[0])[SIGNATURE_VALUE].clone();
+    let digest = tlv(0x04, &sha1::Sha1::digest(common::split(&value).1));
+    let mut token = Token::of(TOKEN, "tsa");
+    token.info[IMPRINT] = tlv(0x30, &[tlv(0x30, &oid(SHA1)), digest].concat());
+    let signature = stamped(&token.sign());
+    let weak = report(&signature);
+    let [kind] = &stamp_kinds(&weak)[..] else {
+        panic!("{:?}", weak.findings())
+    };
+    assert!(
+        matches!(kind, FindingKind::WeakAlgorithm { material: Material::TimeStampImprint, algorithm, .. } if algorithm == "SHA-1"),
+        "{kind:?}"
+    );
+    assert_eq!(judged(&weak, kind), [JudgedAt::TimeStamp(weak.gen_time().unwrap())]);
+    assert_reproduction("imprint-sha1", &signature);
+
+    // The last second of the last day of SHA-1.
+    token.info[GEN_TIME] = tlv(0x18, b"20120731235959Z");
+    assert_eq!(token_findings(&token.sign()), []);
+    token.info[GEN_TIME] = tlv(0x18, b"20120801000000Z");
+    assert_eq!(stamp_kinds(&report(&stamped(&token.sign()))).len(), 1);
+}
+
+#[test]
+fn a_weak_reference_of_a_token_is_judged_now() {
+    let v1 = content_stamped(&original("content-v1"));
+    let report = validate(&v1, &context(&content())).content_time_stamps()[0].clone();
+    let [kind] = &stamp_kinds(&report)[..] else {
+        panic!("{:?}", report.findings())
+    };
+    let material = Material::SigningCertificateReference;
+    assert!(matches!(kind, FindingKind::WeakAlgorithm { material: m, .. } if *m == material));
+    assert_eq!(judged(&report, kind), [JudgedAt::Now(NOW)]);
+}
+
+/// The times `kind` is judged at.
 fn judged(report: &TimeStampReport, kind: &FindingKind) -> Vec<JudgedAt> {
     let found = report.findings().iter().filter(|f| f.kind() == kind);
-    found.map(rades::validation::Finding::judged_at).collect()
+    found.map(Finding::judged_at).collect()
 }
 
 #[test]

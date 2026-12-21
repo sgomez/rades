@@ -364,18 +364,22 @@ fn a_time_stamp_attribute_without_exactly_one_value_is_an_error() {
 }
 
 #[test]
-fn md5_is_rejected_anywhere_in_a_time_stamp() {
-    let rejected = Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
+fn md5_is_read_anywhere_in_a_time_stamp() {
     let token = token().as_bytes().to_vec();
     let by_the_tsa = common::substitute(&token, SHA256_WITH_NULL, MD5);
-    assert_eq!(cades::decode(&with_stamp(&by_the_tsa)), rejected);
+    let stamps = time_stamps(&with_stamp(&by_the_tsa), "signer-rsa");
+    assert_eq!(stamps[0].as_bytes(), by_the_tsa);
 
     let content = children(&signed_data(&token)[2])[1].clone();
     let info = common::split(&children(&content)[0]).1.to_vec();
     let sha256 = children(&children(&info)[2])[0].clone();
     let info = tlv(0x04, &common::substitute(&info, &sha256, MD5));
     let imprint = common::substitute(&token, &children(&content)[0], &info);
-    assert_eq!(cades::decode(&with_stamp(&imprint)), rejected);
+    let stamps = time_stamps(&with_stamp(&imprint), "signer-rsa");
+    assert_eq!(
+        stamps[0].imprint().algorithm().to_string(),
+        "1.2.840.113549.2.5"
+    );
 }
 
 /// The time stamps of a TSA's signature are not read, so nesting them does not recurse.
