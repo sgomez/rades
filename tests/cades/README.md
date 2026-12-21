@@ -21,6 +21,8 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `-no-signing-time` has the attribute taken out and is signed again, and `-claimed-before-certificate` claims a time before its certificate's validity. `-expired` and `-not-yet-valid` are of signers outside their validity.
 
+`*-sha1`, `*-sha224` and `*-md5` use hash functions rades reads and does not sign with, and `rsa-512`, `rsa-1024` and `rsa-2048` weak or legacy keys. `-issued-sha1` has a certificate signed with SHA-1, and `-reference-sha1` a `signing-certificate` (v1). The two `#rades-verdict` lines are where rades differs from DSS on purpose.
+
 `-no-null` leaves out the NULL parameters of the PKCS#1 v1.5 `DigestInfo`, which rades verifies and does not make.
 
 `-other-certificate-digest`, `-issuer-serial`, `-no-signing-certificate`, `-two-signing-certificates`, `-no-message-digest` and `-no-content-type` are signed again with their signed attributes edited, to reproduce one finding of `validate` each.

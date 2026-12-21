@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// `md5` and `md5WithRSAEncryption`.
-pub(crate) const MD5: [ObjectIdentifier; 2] = [
+const MD5: [ObjectIdentifier; 2] = [
     ObjectIdentifier::new_unwrap("1.2.840.113549.2.5"),
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.4"),
 ];
@@ -293,27 +293,48 @@ impl Attribute {
 ///
 /// # Errors
 /// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
-/// [`Error::TimeStamp`] if a content or signature time stamp is not a time-stamp token,
-/// [`Error::RejectedDigestAlgorithm`] if it uses MD5 anywhere.
+/// [`Error::TimeStamp`] if a content or signature time stamp is not a time-stamp token.
 pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
-    decode_first(ber, |trailing| !trailing.is_empty())
+    decode_with_algorithms(ber).map(|(decoded, _)| decoded)
 }
 
 /// [`decode`] of a CMS followed by the zeros that pad a PDF's `/Contents`.
 pub(crate) fn decode_padded(contents: &[u8]) -> Result<DecodedSignature, Error> {
-    decode_first(contents, |trailing| trailing.iter().any(|byte| *byte != 0))
+    let padding = |trailing: &[u8]| trailing.iter().all(|byte| *byte == 0);
+    decode_first(contents, padding).map(|(decoded, _)| decoded)
 }
 
-/// Decodes the first element of `input`; `defective` judges what follows it.
-fn decode_first(input: &[u8], defective: fn(&[u8]) -> bool) -> Result<DecodedSignature, Error> {
+/// [`decode`] for adding to the signature, which EN 319 122-1 section 6.2.1 forbids MD5 in.
+pub(super) fn decode_to_extend(ber: &[u8]) -> Result<DecodedSignature, Error> {
+    let (decoded, algorithms) = decode_with_algorithms(ber)?;
+    reject_md5(&algorithms)?;
+    Ok(decoded)
+}
+
+fn decode_with_algorithms(ber: &[u8]) -> Result<(DecodedSignature, Vec<ObjectIdentifier>), Error> {
+    decode_first(ber, <[u8]>::is_empty)
+}
+
+/// Decodes the first element of `input`; what follows it is a defect unless `tolerated`.
+fn decode_first(
+    input: &[u8],
+    tolerated: fn(&[u8]) -> bool,
+) -> Result<(DecodedSignature, Vec<ObjectIdentifier>), Error> {
     let element = Element::first(input).map_err(|e| malformed(&e))?;
     let (ber, trailing) = input.split_at(element.raw().len());
-    let mut decoded = decode_without_time_stamps(ber)?;
+    let (mut decoded, algorithms) = decode_without_time_stamps(ber)?;
     read_time_stamps(&mut decoded.signers)?;
-    if defective(trailing) {
+    if !tolerated(trailing) {
         decoded.defects.push(Defect::TrailingBytes);
     }
-    Ok(decoded)
+    Ok((decoded, algorithms))
+}
+
+pub(crate) fn reject_md5(algorithms: &[ObjectIdentifier]) -> Result<(), Error> {
+    if algorithms.iter().any(|oid| MD5.contains(oid)) {
+        return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
+    }
+    Ok(())
 }
 
 fn read_time_stamps(signers: &mut [Signer]) -> Result<(), Error> {
@@ -325,8 +346,11 @@ fn read_time_stamps(signers: &mut [Signer]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The time stamps of a token are not read, so reading one never reads another inside it.
-pub(crate) fn decode_without_time_stamps(ber: &[u8]) -> Result<DecodedSignature, Error> {
+/// The signature and every algorithm it names. The time stamps of a token are not read, so reading
+/// one never reads another inside it.
+pub(crate) fn decode_without_time_stamps(
+    ber: &[u8],
+) -> Result<(DecodedSignature, Vec<ObjectIdentifier>), Error> {
     let content_info = read::ContentInfo::from_ber(ber).map_err(|e| malformed(&e))?;
     if content_info.content_type != ID_SIGNED_DATA {
         return Err(Error::MalformedSignature(format!(
@@ -336,10 +360,7 @@ pub(crate) fn decode_without_time_stamps(ber: &[u8]) -> Result<DecodedSignature,
     }
     let mut algorithms = Vec::new();
     let decoded = signed_data(content_info.content, &mut algorithms).map_err(|e| malformed(&e))?;
-    if algorithms.iter().any(|oid| MD5.contains(oid)) {
-        return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
-    }
-    Ok(decoded)
+    Ok((decoded, algorithms))
 }
 
 pub(super) fn malformed(error: &ber::Error) -> Error {

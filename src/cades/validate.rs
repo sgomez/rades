@@ -1,13 +1,16 @@
 //! Basic validation of a decoded signature.
 
+use std::time::Duration;
+
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
-    Context, FindingKind, FormatFault, Material, SignatureReport, SignatureSummary, SignedObject,
-    ValidationReport, Verification, acceptance, signature_scheme, verify,
+    Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
+    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
+    judge_certificate, judge_digest, judge_value, signature_scheme, verify,
 };
-use crate::{Certificate, DigestAlgorithm};
+use crate::{Certificate, ObjectIdentifier};
 
 impl DecodedSignature {
     /// Validates each signer, and its countersignatures, at the time of `context`: over the
@@ -33,7 +36,14 @@ impl Signer {
             claimed_signing_time: self
                 .signing_time()
                 .map(|time| time.date_time().unix_duration()),
+            algorithm: ReadAlgorithm::new(self.scheme(), self.certificate()),
         }
+    }
+
+    fn scheme(&self) -> Result<Scheme, ObjectIdentifier> {
+        let signature = self.signature_algorithm();
+        let digest = self.digest_algorithm().oid();
+        signature_scheme(signature.oid(), signature.parameters(), Some(digest))
     }
 }
 
@@ -48,6 +58,7 @@ fn report(
         .chain(check_digest(signer, object, bytes))
         .chain(check_identification(signer))
         .chain(check_value(signer, bytes))
+        .chain(judge_algorithms(signer, context.now()))
         .chain([FindingKind::NoCertificateChainFound]);
     let summary = signer.summary();
     let mut findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
@@ -109,20 +120,16 @@ fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
 }
 
 fn check_reference(certificate: &Certificate, id: &CertId) -> Option<FindingKind> {
-    match id.binds(certificate.inner()) {
-        None => Some(FindingKind::UnsupportedAlgorithm {
-            material: Material::SigningCertificateReference,
-            algorithm: id.hash_algorithm().oid().to_string(),
-        }),
-        Some(false) => Some(FindingKind::NoSigningCertificateFound),
-        Some(true) => id
-            .issuer_serial()
-            .is_some_and(|named| {
-                named.issuer() != certificate.issuer()
-                    || named.serial_number() != certificate.serial_number()
-            })
-            .then_some(FindingKind::IssuerSerialMismatch),
+    // Of a digest rades does not compute, `judge_algorithms` says so.
+    if !id.binds(certificate.inner())? {
+        return Some(FindingKind::NoSigningCertificateFound);
     }
+    id.issuer_serial()
+        .is_some_and(|named| {
+            named.issuer() != certificate.issuer()
+                || named.serial_number() != certificate.serial_number()
+        })
+        .then_some(FindingKind::IssuerSerialMismatch)
 }
 
 /// Without signed attributes there is no digest to compare: the value covers the object.
@@ -138,27 +145,19 @@ fn check_digest(
     };
     // A missing `message-digest` is a format failure, not a wrong digest.
     let message_digest = signer.message_digest()?;
-    let oid = signer.digest_algorithm().oid();
-    let Some(algorithm) = DigestAlgorithm::from_oid(oid) else {
-        return Some(FindingKind::UnsupportedAlgorithm {
-            material: Material::MessageDigest,
-            algorithm: oid.to_string(),
-        });
-    };
+    let algorithm = HashFunction::from_oid(signer.digest_algorithm().oid())?;
     let same = message_digest == algorithm.digest(bytes);
     (!same).then(|| FindingKind::HashFailure {
         object: object.clone(),
     })
 }
 
+/// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
 fn check_value(signer: &Signer, bytes: Option<&[u8]>) -> Option<FindingKind> {
     let certificate = signer.certificate()?;
     let covered = signer.signed_attributes_der.as_deref().or(bytes)?;
-    let outcome = match signature_scheme(signer.signature_algorithm(), signer.digest_algorithm()) {
-        Ok(scheme) => verify(certificate, scheme, covered, signer.signature_value()),
-        Err(oid) => Verification::Unsupported(oid),
-    };
-    match outcome {
+    let scheme = signer.scheme().ok()?;
+    match verify(certificate, scheme, covered, signer.signature_value()) {
         Verification::Verified => None,
         Verification::Failed => Some(FindingKind::SigCryptoFailure),
         Verification::Unsupported(oid) => Some(FindingKind::UnsupportedAlgorithm {
@@ -166,4 +165,29 @@ fn check_value(signer: &Signer, bytes: Option<&[u8]>) -> Option<FindingKind> {
             algorithm: oid.to_string(),
         }),
     }
+}
+
+/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
+fn judge_algorithms(signer: &Signer, now: Duration) -> Vec<FindingKind> {
+    let certificate = signer.certificate();
+    let mut kinds = judge_value(signer.scheme(), certificate, now);
+    if signer.signed_attributes_der.is_some() {
+        let oid = signer.digest_algorithm().oid();
+        kinds.extend(judge_digest(oid, Material::MessageDigest, now));
+    }
+    let reference = signer
+        .signing_certificate()
+        .and_then(SigningCertificate::first);
+    if let Some(id) = reference {
+        let oid = id.hash_algorithm().oid();
+        kinds.extend(judge_digest(
+            oid,
+            Material::SigningCertificateReference,
+            now,
+        ));
+    }
+    if let Some(certificate) = certificate {
+        kinds.extend(judge_certificate(certificate, now));
+    }
+    kinds
 }
