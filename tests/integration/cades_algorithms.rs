@@ -170,10 +170,18 @@ fn with_modulus(signature: &[u8], bits: usize) -> Vec<u8> {
     common::substitute(signature, &certificate, &resized)
 }
 
+/// The findings but that the signature references the certificate as it was.
+fn of_changed_certificate(signature: &[u8], now: Duration) -> Vec<FindingKind> {
+    let mut kinds = findings(signature, now);
+    let changed = kinds.remove(0);
+    assert_eq!(changed, FindingKind::NoSigningCertificateFound);
+    kinds
+}
+
 /// The findings about the key alone of a modulus that did not make the signature value.
 fn of_modulus(bits: usize, now: Duration) -> Vec<FindingKind> {
     let signature = sign("signer-rsa", Scheme::Pkcs1, Hash::Sha256, b"hello");
-    let mut kinds = findings(&with_modulus(&signature, bits), now);
+    let mut kinds = of_changed_certificate(&with_modulus(&signature, bits), now);
     let computed = kinds.len();
     kinds.retain(|kind| *kind != FindingKind::SigCryptoFailure);
     let unsupported = kinds
@@ -353,7 +361,7 @@ fn the_signature_on_the_signing_certificate_is_judged() {
     let sha256_with_rsa = identifier("1.2.840.113549.1.1.11");
     let next_day = RSA_1900_END + DAY;
     let issued = |algorithm: &[u8], value_len| {
-        findings(&issued_with(&signature, algorithm, value_len), next_day)
+        of_changed_certificate(&issued_with(&signature, algorithm, value_len), next_day)
     };
     assert_eq!(issued(&sha256_with_rsa, 384), []);
     assert_eq!(

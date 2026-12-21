@@ -46,8 +46,20 @@ pub enum JudgedAt {
 pub enum FindingKind {
     /// No chain to a trust anchor: rades builds none, so every signature has this finding.
     NoCertificateChainFound,
-    /// No certificate matches the one the signature names, so its value was not verified.
+    /// The signature lacks what verifying it needs.
+    FormatFailure {
+        /// What it lacks.
+        fault: FormatFault,
+    },
+    /// No certificate matches the signer's identifier or its signed certificate digest.
     NoSigningCertificateFound,
+    /// The `IssuerSerial` of the signing-certificate reference does not name the certificate
+    /// whose digest it carries.
+    IssuerSerialMismatch,
+    /// No signed attribute references the signing certificate.
+    NoSigningCertificateReference,
+    /// More than one signed attribute references the signing certificate.
+    SeveralSigningCertificateReferences,
     /// The signed object is not in the signature nor in the context, so its digest was not checked.
     SignedDataNotFound {
         /// The missing object.
@@ -88,14 +100,28 @@ impl FindingKind {
     pub fn sub_indication(&self) -> Option<SubIndication> {
         match self {
             Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
+            Self::FormatFailure { .. } => Some(SubIndication::FormatFailure),
             Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
             Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
             Self::HashFailure { .. } => Some(SubIndication::HashFailure),
             Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
-            Self::UnsupportedAlgorithm { .. } => None,
+            Self::IssuerSerialMismatch
+            | Self::NoSigningCertificateReference
+            | Self::SeveralSigningCertificateReferences
+            | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
+}
+
+/// What a [`FindingKind::FormatFailure`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FormatFault {
+    /// Signed attributes without `message-digest`.
+    MissingMessageDigest,
+    /// A signer's signed attributes without `content-type`.
+    MissingContentType,
 }
 
 /// What a signature signs.
@@ -116,7 +142,7 @@ pub enum Material {
     SignatureValue,
     /// The digest of the signed object.
     MessageDigest,
-    /// The digest that names the signing certificate in a signed attribute.
+    /// The digest that references the signing certificate.
     SigningCertificateReference,
     /// The signature of its issuer on the signing certificate, which rades does not verify.
     SigningCertificateSignature,
@@ -126,6 +152,8 @@ pub enum Material {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SubIndication {
+    /// `FORMAT_FAILURE`.
+    FormatFailure,
     /// `NO_CERTIFICATE_CHAIN_FOUND`.
     NoCertificateChainFound,
     /// `NO_SIGNING_CERTIFICATE_FOUND`.
@@ -143,6 +171,7 @@ pub enum SubIndication {
 impl fmt::Display for SubIndication {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::FormatFailure => "FORMAT_FAILURE",
             Self::NoCertificateChainFound => "NO_CERTIFICATE_CHAIN_FOUND",
             Self::NoSigningCertificateFound => "NO_SIGNING_CERTIFICATE_FOUND",
             Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",

@@ -1,5 +1,6 @@
 //! The `signing-certificate` (RFC 2634) and `signing-certificate-v2` (RFC 5035) attributes.
 
+use der::Encode;
 use der::asn1::ObjectIdentifier;
 use x509_cert::ext::pkix::name::GeneralName;
 
@@ -7,6 +8,7 @@ use super::{AlgorithmIdentifier, algorithm, single_value};
 use crate::DigestAlgorithm;
 use crate::cms::read::{self, ID_SIGNING_CERTIFICATE};
 use crate::cms::{ID_SIGNING_CERTIFICATE_V2, IssuerSerial};
+use crate::validation::HashFunction;
 
 const SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
 
@@ -18,6 +20,15 @@ pub enum SigningCertificate {
     V1(Vec<CertId>),
     /// `signing-certificate-v2`.
     V2(Vec<CertId>),
+}
+
+impl SigningCertificate {
+    /// The reference to the signer's own certificate.
+    pub(crate) fn first(&self) -> Option<&CertId> {
+        match self {
+            Self::V1(certs) | Self::V2(certs) => certs.first(),
+        }
+    }
 }
 
 /// One certificate of a [`SigningCertificate`].
@@ -39,6 +50,13 @@ impl CertId {
     #[must_use]
     pub fn hash(&self) -> &[u8] {
         &self.hash
+    }
+
+    /// Whether the hash is that of `certificate`, `None` if rades does not compute its algorithm.
+    pub(crate) fn binds(&self, certificate: &x509_cert::Certificate) -> Option<bool> {
+        let der = certificate.to_der().ok()?;
+        let digest = HashFunction::from_oid(self.hash_algorithm.oid)?.digest(&der);
+        Some(digest == self.hash)
     }
 
     /// The certificate's issuer and serial number, when present as a directory name.

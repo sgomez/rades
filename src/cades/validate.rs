@@ -3,12 +3,14 @@
 use std::time::Duration;
 
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
-use crate::ObjectIdentifier;
+use crate::cms::read::ID_SIGNING_CERTIFICATE;
+use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
-    Context, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
-    SignatureSummary, SignedObject, ValidationReport, Verification, judge_certificate,
-    judge_digest, judge_value, signature_scheme, verify,
+    Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
+    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification,
+    judge_certificate, judge_digest, judge_value, signature_scheme, verify,
 };
+use crate::{Certificate, ObjectIdentifier};
 
 impl DecodedSignature {
     /// Validates each signer, and its countersignatures, at the time of `context`: over the
@@ -49,17 +51,15 @@ fn report(
     bytes: Option<&[u8]>,
     context: &Context<'_>,
 ) -> SignatureReport {
-    let mut kinds = Vec::new();
-    kinds.extend(check_digest(signer, object, bytes));
-    kinds.extend(check_value(signer, bytes));
-    kinds.extend(judge_algorithms(signer, context.now()));
-    kinds.push(FindingKind::NoCertificateChainFound);
+    let kinds = check_format(signer, object)
+        .chain(check_digest(signer, object, bytes))
+        .chain(check_identification(signer))
+        .chain(check_value(signer, bytes))
+        .chain(judge_algorithms(signer, context.now()))
+        .chain([FindingKind::NoCertificateChainFound]);
     SignatureReport {
         summary: signer.summary(),
-        findings: kinds
-            .into_iter()
-            .map(|kind| context.finding(kind))
-            .collect(),
+        findings: kinds.map(|kind| context.finding(kind)).collect(),
         countersignatures: signer
             .countersignatures()
             .iter()
@@ -76,6 +76,56 @@ fn report(
     }
 }
 
+/// What RFC 5652 asks of signed attributes; a countersignature has no `content-type`.
+fn check_format(signer: &Signer, object: &SignedObject) -> impl Iterator<Item = FindingKind> {
+    let has_attributes = signer.signed_attributes_der.is_some();
+    let digest = (has_attributes && signer.message_digest().is_none())
+        .then_some(FormatFault::MissingMessageDigest);
+    let content_type = (has_attributes
+        && *object == SignedObject::Content
+        && signer.signed_attribute(ID_CONTENT_TYPE).is_none())
+    .then_some(FormatFault::MissingContentType);
+    [digest, content_type]
+        .into_iter()
+        .flatten()
+        .map(|fault| FindingKind::FormatFailure { fault })
+}
+
+/// The certificate the signer names against the one its signed attributes reference.
+fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
+    let references = signer
+        .signed_attributes()
+        .iter()
+        .filter(|a| [ID_SIGNING_CERTIFICATE, ID_SIGNING_CERTIFICATE_V2].contains(&a.oid()))
+        .count();
+    let several = (references > 1).then_some(FindingKind::SeveralSigningCertificateReferences);
+    let reference = signer
+        .signing_certificate()
+        .and_then(SigningCertificate::first);
+    let identified = match (signer.certificate(), reference) {
+        (None, _) => Some(FindingKind::NoSigningCertificateFound),
+        (Some(_), None) => None,
+        (Some(certificate), Some(id)) => check_reference(certificate, id),
+    };
+    let unbound = reference
+        .is_none()
+        .then_some(FindingKind::NoSigningCertificateReference);
+    unbound.into_iter().chain(several).chain(identified)
+}
+
+fn check_reference(certificate: &Certificate, id: &CertId) -> Option<FindingKind> {
+    // Of a digest rades does not compute, `judge_algorithms` says so.
+    if !id.binds(certificate.inner())? {
+        return Some(FindingKind::NoSigningCertificateFound);
+    }
+    id.issuer_serial()
+        .is_some_and(|named| {
+            named.issuer() != certificate.issuer()
+                || named.serial_number() != certificate.serial_number()
+        })
+        .then_some(FindingKind::IssuerSerialMismatch)
+}
+
 /// Without signed attributes there is no digest to compare: the value covers the object.
 fn check_digest(
     signer: &Signer,
@@ -87,9 +137,10 @@ fn check_digest(
             object: object.clone(),
         });
     };
-    signer.signed_attributes_der.as_ref()?;
+    // A missing `message-digest` is a format failure, not a wrong digest.
+    let message_digest = signer.message_digest()?;
     let algorithm = HashFunction::from_oid(signer.digest_algorithm().oid())?;
-    let same = signer.message_digest() == Some(algorithm.digest(bytes).as_slice());
+    let same = message_digest == algorithm.digest(bytes);
     (!same).then(|| FindingKind::HashFailure {
         object: object.clone(),
     })
@@ -97,9 +148,7 @@ fn check_digest(
 
 /// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
 fn check_value(signer: &Signer, bytes: Option<&[u8]>) -> Option<FindingKind> {
-    let Some(certificate) = signer.certificate() else {
-        return Some(FindingKind::NoSigningCertificateFound);
-    };
+    let certificate = signer.certificate()?;
     let covered = signer.signed_attributes_der.as_deref().or(bytes)?;
     let scheme = signer.scheme().ok()?;
     match verify(certificate, scheme, covered, signer.signature_value()) {
@@ -120,15 +169,16 @@ fn judge_algorithms(signer: &Signer, now: Duration) -> Vec<FindingKind> {
         let oid = signer.digest_algorithm().oid();
         kinds.extend(judge_digest(oid, Material::MessageDigest, now));
     }
-    // The first identifier is the signing certificate's; the others are of its chain.
-    if let Some(SigningCertificate::V1(ids) | SigningCertificate::V2(ids)) =
-        signer.signing_certificate()
-    {
-        let judge = |id: &CertId| {
-            let oid = id.hash_algorithm().oid();
-            judge_digest(oid, Material::SigningCertificateReference, now)
-        };
-        kinds.extend(ids.first().and_then(judge));
+    let reference = signer
+        .signing_certificate()
+        .and_then(SigningCertificate::first);
+    if let Some(id) = reference {
+        let oid = id.hash_algorithm().oid();
+        kinds.extend(judge_digest(
+            oid,
+            Material::SigningCertificateReference,
+            now,
+        ));
     }
     if let Some(certificate) = certificate {
         kinds.extend(judge_certificate(certificate, now));

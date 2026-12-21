@@ -14,6 +14,16 @@ const AUTOFIRMA_SIGNING_TIME: u64 = 1_792_583_437;
 /// 2026-10-21T18:00:31Z, when it made those with the AGE policy.
 const AUTOFIRMA_AGE_SIGNING_TIME: u64 = 1_792_605_631;
 
+/// The names of the signatures made to fail a check of `validate`.
+const REPRODUCTIONS: [&str; 6] = [
+    "-other-certificate-digest",
+    "-issuer-serial",
+    "-no-signing-certificate",
+    "-two-signing-certificates",
+    "-no-message-digest",
+    "-no-content-type",
+];
+
 fn oid(text: &str) -> ObjectIdentifier {
     ObjectIdentifier::new_unwrap(text)
 }
@@ -91,7 +101,8 @@ fn every_golden_vector_decodes_to_its_inputs() {
         let columns: Vec<&str> = row.split('\t').collect();
         let decoded = cades::decode(&common::read(&format!("cades/{}", columns[0])))
             .unwrap_or_else(|e| panic!("{}: {e}", columns[0]));
-        if columns[0].contains("-tampered") {
+        // Reproductions of a finding do not carry what was signed.
+        if columns[0].contains("-tampered") || REPRODUCTIONS.iter().any(|r| columns[0].contains(r)) {
             continue;
         }
         let co_signed = columns[0].contains("cosign");

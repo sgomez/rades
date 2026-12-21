@@ -93,3 +93,17 @@ pub fn assert_der(der: &[u8]) {
         }
     }
 }
+
+/// The signature whose only signer names `signer` by its subject key identifier, with these
+/// certificates.
+pub fn with_key_identifier(signature: &[u8], signer: &[u8], certificates: &[Vec<u8>]) -> Vec<u8> {
+    let ski = b"\x06\x03\x55\x1d\x0e\x04\x16\x04\x14";
+    let at = signer.windows(ski.len()).position(|w| w == ski).unwrap() + ski.len();
+    let mut info = children(&signer_infos(signature)[0]);
+    info[1] = tlv(0x80, &signer[at..at + 20]);
+    let mut fields = signed_data(signature);
+    let at = fields.len() - 2;
+    fields[at] = tlv(0xa0, &certificates.concat());
+    *fields.last_mut().unwrap() = tlv(0x31, &tlv(0x30, &info.concat()));
+    content_info(&fields)
+}

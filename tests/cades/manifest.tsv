@@ -5,6 +5,7 @@
 #autofirma-skip bb-detached-rsapss-sha3-256.p7m AutoFirma 1.8.2 has no SHA-3 support
 #autofirma-skip bb-detached-rsapss-sha3-384.p7m AutoFirma 1.8.2 has no SHA-3 support
 #autofirma-skip bb-detached-rsapss-sha3-512.p7m AutoFirma 1.8.2 has no SHA-3 support
+#autofirma-skip bb-attached-rsa-countersign-ecdsa-other-value.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
 #autofirma-skip bb-attached-rsa-countersign-ecdsa-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
 #autofirma-skip bb-attached-rsa-countersign-nested-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
 #autofirma-skip bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
@@ -98,6 +99,7 @@ bb-digest-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest
 #dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-other.p7m CONTENT_TIMESTAMP FAILED:HASH_FAILURE
 bb-attached-rsa-countersign-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-countersign-ecdsa-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B
+bb-attached-rsa-countersign-ecdsa-other-value.p7m	TOTAL_PASSED,TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B,CAdES-BASELINE-B
 bb-attached-rsa-countersign-nested.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-countersign-nested-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B,CAdES-BASELINE-B
 bb-attached-rsa-cosign-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
@@ -145,6 +147,14 @@ bt-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T
 bt-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 #dss-content-time-stamp bt-content-time-stamp.p7m intact
 bb-attached-rsa-sha256-no-null.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-other-certificate-digest.p7m	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	CAdES-BASELINE-B
+bb-attached-rsa-sha256-issuer-serial.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-no-signing-certificate.p7m	TOTAL_PASSED	CMS-NOT-ETSI
+bb-attached-rsa-sha256-two-signing-certificates.p7m	TOTAL_PASSED	CMS-NOT-ETSI
+# Exception: rades says FORMAT_FAILURE (EN 319 102-1), DSS SIG_CRYPTO_FAILURE, so no suffix.
+bb-attached-rsa-sha256-no-message-digest.p7m	TOTAL_FAILED	CMS-NOT-ETSI
+# Exception: rades says FORMAT_FAILURE (EN 319 102-1), DSS SIG_CRYPTO_FAILURE, so no suffix.
+bb-attached-rsa-sha256-no-content-type.p7m	TOTAL_FAILED	CMS-NOT-ETSI
 bb-attached-ecdsa-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B
 bb-attached-ecdsa-sha224.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-ecdsa-sha256-issued-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B

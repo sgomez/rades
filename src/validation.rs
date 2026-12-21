@@ -7,7 +7,9 @@ mod hash;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
-pub use finding::{Finding, FindingKind, JudgedAt, Material, SignedObject, SubIndication};
+pub use finding::{
+    Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
+};
 pub use hash::HashFunction;
 
 use std::time::Duration;

@@ -402,11 +402,8 @@ fn signer(
             countersignatures.push(signer(info, certificates, algorithms)?);
         }
     }
-    let certificate = certificates
-        .iter()
-        .find(|c| identifies(&info.sid, c))
-        .cloned()
-        .map(Certificate::new);
+    let signing_certificate = signing_certificate::decode(&signed_attrs)?;
+    let certificate = identified(&info.sid, signing_certificate.as_ref(), certificates);
     let signer = Signer {
         identifier: match info.sid {
             read::SignerIdentifier::IssuerAndSerialNumber(id) => {
@@ -427,7 +424,7 @@ fn signer(
             .map(|digest| digest.into_bytes().into_vec()),
         signing_time: single_value::<Time>(&signed_attrs, ID_SIGNING_TIME)?
             .map(SigningTime::from_time),
-        signing_certificate: signing_certificate::decode(&signed_attrs)?,
+        signing_certificate,
         signature_policy: single_value(&signed_attrs, ID_SIGNATURE_POLICY)?,
         policy_store: policy_store(&info.unsigned_attrs)?,
         commitment_types: commitment_types(&signed_attrs)?,
@@ -451,6 +448,21 @@ fn signer(
         algorithms.extend(certs.iter().map(|c| c.hash_algorithm().oid));
     }
     Ok(signer)
+}
+
+/// Of the certificates `sid` names, the referenced one, or else the first.
+fn identified(
+    sid: &read::SignerIdentifier,
+    reference: Option<&SigningCertificate>,
+    certificates: &[x509_cert::Certificate],
+) -> Option<Certificate> {
+    let named = || certificates.iter().filter(|c| identifies(sid, c));
+    let referenced = reference.and_then(SigningCertificate::first);
+    named()
+        .find(|c| referenced.is_some_and(|id| id.binds(c) == Some(true)))
+        .or_else(|| named().next())
+        .cloned()
+        .map(Certificate::new)
 }
 
 fn identifies(sid: &read::SignerIdentifier, certificate: &x509_cert::Certificate) -> bool {
