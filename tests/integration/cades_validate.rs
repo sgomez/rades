@@ -339,7 +339,6 @@ fn pss_parameters_rades_does_not_compute_are_unsupported() {
     let other_mask = tlv(0xa1, &tlv(0x30, &oid("1.2.3.4")));
     let mask_without_hash = tlv(0xa1, &tlv(0x30, &oid("1.2.840.113549.1.1.8")));
     for (parameters, algorithm) in [
-        (vec![], SHA1),
         (vec![hash()], SHA1),
         (vec![hash(), pss_mask(SHA384)], SHA384),
         (vec![hash(), other_mask], "1.2.3.4"),

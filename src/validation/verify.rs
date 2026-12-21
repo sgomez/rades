@@ -8,23 +8,24 @@ use rsa::pkcs8::DecodePublicKey;
 use rsa::{BoxedUint, Pkcs1v15Sign, Pss};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
-use crate::certificate::{Curve, PublicKey};
+use super::HashFunction;
+use crate::Certificate;
+use crate::certificate::{Curve, PublicKey, RSA_ENCRYPTION};
 use crate::cms::DigestInfo;
-use crate::{Certificate, DigestAlgorithm};
 
 /// The RSA moduli verified, in bits.
-const RSA_SIZES: std::ops::RangeInclusive<usize> = 512..=8192;
+pub(super) const RSA_SIZES: std::ops::RangeInclusive<usize> = 512..=8192;
 
 /// How a signature value was made.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Scheme {
-    RsaPkcs1v15(DigestAlgorithm),
+    RsaPkcs1v15(HashFunction),
     RsaPss {
-        digest: DigestAlgorithm,
+        digest: HashFunction,
         salt_len: usize,
     },
     /// The value is a DER `ECDSA-Sig-Value`.
-    Ecdsa(DigestAlgorithm),
+    Ecdsa(HashFunction),
 }
 
 /// The outcome of a check that was done, or what rades does not compute of one that was not.
@@ -89,6 +90,21 @@ pub(crate) fn verify(
     }
 }
 
+/// The length in bits of the modulus of an RSA key, `None` for another key.
+pub(super) fn rsa_key_size(certificate: &Certificate) -> Option<usize> {
+    let spki = certificate
+        .inner()
+        .tbs_certificate()
+        .subject_public_key_info();
+    if spki.algorithm.oid != RSA_ENCRYPTION {
+        return None;
+    }
+    let key = RsaPublicKeyRef::try_from(spki.subject_public_key.as_bytes()?).ok()?;
+    let modulus = key.modulus.as_bytes();
+    let leading_zeros = usize::try_from(modulus.first()?.leading_zeros()).ok()?;
+    Some(modulus.len() * 8 - leading_zeros)
+}
+
 fn rsa_key(certificate: &Certificate) -> Option<rsa::PublicKey> {
     let spki = certificate
         .inner()
@@ -126,7 +142,7 @@ fn pkcs1v15(
 
 fn pss(
     key: &rsa::PublicKey,
-    digest: DigestAlgorithm,
+    digest: HashFunction,
     salt_len: usize,
     hash: &[u8],
     value: &[u8],
@@ -137,12 +153,14 @@ fn pss(
         };
     }
     match digest {
-        DigestAlgorithm::Sha256 => with!(sha2::Sha256),
-        DigestAlgorithm::Sha384 => with!(sha2::Sha384),
-        DigestAlgorithm::Sha512 => with!(sha2::Sha512),
-        DigestAlgorithm::Sha3_256 => with!(sha3::Sha3_256),
-        DigestAlgorithm::Sha3_384 => with!(sha3::Sha3_384),
-        DigestAlgorithm::Sha3_512 => with!(sha3::Sha3_512),
+        HashFunction::Sha1 => with!(sha1::Sha1),
+        HashFunction::Sha224 => with!(sha2::Sha224),
+        HashFunction::Sha256 => with!(sha2::Sha256),
+        HashFunction::Sha384 => with!(sha2::Sha384),
+        HashFunction::Sha512 => with!(sha2::Sha512),
+        HashFunction::Sha3_256 => with!(sha3::Sha3_256),
+        HashFunction::Sha3_384 => with!(sha3::Sha3_384),
+        HashFunction::Sha3_512 => with!(sha3::Sha3_512),
     }
     .is_ok()
 }

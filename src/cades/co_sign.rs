@@ -1,7 +1,8 @@
 //! Adding a signer to a finished signature (EN 319 122-1, section 4.4).
 
+use super::decode::decode_to_extend;
 use super::rewrite::Rewrite;
-use super::{Content, Options, PendingSignature, Profile, Signer, build, decode};
+use super::{Content, Options, PendingSignature, Profile, Signer, build};
 use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime};
 
 /// Phase 1 of a co-signature: a CAdES B-B over the content of `signature`, added to it as one
@@ -18,14 +19,14 @@ use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime
 /// The content must have the `message-digest` of every earlier signer, but rades cannot tell, and
 /// co-signs unchecked, when:
 /// - only a digest is given and that signer digested with another algorithm;
-/// - that signer digested with an algorithm rades does not compute, such as SHA-1;
+/// - that signer digested with an algorithm rades does not sign with, such as SHA-1;
 /// - that signer has no signed attributes, so its signature covers the content itself.
 ///
 /// Nor are the earlier signature values verified.
 ///
 /// # Errors
-/// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
-///   not [decode](super::decode()).
+/// - Those of [`decode`](super::decode()), and [`Error::RejectedDigestAlgorithm`] if a signer uses
+///   MD5.
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
 /// - [`Error::MissingContent`] if it is detached and `content` is `None`.
 /// - [`Error::ContentMismatch`] if the content is not the one embedded or an earlier signer's.
@@ -38,7 +39,7 @@ pub fn co_sign(
     signing_time: SigningTime,
     options: &Options,
 ) -> Result<PendingSignature, Error> {
-    let decoded = decode(signature)?;
+    let decoded = decode_to_extend(signature)?;
     let signed_data = Rewrite::open(signature)?;
     let signed = match (decoded.content(), content) {
         (Some(embedded), given) => {

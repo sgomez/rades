@@ -2,18 +2,23 @@
 
 mod acceptance;
 mod algorithm;
+mod end_dates;
 mod finding;
+mod hash;
 mod verify;
 
+pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use finding::{
     Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
+pub use hash::HashFunction;
 
 use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use verify::{Verification, verify};
+pub(crate) use end_dates::{judge_certificate, judge_digest, judge_value};
+pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
 
@@ -43,6 +48,10 @@ impl<'a> Context<'a> {
 
     pub(crate) fn content(&self) -> Option<&'a [u8]> {
         self.detached_content
+    }
+
+    pub(crate) fn now(&self) -> Duration {
+        self.now
     }
 
     /// A finding of `kind`, judged now.
@@ -102,6 +111,7 @@ impl SignatureReport {
 pub struct SignatureSummary {
     pub(crate) signing_certificate: Option<Certificate>,
     pub(crate) claimed_signing_time: Option<Duration>,
+    pub(crate) algorithm: ReadAlgorithm,
 }
 
 impl SignatureSummary {
@@ -115,5 +125,11 @@ impl SignatureSummary {
     #[must_use]
     pub fn claimed_signing_time(&self) -> Option<Duration> {
         self.claimed_signing_time
+    }
+
+    /// The algorithm of the signature value.
+    #[must_use]
+    pub fn algorithm(&self) -> &ReadAlgorithm {
+        &self.algorithm
     }
 }

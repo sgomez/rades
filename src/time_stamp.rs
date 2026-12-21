@@ -13,7 +13,7 @@ use rand_core::CryptoRng;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::ber::{self, Element};
-use crate::cades::{self, MD5, Signer, SigningCertificate};
+use crate::cades::{self, Signer, SigningCertificate};
 use crate::cms::{self, ID_SIGNED_DATA};
 use crate::{Certificate, DigestAlgorithm, Error, ObjectIdentifier};
 
@@ -78,8 +78,8 @@ impl TimeStampRequest {
     /// It does not say that the time stamp is valid: neither the token's signature nor the TSA's
     /// certificate chain is verified.
     ///
-    /// The signing-certificate attribute is compared by its hash if rades computes the algorithm,
-    /// and by its issuer and serial number if present. SHA-1 is not computed, so a
+    /// The signing-certificate attribute is compared by its hash if rades signs with the algorithm,
+    /// and by its issuer and serial number if present. SHA-1 is not, so a
     /// `signing-certificate` attribute (v1) without them is an error.
     ///
     /// # Errors
@@ -108,7 +108,14 @@ impl TimeStampRequest {
         let received = response
             .token
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
-        let (token, nonce, signer) = TimeStampToken::read(received)?;
+        let Read {
+            token,
+            nonce,
+            signer,
+            mut algorithms,
+        } = TimeStampToken::read(received)?;
+        algorithms.push(token.imprint.algorithm);
+        cades::reject_md5(&algorithms)?;
         check_signing_certificate(&signer, received)?;
         if token.imprint.algorithm != self.algorithm.oid() {
             return Err(TimeStampError::DigestAlgorithmMismatch {
@@ -145,13 +152,21 @@ pub struct TimeStampToken {
     certificate: Option<Certificate>,
 }
 
+/// A token with what only the check of a response needs.
+struct Read {
+    token: TimeStampToken,
+    nonce: Option<Int>,
+    signer: Signer,
+    /// Every algorithm its CMS names.
+    algorithms: Vec<ObjectIdentifier>,
+}
+
 impl TimeStampToken {
-    /// Reads the token, its nonce and its signer.
-    fn read(element: Element<'_>) -> Result<(Self, Option<Int>, Signer), Error> {
+    fn read(element: Element<'_>) -> Result<Read, Error> {
         let content_info =
             cms::read::ContentInfo::from_ber(element.raw()).map_err(|e| malformed(&e))?;
         check_content_type(content_info.content_type, ID_SIGNED_DATA)?;
-        let decoded =
+        let (decoded, algorithms) =
             cades::decode_without_time_stamps(element.raw()).map_err(|error| match error {
                 Error::MalformedSignature(reason) => TimeStampError::Malformed(reason).into(),
                 error => error,
@@ -167,29 +182,30 @@ impl TimeStampToken {
             .content()
             .ok_or_else(|| malformed(&ber::Error::MissingElement))?;
         let info = read::TstInfo::from_ber(content).map_err(|e| malformed(&e))?;
-        let algorithm = info.message_imprint.hash_algorithm.oid;
-        if MD5.contains(&algorithm) {
-            return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
-        }
         let token = Self {
             bytes: element.raw().to_vec(),
             time: info.time,
             policy: info.policy,
             serial_number: info.serial_number.as_bytes().to_vec(),
             imprint: Imprint {
-                algorithm,
+                algorithm: info.message_imprint.hash_algorithm.oid,
                 digest: info.message_imprint.hashed_message.into_bytes().into_vec(),
             },
             certificate: signer.certificate().cloned(),
         };
-        Ok((token, info.nonce, signer.clone()))
+        Ok(Read {
+            token,
+            nonce: info.nonce,
+            signer: signer.clone(),
+            algorithms,
+        })
     }
 
     /// Reads a token found in a signature, which no request says anything about; it may lack
     /// what [`TimeStampRequest::check`] asks of the certificate.
     pub(crate) fn read_attribute(bytes: &[u8]) -> Result<Self, Error> {
         let element = Element::from_ber(bytes).map_err(|e| malformed(&e))?;
-        Self::read(element).map(|(token, ..)| token)
+        Self::read(element).map(|read| read.token)
     }
 
     /// The `ContentInfo` byte for byte as the TSA returned it.
