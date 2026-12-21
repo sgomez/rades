@@ -19,4 +19,6 @@ Signatures the integration tests produce with rades from fixed inputs and compar
 
 `bt-*` are finished signatures with a `signature-time-stamp` of `../tsa`: `bt-cosign-of-*` stamp the co-signer of a B-T and of a B-B, `bt-countersign` a countersigner, `bt-autofirma-*` start from `../autofirma` and `bt-openssl-ber` from `../pki/cades-bb-ber.p7m`. `-twice` has two time stamps of the same signer; `-foreign` has that of another signature, so DSS does not give it B-T.
 
+`-no-null` leaves out the NULL parameters of the PKCS#1 v1.5 `DigestInfo`, which rades verifies and does not make.
+
 `decode/` holds signatures rades can read and no longer creates, outside the manifest so the oracles skip them: `bb-detached-rsa-sha256-implied.p7m` carries an implied signature policy.

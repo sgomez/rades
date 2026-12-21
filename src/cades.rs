@@ -10,6 +10,7 @@ mod rewrite;
 mod signature_time_stamp;
 #[cfg(test)]
 mod tests;
+mod validate;
 
 pub use co_sign::co_sign;
 pub use countersign::{SignerPath, countersign};

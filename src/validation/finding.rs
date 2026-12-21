@@ -1,0 +1,133 @@
+//! The findings of basic validation and the EN 319 102-1 sub-indications they map to.
+
+use std::fmt;
+use std::time::Duration;
+
+/// A fact about one signature, countersignature or time stamp, judged at a stated time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    kind: FindingKind,
+    judged_at: JudgedAt,
+}
+
+impl Finding {
+    pub(crate) fn new(kind: FindingKind, judged_at: JudgedAt) -> Self {
+        Self { kind, judged_at }
+    }
+
+    /// What was found.
+    #[must_use]
+    pub fn kind(&self) -> &FindingKind {
+        &self.kind
+    }
+
+    /// The time it holds at.
+    #[must_use]
+    pub fn judged_at(&self) -> JudgedAt {
+        self.judged_at
+    }
+}
+
+/// The time a finding is judged at, since the Unix epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum JudgedAt {
+    /// The current time of the [`Context`](super::Context).
+    Now(Duration),
+    /// The time the signer claims to have signed at.
+    ClaimedSigningTime(Duration),
+    /// The `genTime` of a time stamp, as claimed by an unverified TSA.
+    TimeStamp(Duration),
+}
+
+/// What a finding says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FindingKind {
+    /// No chain to a trust anchor: rades builds none, so every signature has this finding.
+    NoCertificateChainFound,
+    /// No certificate matches the one the signature names, so its value was not verified.
+    NoSigningCertificateFound,
+    /// The signed object is not in the signature nor in the context, so its digest was not checked.
+    SignedDataNotFound {
+        /// The missing object.
+        object: SignedObject,
+    },
+    /// The signature does not carry the digest of the signed object.
+    HashFailure {
+        /// The object whose digest differs.
+        object: SignedObject,
+    },
+    /// The signature value does not verify with the signing certificate's key.
+    SigCryptoFailure,
+    /// An algorithm rades does not compute, so the check was not done.
+    UnsupportedAlgorithm {
+        /// What the algorithm protects.
+        material: Material,
+        /// The object identifier of the algorithm, or of the key or curve.
+        algorithm: String,
+    },
+}
+
+impl FindingKind {
+    /// The sub-indication EN 319 102-1 gives the fact, `None` if it has none for it.
+    #[must_use]
+    pub fn sub_indication(&self) -> Option<SubIndication> {
+        match self {
+            Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
+            Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
+            Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
+            Self::HashFailure { .. } => Some(SubIndication::HashFailure),
+            Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
+            Self::UnsupportedAlgorithm { .. } => None,
+        }
+    }
+}
+
+/// What a signature signs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SignedObject {
+    /// The signed content, attached or detached.
+    Content,
+    /// The signature value a countersignature covers.
+    CountersignedValue,
+}
+
+/// What an algorithm protects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Material {
+    /// The signature value.
+    SignatureValue,
+    /// The digest of the signed object.
+    MessageDigest,
+}
+
+/// A sub-indication of EN 319 102-1; it displays as the standard names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum SubIndication {
+    /// `NO_CERTIFICATE_CHAIN_FOUND`.
+    NoCertificateChainFound,
+    /// `NO_SIGNING_CERTIFICATE_FOUND`.
+    NoSigningCertificateFound,
+    /// `SIGNED_DATA_NOT_FOUND`.
+    SignedDataNotFound,
+    /// `HASH_FAILURE`.
+    HashFailure,
+    /// `SIG_CRYPTO_FAILURE`.
+    SigCryptoFailure,
+}
+
+impl fmt::Display for SubIndication {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoCertificateChainFound => "NO_CERTIFICATE_CHAIN_FOUND",
+            Self::NoSigningCertificateFound => "NO_SIGNING_CERTIFICATE_FOUND",
+            Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",
+            Self::HashFailure => "HASH_FAILURE",
+            Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
+        })
+    }
+}

@@ -17,9 +17,14 @@ base64ct = { version = "1.8", features = ["alloc"] }
 cbc = { version = "0.2", features = ["alloc"] }
 der = { version = "0.8", features = ["derive", "oid", "alloc", "pem"] }
 md-5 = "0.11"
+ecdsa = { version = "0.17.1", default-features = false, features = ["der", "digest", "pkcs8"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p521 = { version = "0.14.1", default-features = false, features = ["ecdsa", "pkcs8"] }
 rand_core = "0.10"
 rc4 = "0.2"
+rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"] }
 sha2 = "0.11"
 sha3 = "0.12.0"
 x509-cert = { version = "0.3", default-features = false, features = ["pem"] }

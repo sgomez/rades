@@ -88,6 +88,10 @@ impl DigestAlgorithm {
         })
     }
 
+    pub(crate) fn from_oid(oid: ObjectIdentifier) -> Option<Self> {
+        Self::ALL.into_iter().find(|digest| digest.oid() == oid)
+    }
+
     /// Identifier with absent parameters, as RFC 5754 asks for CMS.
     pub(crate) fn identifier(self) -> AlgorithmIdentifierOwned {
         AlgorithmIdentifierOwned {
@@ -197,8 +201,9 @@ impl SignatureAlgorithm {
 /// `id-Ed25519` (RFC 8410), of the key and of the signature.
 pub(crate) const ID_ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
 
-const ID_RSASSA_PSS: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.10");
-const ID_MGF1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.8");
+pub(crate) const ID_RSASSA_PSS: ObjectIdentifier =
+    ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.10");
+pub(crate) const ID_MGF1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.8");
 
 /// RFC 4055 `RSASSA-PSS-params`; hashes keep NULL parameters, as its section 2.1 asks, and the
 /// trailer field its default.
