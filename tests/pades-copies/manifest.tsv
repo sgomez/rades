@@ -1,6 +1,6 @@
 # PDFs with stamps on several pages the tests sign with rades: file, indication, level.
 new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-new-field-tampered-copy.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+new-field-tampered-copy.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 new-field-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures new-field-then-existing-field.pdf 2 0

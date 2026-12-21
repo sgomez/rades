@@ -140,9 +140,9 @@ fn a_tampered_protected_header_matches_its_golden_vector() {
                 .as_bytes(),
             );
             let indication = if case.starts_with("x5t-o") {
-                "INDETERMINATE"
+                "INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND"
             } else {
-                "TOTAL_FAILED"
+                "TOTAL_FAILED:HASH_FAILURE"
             };
             assert_listed(
                 "manifest-header.tsv",

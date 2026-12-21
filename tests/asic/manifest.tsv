@@ -11,9 +11,9 @@ s-cades-content-time-stamp.asics	TOTAL_PASSED	CAdES-BASELINE-B
 s-cades-commitment.asics	TOTAL_PASSED	CAdES-BASELINE-B
 s-cades-role.asics	TOTAL_PASSED	CAdES-BASELINE-B
 s-cades-policy.asics	TOTAL_PASSED	CAdES-BASELINE-B
-s-cades-tampered-mimetype.asics	TOTAL_FAILED	CAdES-BASELINE-B
-s-cades-tampered-data-object.asics	TOTAL_FAILED	CAdES-BASELINE-B
-s-cades-tampered-signature.asics	TOTAL_FAILED	CAdES-BASELINE-B
+s-cades-tampered-mimetype.asics	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+s-cades-tampered-data-object.asics	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
+s-cades-tampered-signature.asics	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B
 #dss-content-time-stamp s-xades-content-time-stamp.asics intact
 s-xades-rsa-sha256.asics	TOTAL_PASSED	XAdES-BASELINE-B
 s-xades-rsa-sha384.asics	TOTAL_PASSED	XAdES-BASELINE-B
@@ -29,9 +29,9 @@ s-xades-role.asics	TOTAL_PASSED	XAdES-BASELINE-B
 s-xades-place.asics	TOTAL_PASSED	XAdES-BASELINE-B
 s-xades-policy.asics	TOTAL_PASSED	XAdES-BASELINE-B
 s-xades-difficult-name.asics	TOTAL_PASSED	XAdES-BASELINE-B
-s-xades-tampered-mimetype.asics	TOTAL_FAILED	XAdES-BASELINE-B
-s-xades-tampered-data-object.asics	TOTAL_FAILED	XAdES-BASELINE-B
-s-xades-tampered-signature.asics	TOTAL_FAILED	XAdES-BASELINE-B
+s-xades-tampered-mimetype.asics	TOTAL_FAILED:FORMAT_FAILURE	XAdES-BASELINE-B
+s-xades-tampered-data-object.asics	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+s-xades-tampered-signature.asics	TOTAL_FAILED:SIG_CRYPTO_FAILURE	XAdES-BASELINE-B
 s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
 s-cades-ecdsa-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
 foreign-s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
@@ -39,7 +39,7 @@ autofirma-s-cades-bt.asics	TOTAL_PASSED	CAdES-BASELINE-T
 s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
 s-xades-ecdsa-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
 foreign-s-xades-bt.asics	TOTAL_PASSED	XAdES-BASELINE-T
-autofirma-s-xades-bt.asics	TOTAL_FAILED	XAdES-BASELINE-T
+autofirma-s-xades-bt.asics	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-T
 #dss-content-time-stamp e-xades-content-time-stamp.asice intact
 #dss-content-time-stamp e-xades-all.asice intact
 e-xades-one.asice	TOTAL_PASSED	XAdES-BASELINE-B
@@ -53,9 +53,9 @@ e-xades-place.asice	TOTAL_PASSED	XAdES-BASELINE-B
 e-xades-policy.asice	TOTAL_PASSED	XAdES-BASELINE-B
 e-xades-content-time-stamp.asice	TOTAL_PASSED	XAdES-BASELINE-B
 e-xades-all.asice	TOTAL_PASSED	XAdES-BASELINE-B
-e-xades-tampered-manifest.asice	TOTAL_FAILED	XAdES-BASELINE-B
-e-xades-tampered-data-object.asice	TOTAL_FAILED	XAdES-BASELINE-B
-e-xades-tampered-signature.asice	TOTAL_FAILED	XAdES-BASELINE-B
+e-xades-tampered-manifest.asice	TOTAL_FAILED:FORMAT_FAILURE	XAdES-BASELINE-B
+e-xades-tampered-data-object.asice	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+e-xades-tampered-signature.asice	TOTAL_FAILED:SIG_CRYPTO_FAILURE	XAdES-BASELINE-B
 e-xades-bt.asice	TOTAL_PASSED	XAdES-BASELINE-T
 e-xades-all-bt.asice	TOTAL_PASSED	XAdES-BASELINE-T
 #dss-signatures s-cades-cosign.asics 2 0
@@ -70,8 +70,7 @@ autofirma-s-cades-cosign.asics	TOTAL_PASSED	CAdES-BASELINE-B
 s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures foreign-s-xades-cosign.asics 2 0
 foreign-s-xades-cosign.asics	TOTAL_PASSED	XAdES-BASELINE-B
-#dss-signatures autofirma-s-xades-cosign.asics 1 1
-autofirma-s-xades-cosign.asics	TOTAL_FAILED	XAdES-BASELINE-B
+autofirma-s-xades-cosign.asics	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B
 #dss-signatures e-xades-cosign.asice 2 0
 e-xades-cosign.asice	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures e-xades-add-data.asice 2 0
@@ -80,5 +79,4 @@ e-xades-add-data.asice	TOTAL_PASSED	XAdES-BASELINE-B
 foreign-e-xades-cosign.asice	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures foreign-e-xades-add-data.asice 2 0
 foreign-e-xades-add-data.asice	TOTAL_PASSED	XAdES-BASELINE-B
-#dss-signatures e-xades-add-data-tampered-data-object.asice 1 1
-e-xades-add-data-tampered-data-object.asice	TOTAL_FAILED	XAdES-BASELINE-B
+e-xades-add-data-tampered-data-object.asice	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B

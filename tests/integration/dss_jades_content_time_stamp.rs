@@ -97,7 +97,7 @@ fn a_tampered_adotst_matches_its_golden_vector() {
         );
         assert_listed(
             "manifest-content-time-stamp.tsv",
-            &format!("{file}\tTOTAL_FAILED\tJAdES-BASELINE-B"),
+            &format!("{file}\tTOTAL_FAILED:HASH_FAILURE\tJAdES-BASELINE-B"),
         );
     }
 }

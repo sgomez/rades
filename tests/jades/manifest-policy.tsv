@@ -4,5 +4,5 @@ compact-policy-uri.jws	TOTAL_PASSED	JAdES-BASELINE-B
 general-policy-both.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-policy-store.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-policy-store.json	TOTAL_PASSED	JAdES-BASELINE-B
-flattened-policy-oid-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-policy-oid-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 flattened-policy-store-tampered-etsiu.json	TOTAL_PASSED	JAdES-BASELINE-B

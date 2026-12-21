@@ -10,7 +10,7 @@
 #autofirma-skip bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m AutoFirma 1.8.2 does not verify countersignatures, only the signers
 # Signatures the tests produce with rades: file, indication, level, detached content.
 bb-detached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha3-256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
@@ -25,46 +25,46 @@ bb-detached-rsapss-sha3-512.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-chain.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-age.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-age-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-age-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-attached-rsa-sha256-age.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-sha256-age-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-age-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B
 bb-digest-rsa-sha256-age.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-256:content.txt
-bb-digest-rsa-sha256-age-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	digest:SHA-256:content.txt
+bb-digest-rsa-sha256-age-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	digest:SHA-256:content.txt
 bb-detached-ecdsa-p256-sha256-age.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-ecdsa-p256-sha256-age-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-ecdsa-p256-sha256-age-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-age-chain.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-nocert.p7m	INDETERMINATE	CAdES-BES	content.txt
+bb-detached-rsa-sha256-nocert.p7m	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	CAdES-BES	content.txt
 bb-attached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B
 bb-digest-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-256:content.txt
-bb-digest-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	digest:SHA-256:content.txt
+bb-digest-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	digest:SHA-256:content.txt
 cms-detached-rsa-sha256.p7m	TOTAL_PASSED	CMS-NOT-ETSI	content.txt
-cms-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CMS-NOT-ETSI	content.txt
+cms-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CMS-NOT-ETSI	content.txt
 cms-attached-rsa-sha256.p7m	TOTAL_PASSED	CMS-NOT-ETSI
-cms-attached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CMS-NOT-ETSI
+cms-attached-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CMS-NOT-ETSI
 bb-detached-ecdsa-p256-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p384-sha384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p521-sha512.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-ecdsa-p384-sha3-384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-commitment.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-commitment-qualified.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-commitment-qualified-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-commitment-qualified-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-commitments.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-commitment bb-detached-rsa-sha256-commitments.p7m 1.2.840.113549.1.9.16.6.1,1.2.840.113549.1.9.16.6.5
 #dss-commitment bb-detached-rsa-sha256-commitment.p7m 1.2.840.113549.1.9.16.6.5
 #dss-commitment bb-detached-rsa-sha256-commitment-qualified.p7m 1.2.3.4.5
 bb-detached-rsa-sha256-signer-attributes.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-signer-attributes-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-signer-attributes-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-policy-store-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-policy-store-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-policy-store-altered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-policy-uri-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 autofirma-rsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-ecdsa-age-policy-store.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-cosign-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-cosign-ecdsa-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B
 bb-detached-rsa-cosign-ecdsa-p384.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-cosign-ecdsa-p384-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-cosign-ecdsa-p384-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B	content.txt
 openssl-ber-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-attached-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-attached-ecdsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
@@ -75,9 +75,7 @@ autofirma-detached-ecdsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/content
 autofirma-cosign-ecdsa-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures bb-attached-rsa-cosign-ecdsa.p7m 2 0
-#dss-signatures bb-attached-rsa-cosign-ecdsa-tampered.p7m 1 1
 #dss-signatures bb-detached-rsa-cosign-ecdsa-p384.p7m 2 0
-#dss-signatures bb-detached-rsa-cosign-ecdsa-p384-tampered.p7m 1 1
 #dss-signatures openssl-ber-cosign.p7m 2 0
 #dss-signatures autofirma-attached-rsa-cosign.p7m 2 0
 #dss-signatures autofirma-attached-ecdsa-cosign.p7m 2 0
@@ -88,7 +86,7 @@ autofirma-countersign-ecdsa-by-rsa-cosign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures autofirma-cosign-ecdsa-rsa-cosign.p7m 3 0
 #dss-signatures autofirma-countersign-ecdsa-by-rsa-cosign.p7m 3 0
 bb-detached-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
-bb-detached-rsa-sha256-content-time-stamp-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+bb-detached-rsa-sha256-content-time-stamp-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-content-time-stamp-other.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-attached-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-digest-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest:SHA-256:content.txt
@@ -96,12 +94,14 @@ bb-digest-rsa-sha256-content-time-stamp.p7m	TOTAL_PASSED	CAdES-BASELINE-B	digest
 #dss-content-time-stamp bb-attached-rsa-sha256-content-time-stamp.p7m intact
 #dss-content-time-stamp bb-digest-rsa-sha256-content-time-stamp.p7m intact
 #dss-content-time-stamp bb-detached-rsa-sha256-content-time-stamp-other.p7m broken
+#dss-time-stamp bb-attached-rsa-sha256-content-time-stamp.p7m CONTENT_TIMESTAMP PASSED
+#dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-other.p7m CONTENT_TIMESTAMP FAILED:HASH_FAILURE
 bb-attached-rsa-countersign-ecdsa.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-countersign-ecdsa-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-countersign-ecdsa-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B
 bb-attached-rsa-countersign-nested.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-countersign-nested-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-countersign-nested-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B,CAdES-BASELINE-B
 bb-attached-rsa-cosign-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
-bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE,TOTAL_PASSED,TOTAL_PASSED,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B,CAdES-BASELINE-B,CAdES-BASELINE-B
 openssl-ber-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-attached-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-attached-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
@@ -112,11 +112,8 @@ autofirma-detached-ecdsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	../pki/co
 autofirma-cosign-ecdsa-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 autofirma-countersign-ecdsa-by-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures bb-attached-rsa-countersign-ecdsa.p7m 2 0
-#dss-signatures bb-attached-rsa-countersign-ecdsa-tampered.p7m 1 1
 #dss-signatures bb-attached-rsa-countersign-nested.p7m 3 0
-#dss-signatures bb-attached-rsa-countersign-nested-tampered.p7m 2 1
 #dss-signatures bb-attached-rsa-cosign-ecdsa-countersign.p7m 4 0
-#dss-signatures bb-attached-rsa-cosign-ecdsa-countersign-tampered.p7m 3 1
 #dss-signatures openssl-ber-countersign.p7m 2 0
 #dss-signatures autofirma-attached-rsa-countersign.p7m 2 0
 #dss-signatures autofirma-attached-ecdsa-countersign.p7m 2 0
@@ -127,8 +124,11 @@ autofirma-countersign-ecdsa-by-rsa-countersign.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #dss-signatures autofirma-cosign-ecdsa-rsa-countersign.p7m 4 0
 #dss-signatures autofirma-countersign-ecdsa-by-rsa-countersign.p7m 4 0
 bt-detached-rsa-sha256.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
-bt-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256.p7m SIGNATURE_TIMESTAMP PASSED
+bt-detached-rsa-sha256-tampered.p7m	TOTAL_FAILED:SIG_CRYPTO_FAILURE	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tampered.p7m SIGNATURE_TIMESTAMP PASSED
 bt-detached-rsa-sha256-foreign.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-foreign.p7m SIGNATURE_TIMESTAMP FAILED:HASH_FAILURE
 bt-detached-rsa-sha256-twice.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 bt-cosign-of-bt.p7m	TOTAL_PASSED	CAdES-BASELINE-T,CAdES-BASELINE-T	content.txt
 bt-cosign-of-bb.p7m	TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-T	content.txt
