@@ -160,3 +160,21 @@ bb-attached-rsa-sha256-claimed-before-certificate.p7m	INDETERMINATE:SIG_CONSTRAI
 bb-attached-rsa-sha256-expired.p7m	INDETERMINATE:OUT_OF_BOUNDS_NO_POE	CAdES-BASELINE-B
 # Exception: rades says OUT_OF_BOUNDS_NO_POE, DSS takes now as the best signature time and says NOT_YET_VALID.
 bb-attached-rsa-sha256-not-yet-valid.p7m	TOTAL_FAILED	CAdES-BASELINE-B
+bt-detached-rsa-sha256-token-tampered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-token-tampered.p7m SIGNATURE_TIMESTAMP FAILED:SIG_CRYPTO_FAILURE
+bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m SIGNATURE_TIMESTAMP PASSED
+# Exception: rades compares the reference with the TSA certificate (RFC 5816), and DSS only looks for the attribute.
+#rades-time-stamp bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND
+bt-detached-rsa-sha256-tsa-nocert.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-nocert.p7m SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND
+bt-detached-rsa-sha256-tsa-no-purpose.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-no-purpose.p7m SIGNATURE_TIMESTAMP INDETERMINATE:CHAIN_CONSTRAINTS_FAILURE
+bt-detached-rsa-sha256-tsa-other-name.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-other-name.p7m SIGNATURE_TIMESTAMP PASSED
+bt-detached-rsa-sha256-not-token.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP absent
+# Exception: DSS leaves out what is not a time-stamp token, and rades reports it.
+#rades-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE
+bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE

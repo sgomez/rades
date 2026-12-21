@@ -1,11 +1,13 @@
 //! Basic validation of a decoded signature.
 
+use super::decode::TimeStamps;
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Context, FindingKind, FormatFault, Material, SignatureReport, SignatureSummary, SignedObject,
-    ValidationReport, Verification, acceptance, signature_scheme, verify,
+    TimeStampReport, ValidationReport, Verification, acceptance, judge_other, judge_token,
+    signature_scheme, verify,
 };
 use crate::{Certificate, DigestAlgorithm};
 
@@ -33,7 +35,17 @@ impl Signer {
             claimed_signing_time: self
                 .signing_time()
                 .map(|time| time.date_time().unix_duration()),
+            signature_time_stamp: self.signature_time_stamps().first().cloned(),
         }
+    }
+
+    /// What is wrong with its signature over `object`, whose bytes are `None` if nobody gave them.
+    pub(crate) fn check(&self, object: &SignedObject, bytes: Option<&[u8]>) -> Vec<FindingKind> {
+        check_format(self, object)
+            .chain(check_digest(self, object, bytes))
+            .chain(check_identification(self))
+            .chain(check_value(self, bytes))
+            .collect()
     }
 }
 
@@ -44,17 +56,21 @@ fn report(
     bytes: Option<&[u8]>,
     context: &Context<'_>,
 ) -> SignatureReport {
-    let kinds = check_format(signer, object)
-        .chain(check_digest(signer, object, bytes))
-        .chain(check_identification(signer))
-        .chain(check_value(signer, bytes))
-        .chain([FindingKind::NoCertificateChainFound]);
+    let mut kinds = signer.check(object, bytes);
+    kinds.push(FindingKind::NoCertificateChainFound);
     let summary = signer.summary();
-    let mut findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
+    let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
     findings.extend(acceptance(&summary, context));
     SignatureReport {
         summary,
         findings,
+        content_time_stamps: time_stamps(&signer.content_time_stamps, object, bytes, context),
+        signature_time_stamps: time_stamps(
+            &signer.signature_time_stamps,
+            &SignedObject::SignatureValue,
+            Some(signer.signature_value()),
+            context,
+        ),
         countersignatures: signer
             .countersignatures()
             .iter()
@@ -71,13 +87,28 @@ fn report(
     }
 }
 
+/// The reports of `time_stamps`, which should be over `object`.
+fn time_stamps(
+    time_stamps: &TimeStamps,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> Vec<TimeStampReport> {
+    let tokens = time_stamps.tokens.iter();
+    let others = time_stamps.others.iter();
+    tokens
+        .map(|token| judge_token(token, object, bytes, context))
+        .chain(others.map(|value| judge_other(value, context)))
+        .collect()
+}
+
 /// What RFC 5652 asks of signed attributes; a countersignature has no `content-type`.
 fn check_format(signer: &Signer, object: &SignedObject) -> impl Iterator<Item = FindingKind> {
     let has_attributes = signer.signed_attributes_der.is_some();
     let digest = (has_attributes && signer.message_digest().is_none())
         .then_some(FormatFault::MissingMessageDigest);
     let content_type = (has_attributes
-        && *object == SignedObject::Content
+        && *object != SignedObject::CountersignedValue
         && signer.signed_attribute(ID_CONTENT_TYPE).is_none())
     .then_some(FormatFault::MissingContentType);
     [digest, content_type]

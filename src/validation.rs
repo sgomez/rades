@@ -3,19 +3,23 @@
 mod acceptance;
 mod algorithm;
 mod finding;
+mod time_stamp;
 mod verify;
 
 pub use finding::{
     Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
+pub use time_stamp::TimeStampReport;
 
 use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
+pub(crate) use time_stamp::{judge_other, judge_token};
 pub(crate) use verify::{Verification, verify};
 
 use crate::Certificate;
+use crate::time_stamp::TimeStampToken;
 
 /// What validation needs from outside the signature.
 #[derive(Debug, Clone, Copy)]
@@ -74,6 +78,8 @@ impl ValidationReport {
 pub struct SignatureReport {
     pub(crate) summary: SignatureSummary,
     pub(crate) findings: Vec<Finding>,
+    pub(crate) content_time_stamps: Vec<TimeStampReport>,
+    pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
 }
 
@@ -84,10 +90,22 @@ impl SignatureReport {
         &self.summary
     }
 
-    /// The findings about this signature alone, not about its countersignatures.
+    /// The findings about this signature alone, not about its time stamps nor countersignatures.
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
+    }
+
+    /// The time stamps of the signed content: the tokens in encoding order, then what is not one.
+    #[must_use]
+    pub fn content_time_stamps(&self) -> &[TimeStampReport] {
+        &self.content_time_stamps
+    }
+
+    /// The time stamps of the signature value: the tokens in encoding order, then what is not one.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> &[TimeStampReport] {
+        &self.signature_time_stamps
     }
 
     /// The countersignatures over its signature value, in encoding order.
@@ -102,6 +120,7 @@ impl SignatureReport {
 pub struct SignatureSummary {
     pub(crate) signing_certificate: Option<Certificate>,
     pub(crate) claimed_signing_time: Option<Duration>,
+    pub(crate) signature_time_stamp: Option<TimeStampToken>,
 }
 
 impl SignatureSummary {
@@ -115,5 +134,11 @@ impl SignatureSummary {
     #[must_use]
     pub fn claimed_signing_time(&self) -> Option<Duration> {
         self.claimed_signing_time
+    }
+
+    /// The first time stamp of the signature value: a time and a TSA nobody verified.
+    #[must_use]
+    pub fn signature_time_stamp(&self) -> Option<&TimeStampToken> {
+        self.signature_time_stamp.as_ref()
     }
 }

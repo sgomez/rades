@@ -10,6 +10,7 @@ use std::time::Duration;
 use der::asn1::{Int, OctetString, Uint};
 use der::{Encode, Sequence};
 use rand_core::CryptoRng;
+use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::ber::{self, Element};
@@ -142,7 +143,11 @@ pub struct TimeStampToken {
     policy: ObjectIdentifier,
     serial_number: Vec<u8>,
     imprint: Imprint,
-    certificate: Option<Certificate>,
+    /// The contents of `TSTInfo.tsa`, a `GeneralName` in BER.
+    tsa: Option<Vec<u8>>,
+    /// The `TSTInfo` as the TSA signed it.
+    info: Vec<u8>,
+    signer: Signer,
 }
 
 impl TimeStampToken {
@@ -180,7 +185,9 @@ impl TimeStampToken {
                 algorithm,
                 digest: info.message_imprint.hashed_message.into_bytes().into_vec(),
             },
-            certificate: signer.certificate().cloned(),
+            tsa: info.tsa,
+            info: content.to_vec(),
+            signer: signer.clone(),
         };
         Ok((token, info.nonce, signer.clone()))
     }
@@ -204,6 +211,30 @@ impl TimeStampToken {
             .into_iter()
             .find(|algorithm| algorithm.oid() == self.imprint.algorithm)
             .is_some_and(|algorithm| algorithm.digest(data) == self.imprint.digest)
+    }
+
+    /// The directory name the TSA gives itself (`TSTInfo.tsa`), as an RFC 4514 string.
+    #[must_use]
+    pub fn tsa_name(&self) -> Option<String> {
+        match self.tsa()? {
+            Some(GeneralName::DirectoryName(name)) => Some(name.to_string()),
+            _ => None,
+        }
+    }
+
+    /// The name the TSA gives itself, `Some(None)` if it cannot be read.
+    pub(crate) fn tsa(&self) -> Option<Option<GeneralName>> {
+        let name = Element::from_ber(self.tsa.as_deref()?);
+        Some(name.and_then(Element::decode).ok())
+    }
+
+    /// The `TSTInfo` as the TSA signed it.
+    pub(crate) fn info(&self) -> &[u8] {
+        &self.info
+    }
+
+    pub(crate) fn signer(&self) -> &Signer {
+        &self.signer
     }
 
     /// The `ContentInfo` in DER, with every value the TSA signed unchanged.
@@ -241,7 +272,7 @@ impl TimeStampToken {
     /// embed it, which [`TimeStampRequest::check`] rejects.
     #[must_use]
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.certificate.as_ref()
+        self.signer.certificate()
     }
 }
 
