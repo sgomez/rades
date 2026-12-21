@@ -9,8 +9,8 @@ compact-es256.jws	TOTAL_PASSED	JAdES-BASELINE-B
 compact-es384.jws	TOTAL_PASSED	JAdES-BASELINE-B
 compact-es512.jws	TOTAL_PASSED	JAdES-BASELINE-B
 compact-ed25519.jws	TOTAL_PASSED	JAdES-BASELINE-B
-compact-rs256-tampered-protected.jws	TOTAL_FAILED	JAdES-BASELINE-B
-compact-rs256-tampered-payload.jws	TOTAL_FAILED	JAdES-BASELINE-B
+compact-rs256-tampered-protected.jws	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+compact-rs256-tampered-payload.jws	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 flattened-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-rs384.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-rs512.json	TOTAL_PASSED	JAdES-BASELINE-B
@@ -21,8 +21,8 @@ flattened-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-es384.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-es512.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-ed25519.json	TOTAL_PASSED	JAdES-BASELINE-B
-flattened-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
-flattened-rs256-tampered-payload.json	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+flattened-rs256-tampered-payload.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 general-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-rs384.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-rs512.json	TOTAL_PASSED	JAdES-BASELINE-B
@@ -33,5 +33,5 @@ general-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-es384.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-es512.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-ed25519.json	TOTAL_PASSED	JAdES-BASELINE-B
-general-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
-general-rs256-tampered-payload.json	TOTAL_FAILED	JAdES-BASELINE-B
+general-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+general-rs256-tampered-payload.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B

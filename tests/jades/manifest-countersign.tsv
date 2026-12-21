@@ -17,10 +17,8 @@ countersign-both-cosign-general-rs256-es256-es256.json	TOTAL_PASSED	JAdES-BASELI
 countersign-nested-flattened-rs256-es256-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
 #dss-signatures countersign-nested-dss-general-rsa-countersign-es256.json 3 0
 countersign-nested-dss-general-rsa-countersign-es256.json	TOTAL_PASSED	JAdES-BASELINE-B
-#dss-signatures countersign-flattened-rs256-es256-tampered-csig.json 1 1
-countersign-flattened-rs256-es256-tampered-csig.json	TOTAL_FAILED	JAdES-BASELINE-B
-#dss-signatures countersign-flattened-rs256-es256-tampered-etsiu.json 1 1
-countersign-flattened-rs256-es256-tampered-etsiu.json	TOTAL_FAILED	JAdES-BASELINE-B
+countersign-flattened-rs256-es256-tampered-csig.json	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
+countersign-flattened-rs256-es256-tampered-etsiu.json	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	JAdES-BASELINE-B,JAdES-BASELINE-B
 #dss-signatures dss-general-rsa-countersign.json 2 0
 dss-general-rsa-countersign.json	TOTAL_PASSED	JAdES-BASELINE-B
 #dss-signatures dss-flattened-pss-countersign.json 2 0

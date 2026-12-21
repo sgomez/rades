@@ -77,7 +77,7 @@ bb-encrypted-aes-256-attachments.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip bb-encrypted-aes-256-attachments.pdf its reader does not know revision 6
 bb-encrypted-rc4-40-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40-streams.pdf owner
-bb-encrypted-rc4-40-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-rc4-40-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40-tampered-reason.pdf owner
 certified-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-40.pdf owner
@@ -87,7 +87,7 @@ certified-encrypted-rc4-40-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-encrypted-rc4-40-r3-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40-r3-streams.pdf owner
 #autofirma-skip bb-encrypted-rc4-40-r3-streams.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
-bb-encrypted-rc4-40-r3-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-rc4-40-r3-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40-r3-tampered-reason.pdf owner
 #autofirma-skip bb-encrypted-rc4-40-r3-tampered-reason.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
 certified-encrypted-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -100,7 +100,7 @@ certified-encrypted-rc4-40-r3-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-encrypted-rc4-64-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-64-streams.pdf owner
 #autofirma-skip bb-encrypted-rc4-64-streams.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
-bb-encrypted-rc4-64-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-rc4-64-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-rc4-64-tampered-reason.pdf owner
 #autofirma-skip bb-encrypted-rc4-64-tampered-reason.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
 certified-encrypted-rc4-64.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -112,7 +112,7 @@ certified-encrypted-rc4-64-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures certified-encrypted-rc4-64-then-new-field.pdf 2 0
 bb-encrypted-rc4-128-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-128-streams.pdf owner
-bb-encrypted-rc4-128-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-rc4-128-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-rc4-128-tampered-reason.pdf owner
 certified-encrypted-rc4-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-128.pdf owner
@@ -121,7 +121,7 @@ certified-encrypted-rc4-128-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures certified-encrypted-rc4-128-then-new-field.pdf 2 0
 bb-encrypted-v4-rc4-128-clear-metadata-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-v4-rc4-128-clear-metadata-streams.pdf owner
-bb-encrypted-v4-rc4-128-clear-metadata-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-v4-rc4-128-clear-metadata-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-v4-rc4-128-clear-metadata-tampered-reason.pdf owner
 certified-encrypted-v4-rc4-128-clear-metadata.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-v4-rc4-128-clear-metadata.pdf owner
@@ -130,7 +130,7 @@ certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf	TOTAL_PASSED	PA
 #dss-signatures certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf 2 0
 bb-encrypted-aes-128-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-aes-128-streams.pdf owner
-bb-encrypted-aes-128-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-aes-128-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-aes-128-tampered-reason.pdf owner
 certified-encrypted-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-aes-128.pdf owner
@@ -140,7 +140,7 @@ certified-encrypted-aes-128-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-encrypted-aes-256-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-aes-256-streams.pdf owner
 #autofirma-skip bb-encrypted-aes-256-streams.pdf its reader does not know revision 6
-bb-encrypted-aes-256-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-encrypted-aes-256-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password bb-encrypted-aes-256-tampered-reason.pdf owner
 #autofirma-skip bb-encrypted-aes-256-tampered-reason.pdf its reader does not know revision 6
 certified-encrypted-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B

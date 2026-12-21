@@ -167,7 +167,7 @@ fn tampered_copies_match_their_golden_vectors() {
         &jws,
         protected,
         &Base64UrlUnpadded::encode_string(other.as_bytes()),
-        "TOTAL_FAILED",
+        "TOTAL_FAILED:HASH_FAILURE",
     );
     let (name, serialization, _, options) = cases().swap_remove(3);
     let jws = String::from_utf8(sign(serialization, &options)).unwrap();

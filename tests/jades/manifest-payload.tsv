@@ -8,9 +8,9 @@ flattened-unencoded-detached-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
 general-detached-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
 general-unencoded-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-unencoded-detached-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B	hello.txt
-compact-unencoded-rs256-tampered-payload.jws	TOTAL_FAILED	JAdES-BASELINE-B
-compact-unencoded-detached-rs256-tampered-protected.jws	TOTAL_FAILED	JAdES-BASELINE-B	hello.txt
-flattened-unencoded-rs256-tampered-payload.json	TOTAL_FAILED	JAdES-BASELINE-B
-flattened-unencoded-detached-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B	hello.txt
-general-unencoded-rs256-tampered-payload.json	TOTAL_FAILED	JAdES-BASELINE-B
-general-unencoded-detached-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B	hello.txt
+compact-unencoded-rs256-tampered-payload.jws	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+compact-unencoded-detached-rs256-tampered-protected.jws	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt
+flattened-unencoded-rs256-tampered-payload.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+flattened-unencoded-detached-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt
+general-unencoded-rs256-tampered-payload.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+general-unencoded-detached-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt

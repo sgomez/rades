@@ -59,23 +59,28 @@ fn assert_listed(file: &str, line: &str) {
 
 /// The manifest lines of a file in which DSS finds `passed` and `failed` signatures.
 fn assert_judged(file: &str, passed: usize, failed: usize, content: &str) {
-    let indication = if failed == 0 {
-        "TOTAL_PASSED"
-    } else {
-        "TOTAL_FAILED"
-    };
     let content = if content == "-" {
         String::new()
     } else {
         format!("\t{content}")
     };
+    let (indication, levels) = if failed == 0 {
+        assert_listed(
+            "manifest-countersign.tsv",
+            &format!("#dss-signatures {file} {passed} {failed}"),
+        );
+        ("TOTAL_PASSED".into(), "JAdES-BASELINE-B".into())
+    } else {
+        let mut indications = vec!["TOTAL_FAILED:HASH_FAILURE"; failed];
+        indications.resize(failed + passed, "TOTAL_PASSED");
+        (
+            indications.join(","),
+            vec!["JAdES-BASELINE-B"; failed + passed].join(","),
+        )
+    };
     assert_listed(
         "manifest-countersign.tsv",
-        &format!("#dss-signatures {file} {passed} {failed}"),
-    );
-    assert_listed(
-        "manifest-countersign.tsv",
-        &format!("{file}\t{indication}\tJAdES-BASELINE-B{content}"),
+        &format!("{file}\t{indication}\t{levels}{content}"),
     );
 }
 

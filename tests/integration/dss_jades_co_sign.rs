@@ -154,6 +154,6 @@ fn a_tampered_co_signature_fails_alone() {
     common::assert_golden(&format!("jades/{file}"), tampered.as_bytes());
     assert_listed(
         "manifest-co-sign.tsv",
-        &manifest_line(&file, "TOTAL_FAILED,TOTAL_PASSED", "attached", ""),
+        &manifest_line(&file, "TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED", "attached", ""),
     );
 }

@@ -1,20 +1,20 @@
 # XAdES B-B golden vectors of tests/integration/dss_xades_bb.rs: file, indication, level.
-enveloped-alone-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-alone-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-alone.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-content-c14n10-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-content-c14n10-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-content-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-content-exclusive-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-content-exclusive-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-content-exclusive.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-empty-root-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-empty-root-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-empty-root.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-latin1-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-latin1-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-latin1.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-open-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-open-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-open.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B
-enveloped-utf16-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-utf16-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloped-xml-lang-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloped-xml-lang-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-xml-lang.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-binary.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
@@ -34,44 +34,44 @@ enveloping-pss-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-rsa-sha256.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-rsa-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-rsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-tampered-content.xml	TOTAL_FAILED	XAdES-BASELINE-B
-enveloping-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-tampered-content.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloping-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 detached-bytes.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
 detached-digest.xml	TOTAL_PASSED	XAdES-BASELINE-B	digest:SHA-256:hello.txt
 detached-two.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
 enveloping-two.xml	TOTAL_PASSED	XAdES-BASELINE-B
-detached-tampered-digest.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt
-detached-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt
-detached-bytes.xml	TOTAL_FAILED	XAdES-BASELINE-B	data.bin
+detached-tampered-digest.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt
+detached-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt
+detached-bytes.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	data.bin
 enveloping-place-roles.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-place-roles-tampered-place.xml	TOTAL_FAILED	XAdES-BASELINE-B
-enveloping-place-roles-tampered-role.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-place-roles-tampered-place.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloping-place-roles-tampered-role.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloping-commitments.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitment-other.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-commitments-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-commitments-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloping-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-two-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 #dss-content-time-stamp enveloping-content-time-stamp.xml intact
 #dss-content-time-stamp enveloping-two-content-time-stamp.xml intact
 #dss-content-time-stamp enveloping-content-time-stamp-tampered.xml broken
 enveloping-keyinfo-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-content-time-stamp enveloping-keyinfo-content-time-stamp.xml intact
 manifest-two.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
-manifest-tampered-member.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin
-manifest-tampered-properties.xml	TOTAL_FAILED	XAdES-BASELINE-B	hello.txt,data.bin
+manifest-tampered-member.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt,data.bin
+manifest-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt,data.bin
 enveloping-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-keyinfo-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
-enveloping-keyinfo-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-keyinfo-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloping-policy-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-policy-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-policy-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-policy-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 internally-detached.xml	TOTAL_PASSED	XAdES-BASELINE-B
-internally-detached-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+internally-detached-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 internally-detached-insertion.xml	TOTAL_PASSED	XAdES-BASELINE-B
-internally-detached-insertion-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+internally-detached-insertion-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloping-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B
-enveloping-commitment-objects-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+enveloping-commitment-objects-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-alone-commitment-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin

@@ -103,7 +103,7 @@ fn tampered(name: &str, extension: &str, what: &str, jws: &str, from: &str, to: 
     );
     assert_listed(
         "manifest.tsv",
-        &format!("{file}\tTOTAL_FAILED\tJAdES-BASELINE-B"),
+        &format!("{file}\tTOTAL_FAILED:HASH_FAILURE\tJAdES-BASELINE-B"),
     );
 }
 

@@ -16,7 +16,7 @@ encrypted-stamp-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 encrypted-stamp-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password encrypted-stamp-aes-256.pdf owner
 #autofirma-skip encrypted-stamp-aes-256.pdf its reader does not know revision 6
-encrypted-stamp-aes-128-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+encrypted-stamp-aes-128-tampered-appearance.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #password encrypted-stamp-aes-128-tampered-appearance.pdf owner
 bt-encrypted-stamp-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-encrypted-stamp-aes-128.pdf owner

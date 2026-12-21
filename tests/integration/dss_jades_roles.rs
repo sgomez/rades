@@ -122,7 +122,7 @@ fn a_tampered_srats_matches_its_golden_vector() {
                 )
                 .as_bytes(),
             );
-            let line = format!("{file}\tTOTAL_FAILED\tJAdES-BASELINE-B");
+            let line = format!("{file}\tTOTAL_FAILED:HASH_FAILURE\tJAdES-BASELINE-B");
             assert!(
                 listed("manifest-roles.tsv", &line),
                 "tests/jades/manifest-roles.tsv lacks the line {line:?}"
