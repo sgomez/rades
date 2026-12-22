@@ -3,6 +3,9 @@
 use base64ct::{Base64, Encoding as _};
 use sha2::{Digest as _, Sha256};
 
+use super::legacy::{Hash, Scheme, signature_value};
+use super::xmldsig::{digest_uri, order_len, raw, signature_uri};
+
 pub const XADES_111: &str = "http://uri.etsi.org/01903/v1.1.1#";
 pub const XADES_122: &str = "http://uri.etsi.org/01903/v1.2.2#";
 pub const XADES_132: &str = "http://uri.etsi.org/01903/v1.3.2#";
@@ -17,7 +20,6 @@ pub const RSA_ISSUER: &str = "CN=rades test intermediate CA,O=rades test";
 pub const SIGNING_TIME: u64 = 1_798_675_200;
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
-const SHA256: &str = "http://www.w3.org/2001/04/xmlenc#sha256";
 const C14N: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 
 fn digest(bytes: &[u8]) -> String {
@@ -49,9 +51,10 @@ pub fn cert(namespace: &str, signer: &str, issuer_serial: &str) -> String {
         "ds"
     };
     let digest = digest(&super::certificate_der(signer));
+    let method = digest_uri(Hash::Sha256);
     format!(
         "<xades:Cert><xades:CertDigest>\
-         <{prefix}:DigestMethod Algorithm=\"{SHA256}\"></{prefix}:DigestMethod>\
+         <{prefix}:DigestMethod Algorithm=\"{method}\"></{prefix}:DigestMethod>\
          <{prefix}:DigestValue>{digest}</{prefix}:DigestValue></xades:CertDigest>\
          {issuer_serial}</xades:Cert>"
     )
@@ -137,24 +140,22 @@ impl HandMade {
                 format!("<ds:KeyInfo xmlns:ds=\"{DSIG}\" Id=\"ki\">{key_info}</ds:KeyInfo>");
             references += &reference("#ki", "", &digest(canonical.as_bytes()));
         }
-        let ecdsa = self.signer == "dn";
-        let method = if ecdsa { "ecdsa" } else { "rsa" };
+        let (signer, scheme) = if self.signer == "dn" {
+            ("signer-ecdsa", Scheme::Ecdsa)
+        } else {
+            (self.signer, Scheme::Pkcs1)
+        };
+        let method = signature_uri(scheme, Hash::Sha256);
         let info = format!(
             "<ds:CanonicalizationMethod Algorithm=\"{C14N}\"></ds:CanonicalizationMethod>\
-             <ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#{method}-sha256\">\
-             </ds:SignatureMethod>{references}</ds:SignedInfo>"
+             <ds:SignatureMethod Algorithm=\"{method}\"></ds:SignatureMethod>\
+             {references}</ds:SignedInfo>"
         );
         let signed_info = format!("<ds:SignedInfo xmlns:ds=\"{DSIG}\">{info}");
-        let value = if ecdsa {
-            let hash = Sha256::digest(signed_info.as_bytes());
-            let der = super::sign_ecdsa_prehash("signer-ecdsa", &hash);
-            p256::ecdsa::Signature::from_der(&der)
-                .unwrap()
-                .to_bytes()
-                .to_vec()
-        } else {
-            super::sign_rsa_sha256(signed_info.as_bytes())
-        };
+        let mut value = signature_value(signer, scheme, Hash::Sha256, signed_info.as_bytes());
+        if scheme == Scheme::Ecdsa {
+            value = raw(&value, order_len(signer));
+        }
         let value = Base64::encode_string(&value);
         let unsigned = if self.unsigned.is_empty() {
             String::new()
@@ -182,8 +183,9 @@ fn reference(uri: &str, kind: &str, digest: &str) -> String {
     } else {
         format!(" Type=\"{kind}\"")
     };
+    let method = digest_uri(Hash::Sha256);
     format!(
-        "<ds:Reference{kind} URI=\"{uri}\"><ds:DigestMethod Algorithm=\"{SHA256}\">\
+        "<ds:Reference{kind} URI=\"{uri}\"><ds:DigestMethod Algorithm=\"{method}\">\
          </ds:DigestMethod><ds:DigestValue>{digest}</ds:DigestValue></ds:Reference>"
     )
 }

@@ -41,11 +41,11 @@ pub(super) fn check(signature: &Signature, certificate: Option<&Certificate>) ->
     if certificate.is_none() || matches!(bound, Some((_, _, Some(false)))) {
         kinds.push(FindingKind::NoSigningCertificateFound);
     }
-    if let Some((reference, certificate, Some(true))) = bound
-        && reference
-            .issuer_serial()
-            .is_some_and(|named| !names(named, certificate))
-    {
+    let mismatched = bound.is_some_and(|(reference, certificate, is_bound)| {
+        let named = reference.issuer_serial();
+        is_bound == Some(true) && named.is_some_and(|named| !names(named, certificate))
+    });
+    if mismatched {
         kinds.push(FindingKind::IssuerSerialMismatch);
     }
     kinds
