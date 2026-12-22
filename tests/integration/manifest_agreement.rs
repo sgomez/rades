@@ -1,7 +1,8 @@
 //! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`;
-//! containers with XAdES are skipped.
+//! the lines of `pending` are skipped.
 
 mod changes;
+mod pending;
 
 use crate::common;
 
@@ -210,8 +211,8 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
     (signatures.collect(), stamps.collect())
 }
 
-/// The reports of a CMS, JWS, XML or container file, `None` for a container with XAdES.
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Option<Reports> {
+/// The reports of a CMS, JWS, XML or container file.
+fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -227,25 +228,26 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
         "asics" | "asice" => return validate_container(signature, &context),
         _ => panic!("unknown format: {extension}"),
     };
-    Some((report.signatures().to_vec(), Vec::new()))
+    (report.signatures().to_vec(), Vec::new())
 }
 
-fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Reports> {
+fn validate_container(bytes: &[u8], context: &Context<'_>) -> Reports {
     let report = Container::open(bytes).unwrap().validate(context).unwrap();
     let (mut signatures, mut stamps) = (Vec::new(), Vec::new());
     for file in report.files() {
         match file.report() {
-            FileReport::Cades(report) => signatures.extend_from_slice(report.signatures()),
+            FileReport::Cades(report) | FileReport::Xades(report) => {
+                signatures.extend_from_slice(report.signatures());
+            }
             FileReport::TimeStamp(report) => stamps.push(report.clone()),
-            FileReport::Xades => return None,
             other => panic!("unexpected in a manifest: {other:?}"),
         }
     }
-    Some((signatures, stamps))
+    (signatures, stamps)
 }
 
 #[test]
-fn rades_agrees_with_dss_on_every_line() {
+fn rades_agrees_with_dss_on_every_line_but_those_pending() {
     let mut mismatches = Vec::new();
     let mut directories = Vec::new();
     for path in manifests() {
@@ -255,13 +257,13 @@ fn rades_agrees_with_dss_on_every_line() {
         for line in lines {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
-            let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let report = match extension {
-                "pdf" => Some(validate_pdf(&signature, password(&manifest, entry[0]))),
-                _ => validate(extension, &signature, &contents(dir, entry.get(3))),
-            };
-            let Some((signatures, document)) = report else {
+            if pending::is_pending(entry[0]) {
                 continue;
+            }
+            let signature = std::fs::read(dir.join(entry[0])).unwrap();
+            let (signatures, document) = match extension {
+                "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),
+                _ => validate(extension, &signature, &contents(dir, entry.get(3))),
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
             let findings = nodes.iter().map(|node| node.findings()).collect();

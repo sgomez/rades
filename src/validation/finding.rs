@@ -232,6 +232,8 @@ pub enum FormatFault {
         /// The URI of the reference, as written.
         uri: String,
     },
+    /// A XAdES signature file of an ASiC-E without `META-INF/manifest.xml` (EN 319 162-1).
+    MissingManifest,
 }
 
 /// What a signature signs.
