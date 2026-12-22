@@ -7,7 +7,7 @@ use crate::pdf::object::{Id, Object};
 use crate::pdf::{PdfError, Reader};
 
 /// What stands for some objects of each PDF: a comparison does not go into them.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Marks {
     pub(crate) older: HashMap<Id, String>,
     pub(crate) newer: HashMap<Id, String>,

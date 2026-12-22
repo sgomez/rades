@@ -1,6 +1,6 @@
 //! What the caller of a comparison already knows of the newer PDF.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Bound;
 
 use super::Pair;
@@ -17,6 +17,10 @@ pub(super) enum Rule<P> {
 pub(crate) struct Rules<P> {
     by_holder: HashMap<Option<Id>, BTreeMap<Vec<Step>, Rule<P>>>,
     partners: Option<Partners>,
+    /// The older and the newer object of what was compared before.
+    pub(super) judged: HashSet<(Id, Id)>,
+    /// Objects of the older PDF that arrays may no longer have.
+    pub(super) lost: HashSet<Id>,
 }
 
 impl<P> Default for Rules<P> {
@@ -24,6 +28,8 @@ impl<P> Default for Rules<P> {
         Self {
             by_holder: HashMap::new(),
             partners: None,
+            judged: HashSet::new(),
+            lost: HashSet::new(),
         }
     }
 }
@@ -64,6 +70,16 @@ impl<P> Rules<P> {
     pub(super) fn under(&self, root: Pair) -> &[(Pair, Vec<Step>)] {
         let partners = self.partners.as_ref();
         partners.map_or(&[], |partners| partners.under(root))
+    }
+
+    /// Leaves out what `one` and `other` hold where they are met as a pair.
+    pub(crate) fn judged(&mut self, one: Id, other: Id) {
+        self.judged.insert((one, other));
+    }
+
+    /// Leaves out that an array no longer has the older object `id`.
+    pub(crate) fn lose(&mut self, id: Id) {
+        self.lost.insert(id);
     }
 
     fn set(&mut self, spot: Spot, rule: Rule<P>) {

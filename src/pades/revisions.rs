@@ -3,6 +3,9 @@
 mod annotations;
 mod change;
 mod classify;
+mod earlier;
+mod explain;
+mod fields;
 mod form;
 mod judge;
 mod pages;
@@ -12,7 +15,7 @@ mod signatures;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use super::fields::{self, Form, SignatureField};
+use super::fields::{Form, SignatureField, read as read_form};
 use super::{Document, FieldSignature};
 use classify::changes;
 use judge::Origin;
@@ -165,7 +168,7 @@ impl Document<'_> {
         let memory = Memory::new(budget);
         let password = self.password.as_ref().map(|password| password.0.as_str());
         let pdf = Pdf::open_with(&self.pdf.bytes[..end], password, &memory)?;
-        let form = fields::read(&pdf, pdf.reader_with(&memory))?;
+        let form = read_form(&pdf, pdf.reader_with(&memory))?;
         Ok(State { pdf, memory, form })
     }
 }

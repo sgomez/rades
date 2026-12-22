@@ -119,8 +119,8 @@ fn a_widget_that_leaves_its_page_is_not_silent() {
     let pdf = signed_annotated("[4 0 R]", &[]);
     let pdf = update(pdf, &[(4, field), (3, &page("[4 0 R]"))]);
     let pdf = update(pdf, &[(3, &page("[]"))]);
-    let changes = last(pdf);
-    assert!(matches!(&changes[..], [Change::Unrecognized { .. }]), "{changes:?}");
+    let field = "Approval".to_owned();
+    assert_eq!(last(pdf), [Change::SignatureAltered { field }]);
 }
 
 #[test]

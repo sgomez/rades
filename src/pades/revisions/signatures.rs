@@ -5,13 +5,10 @@ use std::collections::{HashMap, HashSet};
 use super::State;
 use super::change::Change;
 use super::classify::Findings;
-use super::form::Node;
+use super::explain::Touched;
 use crate::pades::fields::SignatureField;
 use crate::pades::{FieldSignature, SignatureContent};
-use crate::pdf::{self, Cursor, Id, PdfError, Spot};
-
-/// What signing may change in the widget of a field that was empty.
-const OF_WIDGET: [&str; 8] = ["AP", "AS", "DA", "F", "M", "MK", "P", "Rect"];
+use crate::pdf::{Cursor, PdfError};
 
 /// The fields that hold a signature or a document time stamp, and what they hold.
 pub(super) fn signatures(
@@ -36,17 +33,10 @@ pub(super) fn made<'s>(
         .map(|(field, _)| field)
 }
 
-/// The signature fields that a revision adds or fills, by their objects.
-#[derive(Default)]
-struct Touched {
-    new: HashSet<Id>,
-    filled: HashSet<Id>,
-}
-
 pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
-    tree: &[Node],
+    touched: &mut Touched,
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
     let mut signed_before: HashMap<&str, bool> = HashMap::new();
@@ -57,7 +47,6 @@ pub(super) fn find(
         signed_before.insert(field.name(), true);
     }
     let made: HashSet<_> = made(before, after).map(SignatureField::object).collect();
-    let mut touched = Touched::default();
     for field in &after.form.fields {
         let Some(id) = field.object() else {
             continue;
@@ -86,62 +75,9 @@ pub(super) fn find(
         let fields = if new_field {
             &mut touched.new
         } else {
-            &mut touched.filled
+            &mut touched.signed
         };
         fields.insert(id);
-    }
-    let mut widgets = HashSet::new();
-    for node in tree {
-        explain_field(node, &touched, &mut widgets, findings);
-    }
-    explain_annotations(after, &widgets, findings)
-}
-
-/// Leaves out the fields added and what signing changed in those filled, and gathers their widgets.
-fn explain_field(
-    node: &Node,
-    touched: &Touched,
-    widgets: &mut HashSet<Id>,
-    findings: &mut Findings,
-) {
-    if touched.new.contains(&node.id) {
-        widgets.extend(&node.widgets);
-    }
-    if node.all(&|field| touched.new.contains(&field.id)) {
-        findings.rules.explain(node.spot.clone());
-    }
-    if touched.filled.contains(&node.id) {
-        findings.rules.explain(Spot::entry(node.id, "V"));
-        for widget in &node.widgets {
-            for key in OF_WIDGET {
-                findings.rules.explain(Spot::entry(*widget, key));
-            }
-        }
-        widgets.extend(&node.widgets);
-    }
-    for kid in &node.kids {
-        explain_field(kid, touched, widgets, findings);
-    }
-}
-
-/// Leaves the `widgets` out of the annotations of the pages.
-fn explain_annotations(
-    after: &State<'_>,
-    widgets: &HashSet<Id>,
-    findings: &mut Findings,
-) -> Result<(), PdfError> {
-    if widgets.is_empty() {
-        return Ok(());
-    }
-    let reader = after.reader();
-    // Without its pages, a change in them is unrecognized.
-    let pages = pdf::pages(&reader, &after.pdf.catalog).unwrap_or_default();
-    for page in pages {
-        let annotations = Cursor::object(&reader, page.id)?.child(&reader, "Annots")?;
-        let items = annotations.iter().flat_map(Cursor::references);
-        for (spot, _) in items.filter(|(_, id)| widgets.contains(id)) {
-            findings.rules.explain(spot);
-        }
     }
     Ok(())
 }

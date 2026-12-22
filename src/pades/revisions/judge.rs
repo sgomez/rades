@@ -25,21 +25,33 @@ pub(super) fn origins<'c>(
     states: &[&Result<State<'_>, PdfError>],
 ) -> HashMap<&'c [u8], Origin> {
     let mut origins = HashMap::new();
+    let mut before: HashMap<&str, Origin> = HashMap::new();
     for (revisions, state) in states.iter().enumerate() {
-        let fields = state.as_ref().map_or(&[][..], |state| &state.form.fields);
-        for (_, signature) in signatures(fields) {
-            let Some(contents) = contents.get(signature.contents()) else {
-                continue;
-            };
+        let Ok(state) = state else {
+            continue;
+        };
+        let reader = state.reader();
+        let mut fields = HashMap::new();
+        for (field, signature) in signatures(&state.form.fields) {
             // A document time stamp certifies nothing.
             let certifies = matches!(signature.content(), SignatureContent::Cms(_));
-            origins.entry(*contents).or_insert_with(|| Origin {
+            let new = Origin {
                 revisions,
                 certification: signature.certification().filter(|_| certifies),
-            });
+            };
+            let offset = field.holder().and_then(|id| reader.offset(id));
+            let file = state.pdf.bytes;
+            let made_here = signature.covered_revision(file, offset) == Some(file.len());
+            // Unless it signs this revision, it is the one that its field had, altered.
+            let earlier = before.get(field.name()).filter(|_| !made_here);
+            let first = origins.entry(signature.contents());
+            let origin = *first.or_insert_with(|| *earlier.unwrap_or(&new));
+            fields.insert(field.name(), origin);
         }
+        before = fields;
     }
-    origins
+    let kept = contents.iter().filter_map(|c| Some((*c, *origins.get(c)?)));
+    kept.collect()
 }
 
 impl Origin {
@@ -80,8 +92,12 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
         | Change::ValidationDataRemoved
         | Change::DocumentTimeStampAdded { .. }
         | Change::Routine(_) => Some(1),
-        Change::SignatureAdded { .. } | Change::SignatureFieldAdded { .. } => Some(2),
-        Change::AnnotationAdded { .. }
+        Change::SignatureAdded { .. }
+        | Change::SignatureFieldAdded { .. }
+        | Change::FieldFilled { .. } => Some(2),
+        Change::FieldAppearanceChanged { .. }
+        | Change::FieldAdded { .. }
+        | Change::AnnotationAdded { .. }
         | Change::AnnotationModified { .. }
         | Change::AnnotationRemoved { .. } => Some(3),
         Change::StructureTree | Change::FormResources => revision
@@ -92,6 +108,10 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
         Change::PageAdded { .. }
         | Change::PageRemoved { .. }
         | Change::PageAltered { .. }
+        | Change::SignatureAltered { .. }
+        | Change::SignatureRemoved { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
         | Change::Unrecognized { .. } => None,
     }
 }

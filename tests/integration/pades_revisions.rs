@@ -117,12 +117,13 @@ fn a_signature_that_only_a_skipped_revision_names_starts_the_list() {
     let twice = sign(&once, &Options::default());
     let only_second = ("/Fields [5 0 R 7 0 R]", "/Fields [7 0 R]");
     let whole = replaced_without_prev(&twice, only_second);
-    let removed = vec!["AcroForm/Fields/0".to_owned()];
     let revisions = Document::open(&whole).unwrap().revisions_after_signing();
     assert_eq!(revisions.len(), 2);
     assert_eq!(revisions[0].signature_field(), Some("Signature2"));
     assert_eq!(revisions[1].signature_field(), None);
-    assert_eq!(paths(&revisions[1]), removed);
+    let field = "Signature1".to_owned();
+    let removed = Change::SignatureRemoved { field };
+    assert_eq!(revisions[1].changes(), Ok(&[removed][..]));
 }
 
 /// `pdf` with a revision that lists all its objects and no earlier section, and the catalog
@@ -204,7 +205,8 @@ fn a_change_undone_by_a_later_revision_is_in_both() {
 fn a_signature_that_a_later_revision_removed_starts_the_list() {
     let pdf = update(signed_with(&[]), &[(6, "<< /Fields [] >>")]);
     assert_eq!(Document::open(&pdf.clone().build()).unwrap().signature_fields(), []);
-    assert_eq!(changed(pdf), ["AcroForm/Fields/0"]);
+    let field = "Approval".to_owned();
+    assert_eq!(last(pdf), [Change::SignatureRemoved { field }]);
 }
 
 #[test]
@@ -217,7 +219,8 @@ fn each_revision_says_the_field_of_its_signature() {
     // An earlier signature that gets another reason, or another field, was not made there.
     let reason = SIGNATURE.replacen("<<", "<< /Reason (Other)", 1);
     let pdf = update(signed_with(&[]), &[(5, &reason)]);
-    assert_eq!(changed(pdf), ["AcroForm/Fields/0/V/Reason"]);
+    let revisions = Document::open(&pdf.build()).unwrap().revisions_after_signing();
+    assert_eq!(revisions[0].signature_field(), None);
     let other = "<< /FT /Sig /T (Other) /V 5 0 R >>";
     let pdf = update(
         signed_with(&[]),
@@ -295,11 +298,9 @@ fn the_same_objects_written_in_another_way_are_no_change() {
     let mut tampered = RENUMBERED;
     tampered[4].1 = "<< /Contents <3001> /SubFilter /ETSI.CAdES.detached >>";
     let pdf = signed.pack(30, Coding::Flate, &tampered);
-    let [(field, paths)] = &listed(&pdf.xref_stream(Coding::Flate, ROOT).build())[..] else {
-        panic!("one revision expected")
-    };
-    assert_eq!(field.as_deref(), Some("Approval"));
-    assert_eq!(paths[..], ["AcroForm/Fields/0/V/Contents"]);
+    let field = "Approval".to_owned();
+    let altered = Change::SignatureAltered { field };
+    assert_eq!(last(pdf.xref_stream(Coding::Flate, ROOT)), [altered]);
 }
 
 #[test]

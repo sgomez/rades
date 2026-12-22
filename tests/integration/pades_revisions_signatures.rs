@@ -17,9 +17,19 @@ fn signature(field: &str, new_field: bool) -> Change {
     Change::SignatureAdded { field, new_field }
 }
 
+fn text_added(field: &str) -> Change {
+    let field = field.to_owned();
+    Change::FieldAdded { field }
+}
+
 fn unrecognized(path: &str) -> Change {
     let path = path.split('/').map(str::to_owned).collect();
     Change::Unrecognized { path }
+}
+
+fn altered() -> Change {
+    let field = "Approval".to_owned();
+    Change::SignatureAltered { field }
 }
 
 /// The changes of a revision with these objects after a signature.
@@ -77,10 +87,10 @@ fn a_new_field_below_others_has_its_full_name() {
     let added = signature("Group.Sub.Other", true);
     assert_eq!(after(&objects), [signature("Group.Sub.Other", true)]);
 
-    // With a field of another type next to it, what comes with it is not all explained.
+    // With a field of another type next to it.
     objects[4].1 = "<< /T (Sub) /Parent 7 0 R /Kids [10 0 R 12 0 R] >>";
     objects.push((12, "<< /T (Text) /FT /Tx /Parent 9 0 R >>"));
-    assert_eq!(after(&objects), [added, unrecognized("AcroForm/Fields/1")]);
+    assert_eq!(after(&objects), [added, text_added("Group.Sub.Text")]);
 
     // In a group that was there.
     let before = [(6, form), (7, "<< /T (Group) /Kids [] >>")];
@@ -166,8 +176,9 @@ fn the_perms_of_a_new_certification_belong_to_its_signature() {
     let pdf = update(signed_with(&[]), &[(1, certified)]);
     let objects = [(1, replaced.as_str()), (6, form), (7, NEW), (8, certification)];
     let changes = last(update(pdf, &objects));
-    assert_eq!(changes[0], added[0]);
-    assert!(changes.contains(&unrecognized("Perms/DocMDP/Reference")), "{changes:?}");
+    let field = "Approval".to_owned();
+    let another = Change::CertificationAltered { field };
+    assert_eq!(changes, [signature("Other", true), another]);
 
     // It names the field, which holds the signature.
     let direct = NEW.replace("8 0 R", certification);
@@ -216,7 +227,6 @@ fn a_signature_hides_no_other_change_of_its_revision() {
     let signed = |objects: &[(u32, &str)]| {
         after(&[&[(6, form), (7, NEW), (8, OTHER_SIGNATURE)], objects].concat())
     };
-    let with = |path: &str| [signature("Other", true), unrecognized(path)];
     let turned = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Rotate 90 /Annots [7 0 R] >>";
     assert_eq!(signed(&[(3, turned)]), [signature("Other", true), Change::PageAltered { page: 1 }]);
     let page = format!("{PAGE_WITH} [9 0 R 7 0 R] >>");
@@ -224,13 +234,15 @@ fn a_signature_hides_no_other_change_of_its_revision() {
     let noted = [signature("Other", true), Change::AnnotationAdded { page: 1 }];
     assert_eq!(signed(&[(3, &page), (9, note)]), noted);
     let reason = SIGNATURE.replacen("<<", "<< /Reason (Other)", 1);
-    assert_eq!(signed(&[(5, &reason)]), with("AcroForm/Fields/0/V/Reason"));
+    assert_eq!(signed(&[(5, &reason)]), [signature("Other", true), altered()]);
     let text = [(6, "<< /Fields [7 0 R 4 0 R 9 0 R] >>"), (9, "<< /FT /Tx /T (Text) >>")];
-    assert_eq!(signed(&text), with("AcroForm/Fields/2"));
+    assert_eq!(signed(&text), [signature("Other", true), text_added("Text")]);
+    let field = "Approval".to_owned();
+    let removed = Change::SignatureRemoved { field };
     // One signature more that takes the place of the first.
     assert_eq!(
         signed(&[(6, "<< /Fields [7 0 R] >>")]),
-        with("AcroForm/Fields/0")
+        [signature("Other", true), removed]
     );
 }
 
@@ -245,13 +257,13 @@ fn a_new_field_in_the_object_of_something_older_does_not_hide_it() {
     assert_eq!(changes, [signature("Other", true), removed]);
     // An earlier field under another name.
     let renamed = SIGNED.replace("Approval", "Other");
-    assert_eq!(after(&[(4, &renamed)]), [unrecognized("AcroForm/Fields/0/T")]);
+    assert_eq!(after(&[(4, &renamed)]), [altered()]);
 }
 
 #[test]
 fn a_signature_that_replaces_another_is_not_one_added() {
     let changes = after(&[(5, OTHER_SIGNATURE)]);
-    assert_eq!(changes, [unrecognized("AcroForm/Fields/0/V/Contents")]);
+    assert_eq!(changes, [altered()]);
     let pdf = update(signed_with(&[]), &[(6, FORM), (5, OTHER_SIGNATURE)]).table(ROOT);
     let document = pdf.build();
     let revisions = Document::open(&document).unwrap().revisions_after_signing();

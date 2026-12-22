@@ -156,6 +156,9 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
     }
 
     fn meet(&mut self, one: Option<Id>, other: Id) -> Result<(), PdfError> {
+        if one.is_some_and(|one| self.rules.judged.contains(&(one, other))) {
+            return Ok(());
+        }
         if let Some(trial) = &mut self.trial
             && trial.leads_to_a_page(self.at.place, (one, other))
         {
@@ -319,10 +322,6 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
         if !self.rules.reach_into(holder, steps) {
             return items;
         }
-        let id = |object: &Object| match object {
-            Object::Ref(id) => Some(*id),
-            _ => None,
-        };
         let older: HashSet<Id> = one.iter().filter_map(id).collect();
         items.retain(|(index, item)| {
             self.at.steps.push(Step::Index(*index));
@@ -334,18 +333,32 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
         items
     }
 
+    /// The items of an array of the older PDF but those that the rules let it lose.
+    fn kept<'o>(&self, one: &'o [Object], other: &[Object]) -> Vec<&'o Object> {
+        let lost = &self.rules.lost;
+        let goes = |item: &Object| matches!(item, Object::Ref(id) if lost.contains(id));
+        if !one.iter().any(goes) {
+            return one.iter().collect();
+        }
+        let still: HashSet<Id> = other.iter().filter_map(id).collect();
+        let kept = |item: &&Object| !goes(item) || id(item).is_some_and(|id| still.contains(&id));
+        one.iter().filter(kept).collect()
+    }
+
     /// What both arrays start and end with is paired first, so that an item more or less in the
     /// middle does not make the others differ.
     fn arrays(&mut self, one: &[Object], other: &[Object]) -> Result<(), PdfError> {
+        let older = self.kept(one, other);
         let other = self.unexplained(one, other);
+        let one = &older[..];
         let common = one.len().min(other.len());
-        let equal = |(one, (_, other)): &(&Object, &(usize, &Object))| one == other;
+        let equal = |(one, (_, other)): &(&&Object, &(usize, &Object))| *one == other;
         let front = one.iter().zip(&other).take_while(equal).count();
         let ends = one.iter().rev().zip(other.iter().rev());
         let back = ends.take(common - front).take_while(equal).count();
         let paired = common - back;
         for i in 0..paired {
-            self.item(other[i].0, &one[i], other[i].1)?;
+            self.item(other[i].0, one[i], other[i].1)?;
         }
         for i in paired..one.len().max(other.len()) - back {
             let at = other.get(i).map_or(i, |(at, _)| *at);
@@ -355,7 +368,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
         }
         for i in (1..=back).rev() {
             let (at, item) = other[other.len() - i];
-            self.item(at, &one[one.len() - i], item)?;
+            self.item(at, one[one.len() - i], item)?;
         }
         Ok(())
     }
@@ -388,6 +401,13 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             path: steps.map(Step::text).collect(),
         });
         Ok(())
+    }
+}
+
+fn id(object: &Object) -> Option<Id> {
+    match object {
+        Object::Ref(id) => Some(*id),
+        _ => None,
     }
 }
 

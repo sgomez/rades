@@ -9,10 +9,7 @@ use rades::pades::{Change, Document, Revision, Routine, SignatureField};
 use rades::validation::Context;
 
 /// Files with kinds of change that rades does not name yet.
-pub(super) const PENDING: [&str; 1] = [
-    // A form field.
-    "field-after-lock.pdf",
-];
+pub(super) const PENDING: [&str; 0] = [];
 
 /// The kinds of change of each field that sees any.
 type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
@@ -20,11 +17,15 @@ type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
 /// What DSS calls a change, or `None` if it does not see it.
 fn kind(change: &Change) -> Option<&'static str> {
     Some(match change {
+        // It does not compare the value of a field that is drawn in another way.
         Change::SignatureAdded { .. }
+        | Change::FieldFilled { .. }
+        | Change::FieldAppearanceChanged { .. }
         | Change::FormResources
         | Change::Routine(Routine::PieceInfo) => "form",
         // DSS tells a new field from an annotation only by its value.
         Change::SignatureFieldAdded { .. }
+        | Change::FieldAdded { .. }
         | Change::AnnotationAdded { .. }
         | Change::AnnotationModified { .. }
         | Change::AnnotationRemoved { .. } => "annotation",
@@ -39,7 +40,12 @@ fn kind(change: &Change) -> Option<&'static str> {
         // It compares only what the catalog reaches.
         Change::Routine(Routine::Information) => return None,
         Change::PageAdded { .. } | Change::PageRemoved { .. } => "pages",
-        Change::PageAltered { .. } | Change::Unrecognized { .. } => "undefined",
+        Change::PageAltered { .. }
+        | Change::SignatureAltered { .. }
+        | Change::SignatureRemoved { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
+        | Change::Unrecognized { .. } => "undefined",
         other => panic!("{other:?} has no kind of DSS"),
     })
 }
