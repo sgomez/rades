@@ -1,0 +1,5 @@
+validation/dss1788/dss1788-noCertProvided.xml	no certificate, only a KeyValue, which identifies nobody
+validation/dss2329/xades-with-manifest-with-duplicated-reference.xml	a manifest member names an identifier that two elements have, a format failure; DSS reports no check of the members
+validation/qes-xades111-filter2.xml	general Filter 2.0, which rades does not evaluate (ADR-0004)
+validation/xmldsig-only.xml	no certificate, only a KeyValue, which identifies nobody
+validation/xsw/XSW-enveloped-fake-content.xml	enveloped-signature inside its own signature leaves an empty node set (XMLDSig 6.6.4); DSS leaves nothing out

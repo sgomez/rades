@@ -9,7 +9,7 @@ use crate::validation::{
     SignedObject,
 };
 use crate::xades::{Reference, Signature, Transform, read, uri};
-use crate::xml::{self, Canonicalization, NodeId, Output, Unevaluable};
+use crate::xml::{self, Canonicalization, DSIG, NodeId, Output, Unevaluable};
 
 /// The references of a signature, each by its position.
 pub(super) struct References<'a> {
@@ -191,8 +191,11 @@ impl<'a> References<'a> {
         c14n: &Canonicalization,
     ) -> Result<Output, Failure> {
         let is_external = is_external(reference.uri());
+        let key_info = self.xml.child(self.node, DSIG, "KeyInfo");
         let is_foreign = match self.xml.reference_target(node) {
-            Some(target) => !read::is_in_object(self.xml, self.node, target),
+            Some(target) => {
+                Some(target) != key_info && !read::is_in_object(self.xml, self.node, target)
+            }
             None => is_external,
         };
         if is_foreign && is_typed_as_object(reference) {

@@ -6,7 +6,7 @@ use crate::xades_validate::{NOW, altered, change, kinds, reference, sha256, time
 
 use common::plain_xmldsig::{DSIG, ENVELOPED, report, sign_again};
 use rades::validation::{
-    Context, FindingKind, FormatFault, Material, SignatureReport, SignedObject,
+    Context, DigestCheck, FindingKind, FormatFault, Material, Reached, SignatureReport, SignedObject,
 };
 use rades::xades::{Canonicalization, Document, EnvelopedForm, Options, PendingSignature};
 use rades::{DigestAlgorithm, SignatureAlgorithm};
@@ -245,6 +245,29 @@ fn an_object_that_is_not_in_the_signature_is_not_found() {
         let report = report(&wrapped, &Context::new(NOW));
         assert_eq!(kinds(&report), std::slice::from_ref(&missing));
     }
+}
+
+/// Czech and Slovak signers type the reference to their `KeyInfo` so.
+#[test]
+fn a_key_info_referenced_as_an_object_is_in_its_signature() {
+    let pending = rades::xades::sign_enveloping(
+        b"hello",
+        "text/plain",
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        time(),
+        &Options::default().sign_key_info(true),
+    )
+    .unwrap();
+    let xml = complete(pending);
+    let start = format!(" URI=\"{}\"", uri(&xml, 1));
+    let typed = format!(" Type=\"{DSIG}Object\"{start}");
+    let typed = sign_again(&change(&xml, &start, &typed));
+    let report = judge("key-info-as-object", &typed);
+    assert_eq!(kinds(&report), []);
+    let coverage = &report.coverage().unwrap().references()[1];
+    assert!(matches!(coverage.reached(), Reached::Element(_)));
+    assert_eq!(coverage.digest(), DigestCheck::Matches);
 }
 
 /// An enveloped signature of an element with an identifier, as other signers write it.
