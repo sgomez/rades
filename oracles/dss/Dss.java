@@ -13,6 +13,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES DssChanges.java
 
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.Indication;
@@ -81,6 +82,7 @@ public class Dss {
             List<String> lines = manifest(dir);
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
+            Map<String, Map<String, String>> changes = DssChanges.expected(lines);
             Map<String, String> contentTimeStamps = new HashMap<>();
             Map<String, Map<String, String>> warnings = new HashMap<>();
             Map<String, String> passwords = new HashMap<>();
@@ -169,6 +171,11 @@ public class Dss {
                     System.out.println("MISMATCH " + signature + ": DSS warns of " + verdict.warnings() + ", expected " + warned);
                     mismatches.add(signature.toString());
                 }
+                Map<String, String> changed = changes.getOrDefault(entry[0], Map.of());
+                changes.remove(entry[0]);
+                if (!DssChanges.agree(signature, changed, verdict.changes())) {
+                    mismatches.add(signature.toString());
+                }
                 String outcome = String.join(", ", verdict.outcomes());
                 if (matches(expected, verdict.outcomes())) {
                     System.out.println("ok       " + signature + ": " + outcome);
@@ -180,6 +187,9 @@ public class Dss {
             }
             if (!timeStamps.isEmpty()) {
                 throw new IllegalArgumentException("`#dss-time-stamp` names no signature of " + dir + ": " + timeStamps.keySet());
+            }
+            if (!changes.isEmpty()) {
+                throw new IllegalArgumentException("`#dss-changes` names no signature of " + dir + ": " + changes.keySet());
             }
         }
         if (!mismatches.isEmpty()) {
@@ -220,7 +230,8 @@ public class Dss {
     }
 
     private record Verdict(List<String> outcomes, String detail, List<String> commitments, String contentTimeStamp,
-            Map<String, List<String>> timeStamps, Map<String, String> warnings) {}
+            Map<String, List<String>> timeStamps, Map<String, String> warnings,
+            Map<String, String> changes) {}
 
     private static Verdict verdict(File signature, String password, List<DSSDocument> content, File policy,
             CommonCertificateVerifier verifier) {
@@ -253,7 +264,8 @@ public class Dss {
                         t -> indication(report, t.getId()), Collectors.toList())));
         return new Verdict(
                 ids.stream().map(id -> indication(report, id) + " " + level(reports, id)).sorted().toList(),
-                String.join("; ", details), commitments, contentTimeStamp, timeStamps, warnings(reports));
+                String.join("; ", details), commitments, contentTimeStamp, timeStamps, warnings(reports),
+                DssChanges.found(reports.getDiagnosticData()));
     }
 
     /** `INDICATION`, with `:SUB_INDICATION` when DSS gives one. */

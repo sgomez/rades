@@ -8,3 +8,4 @@ cosign-ecdsa-rsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 pdf-rsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 pdf-rsa-ecdsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures pdf-rsa-ecdsa.pdf 2 0
+#dss-changes pdf-rsa-ecdsa.pdf form Signature1

@@ -22,6 +22,7 @@ validate-byte-range-no-end.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #rades-verdict validate-byte-range-no-end.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not check that the range reaches the end of the revision
 #autofirma-skip validate-dictionary-not-covered.pdf it does not check that the dictionary is signed
 validate-dictionary-not-covered.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BES
+#dss-changes validate-dictionary-not-covered.pdf undefined Foreign
 #autofirma-skip validate-two-signers.pdf it reads only a CMS with one signer
 validate-two-signers.pdf	TOTAL_FAILED:FORMAT_FAILURE	PDF-NOT-ETSI
 #autofirma-skip validate-adbe-pkcs7-sha1.pdf it compares the signature with the bytes themselves

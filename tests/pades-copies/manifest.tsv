@@ -4,11 +4,13 @@ new-field-tampered-copy.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 new-field-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures new-field-then-existing-field.pdf 2 0
+#dss-changes new-field-then-existing-field.pdf annotation,form Signature1
 certified-1.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-2.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-3-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures certified-3-then-copies.pdf 2 0
+#dss-changes certified-3-then-copies.pdf annotation,form Signature1
 encrypted-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password encrypted-existing-field.pdf owner
 #autofirma-skip encrypted-existing-field.pdf its reader does not know revision 6
