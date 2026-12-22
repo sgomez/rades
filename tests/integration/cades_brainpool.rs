@@ -1,4 +1,4 @@
-//! ECDSA on the brainpool curves and FRP256v1, verified or named as unsupported.
+//! ECDSA on the brainpool curves and `FRP256v1`, verified or named as unsupported.
 
 use crate::common;
 
@@ -123,7 +123,7 @@ fn brainpool_p512r1_is_read_and_unsupported_by_name() {
     );
 }
 
-/// OpenSSL has no FRP256v1, so a P-256 certificate is renamed to it.
+/// OpenSSL has no `FRP256v1`, so a P-256 certificate is renamed to it.
 #[test]
 fn frp256v1_is_read_and_unsupported_by_name() {
     let signature = sign("signer-ecdsa", Scheme::Ecdsa, Hash::Sha256, b"hello");
