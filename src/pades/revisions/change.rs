@@ -127,6 +127,42 @@ pub enum Edit {
     Removed,
 }
 
+impl Change {
+    /// The full name of the field that it is about, if it is about one.
+    pub(super) fn field(&self) -> Option<&str> {
+        match self {
+            Self::SignatureAdded { field, .. }
+            | Self::SignatureFieldAdded { field }
+            | Self::DocumentTimeStampAdded { field }
+            | Self::SignatureAltered { field }
+            | Self::SignatureRemoved { field }
+            | Self::CertificationAltered { field }
+            | Self::CertificationRemoved { field }
+            | Self::FieldFilled { field }
+            | Self::FieldAppearanceChanged { field }
+            | Self::FieldAdded { field } => Some(field),
+            Self::AnnotationAdded { .. }
+            | Self::AnnotationModified { .. }
+            | Self::AnnotationRemoved { .. }
+            | Self::Script(_)
+            | Self::AutomaticAction(_)
+            | Self::Attachment(_)
+            | Self::OptionalContent(_)
+            | Self::OutputIntent(_)
+            | Self::ValidationDataAdded
+            | Self::ValidationDataReplaced
+            | Self::ValidationDataRemoved
+            | Self::Routine(_)
+            | Self::StructureTree
+            | Self::FormResources
+            | Self::PageAdded { .. }
+            | Self::PageRemoved { .. }
+            | Self::PageAltered { .. }
+            | Self::Unrecognized { .. } => None,
+        }
+    }
+}
+
 /// What a save updates without a change to what the PDF shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
