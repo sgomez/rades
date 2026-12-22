@@ -12,6 +12,8 @@ pub enum PdfError {
     NoEndOfFile,
     /// There is no `startxref` and offset right before the last `%%EOF`.
     NoStartXref,
+    /// The bytes after the last revision form none, though they end as one does.
+    NoRevision,
     /// There is no cross-reference section where `startxref` or `/Prev` points.
     NoXrefSection {
         /// The offset pointed to.
@@ -211,6 +213,7 @@ impl fmt::Display for PdfError {
             Self::NoHeader => f.write_str("file does not start with a pdf header"),
             Self::NoEndOfFile => f.write_str("file does not end in %%EOF"),
             Self::NoStartXref => f.write_str("no startxref before the last %%EOF"),
+            Self::NoRevision => f.write_str("bytes after the last revision form none"),
             Self::NoXrefSection { offset } => {
                 write!(f, "no cross-reference section at offset {offset}")
             }

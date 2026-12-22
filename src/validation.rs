@@ -15,7 +15,7 @@ pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use document::DocumentReport;
 pub use finding::{
-    Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
+    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
 pub use hash::HashFunction;
 pub use time_stamp::TimeStampReport;

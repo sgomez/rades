@@ -1,6 +1,8 @@
 //! rades' findings on every CMS, PDF and JWS line of the manifests, against the verdict DSS gives in
 //! `just oracles`; the other formats are skipped.
 
+mod changes;
+
 use crate::common;
 
 use std::path::{Path, PathBuf};
@@ -108,20 +110,25 @@ fn time_stamps_agree(
         })
 }
 
+/// The verdicts of the `#rades-verdict` line of `file`, where rades differs from DSS on purpose: file,
+/// verdict of each signature, reason.
+fn rades_verdicts<'a>(manifest: &'a str, file: &str) -> Option<Vec<&'a str>> {
+    let lines = manifest.lines().filter_map(|l| l.strip_prefix("#rades-verdict "));
+    let mut entries = lines.map(|line| line.split_whitespace());
+    entries.find_map(|mut entry| {
+        let of_file = entry.next() == Some(file);
+        of_file.then(|| entry.next().unwrap().split(',').collect())
+    })
+}
+
 /// The verdict of each signature of a line: as many as its `#dss-signatures` line counts or, one
 /// verdict standing for all, as it has levels.
 fn verdicts<'a>(manifest: &'a str, entry: &[&'a str]) -> Vec<&'a str> {
     let [file, column, levels] = entry[..3] else {
         panic!("not a signature: {entry:?}")
     };
-    // Where rades differs from DSS on purpose: file, verdict, reason.
-    let exception = manifest
-        .lines()
-        .filter_map(|line| line.strip_prefix("#rades-verdict "))
-        .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .find(|entry| entry[0] == file);
-    if let Some(entry) = exception {
-        return vec![entry[1]];
+    if let Some(verdicts) = rades_verdicts(manifest, file) {
+        return verdicts;
     }
     let counts = manifest
         .lines()

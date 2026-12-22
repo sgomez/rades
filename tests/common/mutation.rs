@@ -1,8 +1,11 @@
 //! Random changes to the bytes of a PDF, and everything that can be asked of what is left.
 
+use std::time::Duration;
+
 use proptest::prelude::*;
 use proptest::sample::Index;
 use rades::pades::{Document, Options, Place, Rect, Stamp};
+use rades::validation::Context;
 use rades::{DigestAlgorithm, SigningTime};
 
 use super::SeededRng;
@@ -86,6 +89,8 @@ pub fn mutate(bytes: &mut Vec<u8>, changes: Vec<(Index, Change)>) {
 pub fn exercise(document: &Document<'_>) {
     let rng = &mut SeededRng::new(1);
     let _ = (document.pages(), document.permissions(), document.pdfa());
+    let _ = document.revisions_after_signing();
+    let _ = document.validate(&Context::new(Duration::from_secs(SIGNING_TIME)));
     for field in document.signature_fields() {
         let _ = field.position();
         let _ = field.signature().map(|s| (s.kind(), s.contents().len()));

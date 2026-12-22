@@ -98,6 +98,18 @@ impl Encrypted {
         self.with(objects, &trailer)
     }
 
+    /// [`Encrypted::with_new_objects`], ready for another revision.
+    pub fn updated(&self, objects: &[(u32, &str)]) -> Self {
+        let bytes = self.with_new_objects(objects);
+        let at = bytes.windows(5).rposition(|w| w == b"\nxref").unwrap() + 1;
+        let (trailer, _) = self.trailer.rsplit_once(" /Prev ").unwrap();
+        Self {
+            bytes,
+            trailer: format!("{trailer} /Prev {at}"),
+            dictionary: self.dictionary.clone(),
+        }
+    }
+
     /// The file with the only `from` of its encryption dictionary changed to `to`.
     pub fn with_entry(&self, from: &str, to: &str) -> Vec<u8> {
         let changed = replace(self.dictionary.as_bytes(), from, to);

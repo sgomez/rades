@@ -21,7 +21,7 @@ The next ones start with other structures than a cross-reference table:
 
 `-chain` embeds the chain, and `-field-name` gives the new field a name of its own.
 
-`field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
+`field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`. rades finds the added field against both, where DSS only warns.
 
 Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions`, the trailer or the cross-reference stream (`section`) of the new revision.
 
@@ -57,7 +57,9 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 * `bt-doc-between`: another signature follows the time stamp.
 * `bt-doc-both`: the signature also has a signature time stamp.
 
-DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page.
+DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page. rades has no finding: the field of a document time stamp breaks no lock.
+
+`not-allowed-locked-*` are `lock-all`, `lock-include` and `lock-certified` with a value given to the locked field `Notes`, and `lock-all` with a signature in the locked field `Review`. DSS neither fails nor warns of them.
 
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
 
@@ -89,6 +91,34 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 `-tampered-reason` has the first byte of the encrypted `/Reason` changed, or that of its IV, which changes the same character.
 
 `bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.
+
+`changes-*` have a revision after rades' signature like those other programs append: an empty signature field, alone or with a structure tree and form resources, validation data added, replaced or removed, what a save updates, and a text field filled in, redrawn with the same value or added. Their lines are in `manifest-changes.tsv`.
+
+`not-allowed-*` have a change that `pades::Document::validate` finds not allowed; their lines are in `manifest-not-allowed.tsv`:
+
+* `certified-1-signature` and `-existing-field`: a signature laid out by hand, since rades refuses it, after a certification with `/P` 1.
+* `certified-1-empty-field-tagged`: an empty signature field, with a structure tree and form resources, after the same.
+* `certified-<P>-unrecognized`: an entry of the catalog that rades does not know, after each certification.
+* `certified-<P>-field-filled`, `-field-redrawn` and `-field-added`: the text field of `changes-field-*`, where the certification forbids it.
+* `certified-2-xfa`: other XFA data.
+* `certified-<P>-script`, `-open-action`, `-attachment`, `-optional-content` and `-output-intent`: that added to the catalog, where the certification forbids it.
+* `certified-3-action`: an annotation, which is allowed, with an `/AA`, which is not.
+* `between-signatures`: the same entry between two signatures, of which only the first is affected.
+* `then-time-stamped` and `then-augmented`: the same entry, with a document time stamp over it, or a co-signature with a signature time stamp.
+* `certified-<P>-page-added`, `-removed` and `-altered`: another page between the two signed ones, the second one gone or with other content, after each certification. Their lines are in `manifest-pages.tsv`.
+* `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
+* `certified-<P>-reason`: another `/Reason` in the certification itself, for each level.
+* `certification-altered` and `-removed`: a `/P` raised from 1 to 3 in the signature, and a `/Perms` gone.
+* `stamp-replaced`: another appearance in the field of an approval signature.
+* `field-altered`: another name for the reader (`/TU`) in the field of the first of two signatures, and a third one after it.
+* `signature-removed`: the first of two signatures gone from the form and the page.
+* `time-stamp-altered`: the same `/TU` in the field of a document time stamp.
+
+`not-analysed-*` have a revision after rades' signature that cannot be analysed; their lines are in `manifest-not-analysed.tsv`:
+
+* `middle` and `two`: one or two revisions with a page cut short, and another that restores it and adds an entry to the catalog that rades does not know.
+* `end`: only the page cut short.
+* `trailing-bytes`: an object after the last revision and a `startxref` to the section of that one, so they form none.
 
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 

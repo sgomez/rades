@@ -1,0 +1,159 @@
+# Changes that the certification or the locks of the signature before them, or the general rule, do not allow.
+not-allowed-certified-1-signature.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-warnings not-allowed-certified-1-signature.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-signature.pdf form Signature1
+#rades-verdict not-allowed-certified-1-signature.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-1-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-warnings not-allowed-certified-1-existing-field.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-existing-field.pdf form Signature1
+#rades-verdict not-allowed-certified-1-existing-field.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-1-empty-field-tagged.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-empty-field-tagged.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-1-empty-field-tagged.pdf annotation,form,undefined Signature1
+#rades-changes not-allowed-certified-1-empty-field-tagged.pdf annotation,extension,form Signature1: DSS knows a change inside a structure tree, but not a new tree
+#rades-verdict not-allowed-certified-1-empty-field-tagged.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-1-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-1-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-1-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-3-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-3-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-3-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-between-signatures.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-between-signatures.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-between-signatures.pdf form,undefined Signature1
+#dss-signatures not-allowed-between-signatures.pdf 2 0
+#rades-verdict not-allowed-between-signatures.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that it does not recognize
+not-allowed-certified-1-field-filled.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-filled.pdf its verifier takes a field filled in for a tampered form
+#dss-warnings not-allowed-certified-1-field-filled.pdf DocMDP,PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-1-field-filled.pdf form Signature1
+#rades-verdict not-allowed-certified-1-field-filled.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-1-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-redrawn.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-1-field-redrawn.pdf DocMDP,PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-1-field-redrawn.pdf form Signature1
+#rades-verdict not-allowed-certified-1-field-redrawn.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-field-redrawn.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-2-field-redrawn.pdf PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-2-field-redrawn.pdf form Signature1
+#rades-verdict not-allowed-certified-2-field-redrawn.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a field redrawn with the same value for one filled in
+not-allowed-certified-1-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-added.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-1-field-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-field-added.pdf annotation Signature1
+#rades-verdict not-allowed-certified-1-field-added.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-field-added.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-2-field-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-field-added.pdf annotation Signature1
+#rades-verdict not-allowed-certified-2-field-added.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-xfa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-xfa.pdf its verifier finds no signature in a form with XFA data
+#dss-warnings not-allowed-certified-2-xfa.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-xfa.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-xfa.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-annotation-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-annotation-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-annotation-added.pdf annotation,form Signature1
+#dss-changes not-allowed-certified-2-annotation-added.pdf annotation Signature2
+#dss-signatures not-allowed-certified-2-annotation-added.pdf 2 0
+#rades-verdict not-allowed-certified-2-annotation-added.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-2-annotation-modified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes not-allowed-certified-2-annotation-modified.pdf annotation Signature1: DSS ignores a modified /F
+#rades-verdict not-allowed-certified-2-annotation-modified.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not see a modified /F
+not-allowed-certified-2-annotation-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-annotation-removed.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-annotation-removed.pdf annotation Signature1
+#rades-verdict not-allowed-certified-2-annotation-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+#autofirma-skip not-allowed-certified-1-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-1-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-1-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certified-2-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-2-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-2-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certified-3-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-3-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certification-altered.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certification-altered.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certification-altered.pdf undefined Signature1
+not-allowed-certification-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certification-removed.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certification-removed.pdf undefined Signature1
+#rades-verdict not-allowed-certification-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a certification gone from the /Perms
+not-allowed-stamp-replaced.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-stamp-replaced.pdf form,undefined Signature1
+#rades-changes not-allowed-stamp-replaced.pdf undefined Signature1: the stamp of a signature is part of it, not of a form filled in
+not-allowed-field-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-signatures not-allowed-field-altered.pdf 3 0
+#dss-changes not-allowed-field-altered.pdf form Signature1
+#dss-changes not-allowed-field-altered.pdf form Signature2
+#rades-changes not-allowed-field-altered.pdf form,undefined Signature1: DSS takes a new entry in the field of an earlier signature for form filling
+#rades-changes not-allowed-field-altered.pdf form,undefined Signature2: DSS takes a new entry in the field of an earlier signature for form filling
+#rades-verdict not-allowed-field-altered.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS takes a new entry in the field of an earlier signature for form filling
+not-allowed-signature-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-signature-removed.pdf UndefinedChanges Signature2
+#dss-changes not-allowed-signature-removed.pdf undefined Signature2
+#rades-verdict not-allowed-signature-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of an earlier signature that is gone
+not-allowed-time-stamp-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#dss-changes not-allowed-time-stamp-altered.pdf extension Signature1
+#dss-changes not-allowed-time-stamp-altered.pdf form Signature2
+#rades-changes not-allowed-time-stamp-altered.pdf extension,undefined Signature1: DSS sees nothing in the field of a document time stamp that came later
+#rades-changes not-allowed-time-stamp-altered.pdf undefined Signature2: DSS takes a new entry in the field of a document time stamp for form filling
+#rades-verdict not-allowed-time-stamp-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a new entry in the field of an earlier signature for form filling
+not-allowed-certified-1-script.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-script.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-script.pdf form Signature1
+#rades-verdict not-allowed-certified-1-script.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-open-action.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-open-action.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-open-action.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-open-action.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-script.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-script.pdf form Signature1
+#rades-verdict not-allowed-certified-3-script.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes any change under /Names for a field filled in
+not-allowed-certified-3-attachment.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-attachment.pdf form Signature1
+#rades-verdict not-allowed-certified-3-attachment.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes any change under /Names for a field filled in
+not-allowed-certified-3-optional-content.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-3-optional-content.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-3-optional-content.pdf undefined Signature1
+#rades-verdict not-allowed-certified-3-optional-content.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-output-intent.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-output-intent.pdf form Signature1
+#rades-verdict not-allowed-certified-3-output-intent.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes new output intents for a field filled in
+not-allowed-certified-3-action.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-action.pdf annotation Signature1
+#rades-changes not-allowed-certified-3-action.pdf annotation,undefined Signature1: DSS does not tell the action of an annotation from the annotation
+#rades-verdict not-allowed-certified-3-action.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not tell the action of an annotation from the annotation
+not-allowed-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-all.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-all.pdf form Approval
+#rades-verdict not-allowed-locked-all.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-include.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-include.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-include.pdf form Approval
+#rades-verdict not-allowed-locked-include.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-certified.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-certified.pdf form Approval
+#rades-verdict not-allowed-locked-certified.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-field-signed.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-changes not-allowed-locked-field-signed.pdf form Approval
+#rades-verdict not-allowed-locked-field-signed.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-then-time-stamped.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#dss-time-stamp not-allowed-then-time-stamped.pdf DOCUMENT_TIMESTAMP PASSED
+#dss-warnings not-allowed-then-time-stamped.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-then-time-stamped.pdf extension,undefined Signature1
+#rades-verdict not-allowed-then-time-stamped.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that it does not recognize
+not-allowed-then-augmented.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
+#dss-warnings not-allowed-then-augmented.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-then-augmented.pdf form,undefined Signature1
+#rades-verdict not-allowed-then-augmented.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that it does not recognize

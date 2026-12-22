@@ -12,7 +12,7 @@ use rades::jades::Jws;
 use rades::pades::{Document, FieldSignature, PdfError, SignatureContent};
 
 /// The list of each DSS module's files.
-const LISTS: [(&str, &str); 4] = [
+pub const LISTS: [(&str, &str); 4] = [
     ("dss-cades", include_str!("dss_cms/cades.txt")),
     ("dss-pades", include_str!("dss_cms/pades.txt")),
     ("dss-asic-cades", include_str!("dss_cms/asic.txt")),
@@ -25,15 +25,20 @@ const READ_FLOOR: usize = 284;
 /// Those that open the encrypted PDFs of DSS's own tests, besides the empty one.
 const PASSWORDS: [&str; 2] = [" ", "AAAA"];
 
-/// Why the PDF does not open or one of its signatures does not decode.
-fn pdf(bytes: &[u8]) -> Result<(), String> {
+/// Opens a PDF, with the passwords of DSS's own tests if it needs one.
+pub fn open(bytes: &[u8]) -> Result<Document<'_>, Error> {
     let mut opened = Document::open(bytes);
     for password in PASSWORDS {
         if matches!(&opened, Err(error) if *error == PdfError::PasswordNeeded.into()) {
             opened = Document::open_with_password(bytes, password);
         }
     }
-    let document = opened.map_err(|error| error.to_string())?;
+    opened
+}
+
+/// Why the PDF does not open or one of its signatures does not decode.
+fn pdf(bytes: &[u8]) -> Result<(), String> {
+    let document = open(bytes).map_err(|error| error.to_string())?;
     for field in document.signature_fields() {
         if let Some(SignatureContent::Raw { reason }) =
             field.signature().map(FieldSignature::content)

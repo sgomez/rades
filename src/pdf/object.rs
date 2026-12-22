@@ -48,7 +48,7 @@ impl Dict {
         self.0.push((key.as_bytes().to_vec(), value));
     }
 
-    pub(super) fn remove(&mut self, key: &str) {
+    pub(crate) fn remove(&mut self, key: &str) {
         self.0.retain(|(k, _)| k != key.as_bytes());
     }
 
@@ -71,7 +71,7 @@ impl Dict {
         self.0.into_iter()
     }
 
-    pub(super) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
+    pub(crate) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
         self.0.iter()
     }
 }
@@ -92,7 +92,7 @@ impl Object {
         Self::Name(name.as_bytes().to_vec())
     }
 
-    fn size(&self) -> usize {
+    pub(crate) fn size(&self) -> usize {
         let held = match self {
             Self::Null | Self::Bool(_) | Self::Int(_) | Self::Ref(_) => 0,
             Self::Real(bytes) | Self::Str(bytes) | Self::Name(bytes) => bytes.len(),

@@ -1,0 +1,18 @@
+dss-pades/validation/lt-short.pdf	not analysed: pdf exceeds the limit on the bytes read from objects	its 25 signatures, all read again in each of 48 revisions, spend the budget of the whole analysis
+dss-pades/validation/pades-alter-signature-appearance-modify-stream.pdf	SignatureAltered (General)	an attack: the appearance of a signature is another, which DSS does not see
+dss-pades/validation/pades-alter-signature-appearance-modify-stream.pdf	SignatureAltered (Lock)	the same change, in a field that the signatures lock
+dss-pades/validation/pades-alter-signature-appearance-new-stream.pdf	SignatureAltered (General)	an attack: the appearance of a signature is another, which DSS does not see
+dss-pades/validation/pades-alter-signature-appearance-new-stream.pdf	SignatureAltered (Lock)	the same change, in a field that the signatures lock
+dss-pades/validation/pades-spoofing-replaced-reason.pdf	SignatureAltered (General)	an attack: the signature says another reason
+dss-pades/validation/pades-spoofing-replaced-reason.pdf	Unrecognized AcroForm/DA (General)	it comes with the altered signature, not with an allowed change
+dss-pades/validation/pades-spoofing-replaced-reason.pdf	Unrecognized AcroForm/DR (General)	it comes with the altered signature, not with an allowed change
+dss-pades/validation/pades-t-duplicated-doctst.pdf	Unrecognized AcroForm/Fields/2 (General)	a copy of an earlier time stamp in a new field: it stamps nothing, so it is not a time stamp added
+dss-pades/validation/pdf-removed-pages.pdf	PageRemoved (General)	pages are removed
+dss-pades/validation/pdf-removed-pages.pdf	Unrecognized AcroForm/DA (General)	it comes with the removed pages, not with an allowed change
+dss-pades/validation/pdf-removed-pages.pdf	Unrecognized AcroForm/DR (General)	it comes with the removed pages, not with an allowed change
+dss-pades/validation/pdf-signed-added-page.pdf	PageAdded (General)	a page is added
+dss-pades/validation/pdf-signed-added-page.pdf	Unrecognized AcroForm/DA (General)	it comes with the added page, not with an allowed change
+dss-pades/validation/pdf-signed-added-page.pdf	Unrecognized AcroForm/DR (General)	it comes with the added page, not with an allowed change
+dss-pades/validation/pdf-spoofing-attack.pdf	SignatureAltered (General)	an attack: an earlier signature is replaced by another
+dss-pades/validation/pkcs7_sha1.pdf	Unrecognized Pages/ITXT (General)	iText wrote its version in a key of its own in the page tree, which no standard gives a meaning
+dss-pades/validation/test-with-vri.pdf	FieldFilled (Lock)	a text field has another value after a signature that locks all the fields, which DSS does not see

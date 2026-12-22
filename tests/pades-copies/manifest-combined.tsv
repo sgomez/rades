@@ -25,33 +25,52 @@ bt-encrypted-stamp-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #autofirma-skip bt-encrypted-stamp-aes-256.pdf its reader does not know revision 6
 certified-2-then-stamp.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures certified-2-then-stamp.pdf 2 0
+#dss-changes certified-2-then-stamp.pdf form Signature1
 bt-doc-signed-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-signatures bt-doc-signed-then-copies.pdf 2 0
+#dss-changes bt-doc-signed-then-copies.pdf extension Approval
+#dss-changes bt-doc-signed-then-copies.pdf annotation,extension,form Signature1
 bt-doc-certified-2-then-stamp.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-signatures bt-doc-certified-2-then-stamp.pdf 2 0
+#dss-changes bt-doc-certified-2-then-stamp.pdf extension Approval
+#dss-changes bt-doc-certified-2-then-stamp.pdf extension,form Signature1
 bt-doc-certified-3-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-signatures bt-doc-certified-3-then-copies.pdf 2 0
+#dss-changes bt-doc-certified-3-then-copies.pdf extension Approval
+#dss-changes bt-doc-certified-3-then-copies.pdf annotation,extension,form Signature1
 bt-doc-encrypted-aes-128-signed-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-128-signed-then-copies.pdf owner
 #dss-signatures bt-doc-encrypted-aes-128-signed-then-copies.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-128-signed-then-copies.pdf annotation,extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-128-signed-then-copies.pdf extension Signature2
 bt-doc-encrypted-aes-128-certified-2-then-stamp.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-128-certified-2-then-stamp.pdf owner
 #dss-signatures bt-doc-encrypted-aes-128-certified-2-then-stamp.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-128-certified-2-then-stamp.pdf extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-128-certified-2-then-stamp.pdf extension Signature2
 bt-doc-encrypted-aes-128-certified-3-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-128-certified-3-then-copies.pdf owner
 #dss-signatures bt-doc-encrypted-aes-128-certified-3-then-copies.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-128-certified-3-then-copies.pdf annotation,extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-128-certified-3-then-copies.pdf extension Signature2
 bt-doc-encrypted-aes-256-signed-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-256-signed-then-copies.pdf owner
 #autofirma-skip bt-doc-encrypted-aes-256-signed-then-copies.pdf its reader does not know revision 6
 #dss-signatures bt-doc-encrypted-aes-256-signed-then-copies.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-256-signed-then-copies.pdf annotation,extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-256-signed-then-copies.pdf extension Signature2
 bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf owner
 #autofirma-skip bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf its reader does not know revision 6
 #dss-signatures bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-256-certified-2-then-stamp.pdf extension Signature2
 bt-doc-encrypted-aes-256-certified-3-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-256-certified-3-then-copies.pdf owner
 #autofirma-skip bt-doc-encrypted-aes-256-certified-3-then-copies.pdf its reader does not know revision 6
 #dss-signatures bt-doc-encrypted-aes-256-certified-3-then-copies.pdf 2 0
+#dss-changes bt-doc-encrypted-aes-256-certified-3-then-copies.pdf annotation,extension,form Signature1
+#dss-changes bt-doc-encrypted-aes-256-certified-3-then-copies.pdf extension Signature2
 open-stamp-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password open-stamp-rc4-40.pdf owner
 open-stamp-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -74,3 +93,5 @@ bt-open-stamp-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-open-aes-128-signed-then-copies.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-open-aes-128-signed-then-copies.pdf owner
 #dss-signatures bt-doc-open-aes-128-signed-then-copies.pdf 2 0
+#dss-changes bt-doc-open-aes-128-signed-then-copies.pdf annotation,extension,form Signature1
+#dss-changes bt-doc-open-aes-128-signed-then-copies.pdf extension Signature2

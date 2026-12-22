@@ -17,9 +17,23 @@ const MAX_STREAMS: usize = 64 << 20;
 pub(crate) struct Budget {
     read: Cell<usize>,
     decompressed: Cell<usize>,
+    /// Whether tables count too: the length of the file bounds them only if it is read once.
+    tables: bool,
 }
 
 impl Budget {
+    /// For an operation that opens the file many times.
+    pub(crate) fn for_many_openings() -> Self {
+        Self {
+            tables: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn spend_table(&self, bytes: usize) -> Result<(), PdfError> {
+        self.spend(if self.tables { bytes } else { 0 })
+    }
+
     pub(crate) fn spend(&self, bytes: usize) -> Result<(), PdfError> {
         let spent = self.read.get().saturating_add(bytes);
         self.read.set(spent);

@@ -32,6 +32,7 @@ enum Method {
 }
 
 /// How an encrypted PDF is read and written. It holds the key, so it has no `Debug`.
+#[derive(PartialEq)]
 pub(super) struct Crypt {
     key: Vec<u8>,
     pub(super) by_owner: bool,
@@ -40,6 +41,8 @@ pub(super) struct Crypt {
     permissions: u32,
     strings: Method,
     streams: Method,
+    /// Whether the streams of XMP metadata are encrypted too.
+    metadata: bool,
     /// The number of the `/Encrypt` dictionary, whose strings are in clear.
     dictionary: Option<u32>,
 }
@@ -95,6 +98,7 @@ impl Crypt {
             permissions: handler.permissions(),
             strings,
             streams,
+            metadata: handler.encrypts_metadata(),
             dictionary: match trailer.get("Encrypt")? {
                 Some(Object::Ref(id)) => Some(id.0),
                 _ => None,
@@ -130,6 +134,12 @@ impl Crypt {
             budget.spend(STRING_COST)?;
             cipher.decrypt(&text).ok_or(damaged(id))
         })
+    }
+
+    /// Whether the data of the stream with this dictionary is in clear in an encrypted PDF.
+    pub(super) fn leaves_clear(&self, dict: &Dict) -> bool {
+        !self.metadata
+            && matches!(dict.get("Type"), Ok(Some(Object::Name(name))) if name == b"Metadata")
     }
 
     /// The data of the stream `id`.

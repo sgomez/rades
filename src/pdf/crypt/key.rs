@@ -95,6 +95,10 @@ impl Handler {
         self.revision
     }
 
+    pub(super) fn encrypts_metadata(&self) -> bool {
+        self.encrypt_metadata
+    }
+
     pub(super) fn permissions(&self) -> u32 {
         u32::from_le_bytes(self.permissions)
     }

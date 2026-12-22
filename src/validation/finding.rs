@@ -3,6 +3,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::pades::{CertificationLevel, Change, PdfError};
+
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -121,6 +123,30 @@ pub enum FindingKind {
         /// written with, empty without `alg`.
         algorithm: String,
     },
+    /// A change after a signature or document time stamp of a PDF that its limits do not allow
+    /// (ISO 32000-1, section 12.8.2.2).
+    ChangeNotAllowed {
+        /// The revision that made it, as an index into
+        /// [`Document::revisions_after_signing`](crate::pades::Document::revisions_after_signing).
+        revision: usize,
+        /// The change.
+        change: Change,
+        /// The rule it breaks.
+        rule: ChangeRule,
+    },
+    /// A later revision of the PDF could not be analysed, so what it changed is not known. That of a
+    /// signature itself counts if what came after it cannot be told from what it signed.
+    RevisionNotAnalysed {
+        /// The revision, as an index into
+        /// [`Document::revisions_after_signing`](crate::pades::Document::revisions_after_signing),
+        /// which says why.
+        revision: usize,
+    },
+    /// A field lock of the signature that cannot be read, so no change is held against it.
+    LockUnreadable {
+        /// What is wrong with the `/Lock` of its field or with its `FieldMDP`.
+        error: PdfError,
+    },
 }
 
 impl FindingKind {
@@ -129,7 +155,9 @@ impl FindingKind {
     pub fn sub_indication(&self) -> Option<SubIndication> {
         match self {
             Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
-            Self::FormatFailure { .. } => Some(SubIndication::FormatFailure),
+            Self::FormatFailure { .. } | Self::ChangeNotAllowed { .. } => {
+                Some(SubIndication::FormatFailure)
+            }
             Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
             Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
             Self::HashFailure { .. } => Some(SubIndication::HashFailure),
@@ -149,9 +177,26 @@ impl FindingKind {
             | Self::SeveralSigningCertificateReferences
             | Self::TsaNameMismatch
             | Self::WeakKey
+            | Self::LockUnreadable { .. }
+            | Self::RevisionNotAnalysed { .. }
             | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
+}
+
+/// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChangeRule {
+    /// The certification that the signature had in its own revision; a level that the standard does
+    /// not define is judged as [`NoChanges`](CertificationLevel::NoChanges).
+    Certification(CertificationLevel),
+    /// What a later revision may change when the signature does not certify: the same as after a
+    /// certification at [`Annotations`](CertificationLevel::Annotations).
+    General,
+    /// A lock of the signature: the `/Lock` of its field or one of its `FieldMDP` reaches the field
+    /// that changed, or the `/P` of the `/Lock` does not allow the change.
+    Lock,
 }
 
 /// What a [`FindingKind::FormatFailure`] is about.

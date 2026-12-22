@@ -37,25 +37,62 @@ pub(super) const MAX_OBJECT: u64 = 8_388_607;
 /// What an entry takes in a table. One in a stream costs the same, however well it compresses.
 const ENTRY_LENGTH: usize = 20;
 
-/// The newest entry of each object, and the trailer and the kind of the section at `start`.
-pub(super) fn read(bytes: &[u8], start: u64) -> Result<(Entries, Dict, Section), PdfError> {
-    let budget = Budget::default();
+/// The chain of sections of a file.
+pub(super) struct Sections {
+    /// The newest entry of each object.
+    pub(super) entries: Entries,
+    /// Those of the newest section.
+    pub(super) trailer: Dict,
+    pub(super) kind: Section,
+    /// Where each revision ends, right after its `%%EOF`, the oldest first.
+    pub(super) ends: Vec<usize>,
+}
+
+struct SectionRead {
+    entries: Entries,
+    trailer: Dict,
+    kind: Section,
+    /// Right after its `%%EOF`, if it is what follows.
+    end: Option<usize>,
+}
+
+/// The section at `start` and those that its `/Prev` lead to.
+pub(super) fn read(bytes: &[u8], start: u64, budget: &Budget) -> Result<Sections, PdfError> {
     let mut seen = HashSet::from([start]);
-    let (mut entries, newest, kind) = read_section(bytes, start, &budget)?;
+    let SectionRead {
+        mut entries,
+        trailer: newest,
+        kind,
+        end,
+    } = read_section(bytes, start, budget)?;
+    let mut ends = vec![end];
     let mut next = previous(&newest)?;
     while let Some(offset) = next {
         if !seen.insert(offset) {
             return Err(PdfError::XrefLoop { offset });
         }
-        let (older, trailer, _) = read_section(bytes, offset, &budget)?;
-        check_encryption(&newest, &trailer)?;
-        for (number, entry) in older {
+        let older = read_section(bytes, offset, budget)?;
+        check_encryption(&newest, &older.trailer)?;
+        ends.push(older.end);
+        for (number, entry) in older.entries {
             entries.entry(number).or_insert(entry);
         }
-        next = previous(&trailer)?;
+        next = previous(&older.trailer)?;
     }
     check_size(&newest)?;
-    Ok((entries, newest, kind))
+    // The first section of a linearized PDF is before the one that its `/Prev` names.
+    let mut increasing: Vec<usize> = Vec::new();
+    for end in ends.into_iter().rev().flatten() {
+        if increasing.last().is_none_or(|last| *last < end) {
+            increasing.push(end);
+        }
+    }
+    Ok(Sections {
+        entries,
+        trailer: newest,
+        kind,
+        ends: increasing,
+    })
 }
 
 fn previous(trailer: &Dict) -> Result<Option<u64>, PdfError> {
@@ -93,21 +130,36 @@ fn check_size(trailer: &Dict) -> Result<(), PdfError> {
 
 /// The offset after the last `startxref`.
 pub(super) fn start(bytes: &[u8]) -> Result<u64, PdfError> {
-    let end = trim(bytes);
-    let end = end.strip_suffix(b"%%EOF").ok_or(PdfError::NoEndOfFile)?;
-    let end = trim(end);
-    let digits = end.iter().rev().take_while(|b| b.is_ascii_digit()).count();
-    let (before, offset) = end.split_at(end.len() - digits);
-    if !trim(before).ends_with(b"startxref") {
+    start_before(&mut { bytes })
+}
+
+/// Reads back from the end of `rest`, which is left as what was not read.
+fn start_before(rest: &mut &[u8]) -> Result<u64, PdfError> {
+    *rest = trim(rest);
+    *rest = rest.strip_suffix(b"%%EOF").ok_or(PdfError::NoEndOfFile)?;
+    *rest = trim(rest);
+    let digits = rest.iter().rev().take_while(|b| b.is_ascii_digit()).count();
+    let (before, offset) = rest.split_at(rest.len() - digits);
+    *rest = trim(before);
+    if !rest.ends_with(b"startxref") {
         return Err(PdfError::NoStartXref);
     }
     let offset = Parser::new(offset, 0).unsigned();
     offset.map_err(|_| PdfError::NoStartXref)
 }
 
-/// Whether `bytes`, the start of a file, end where one of its revisions does.
-pub(crate) fn ends_revision(bytes: &[u8]) -> bool {
-    start(bytes).is_ok()
+/// Where the last revision of `bytes`, the start of a file, ends if only blanks follow it, and how
+/// many bytes were read to tell.
+pub(crate) fn revision_end(bytes: &[u8]) -> (Option<usize>, usize) {
+    let mut rest = bytes;
+    let start = start_before(&mut rest);
+    let end = start.ok().map(|_| trim(bytes).len());
+    (end, bytes.len() - rest.len())
+}
+
+/// How many blanks follow the revision of `bytes` that ends at `end`.
+pub(crate) fn blanks_after(bytes: &[u8], end: usize) -> usize {
+    bytes[end..].iter().take_while(|b| is_blank(**b)).count()
 }
 
 fn trim(bytes: &[u8]) -> &[u8] {
@@ -115,33 +167,30 @@ fn trim(bytes: &[u8]) -> &[u8] {
     &bytes[..bytes.len() - blanks]
 }
 
-fn read_section(
-    bytes: &[u8],
-    offset: u64,
-    budget: &Budget,
-) -> Result<(Entries, Dict, Section), PdfError> {
+fn read_section(bytes: &[u8], offset: u64, budget: &Budget) -> Result<SectionRead, PdfError> {
     let at = usize::try_from(offset).map_err(|_| PdfError::NoXrefSection { offset })?;
     let mut parser = Parser::new(bytes, at);
     parser.skip_blanks();
     if !parser.eat("xref") {
-        let (entries, dict) = read_stream(bytes, offset, budget)?;
-        return Ok((entries, dict, Section::Stream));
+        let (entries, trailer, end) = read_stream(bytes, offset, budget)?;
+        return Ok(SectionRead {
+            entries,
+            trailer,
+            kind: Section::Stream,
+            end,
+        });
     }
-    let mut entries = Entries::new();
-    loop {
-        parser.skip_blanks();
-        if parser.eat("trailer") {
-            break;
-        }
-        read_subsection(&mut parser, &mut entries)?;
-    }
+    let table = read_table(&mut parser);
+    budget.spend_table(parser.scanned(at))?;
+    let mut entries = table?;
     let start = parser.pos;
     let Object::Dict(trailer) = parser.object()? else {
         return Err(PdfError::InvalidEntry("trailer"));
     };
-    budget.spend(parser.pos - start)?;
+    let end = closing(&mut parser);
+    budget.spend(parser.scanned(start))?;
     if let Some(offset) = self::offset(&trailer, "/XRefStm")? {
-        let (hidden, dict) = read_stream(bytes, offset, budget)?;
+        let (hidden, dict, _) = read_stream(bytes, offset, budget)?;
         check_encryption(&trailer, &dict)?;
         for (number, entry) in hidden {
             // The table says that the objects of the stream are free, for readers without streams.
@@ -151,11 +200,42 @@ fn read_section(
             }
         }
     }
-    Ok((entries, trailer, Section::Table))
+    Ok(SectionRead {
+        entries,
+        trailer,
+        kind: Section::Table,
+        end,
+    })
 }
 
-/// The entries and the dictionary of a cross-reference stream.
-fn read_stream(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, Dict), PdfError> {
+/// The entries of a table, up to its trailer.
+fn read_table(parser: &mut Parser<'_>) -> Result<Entries, PdfError> {
+    let mut entries = Entries::new();
+    loop {
+        parser.skip_blanks();
+        if parser.eat("trailer") {
+            return Ok(entries);
+        }
+        read_subsection(parser, &mut entries)?;
+    }
+}
+
+/// Reads the `startxref` and the `%%EOF` after a section, and gives where they end.
+fn closing(parser: &mut Parser<'_>) -> Option<usize> {
+    parser.skip_blanks_and_comments();
+    parser.eat("startxref").then_some(())?;
+    parser.skip_blanks();
+    parser.unsigned().ok()?;
+    parser.skip_blanks();
+    parser.eat("%%EOF").then_some(parser.pos)
+}
+
+/// The entries and the dictionary of a cross-reference stream, and where the revision it closes ends.
+fn read_stream(
+    bytes: &[u8],
+    offset: u64,
+    budget: &Budget,
+) -> Result<(Entries, Dict, Option<usize>), PdfError> {
     let missing = PdfError::NoXrefSection { offset };
     let start = usize::try_from(offset).map_err(|_| missing.clone())?;
     let mut parser = Parser::new(bytes, start);
@@ -168,10 +248,11 @@ fn read_stream(bytes: &[u8], offset: u64, budget: &Budget) -> Result<(Entries, D
         return Err(missing);
     }
     let data = stream::read(&mut parser, dict.get("Length")?)?;
-    budget.spend(parser.pos - start)?;
+    let end = closing(&mut parser);
+    budget.spend(parser.scanned(start))?;
     let plain = stream::decode(&dict, data, budget)?;
     let entries = read_rows(&dict, &plain, budget)?;
-    Ok((entries, dict))
+    Ok((entries, dict, end))
 }
 
 fn read_rows(dict: &Dict, plain: &[u8], budget: &Budget) -> Result<Entries, PdfError> {
