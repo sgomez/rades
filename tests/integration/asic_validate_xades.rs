@@ -7,7 +7,7 @@ use common::zip::{Item, Zip};
 use rades::asic::Container;
 use rades::jades::Reference;
 use rades::validation::{
-    ContainerReport, Context, FileReport, Finding, FindingKind, FormatFault, SignatureFileReport,
+    ContainerReport, Context, DigestCheck, FileReport, Finding, FindingKind, FormatFault, Reached, SignatureFileReport,
     SignatureReport, SignedObject,
 };
 
@@ -71,6 +71,20 @@ fn each_xades_signature_is_validated_over_the_data_objects() {
         let found = findings(&validate(&common::read(vector)));
         assert_eq!(found, vec![Vec::new(); signatures], "{vector}");
     }
+}
+
+#[test]
+fn each_xades_signature_tells_the_data_objects_it_reaches() {
+    let report = validate(&common::read("asic/e-xades-two.asice"));
+    let [[signature]] = xades(&report)[..] else {
+        panic!("one signature expected")
+    };
+    let coverage = signature.coverage().unwrap();
+    let external = coverage.references().iter();
+    let external = external.filter(|r| *r.reached() == Reached::ExternalDocument);
+    let found: Vec<_> = external.map(|r| (r.uri().unwrap(), r.digest())).collect();
+    assert_eq!(found, [(NANDU, DigestCheck::Matches), (HELLO, DigestCheck::Matches)]);
+    assert_eq!(coverage.uncovered_elements(), []);
 }
 
 #[test]

@@ -96,6 +96,7 @@ impl Signer {
             &signature_time_stamps,
         ));
         SignatureReport {
+            coverage: None,
             summary,
             findings,
             content_time_stamps,

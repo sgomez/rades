@@ -30,7 +30,7 @@ impl Budget {
     }
 
     /// Takes `octets`, or nothing if fewer are left.
-    pub(super) fn spend(&self, octets: usize) -> Result<(), Unevaluable> {
+    pub(crate) fn spend(&self, octets: usize) -> Result<(), Unevaluable> {
         let left = self.0.get().checked_sub(octets);
         self.0.set(left.ok_or(Unevaluable::WorkLimit)?);
         Ok(())
