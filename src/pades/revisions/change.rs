@@ -72,6 +72,16 @@ pub enum Change {
         /// The number of its page, from 1.
         page: usize,
     },
+    /// JavaScript that the document runs: in the `/Names` of the catalog or in an `/A`.
+    Script(Edit),
+    /// An `/OpenAction`, or an `/AA` wherever it is.
+    AutomaticAction(Edit),
+    /// An embedded or associated file, or that of a file attachment annotation.
+    Attachment(Edit),
+    /// The `/OCProperties`, which say what of the optional content is seen.
+    OptionalContent(Edit),
+    /// The `/OutputIntents` of the document or of a page.
+    OutputIntent(Edit),
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,
     /// Other validation data, which may have what there was and more.
@@ -106,6 +116,17 @@ pub enum Change {
     },
 }
 
+/// What a revision did with something that alters how the PDF behaves or looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edit {
+    /// It was not there.
+    Added,
+    /// It was there and is another.
+    Modified,
+    /// It is gone.
+    Removed,
+}
+
 impl Change {
     /// The full name of the field that it is about, if it is about one.
     pub(super) fn field(&self) -> Option<&str> {
@@ -123,6 +144,11 @@ impl Change {
             Self::AnnotationAdded { .. }
             | Self::AnnotationModified { .. }
             | Self::AnnotationRemoved { .. }
+            | Self::Script(_)
+            | Self::AutomaticAction(_)
+            | Self::Attachment(_)
+            | Self::OptionalContent(_)
+            | Self::OutputIntent(_)
             | Self::ValidationDataAdded
             | Self::ValidationDataReplaced
             | Self::ValidationDataRemoved
