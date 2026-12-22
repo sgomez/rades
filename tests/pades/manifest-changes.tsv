@@ -1,0 +1,15 @@
+# What other programs append after a signature of rades.
+changes-empty-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes changes-empty-field.pdf annotation Signature1
+changes-empty-field-tagged.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings changes-empty-field-tagged.pdf UndefinedChanges Signature1
+#dss-changes changes-empty-field-tagged.pdf annotation,form,undefined Signature1
+#rades-changes changes-empty-field-tagged.pdf annotation,extension,form Signature1: DSS knows a change inside a structure tree, but not a new tree
+changes-routine.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes changes-routine.pdf extension,form Signature1
+changes-validation-data-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes changes-validation-data-added.pdf extension Signature1
+changes-validation-data-replaced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes changes-validation-data-replaced.pdf extension Signature1
+changes-validation-data-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes changes-validation-data-removed.pdf extension Signature1: DSS compares with the last revision only, where the data added is gone again

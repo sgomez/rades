@@ -1,0 +1,158 @@
+//! The changes rades sees after each signature of a PDF, against the kinds DSS sees.
+
+use super::{manifests, password};
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use rades::pades::{Change, Document, Revision, Routine, SignatureField};
+
+/// Files with kinds of change that rades does not name yet.
+const PENDING: [&str; 10] = [
+    // A form field.
+    "field-after-lock.pdf",
+    // Annotations.
+    "bt-doc-signed-then-copies.pdf",
+    "bt-doc-certified-3-then-copies.pdf",
+    "bt-doc-encrypted-aes-128-signed-then-copies.pdf",
+    "bt-doc-encrypted-aes-128-certified-3-then-copies.pdf",
+    "bt-doc-encrypted-aes-256-signed-then-copies.pdf",
+    "bt-doc-encrypted-aes-256-certified-3-then-copies.pdf",
+    "bt-doc-open-aes-128-signed-then-copies.pdf",
+    "new-field-then-existing-field.pdf",
+    "certified-3-then-copies.pdf",
+];
+
+/// The kinds of change of each field that sees any.
+type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
+
+/// What DSS calls a change, or `None` if it does not see it.
+fn kind(change: &Change) -> Option<&'static str> {
+    Some(match change {
+        Change::SignatureAdded { .. }
+        | Change::FormResources
+        | Change::Routine(Routine::PieceInfo) => "form",
+        // DSS tells a new field from an annotation only by its value.
+        Change::SignatureFieldAdded { .. } => "annotation",
+        Change::DocumentTimeStampAdded { .. }
+        | Change::ValidationDataAdded
+        | Change::ValidationDataReplaced
+        | Change::ValidationDataRemoved
+        | Change::StructureTree
+        | Change::Routine(Routine::Metadata | Routine::Version | Routine::Extensions) => {
+            "extension"
+        }
+        // It compares only what the catalog reaches.
+        Change::Routine(Routine::Information) => return None,
+        Change::Unrecognized { .. } => "undefined",
+        other => panic!("{other:?} has no kind of DSS"),
+    })
+}
+
+fn seen<'a>(fields: &'a [SignatureField], revisions: &[Revision]) -> Kinds<'a> {
+    let mut seen = Kinds::new();
+    for field in fields.iter().filter(|field| field.signature().is_some()) {
+        let own = |revision: &Revision| revision.signature_field() == Some(field.name());
+        // The first signature is before all of them.
+        let after = revisions.iter().position(own).map_or(0, |own| own + 1);
+        let changes = revisions[after..].iter().flat_map(|r| r.changes().unwrap());
+        let kinds: BTreeSet<_> = changes.filter_map(kind).collect();
+        if !kinds.is_empty() {
+            seen.insert(field.name(), kinds);
+        }
+    }
+    seen
+}
+
+/// The rest of each line of `file` with this prefix, after the kinds, and the kinds.
+fn lines<'a>(
+    manifest: &'a str,
+    prefix: &str,
+    file: &str,
+) -> impl Iterator<Item = (&'a str, BTreeSet<&'a str>)> {
+    let lines = manifest.lines().filter_map(move |l| l.strip_prefix(prefix));
+    lines.filter_map(move |line| {
+        let mut parts = line.trim_start().splitn(3, ' ');
+        let of_file = parts.next() == Some(file);
+        let kinds = parts.next()?.split(',').filter(|kind| *kind != "none");
+        of_file.then_some((parts.next()?, kinds.collect()))
+    })
+}
+
+/// What rades is to see: the `#dss-changes` lines but, where rades differs on purpose, the
+/// `#rades-changes` ones, which need a reason and a difference.
+fn expected<'a>(manifest: &'a str, file: &str) -> Kinds<'a> {
+    let mut expected: Kinds<'_> = lines(manifest, "#dss-changes ", file).collect();
+    for (rest, kinds) in lines(manifest, "#rades-changes ", file) {
+        let (field, reason) = rest.split_once(": ").expect("a field and a reason");
+        assert!(!reason.trim().is_empty(), "{file}: no reason");
+        let dss = expected.remove(field).unwrap_or_default();
+        assert_ne!(dss, kinds, "{file}: no difference for {field}");
+        if !kinds.is_empty() {
+            expected.insert(field, kinds);
+        }
+    }
+    expected
+}
+
+#[test]
+fn rades_sees_the_kinds_of_change_that_dss_sees() {
+    let mut pending = BTreeSet::from(PENDING);
+    let mut mismatches = Vec::new();
+    for path in manifests() {
+        let dir = path.parent().unwrap();
+        let manifest = std::fs::read_to_string(&path).unwrap();
+        let mut files = BTreeSet::new();
+        for line in manifest.lines().filter(|line| !line.starts_with('#')) {
+            let file = line.split_whitespace().next().unwrap_or_default();
+            if Path::new(file).extension() != Some("pdf".as_ref()) {
+                continue;
+            }
+            files.insert(file);
+            let bytes = std::fs::read(dir.join(file)).unwrap();
+            let document = match password(&manifest, file) {
+                Some(password) => Document::open_with_password(&bytes, password),
+                None => Document::open(&bytes),
+            };
+            let document = document.unwrap();
+            let revisions = document.revisions_after_signing();
+            let seen = seen(document.signature_fields(), &revisions);
+            let expected = expected(&manifest, file);
+            let agree = seen == expected;
+            if agree == pending.remove(file) {
+                let whether = if agree { "no longer pending" } else { "differs" };
+                mismatches.push(format!(
+                    "{file} {whether}: {seen:?}, expected {expected:?}\n{revisions:?}"
+                ));
+            }
+        }
+        let named = manifest.lines().filter_map(|l| l.strip_prefix("#rades-changes "));
+        for file in named.filter_map(|line| line.split(' ').next()) {
+            assert!(files.contains(file), "#rades-changes names no file: {file}");
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    assert!(pending.is_empty(), "not in the manifests: {pending:?}");
+}
+
+#[test]
+fn a_line_of_rades_takes_the_place_of_that_of_dss() {
+    let dss = "#dss-changes f form,extension First\n#dss-changes f form Second name\n";
+    let kinds = |kinds: &[&'static str]| kinds.iter().copied().collect::<BTreeSet<_>>();
+    let both = Kinds::from([
+        ("First", kinds(&["extension", "form"])),
+        ("Second name", kinds(&["form"])),
+    ]);
+    assert_eq!(expected(dss, "f"), both);
+    assert_eq!(expected(dss, "other"), Kinds::new());
+    let rades = format!("{dss}#rades-changes f none Second name: a reason: with a colon\n");
+    let first = Kinds::from([("First", kinds(&["extension", "form"]))]);
+    assert_eq!(expected(&rades, "f"), first);
+}
+
+#[test]
+#[should_panic(expected = "no difference")]
+fn a_line_of_rades_that_says_the_same_as_dss_is_refused() {
+    let dss = "#dss-changes f form First\n";
+    expected(&format!("{dss}#rades-changes f form First: a reason\n"), "f");
+}

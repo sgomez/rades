@@ -1,0 +1,57 @@
+//! The kinds of change.
+
+/// What a revision did to the PDF since the one before; a fact, whether allowed or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Change {
+    /// A signature, with its widget, its stamp in it and its `/Perms` if it certifies.
+    SignatureAdded {
+        /// The full name of its field.
+        field: String,
+        /// Whether the field came with it; otherwise it was there, empty.
+        new_field: bool,
+    },
+    /// A signature field with no signature yet.
+    SignatureFieldAdded {
+        /// Its full name.
+        field: String,
+    },
+    /// A document time stamp.
+    DocumentTimeStampAdded {
+        /// The full name of its field.
+        field: String,
+    },
+    /// Validation data (`/DSS`) in a PDF that had none.
+    ValidationDataAdded,
+    /// Other validation data, which may have what there was and more.
+    ValidationDataReplaced,
+    /// The validation data is gone.
+    ValidationDataRemoved,
+    /// What programs update on saving.
+    Routine(Routine),
+    /// The structure tree, along with another change that may need it.
+    StructureTree,
+    /// The default resources or appearance of the form, along with another change that may need them.
+    FormResources,
+    /// One that rades gives no meaning to.
+    Unrecognized {
+        /// The keys, and the indices from 0 of arrays, that lead to it from the catalog.
+        path: Vec<String>,
+    },
+}
+
+/// What a save updates without a change to what the PDF shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Routine {
+    /// The `/Metadata` of the document or of a page.
+    Metadata,
+    /// The information dictionary (`/Info`).
+    Information,
+    /// The `/Version` of the catalog.
+    Version,
+    /// The `/Extensions` of the catalog.
+    Extensions,
+    /// The `/PieceInfo` of the document or of a page, private to the program that wrote it.
+    PieceInfo,
+}

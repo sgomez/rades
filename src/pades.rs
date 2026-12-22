@@ -33,7 +33,7 @@ pub use options::Options;
 pub use pages::{FieldPosition, Page, Rect};
 pub use pdfa::PdfA;
 pub use permissions::Permissions;
-pub use revisions::{Change, Revision};
+pub use revisions::{Change, Revision, Routine};
 pub use sign::PendingSignature;
 pub use stamp::{Font, Place, Stamp, StampWarning};
 

@@ -9,7 +9,7 @@ use common::encrypted::{CIPHERS, Encrypted};
 use common::pades::{RSA_SHA256, SIGNING_TIME, complete, sign};
 use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page};
-use rades::pades::{Change, Document, Options, PdfError, Revision};
+use rades::pades::{Change, Document, Options, PdfError, Revision, Routine};
 use rades::SigningTime;
 
 pub const ROOT: &str = "/Root 1 0 R";
@@ -47,6 +47,13 @@ pub fn listed(pdf: &[u8]) -> Vec<(Option<String>, Vec<String>)> {
         (field, paths(revision))
     };
     revisions.iter().map(one).collect()
+}
+
+/// The changes of the last revision.
+pub fn last(pdf: PdfBuilder) -> Vec<Change> {
+    let bytes = pdf.build();
+    let revisions = Document::open(&bytes).unwrap().revisions_after_signing();
+    revisions.last().unwrap().changes().unwrap().to_vec()
 }
 
 /// The paths of the only revision after the first signature, which has no signature.
@@ -117,10 +124,11 @@ fn a_signature_that_only_a_skipped_revision_names_starts_the_list() {
     let only_second = ("/Fields [5 0 R 7 0 R]", "/Fields [7 0 R]");
     let whole = replaced_without_prev(&twice, only_second);
     let removed = vec!["AcroForm/Fields/0".to_owned()];
-    let revisions = listed(&whole);
+    let revisions = Document::open(&whole).unwrap().revisions_after_signing();
     assert_eq!(revisions.len(), 2);
-    assert_eq!(revisions[0].0.as_deref(), Some("Signature2"));
-    assert_eq!(revisions[1], (None, removed));
+    assert_eq!(revisions[0].signature_field(), Some("Signature2"));
+    assert_eq!(revisions[1].signature_field(), None);
+    assert_eq!(paths(&revisions[1]), removed);
 }
 
 /// `pdf` with a revision that lists all its objects and no earlier section, and the catalog
@@ -208,8 +216,9 @@ fn a_signature_that_a_later_revision_removed_starts_the_list() {
 #[test]
 fn each_revision_says_the_field_of_its_signature() {
     let pdf = common::read("pades/bt-doc-between.pdf");
-    let fields: Vec<_> = listed(&pdf).into_iter().map(|(field, _)| field).collect();
-    assert_eq!(fields, [Some("Signature2".into()), Some("Signature3".into())]);
+    let revisions = Document::open(&pdf).unwrap().revisions_after_signing();
+    let fields: Vec<_> = revisions.iter().map(Revision::signature_field).collect();
+    assert_eq!(fields, [Some("Signature2"), Some("Signature3")]);
 
     // An earlier signature that gets another reason, or another field, was not made there.
     let reason = SIGNATURE.replacen("<<", "<< /Reason (Other)", 1);
@@ -308,10 +317,10 @@ fn the_information_dictionary_is_compared_too() {
     let pdf = info(signed_with(&[]), "Contract");
     let same = info(pdf.clone(), "Contract");
     let other = info(pdf, "Invoice");
-    let paths = |pdf: PdfBuilder| listed(&pdf.build()).pop().unwrap().1;
-    assert_eq!(paths(same.clone()), [""; 0]);
-    assert_eq!(paths(other), ["Info/Title"]);
-    assert_eq!(paths(update(same, &[])), ["Info"]);
+    let routine = [Change::Routine(Routine::Information)];
+    assert_eq!(last(same.clone()), []);
+    assert_eq!(last(other), routine);
+    assert_eq!(last(update(same, &[])), routine);
 }
 
 #[test]
@@ -319,8 +328,9 @@ fn an_object_shared_with_the_information_dictionary_is_given_in_both() {
     let info = |pdf: PdfBuilder| pdf.table(&format!("{ROOT} /Info 3 0 R"));
     let pdf = info(signed_with(&[]).object(3, PAGE));
     let pdf = info(pdf.object(3, TALLER));
-    let paths = listed(&pdf.build()).pop().unwrap().1;
-    assert_eq!(paths, ["Pages/Kids/0/MediaBox/3", "Info/MediaBox/3"]);
+    let path = ["Pages", "Kids", "0", "MediaBox", "3"].map(str::to_owned);
+    let page = Change::Unrecognized { path: path.to_vec() };
+    assert_eq!(last(pdf), [Change::Routine(Routine::Information), page]);
 }
 
 #[test]
@@ -344,10 +354,9 @@ fn an_encrypted_pdf_is_analysed_with_its_password() {
         let revisions = read(&complete(pending.unwrap(), "signer-rsa", RSA_SHA256));
         assert_eq!(revisions.len(), before + 1, "{name}");
         let last = revisions.last().unwrap();
-        assert!(last.signature_field().is_some(), "{name}");
-        let paths = paths(last);
-        let expected = |path: &String| path.starts_with("AcroForm/") || path.contains("/Annots");
-        assert!(!paths.is_empty() && paths.iter().all(expected), "{name}: {paths:?}");
+        let field = last.signature_field().unwrap().to_owned();
+        let added = Change::SignatureAdded { field, new_field: true };
+        assert_eq!(last.changes(), Ok(&[added][..]), "{name}");
     }
 }
 
@@ -369,12 +378,19 @@ fn what_an_encrypted_pdf_leaves_in_clear_is_compared_as_it_is() {
     let other = metadata.replace("<xmp>", "<xml>");
     for (metadata, extra, expected) in [
         (metadata, clear, vec![]),
-        (&other, "1", vec!["Extra", "Metadata"]),
+        (
+            &other,
+            "1",
+            vec![
+                Change::Routine(Routine::Metadata),
+                Change::Unrecognized { path: vec!["Extra".into()] },
+            ],
+        ),
     ] {
         let pdf = file.updated(&[(root, &after), (80, metadata), (91, extra)]);
         let document = Document::open_with_password(&pdf.bytes, "user").unwrap();
         let revisions = document.revisions_after_signing();
-        assert_eq!(paths(revisions.last().unwrap()), expected);
+        assert_eq!(revisions.last().unwrap().changes(), Ok(&expected[..]));
     }
 }
 
