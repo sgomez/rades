@@ -40,11 +40,11 @@ impl<'a> Reference<'a> {
         Self { uri, content }
     }
 
-    pub(super) fn uri(&self) -> &'a str {
+    pub(crate) fn uri(&self) -> &'a str {
         self.uri
     }
 
-    pub(super) fn content(&self) -> &'a [u8] {
+    pub(crate) fn content(&self) -> &'a [u8] {
         self.content
     }
 }

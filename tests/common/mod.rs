@@ -11,6 +11,7 @@ pub mod pades;
 pub mod pdf;
 pub mod token;
 pub mod tsa;
+pub mod xades;
 pub mod xmldsig;
 pub mod zip;
 

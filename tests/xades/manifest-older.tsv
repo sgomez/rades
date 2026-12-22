@@ -1,0 +1,7 @@
+# Signatures written by hand for tests/integration/xades_validate_{certificate,old}.rs: file, indication, level.
+#autofirma-skip certificate-values.xml it looks for the certificate in KeyInfo only
+certificate-values.xml	TOTAL_PASSED	XAdES-BES
+v111.xml	TOTAL_PASSED	XAdES-BASELINE-B
+v111-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+v122.xml	TOTAL_PASSED	XAdES-BASELINE-B
+v122-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B

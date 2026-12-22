@@ -42,7 +42,8 @@ impl Signature {
     }
 }
 
-/// The report of `signature`, a countersignature of the signature `parent` if any. It recurses as deep as the reader nests the signer tree.
+/// The report of `signature`, a countersignature of the signature `parent` if any. It recurses
+/// as deep as the reader nests the signer tree.
 fn report(
     xml: &xml::Document,
     signature: &Signature,
@@ -53,7 +54,7 @@ fn report(
     let node = located.node;
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
-    let mut kinds = reference::check(xml, signature, node);
+    let mut kinds = reference::check(xml, signature, node, context);
     if parent.is_some_and(|parent| !countersigns(xml, node, parent)) {
         let object = SignedObject::CountersignedValue;
         kinds.push(FindingKind::HashFailure { object });

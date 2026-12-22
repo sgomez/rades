@@ -143,7 +143,7 @@ fn digest(hash: Hash, bytes: &[u8]) -> String {
     )
 }
 
-fn order_len(signer: &str) -> usize {
+pub fn order_len(signer: &str) -> usize {
     match signer {
         "signer-ecdsa" | "signer-ecdsa-brainpool" | "signer-sha1-issued" => 32,
         "signer-ecdsa-p384" | "signer-ecdsa-brainpool384" => 48,
@@ -153,7 +153,7 @@ fn order_len(signer: &str) -> usize {
 }
 
 /// `r ‖ s` of a DER `ECDSA-Sig-Value`.
-fn raw(der: &[u8], order_len: usize) -> Vec<u8> {
+pub fn raw(der: &[u8], order_len: usize) -> Vec<u8> {
     let mut raw = vec![0; 2 * order_len];
     for (integer, half) in children(der).iter().zip(raw.chunks_mut(order_len)) {
         let integer = UintRef::from_der(integer).unwrap();

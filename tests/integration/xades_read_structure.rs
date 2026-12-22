@@ -157,7 +157,7 @@ fn older_xades_generations_list_their_properties_raw() {
         let document = open(&xml);
         let signature = &document.signatures()[0];
         assert_eq!(signature.generation(), generation);
-        assert_eq!(signature.signing_time(), None);
+        assert!(signature.signing_time().is_some());
         let properties: Vec<_> = signature
             .properties()
             .iter()
