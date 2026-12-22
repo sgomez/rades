@@ -210,14 +210,11 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
 
     fn values(&mut self, one: &Object, other: &Object) -> Result<(), PdfError> {
         if let (&Object::Ref(one), &Object::Ref(other)) = (one, other) {
-            if let Some(marks) = self.marks {
-                match marks.of((Some(one), other), self.at.holder().1, self.hides) {
-                    [None, None] => {}
-                    [one, other] if one == other => return Ok(()),
-                    _ => return self.differ(),
-                }
-            }
-            return self.meet(Some(one), other);
+            return match self.marked(one, other)? {
+                None => self.meet(Some(one), other),
+                Some(true) => Ok(()),
+                Some(false) => self.differ(),
+            };
         }
         if matches!(other, Object::Ref(id) if self.rules.in_page_tree(*id)) {
             return self.differ();

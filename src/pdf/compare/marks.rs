@@ -11,12 +11,16 @@ use crate::pdf::{PdfError, Reader};
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Mark {
     Always(String),
-    /// Of an annotation, only where one is meant: elsewhere it counts by what it holds.
-    Annotation(String),
+    /// Of an annotation or a field, only where one is meant: elsewhere it counts by what it holds.
+    /// Two with a name in common are the same.
+    Named(Vec<String>),
+    /// As a named one, but the other PDF does not have it. What it is tells whether the same object
+    /// is something else there.
+    Alone(&'static str),
 }
 
-/// The entries that name an annotation, in others, in actions and in the structure tree.
-const NAMES_ONE: [&[u8]; 7] = [
+/// The entries that name an annotation or a field, in others, in actions and in the structure tree.
+const NAMES_ONE: [&[u8]; 8] = [
     b"AN",
     b"Annotation",
     b"Fields",
@@ -24,6 +28,7 @@ const NAMES_ONE: [&[u8]; 7] = [
     b"Obj",
     b"Parent",
     b"Popup",
+    b"TA",
 ];
 
 /// The marks of some objects of each PDF.
@@ -36,7 +41,7 @@ pub(crate) struct Marks {
 impl Marks {
     /// Those of two references that the last of these `steps` leads to, in an action that `hides` what
     /// its `/T` names or in something else.
-    pub(super) fn of(&self, (one, other): Pair, steps: &[Step], hides: bool) -> [Option<&Mark>; 2] {
+    fn of(&self, (one, other): Pair, steps: &[Step], hides: bool) -> [Option<&Mark>; 2] {
         // The steps start at the object, so one in an array of its own does not count.
         let key = steps.iter().rev().find_map(|step| match step {
             Step::Key(key) => Some(key.as_slice()),
@@ -50,6 +55,24 @@ impl Marks {
 }
 
 impl<P> Comparison<'_, '_, P> {
+    /// Whether two references stand for the same, or `None` if what they lead to tells it.
+    pub(super) fn marked(&self, one: Id, other: Id) -> Result<Option<bool>, PdfError> {
+        let Some(marks) = self.marks else {
+            return Ok(None);
+        };
+        let same = match marks.of((Some(one), other), self.at.holder().1, self.hides) {
+            [None, None] => return Ok(None),
+            [Some(Mark::Always(a)), Some(Mark::Always(b))] => a == b,
+            [Some(Mark::Named(a)), Some(Mark::Named(b))] => a.iter().any(|name| b.contains(name)),
+            [Some(Mark::Alone(a)), Some(Mark::Alone(b))] => one == other && a == b,
+            // It was added or removed, which is no change to what names it.
+            [Some(Mark::Alone(_)), None] => one == other && is_unused(self.newer, other)?,
+            [None, Some(Mark::Alone(_))] => one == other && is_unused(self.older, one)?,
+            _ => false,
+        };
+        Ok(Some(same))
+    }
+
     /// Whether both are actions that hide annotations: in others, `/T` is something else.
     pub(super) fn is_hide(&self, one: &Dict, other: &Dict) -> Result<bool, PdfError> {
         let is_hide = |reader: &Reader<'_>, dict: &Dict| {
@@ -59,6 +82,17 @@ impl<P> Comparison<'_, '_, P> {
         let has_target = one.entries().any(|(key, _)| key == b"T");
         Ok(has_target && is_hide(self.older, one)? && is_hide(self.newer, other)?)
     }
+}
+
+/// Whether an object with no mark is nothing, or an annotation that is on no page.
+fn is_unused(reader: &Reader<'_>, id: Id) -> Result<bool, PdfError> {
+    let object = Object::Ref(id);
+    let (object, is_stream) = reader.follow_any(&object)?;
+    Ok(match &*object {
+        Object::Null => true,
+        Object::Dict(dict) => !is_stream && reader.lookup(dict, "Subtype")?.is_some(),
+        _ => false,
+    })
 }
 
 /// Whether `one` and `other` say the same. The marks of the two values themselves do not count,

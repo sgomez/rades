@@ -297,3 +297,106 @@ fn the_target_of_an_action_that_hides_nothing_is_compared_by_what_it_holds() {
     let deeper = "/OpenAction << /S /Hide /T (a) /Next << /S /GoToE /T << /R /C /T 8 0 R >> >> >>";
     assert_eq!(found(deeper), changed);
 }
+
+#[test]
+fn an_action_does_not_change_when_the_annotation_it_names_moves_or_goes() {
+    let note = |rect: &str| format!("<< /Subtype /Text /Rect [{rect}] >>");
+    let hide = "<< /S /Hide /T 7 0 R >>";
+    let catalog = format!("<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /OpenAction {hide} >>");
+    let other = link("9 9 20 20", &format!("/AA << /E {hide} >>"));
+    let old = note("0 0 9 9");
+    let (page_1, page_2) = (page("8 0 R"), page("7 0 R"));
+    let changed = Change::AutomaticAction(Edit::Modified);
+    let removed = Change::AnnotationRemoved { page: 1 };
+    let added = Change::AnnotationAdded { page: 2 };
+    for extra in [(1, &*catalog), (8, &*other)] {
+        let link = link("9 9 20 20", "");
+        let pdf = signed(["7 0 R 8 0 R", ""], "", &[(8, &link), (7, &old), extra]);
+        let after = |objects: Objects<'_>| last(update(pdf.clone(), objects));
+        let moved = after(&[(7, &note("5 5 9 9"))]);
+        assert_eq!(moved, [Change::AnnotationModified { page: 1 }]);
+        assert_eq!(after(&[(3, &page_1)]), std::slice::from_ref(&removed));
+        assert_eq!(after(&[(3, &page_1), (7, "null")]), std::slice::from_ref(&removed));
+        let elsewhere = after(&[(3, &page_1), (12, &page_2)]);
+        assert_eq!(elsewhere, [removed.clone(), added.clone()]);
+        // Then it hides the field with that name.
+        let named = after(&[(3, &page_1), (7, "(Text)")]);
+        assert_eq!(named, [changed.clone(), removed.clone()]);
+        // The note is now another object, which nothing hides.
+        let copied = after(&[(3, &page("9 0 R 8 0 R")), (9, &old)]);
+        assert_eq!(copied, std::slice::from_ref(&changed));
+    }
+}
+
+#[test]
+fn an_action_does_not_change_when_the_field_it_names_is_filled_in() {
+    let field = |name: &str, value: &str| format!("<< /FT /Tx /T ({name}) /Kids [9 0 R] {value} >>");
+    let widget = "<< /Subtype /Widget /Rect [0 0 9 9] /Parent 7 0 R >>";
+    let submit = |id: u32| format!("/S /SubmitForm /F (x) /Fields [{id} 0 R]");
+    let hide = |id: u32| format!("/S /Hide /T {id} 0 R");
+    let catalog = |action: &str| {
+        let action = format!("/AA << /WS << {action} >> >>");
+        format!("<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R {action} >>")
+    };
+    let filled = Change::FieldFilled { field: "One".to_owned() };
+    let changed = [Change::AutomaticAction(Edit::Modified)];
+    for (before, other) in [(submit(7), submit(8)), (hide(7), hide(8)), (hide(7), hide(9))] {
+        let (one, two) = (field("One", ""), "<< /FT /Tx /T (Two) >>");
+        let objects = [(1, &*catalog(&before)), (7, &*one), (8, two), (9, widget)];
+        let pdf = signed(["9 0 R", ""], "7 0 R 8 0 R", &objects);
+        let after = |objects: Objects<'_>| last(update(pdf.clone(), objects));
+        assert_eq!(after(&[(7, &field("One", "/V (a)"))]), std::slice::from_ref(&filled));
+        assert_eq!(after(&[(1, &catalog(&other))]), changed);
+    }
+}
+
+#[test]
+fn an_action_on_an_annotation_of_two_pages_changes_only_if_it_leaves_one_to_a_copy() {
+    let note = "<< /Subtype /Text /Rect [0 0 9 9] >>";
+    let catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /OpenAction << /S /Hide /T 7 0 R >> >>";
+    let pdf = signed(["7 0 R", "7 0 R"], "", &[(1, catalog), (7, note)]);
+    let changed = Change::AutomaticAction(Edit::Modified);
+    let reordered = "<< /Type /Pages /Kids [12 0 R 3 0 R] /Count 2 >>";
+    let found = last(update(pdf.clone(), &[(2, reordered)]));
+    assert!(!found.contains(&changed), "{found:?}");
+    // Nothing hides the copy that is now on the first page.
+    let found = last(update(pdf, &[(3, &page("8 0 R")), (8, note)]));
+    assert_eq!(found, [changed]);
+}
+
+#[test]
+fn an_action_changes_with_its_target_only_if_that_is_now_something_else() {
+    let catalog = |action: &str| {
+        format!("<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /OpenAction << {action} >> >>")
+    };
+    let hide = catalog("/S /Hide /T 7 0 R");
+    let changed = Change::AutomaticAction(Edit::Modified);
+
+    let view = catalog("/S /GoTo3DView /TA 7 0 R");
+    let pdf = signed(["7 0 R", ""], "", &[(1, &view), (7, NOTE)]);
+    let moved = last(update(pdf, &[(7, &NOTE.replace("20 20", "10 10"))]));
+    assert_eq!(moved, [Change::AnnotationModified { page: 1 }]);
+
+    let shown = "<< /Subtype /Widget /Rect [0 0 9 9] >>";
+    let field = shown.replace(" >>", " /FT /Sig /T (Other) >>");
+    let pdf = signed(["7 0 R", ""], "", &[(1, &hide), (7, shown)]);
+    let taken = |one: &str, two: &str| {
+        let (one, two, form) = (page(one), page(two), form("7 0 R"));
+        last(update(pdf.clone(), &[(3, &one), (12, &two), (6, &form), (7, &field)]))
+    };
+    assert!(!taken("7 0 R", "").contains(&changed));
+    assert!(taken("", "7 0 R").contains(&changed));
+
+    // The widget of a field gets an object of its own, or the field does.
+    let pdf = signed(["7 0 R", ""], "7 0 R", &[(1, &hide), (7, TEXT)]);
+    let apart = |field: u32, widget: u32| {
+        let (one, form) = (page(&format!("{widget} 0 R")), form(&format!("{field} 0 R")));
+        let holder = format!("<< /FT /Tx /T (Text) /V (100 EUR) /Kids [{widget} 0 R] >>");
+        let shown = format!("<< /Subtype /Widget /Rect [0 0 9 9] /Parent {field} 0 R >>");
+        let objects = [(3, &*one), (6, &*form), (field, &*holder), (widget, &*shown)];
+        last(update(pdf.clone(), &objects))
+    };
+    for found in [apart(7, 9), apart(9, 7)] {
+        assert!(!found.contains(&changed), "{found:?}");
+    }
+}

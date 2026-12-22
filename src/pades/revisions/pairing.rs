@@ -1,6 +1,6 @@
 //! Which annotation of each page is which in the other revision.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use super::annotations::{Annotation, Side};
@@ -16,7 +16,7 @@ pub(super) fn pair(
     widgets: &Widgets,
 ) -> Result<Marks, PdfError> {
     // Until they are paired, two of a page with the same key stand for the same.
-    let marks = marks((old, new), &|item| item.key.clone());
+    let marks = marks((old, new), widgets, false);
     let mut count = 0;
     for (number, page) in pages.iter().enumerate() {
         let Some(page) = *page else {
@@ -57,46 +57,69 @@ pub(super) fn pair(
             new.annotations[number][left.1[at]].is_alone = true;
         }
     }
-    let name = |side: &widgets::Side, item: &Annotation| {
-        let field = item.id.and_then(|id| side.pairs.get(&id)?.first());
-        match (field, item.pair) {
-            (Some(field), _) => format!("field {field} {}", item.key),
-            (None, Some(pair)) => format!("annotation {pair} {}", item.key),
-            (None, None) => format!("object {:?} {}", item.id, item.key),
-        }
-    };
-    Ok(Marks {
-        older: mark(old, &|item| name(&widgets.old, item)),
-        newer: mark(new, &|item| name(&widgets.new, item)),
-    })
+    Ok(self::marks((old, new), widgets, true))
 }
 
-fn marks((old, new): (&Side, &Side), name: &impl Fn(&Annotation) -> String) -> Marks {
+fn marks((old, new): (&Side, &Side), widgets: &Widgets, are_paired: bool) -> Marks {
     Marks {
-        older: mark(old, name),
-        newer: mark(new, name),
+        older: mark(old, (&widgets.old, &widgets.new), are_paired),
+        newer: mark(new, (&widgets.new, &widgets.old), are_paired),
     }
 }
 
-/// Makes the pages and annotations count, where others refer to them, by which they are.
-fn mark(side: &Side, name: &impl Fn(&Annotation) -> String) -> HashMap<Id, Mark> {
-    let mut marks = HashMap::new();
-    // One that is on several pages counts as that of the first where it stays.
-    for paired in [true, false] {
-        for (items, number) in side.annotations.iter().zip(&side.numbers) {
-            let items = items.iter().filter(|item| item.is_sound);
-            for item in items.filter(|item| item.pair.is_some() == paired) {
-                if let Some(id) = item.id {
-                    let mark = || Mark::Annotation(format!("{number} {}", name(item)));
-                    marks.entry(id).or_insert_with(mark);
-                }
+/// Makes the pages, fields and annotations count, where others refer to them, by which they are:
+/// the annotations by their pairs or, until they are paired, by their keys.
+fn mark(
+    side: &Side,
+    (own, other): (&widgets::Side, &widgets::Side),
+    are_paired: bool,
+) -> HashMap<Id, Mark> {
+    let mut marks = of_fields(own);
+    let mut pairs: HashMap<Id, BTreeSet<usize>> = HashMap::new();
+    for (at, items) in side.annotations.iter().enumerate() {
+        for item in items.iter().filter(|item| item.is_sound) {
+            let Some(id) = item.id.filter(|id| !own.has(*id)) else {
+                continue;
+            };
+            if !are_paired {
+                let name = || Mark::Named(vec![format!("{} {}", side.numbers[at], item.key)]);
+                marks.entry(id).or_insert_with(name);
+                continue;
             }
+            pairs.entry(id).or_default().extend(item.pair);
+            // One given to a field, or by it, is the same as the field.
+            let is_given = side.paired[at] && !item.is_alone && given(item, own, other);
+            let alone = if is_given { FIELD } else { "annotation" };
+            marks.entry(id).or_insert(Mark::Alone(alone));
         }
+    }
+    // One of several pages is the same only if it is on all of them.
+    for (id, pairs) in pairs.into_iter().filter(|(_, pairs)| !pairs.is_empty()) {
+        marks.insert(id, Mark::Named(vec![format!("annotations {pairs:?}")]));
     }
     for (page, number) in side.pages.iter().zip(&side.numbers) {
         marks.insert(page.id, Mark::Always(format!("page {number}")));
     }
     marks
+}
+
+const FIELD: &str = "field";
+
+/// Those of the fields and their widgets, where one object may be both.
+fn of_fields(side: &widgets::Side) -> HashMap<Id, Mark> {
+    let ids = side.fields.keys().chain(&side.all);
+    let mark = |id: &Id| {
+        let field = side.fields.get(id).copied().flatten();
+        let field = field.map(|pair| format!("field {pair}"));
+        let widgets = side.pairs.get(id).map(|pairs| format!("widgets {pairs:?}"));
+        let names: Vec<_> = field.into_iter().chain(widgets).collect();
+        if names.is_empty() {
+            Mark::Alone(FIELD)
+        } else {
+            Mark::Named(names)
+        }
+    };
+    ids.map(|id| (*id, mark(id))).collect()
 }
 
 /// Whether the object of an annotation of no field is, in the other revision, of a field that this
