@@ -71,7 +71,7 @@ impl Dict {
         self.0.into_iter()
     }
 
-    pub(super) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
+    pub(crate) fn entries(&self) -> impl Iterator<Item = &(Vec<u8>, Object)> {
         self.0.iter()
     }
 }

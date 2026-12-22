@@ -1,6 +1,7 @@
 //! Annotations that are not the widget of a field, page by page.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
 use super::State;
 use super::change::Change;
@@ -9,52 +10,85 @@ use super::form::Node;
 use crate::pdf::{self, Cursor, Id, Marks, Object, Page, PdfError, Reader, Spot};
 
 /// An item of the `/Annots` of a page.
-struct Annotation {
-    id: Option<Id>,
-    value: Object,
+pub(super) struct Annotation {
+    pub(super) id: Option<Id>,
+    pub(super) value: Object,
     /// What tells it from the others on its page when its object does not: its `/NM` or `/Rect`.
-    key: String,
+    pub(super) key: String,
     /// Whether its `/Subtype` says it is a widget.
     widget: bool,
 }
 
-pub(super) fn find(
-    before: &State<'_>,
-    after: &State<'_>,
-    (earlier_tree, tree): (&[Node], &[Node]),
-    findings: &mut Findings,
-) -> Result<(), PdfError> {
+/// The pages of both revisions, their annotations and what each of these counts as.
+pub(super) struct Paged {
+    pairs: Vec<Option<usize>>,
+    pub(super) old: Side,
+    pub(super) new: Side,
+    pub(super) marks: Marks,
+}
+
+pub(super) struct Side {
+    pub(super) pages: Vec<Page>,
+    pub(super) annotations: Vec<Vec<Annotation>>,
+    /// Of each page, the number it has in the newer revision, or that it is gone.
+    pub(super) numbers: Vec<String>,
+}
+
+/// `None` without the pages of both, so that a change in them is unrecognized.
+pub(super) fn pages(before: &State<'_>, after: &State<'_>) -> Result<Option<Paged>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
-    // Without the pages of both, a change in them is unrecognized.
     let (Ok(old_pages), Ok(new_pages)) = (
         pdf::pages(&older, &before.pdf.catalog),
         pdf::pages(&newer, &after.pdf.catalog),
     ) else {
-        return Ok(());
+        return Ok(None);
     };
     let pairs = pair_pages(&old_pages, &new_pages);
-    let old_items = annotations(&older, &old_pages)?;
-    let new_items = annotations(&newer, &new_pages)?;
-
-    let mut marks = Marks::default();
     let mut numbers: Vec<_> = (0..old_pages.len()).map(|i| format!("gone {i}")).collect();
     for (new, old) in pairs.iter().enumerate() {
         if let Some(old) = old {
             numbers[*old] = new.to_string();
         }
     }
-    mark(&mut marks.older, &old_pages, &old_items, &numbers);
-    let numbers: Vec<_> = (0..new_pages.len()).map(|i| i.to_string()).collect();
-    mark(&mut marks.newer, &new_pages, &new_items, &numbers);
+    let old = Side {
+        annotations: annotations(&older, &old_pages)?,
+        pages: old_pages,
+        numbers,
+    };
+    let new = Side {
+        annotations: annotations(&newer, &new_pages)?,
+        numbers: (0..new_pages.len()).map(|i| i.to_string()).collect(),
+        pages: new_pages,
+    };
+    let mut marks = Marks::default();
+    mark(&mut marks.older, &old);
+    mark(&mut marks.newer, &new);
+    Ok(Some(Paged {
+        pairs,
+        old,
+        new,
+        marks,
+    }))
+}
 
+/// Compares the annotations of each page, but for the entries that `apart` says are another change.
+pub(super) fn find(
+    before: &State<'_>,
+    after: &State<'_>,
+    (earlier_tree, tree): (&[Node], &[Node]),
+    paged: &Paged,
+    apart: &[&str],
+    findings: &mut Findings,
+) -> Result<(), PdfError> {
+    let (older, newer) = (before.reader(), after.reader());
     let (mut old_widgets, mut new_widgets) = (HashSet::new(), HashSet::new());
     gather(earlier_tree, &mut old_widgets);
     gather(tree, &mut new_widgets);
-    for (number, (page, old)) in new_pages.iter().zip(pairs).enumerate() {
-        let Some(old) = old else {
+    for (number, (page, old)) in paged.new.pages.iter().zip(&paged.pairs).enumerate() {
+        let Some(old) = *old else {
             continue;
         };
-        let (old, new) = (&old_items[old], &new_items[number]);
+        let (old, new) = (&paged.old.annotations[old], &paged.new.annotations[number]);
         let kept = |items: &[Annotation]| {
             let ids = items.iter().filter_map(|item| item.id);
             let mut ids: Vec<_> = ids
@@ -69,10 +103,21 @@ pub(super) fn find(
         }
         let old = others(old, &old_widgets, &new_widgets);
         let new = others(new, &new_widgets, &old_widgets);
-        let same = |one: &Annotation, other: &Annotation| {
-            pdf::same_values(&older, &newer, &one.value, &other.value, &marks)
+        let same = |one: &&Annotation, other: &&Annotation| {
+            let values = (&one.value, &other.value);
+            pdf::same_values(&older, &newer, values, apart, &paged.marks)
         };
-        changes(&old, &new, number + 1, &same, &mut findings.changes)?;
+        let handle = |item: &&Annotation, by_object| match (by_object, item.id) {
+            (false, _) => Some((None, item.key.clone())),
+            (true, Some(id)) => Some((Some(id), String::new())),
+            (true, None) => None,
+        };
+        let matched = matched(&old, &new, handle, same)?;
+        let page = number + 1;
+        let changes = &mut findings.changes;
+        changes.extend((0..matched.modified).map(|_| Change::AnnotationModified { page }));
+        changes.extend((0..matched.added).map(|_| Change::AnnotationAdded { page }));
+        changes.extend((0..matched.removed).map(|_| Change::AnnotationRemoved { page }));
     }
     Ok(())
 }
@@ -144,13 +189,9 @@ fn key(reader: &Reader<'_>, annotation: &Object) -> Result<String, PdfError> {
 }
 
 /// Makes the pages and annotations count, where others refer to them, by which they are.
-fn mark(
-    marks: &mut HashMap<Id, String>,
-    pages: &[Page],
-    annotations: &[Vec<Annotation>],
-    numbers: &[String],
-) {
-    for ((page, items), number) in pages.iter().zip(annotations).zip(numbers) {
+fn mark(marks: &mut HashMap<Id, String>, side: &Side) {
+    let pages = side.pages.iter().zip(&side.annotations);
+    for ((page, items), number) in pages.zip(&side.numbers) {
         for item in items {
             if let Some(id) = item.id {
                 marks.insert(id, format!("annotation {number} {}", item.key));
@@ -181,31 +222,35 @@ fn others<'a>(
     items.iter().filter(|item| !of_field(item)).collect()
 }
 
-/// One change for each annotation of a page that differs.
-fn changes(
-    old: &[&Annotation],
-    new: &[&Annotation],
-    page: usize,
-    same: &impl Fn(&Annotation, &Annotation) -> Result<bool, PdfError>,
-    found: &mut Vec<Change>,
-) -> Result<(), PdfError> {
+/// How two lists of things differ.
+#[derive(Default)]
+pub(super) struct Matched {
+    pub(super) modified: usize,
+    pub(super) added: usize,
+    pub(super) removed: usize,
+}
+
+/// Pairs the `old` and `new` things, by their object and then by their key: `handle` gives the one
+/// asked for.
+pub(super) fn matched<T, H: Eq + Hash>(
+    old: &[T],
+    new: &[T],
+    handle: impl Fn(&T, bool) -> Option<H>,
+    same: impl Fn(&T, &T) -> Result<bool, PdfError>,
+) -> Result<Matched, PdfError> {
+    let mut found = Matched::default();
     let mut old_left = vec![true; old.len()];
     let mut new_left = vec![true; new.len()];
     // First those that did not change, so that none of them is taken for another that did.
     for (by_object, unchanged) in [(true, true), (false, true), (true, false), (false, false)] {
-        let handle = |item: &Annotation| match (by_object, item.id) {
-            (false, _) => Some((None, item.key.clone())),
-            (true, Some(id)) => Some((Some(id), String::new())),
-            (true, None) => None,
-        };
         let mut candidates: HashMap<_, Vec<usize>> = HashMap::new();
         for (i, item) in old.iter().enumerate().rev() {
-            if let Some(handle) = handle(item).filter(|_| old_left[i]) {
+            if let Some(handle) = handle(item, by_object).filter(|_| old_left[i]) {
                 candidates.entry(handle).or_default().push(i);
             }
         }
         for (i, item) in new.iter().enumerate() {
-            let Some(handle) = handle(item).filter(|_| new_left[i]) else {
+            let Some(handle) = handle(item, by_object).filter(|_| new_left[i]) else {
                 continue;
             };
             let Some(candidates) = candidates.get_mut(&handle) else {
@@ -213,7 +258,7 @@ fn changes(
             };
             let mut matched = None;
             for (at, other) in candidates.iter().enumerate().rev() {
-                if !unchanged || same(old[*other], item)? {
+                if !unchanged || same(&old[*other], item)? {
                     matched = Some(at);
                     break;
                 }
@@ -221,14 +266,12 @@ fn changes(
             if let Some(at) = matched {
                 old_left[candidates.remove(at)] = false;
                 new_left[i] = false;
-                if !unchanged {
-                    found.push(Change::AnnotationModified { page });
-                }
+                found.modified += usize::from(!unchanged);
             }
         }
     }
     let count = |left: &[bool]| left.iter().filter(|left| **left).count();
-    found.extend((0..count(&new_left)).map(|_| Change::AnnotationAdded { page }));
-    found.extend((0..count(&old_left)).map(|_| Change::AnnotationRemoved { page }));
-    Ok(())
+    found.added = count(&new_left);
+    found.removed = count(&old_left);
+    Ok(found)
 }

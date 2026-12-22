@@ -51,6 +51,16 @@ pub enum Change {
         /// The number of its page, from 1.
         page: usize,
     },
+    /// JavaScript that the document runs: in the `/Names` of the catalog or in an `/A`.
+    Script(Edit),
+    /// An `/OpenAction`, or an `/AA` wherever it is.
+    AutomaticAction(Edit),
+    /// An embedded or associated file, or that of a file attachment annotation.
+    Attachment(Edit),
+    /// The `/OCProperties`, which say what of the optional content is seen.
+    OptionalContent(Edit),
+    /// The `/OutputIntents` of the document or of a page.
+    OutputIntent(Edit),
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,
     /// Other validation data, which may have what there was and more.
@@ -68,6 +78,17 @@ pub enum Change {
         /// The keys, and the indices from 0 of arrays, that lead to it from the catalog.
         path: Vec<String>,
     },
+}
+
+/// What a revision did with something that alters how the PDF behaves or looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edit {
+    /// It was not there.
+    Added,
+    /// It was there and is another.
+    Modified,
+    /// It is gone.
+    Removed,
 }
 
 /// What a save updates without a change to what the PDF shows.

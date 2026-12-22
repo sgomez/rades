@@ -100,7 +100,7 @@ fn differ(
         let (one, other) = (earlier.value(entry), field.value(entry));
         let same = match (one, other) {
             (Some(one), Some(other)) => {
-                pdf::same_values(older, newer, one, other, &Marks::default())?
+                pdf::same_values(older, newer, (one, other), &[], &Marks::default())?
             }
             _ => one.is_none() && other.is_none(),
         };

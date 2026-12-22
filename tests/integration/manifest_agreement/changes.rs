@@ -22,7 +22,11 @@ fn kind(change: &Change) -> Option<&'static str> {
         | Change::FieldFilled { .. }
         | Change::FieldAppearanceChanged { .. }
         | Change::FormResources
-        | Change::Routine(Routine::PieceInfo) => "form",
+        | Change::Routine(Routine::PieceInfo)
+        // It takes what is under /Names and the output intents for form filling.
+        | Change::Script(_)
+        | Change::Attachment(_)
+        | Change::OutputIntent(_) => "form",
         // DSS tells a new field from an annotation only by its value.
         Change::SignatureFieldAdded { .. }
         | Change::FieldAdded { .. }
@@ -39,7 +43,9 @@ fn kind(change: &Change) -> Option<&'static str> {
         }
         // It compares only what the catalog reaches.
         Change::Routine(Routine::Information) => return None,
-        Change::Unrecognized { .. } => "undefined",
+        Change::AutomaticAction(_)
+        | Change::OptionalContent(_)
+        | Change::Unrecognized { .. } => "undefined",
         other => panic!("{other:?} has no kind of DSS"),
     })
 }

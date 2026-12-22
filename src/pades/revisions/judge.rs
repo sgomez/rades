@@ -93,6 +93,11 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
             .filter(|other| may_bring_others(other))
             .filter_map(|other| lowest_permission(other, &[]))
             .min(),
-        Change::Unrecognized { .. } => None,
+        Change::Script(_)
+        | Change::AutomaticAction(_)
+        | Change::Attachment(_)
+        | Change::OptionalContent(_)
+        | Change::OutputIntent(_)
+        | Change::Unrecognized { .. } => None,
     }
 }

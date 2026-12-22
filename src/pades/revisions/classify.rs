@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, annotations, fields, form, routine, signatures};
+use super::{State, active, annotations, fields, form, routine, signatures};
 use crate::pdf::{self, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
@@ -42,7 +42,11 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     signatures::find(before, after, &mut touched, &mut findings)?;
     fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
-    annotations::find(before, after, trees, &mut findings)?;
+    let paged = annotations::pages(before, after)?;
+    let apart = active::find(before, after, trees, paged.as_ref(), &mut findings)?;
+    if let Some(paged) = &paged {
+        annotations::find(before, after, trees, paged, &apart, &mut findings)?;
+    }
     routine::find(after, &mut findings)?;
     let Findings {
         mut changes,
@@ -103,6 +107,11 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::ValidationDataReplaced
         | Change::ValidationDataRemoved
         | Change::Routine(_)
+        | Change::Script(_)
+        | Change::AutomaticAction(_)
+        | Change::Attachment(_)
+        | Change::OptionalContent(_)
+        | Change::OutputIntent(_)
         | Change::StructureTree
         | Change::FormResources
         | Change::Unrecognized { .. } => false,
