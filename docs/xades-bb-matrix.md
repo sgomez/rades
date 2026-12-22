@@ -115,4 +115,4 @@ Co-signatures, countersignatures and time stamps on signatures already in a docu
 | `XAdES/BT/3` | `xades_bt::a_second_time_stamp_goes_after_the_first`, `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector` |
 | `XAdES/BT/4` | `dss_xades_individual_time_stamp` (`bt-enveloping-individual-all-time-stamps.xml`); a certified role is excluded above |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
-| Negative cases | About validating a foreign signature: M13c (`docs/roadmap.md`) |
+| Negative cases | `xades_validate*`; the tampered golden vectors, in `manifest_agreement` |

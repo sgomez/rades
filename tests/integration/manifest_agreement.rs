@@ -1,6 +1,7 @@
 //! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`.
 
 mod changes;
+mod clean;
 
 use crate::common;
 

@@ -88,3 +88,4 @@ enveloped-alone-commitment-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
 # A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
 legacy-enveloping-rsa-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+#rades-verdict manifest-member-not-given.xml TOTAL_PASSED DSS only warns of a manifest member it is not given; rades reports it, with no sub-indication
