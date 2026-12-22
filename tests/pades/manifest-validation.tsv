@@ -39,3 +39,6 @@ validate-stamp-not-token.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 validate-stamp.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 #dss-signatures validate-stamp.pdf 0 0
 #dss-time-stamp validate-stamp.pdf DOCUMENT_TIMESTAMP PASSED
+# Oddities that `validate` reads through.
+validate-unknown-sub-filter.pdf	TOTAL_PASSED	PDF-NOT-ETSI
+validate-trailing-bytes.pdf	TOTAL_PASSED	PAdES-BASELINE-B

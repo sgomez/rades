@@ -50,7 +50,7 @@ pub struct DecodedSignature {
     defects: Vec<Defect>,
 }
 
-/// What `decode` tolerates in a signature; never a finding of its validation.
+/// What reading a signature tolerates; never a finding of its validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Defect {
@@ -61,6 +61,8 @@ pub enum Defect {
     },
     /// Bytes after the CMS, other than the zeros that pad a PDF's `/Contents`.
     TrailingBytes,
+    /// The CMS of a PDF signature whose `/SubFilter` rades does not know, or has none.
+    UnknownSubFilter,
 }
 
 impl DecodedSignature {
@@ -86,6 +88,11 @@ impl DecodedSignature {
     #[must_use]
     pub fn defects(&self) -> &[Defect] {
         &self.defects
+    }
+
+    /// Adds what its container was tolerated in.
+    pub(crate) fn tolerate(&mut self, defect: Defect) {
+        self.defects.push(defect);
     }
 }
 
