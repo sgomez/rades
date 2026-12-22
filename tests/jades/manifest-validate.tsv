@@ -5,3 +5,5 @@ flattened-rs256-other-kid.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-detached-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B
 flattened-sigd-uri-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B	hello.txt
 flattened-sigd-uri-hash-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B	hello.txt
+flattened-ed25519-weak-key.json	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	JAdES-BASELINE-B
+#rades-verdict flattened-ed25519-weak-key.json TOTAL_PASSED DSS cannot load a small-order key (BouncyCastle), so it finds no signing certificate

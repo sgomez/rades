@@ -97,6 +97,9 @@ pub enum FindingKind {
     /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, which
     /// is after the signature.
     NotYetValidAtSignatureTimeStamp,
+    /// The Ed25519 key of the signing certificate is of small order: values that verify with it can
+    /// be made without a private key.
+    WeakKey,
     /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
     WeakAlgorithm {
         /// What the algorithm protects.
@@ -145,6 +148,7 @@ impl FindingKind {
             | Self::NoSigningCertificateReference
             | Self::SeveralSigningCertificateReferences
             | Self::TsaNameMismatch
+            | Self::WeakKey
             | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
