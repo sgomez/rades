@@ -19,6 +19,8 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
 
 `manifest-validate.tsv` has the reproductions of `Jws::validate`'s findings: `-other-certificate-digest` references another certificate than its `x5c`, `-no-certificate` has a digest and no certificate, `-other-kid` the `kid` of another certificate, and the detached ones lack a content. The `#rades-verdict` lines are where rades differs from DSS on purpose.
 
+`manifest-validate-time-stamps.tsv` has those of the findings of `adoTst` and `sigTst`, their tokens those of the test TSA changed and signed again.
+
 How the oracle has DSS build the same:
 
 - Time stamps are the tokens of rades' JWS: DSS gets each signature time stamp by its imprint, at the digest algorithm of rades' first, and embeds as content time stamps those of rades' JWS that the JWS it starts from lacks.

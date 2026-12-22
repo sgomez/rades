@@ -1,5 +1,7 @@
 //! Time-stamp tokens `openssl ts` does not make: those of the test TSA changed and signed again.
 
+use std::time::Duration;
+
 use sha2::Digest as _;
 
 use super::cms::{attribute, children, content_info, signed_data, signer_infos, tlv};
@@ -62,6 +64,26 @@ impl Token {
             key: key.to_owned(),
             certificate,
         }
+    }
+
+    /// What `tests/tsa/content.tsr` says, over `data` at `time` in Unix seconds, signed by `tsa`.
+    pub fn over(data: &[u8], time: u64) -> Self {
+        let mut token = Self::of("content", "tsa");
+        let algorithm = children(&token.info[IMPRINT])[0].clone();
+        let digest = tlv(0x04, &sha2::Sha256::digest(data));
+        token.info[IMPRINT] = tlv(0x30, &[algorithm, digest].concat());
+        let time = der::DateTime::from_unix_duration(Duration::from_secs(time)).unwrap();
+        let text = format!(
+            "{:04}{:02}{:02}{:02}{:02}{:02}Z",
+            time.year(),
+            time.month(),
+            time.day(),
+            time.hour(),
+            time.minutes(),
+            time.seconds()
+        );
+        token.info[GEN_TIME] = tlv(0x18, text.as_bytes());
+        token
     }
 
     pub fn sign(&self) -> Vec<u8> {

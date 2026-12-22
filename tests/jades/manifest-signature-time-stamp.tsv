@@ -16,3 +16,15 @@ augment-countersign-flattened-rs256-es256.json	TOTAL_PASSED	JAdES-BASELINE-T
 #dss-signatures augment-dss-general-rsa-countersign.json 2 0
 augment-dss-general-rsa-countersign.json	TOTAL_PASSED	JAdES-BASELINE-T
 augment-flattened-rs256-tampered-sigtst.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp augment-flattened-rs256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-general-rs256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-cosign-general-rs256-es256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-cosign-general-rs256-es256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-dss-flattened-sigd-uri-hash-rs256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-compact-rs256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-dss-compact-rs256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-countersign-flattened-rs256-es256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-countersign-flattened-rs256-es256.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-dss-general-rsa-countersign.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-dss-general-rsa-countersign.json SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp augment-flattened-rs256-tampered-sigtst.json SIGNATURE_TIMESTAMP FAILED:HASH_FAILURE

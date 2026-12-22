@@ -11,7 +11,7 @@ use super::{
     Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
     judge_digest,
 };
-use crate::cades::{self, Signer};
+use crate::cades::{self, Signer, TimeStamps};
 use crate::time_stamp::TimeStampToken;
 use crate::{Certificate, ObjectIdentifier};
 
@@ -85,6 +85,21 @@ impl TimeStampReport {
             tsa: self.tsa_certificate.as_ref(),
         })
     }
+}
+
+/// The reports of `time_stamps`, which should be over `object`.
+pub(crate) fn judge_time_stamps(
+    time_stamps: &TimeStamps,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> Vec<TimeStampReport> {
+    let tokens = time_stamps.tokens.iter();
+    let others = time_stamps.others.iter();
+    tokens
+        .map(|token| judge_token(token, object, bytes, context))
+        .chain(others.map(|value| judge_other(value, context)))
+        .collect()
 }
 
 /// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave

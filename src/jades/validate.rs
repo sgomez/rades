@@ -14,8 +14,8 @@ use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
     Context, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
-    SignatureSummary, SignedObject, ValidationReport, Verification, acceptance, judge_certificate,
-    judge_hash, judge_value, verify,
+    SignatureSummary, SignedObject, ValidationReport, Verification, acceptance, chronology,
+    judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -31,7 +31,7 @@ impl Jws {
                 .iter()
                 .map(|signature| {
                     let payload = SignedPayload::new(signature, self.payload(), context);
-                    report(signature, payload, context)
+                    report(signature, &SignedObject::Content, payload, context)
                 })
                 .collect(),
         )
@@ -57,7 +57,7 @@ impl Signature {
             claimed_signing_time,
             algorithm: ReadAlgorithm::new(self.scheme(), certificate.as_ref()),
             signing_certificate: certificate,
-            signature_time_stamp: None,
+            signature_time_stamp: self.signature_time_stamp_values().tokens.into_iter().next(),
         }
     }
 
@@ -170,6 +170,8 @@ fn hash_function(name: &str) -> Result<HashFunction, String> {
 struct SignedPayload {
     /// As the signing input has it; `None` if part of it is missing.
     octets: Option<Vec<u8>>,
+    /// What a content time stamp covers: the payload or every document of `sigD`.
+    stamped: Option<Vec<u8>>,
     /// What is missing, or differs from its own digest.
     findings: Vec<FindingKind>,
 }
@@ -186,6 +188,7 @@ impl SignedPayload {
             let octets = attached.or(context.content()).map(octets);
             let missing = octets.is_none().then(|| missing(SignedObject::Content));
             return Self {
+                stamped: octets.clone(),
                 octets,
                 findings: missing.into_iter().collect(),
             };
@@ -195,17 +198,23 @@ impl SignedPayload {
         let Some(sig_d) = signature.sig_d() else {
             return Self {
                 octets: attached,
+                stamped: None,
                 findings: vec![missing(SignedObject::Content)],
             };
         };
         let mut findings = Vec::new();
         let mut documents = Vec::new();
+        let mut stamped = Some(Vec::new());
         for (position, uri) in sig_d.uris().iter().enumerate() {
             let object = SignedObject::Reference { uri: uri.clone() };
             let Some(document) = document(uri, sig_d.uris().len(), context).map(octets) else {
                 findings.push(missing(object));
+                stamped = None;
                 continue;
             };
+            if let Some(stamped) = &mut stamped {
+                stamped.extend_from_slice(&document);
+            }
             match sig_d.mechanism() {
                 Mechanism::ObjectIdByUri if attached.is_some() => findings.push(missing(object)),
                 Mechanism::ObjectIdByUri => documents.extend(document),
@@ -222,14 +231,17 @@ impl SignedPayload {
         let is_complete = sig_d.mechanism() == Mechanism::ObjectIdByUriHash || findings.is_empty();
         Self {
             octets: attached.or(is_complete.then_some(documents)),
+            stamped,
             findings,
         }
     }
 
     /// The raw octets of the signature value `countersignature` covers, whatever payload it has.
     fn countersigned(countersignature: &Signature, value: &[u8]) -> Self {
+        let octets = sig_d::octets(value, !countersignature.b64());
         Self {
-            octets: Some(sig_d::octets(value, !countersignature.b64())),
+            stamped: Some(octets.clone()),
+            octets: Some(octets),
             findings: Vec::new(),
         }
     }
@@ -246,7 +258,13 @@ fn document<'a>(uri: &str, count: usize, context: &Context<'a>) -> Option<&'a [u
         .or_else(|| context.content().filter(|_| count == 1))
 }
 
-fn report(signature: &Signature, payload: SignedPayload, context: &Context<'_>) -> SignatureReport {
+/// The report of a signature of `object`.
+fn report(
+    signature: &Signature,
+    object: &SignedObject,
+    payload: SignedPayload,
+    context: &Context<'_>,
+) -> SignatureReport {
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
     let mut kinds = payload.findings;
@@ -261,20 +279,39 @@ fn report(signature: &Signature, payload: SignedPayload, context: &Context<'_>) 
         .map(|kind| context.finding(kind))
         .collect();
     findings.extend(acceptance(&summary, context));
+    let content_time_stamps = judge_time_stamps(
+        &signature.content_time_stamp_values(),
+        object,
+        payload.stamped.as_deref(),
+        context,
+    );
+    let covered = base64url(signature.signature_value());
+    let signature_time_stamps = judge_time_stamps(
+        &signature.signature_time_stamp_values(),
+        &SignedObject::SignatureValue,
+        Some(covered.as_bytes()),
+        context,
+    );
+    findings.extend(chronology(
+        certificate,
+        &content_time_stamps,
+        &signature_time_stamps,
+    ));
     let countersignatures = signature
         .countersignatures()
         .iter()
         .map(|countersignature| {
             let value = signature.signature_value();
             let payload = SignedPayload::countersigned(countersignature, value);
-            report(countersignature, payload, context)
+            let object = SignedObject::CountersignedValue;
+            report(countersignature, &object, payload, context)
         })
         .collect();
     SignatureReport {
         summary,
         findings,
-        content_time_stamps: Vec::new(),
-        signature_time_stamps: Vec::new(),
+        content_time_stamps,
+        signature_time_stamps,
         countersignatures,
     }
 }

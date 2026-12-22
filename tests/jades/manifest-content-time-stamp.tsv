@@ -8,3 +8,6 @@ general-content-time-stamp-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILU
 #dss-content-time-stamp compact-content-time-stamp-rs256.jws intact
 #dss-content-time-stamp flattened-content-time-stamp-rs256.json intact
 #dss-content-time-stamp general-content-time-stamp-rs256.json intact
+#dss-time-stamp compact-content-time-stamp-rs256.jws CONTENT_TIMESTAMP PASSED
+#dss-time-stamp flattened-content-time-stamp-rs256.json CONTENT_TIMESTAMP PASSED
+#dss-time-stamp general-content-time-stamp-rs256.json CONTENT_TIMESTAMP PASSED
