@@ -85,6 +85,31 @@ impl State<'_> {
 impl Document<'_> {
     /// The revisions after that of the first signature or document time stamp, the oldest first,
     /// each with its changes: it reports them and never judges whether they are allowed.
+    ///
+    /// Before co-signing, ask for them and warn the person of those that matter to your application.
+    /// They do not stop the signature: [`sign`](Self::sign) refuses only what a certification or a
+    /// field lock forbids. [`validate`](Self::validate) says which ones are not allowed.
+    ///
+    /// ```
+    /// use rades::pades::{Change, Document};
+    ///
+    /// fn warnings_before_co_signing(pdf: &[u8]) -> Result<Vec<String>, rades::Error> {
+    ///     let mut warnings = Vec::new();
+    ///     for revision in Document::open(pdf)?.revisions_after_signing() {
+    ///         match revision.changes() {
+    ///             Ok(changes) => warnings.extend(changes.iter().filter_map(|change| match change {
+    ///                 Change::SignatureAdded { .. }
+    ///                 | Change::DocumentTimeStampAdded { .. }
+    ///                 | Change::ValidationDataAdded
+    ///                 | Change::Routine(_) => None,
+    ///                 other => Some(format!("changed after signing: {other:?}")),
+    ///             })),
+    ///             Err(error) => warnings.push(format!("a revision cannot be analysed: {error}")),
+    ///         }
+    ///     }
+    ///     Ok(warnings)
+    /// }
+    /// ```
     #[must_use]
     pub fn revisions_after_signing(&self) -> Vec<Revision> {
         let later = self.history().later.into_iter();

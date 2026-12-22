@@ -474,7 +474,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] O-21 PDF encryption applied before signing (encrypted PDFs, owner and user passwords) — EN 319 142-1 §5.5
 - [x] O-22 PDF extensions dictionary `/ESIC` (1.7 only) — EN 319 142-1 §5.6
 - [ ] O-23 Batch signing (one key, many documents) — AutoFirma batch modules
-- [ ] O-24 Shadow-attack and form-modification checks before co-signing a PDF — AutoFirma `PdfExtraParams`
+- [x] O-24 Shadow-attack and form-modification checks before co-signing a PDF — AutoFirma `PdfExtraParams`
 
 ### Shared building blocks
 
@@ -561,7 +561,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] V-25 QCStatements parsing (QcCompliance, QcSSCD, QcType, QcLimitValue, QcRetentionPeriod, QcPDS, QcCClegislation, QcQSCDlegislation, QcIdentMethod) — EN 319 412-5 V2.6.1
 - [ ] V-26 EU applicability rules realTimeReq / realTimeNotReq — TS 119 172-4 V1.2.1 (V1.1.1 in CIR 2025/1945)
 - [ ] V-27 Legal QES/AdES-QC validation profile (eitherCheck, 24 h freshness) — CIR 2025/1945 Annex I–II
-- [ ] V-28 PAdES-specific: ByteRange coverage, revision analysis, DocMDP/FieldMDP, VRI keying — EN 319 142-1 §5.4; ISO 32000-1 §12.8
+- [x] V-28 PAdES-specific: ByteRange coverage, revision analysis, DocMDP/FieldMDP, VRI keying (ByteRange coverage done in M13a, revision analysis and DocMDP/FieldMDP in M13b, VRI keying in M14) — EN 319 142-1 §5.4; ISO 32000-1 §12.8
 - [ ] V-29 Signature policy checking (hash match, policy-specific rules for AGE and FacturaE) — EN 319 102-1 §5.2.8; AGE policy §3
 - [ ] V-30 Validation application requirements — TS 119 101 V1.1.1 (CIR 2025/1945 REQ-4.3-02)
 

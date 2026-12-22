@@ -32,11 +32,6 @@ fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     std::iter::once(report).chain(children).collect()
 }
 
-/// Whether it is about a change after the signature.
-fn not_allowed(finding: &Finding) -> bool {
-    matches!(finding.kind(), FindingKind::ChangeNotAllowed { .. })
-}
-
 /// Whether the findings of a signature or a time stamp are what DSS says of it.
 fn agrees(verdict: &str, findings: &[Finding]) -> bool {
     let kinds = || findings.iter().map(Finding::kind);
@@ -264,16 +259,7 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
                 continue;
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
-            // What rades does not name yet is no reason to differ.
-            let pending = changes::PENDING.contains(&entry[0])
-                && rades_verdicts(&manifest, entry[0]).is_none();
-            let named = nodes.iter().map(|node| {
-                let findings = node.findings().iter();
-                let named = findings.filter(|finding| !(pending && not_allowed(finding)));
-                named.cloned().collect::<Vec<_>>()
-            });
-            let named: Vec<_> = named.collect();
-            let findings = named.iter().map(Vec::as_slice).collect();
+            let findings = nodes.iter().map(|node| node.findings()).collect();
             if !all_agree(verdicts(&manifest, &entry), findings)
                 || !time_stamps_agree(&manifest, entry[0], &nodes, &document)
             {

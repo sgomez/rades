@@ -104,6 +104,7 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-<P>-script`, `-open-action`, `-attachment`, `-optional-content` and `-output-intent`: that added to the catalog, where the certification forbids it.
 * `certified-3-action`: an annotation, which is allowed, with an `/AA`, which is not.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
+* `then-time-stamped` and `then-augmented`: the same entry, with a document time stamp over it, or a co-signature with a signature time stamp.
 * `certified-<P>-page-added`, `-removed` and `-altered`: another page between the two signed ones, the second one gone or with other content, after each certification. Their lines are in `manifest-pages.tsv`.
 * `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
 * `certified-<P>-reason`: another `/Reason` in the certification itself, for each level.
