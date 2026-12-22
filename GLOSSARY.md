@@ -116,6 +116,10 @@ _Avoid_: broken algorithm, deprecated algorithm, legacy algorithm
 What basic validation returns for a signature: its signer tree, each node with what was read of it and its findings.
 _Avoid_: result, verdict
 
+**Coverage**:
+What of a document or container the references of one signature reach, and so what that signature protects; a fact, whether or not it is all of it.
+_Avoid_: scope
+
 **Claimed signing time**:
 The time at which the signer says they signed; a claim, not a proof.
 _Avoid_: signing date
