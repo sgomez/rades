@@ -19,11 +19,12 @@ use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use end_dates::{judge_certificate, judge_digest, judge_value};
+pub(crate) use end_dates::{judge_certificate, judge_digest, judge_hash, judge_value};
 pub(crate) use time_stamp::{judge_other, judge_token};
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
+use crate::jades::Reference;
 use crate::time_stamp::TimeStampToken;
 
 /// What validation needs from outside the signature.
@@ -31,6 +32,7 @@ use crate::time_stamp::TimeStampToken;
 pub struct Context<'a> {
     now: Duration,
     detached_content: Option<&'a [u8]>,
+    references: &'a [Reference<'a>],
 }
 
 impl<'a> Context<'a> {
@@ -40,6 +42,7 @@ impl<'a> Context<'a> {
         Self {
             now,
             detached_content: None,
+            references: &[],
         }
     }
 
@@ -48,6 +51,18 @@ impl<'a> Context<'a> {
     pub fn detached_content(mut self, content: &'a [u8]) -> Self {
         self.detached_content = Some(content);
         self
+    }
+
+    /// Gives the documents the `sigD` of a JWS names, each by its URI as written there. For a
+    /// `sigD` that names a single one, [`detached_content`](Self::detached_content) is enough.
+    #[must_use]
+    pub fn detached_references(mut self, references: &'a [Reference<'a>]) -> Self {
+        self.references = references;
+        self
+    }
+
+    pub(crate) fn references(&self) -> &'a [Reference<'a>] {
+        self.references
     }
 
     pub(crate) fn content(&self) -> Option<&'a [u8]> {

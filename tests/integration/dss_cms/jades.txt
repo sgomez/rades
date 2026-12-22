@@ -51,7 +51,7 @@ validation/jades-with-spUserNotice.json
 validation/jades-with-spdspec.json
 validation/jades-wrong-etsiu-type.json
 validation/jades-wrong-x5c-header.json
-!validation/jws-serialization-no-signatures.json
+validation/jws-serialization-no-signatures.json
 !validation/malformed-jades-serialization.json
 validation/serialization-extra-element.json
 !validation/serialization-wrong-payload-type.json

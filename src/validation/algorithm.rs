@@ -1,5 +1,7 @@
 //! The signature algorithm of a signature as read, which may be one rades does not verify.
 
+use std::fmt::Display;
+
 use der::asn1::ObjectIdentifier;
 use der::{Decode, Sequence};
 use x509_cert::spki::AlgorithmIdentifierOwned;
@@ -59,7 +61,8 @@ pub enum ReadAlgorithm {
         /// The curve of the key, `None` without the certificate or an EC key in it.
         curve: Option<EllipticCurve>,
     },
-    /// An algorithm, hash or curve rades does not verify, as its object identifier.
+    /// An algorithm, hash or curve rades does not verify, as its object identifier or, in a
+    /// JWS, its `alg`, empty if it has none.
     Unsupported(String),
 }
 
@@ -88,7 +91,7 @@ impl From<Curve> for EllipticCurve {
 impl ReadAlgorithm {
     /// Joins the scheme, or what rades does not compute of it, with the key of `certificate`.
     pub(crate) fn new(
-        scheme: Result<Scheme, ObjectIdentifier>,
+        scheme: Result<Scheme, impl Display>,
         certificate: Option<&Certificate>,
     ) -> Self {
         let key_size = certificate.and_then(rsa_key_size);

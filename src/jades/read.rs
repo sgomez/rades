@@ -200,6 +200,12 @@ impl Signature {
         self.headers().find_map(|header| header.value.get(name))
     }
 
+    /// Whether the protected header has the parameter `name`.
+    pub(super) fn is_signed(&self, name: &str) -> bool {
+        let protected = self.protected.as_ref();
+        protected.is_some_and(|header| header.value.get(name).is_some())
+    }
+
     fn get_str(&self, name: &str) -> Option<&str> {
         self.get(name)?.as_str()
     }
@@ -489,7 +495,7 @@ fn time_stamp_token(entry: &Value) -> Option<TimeStampToken> {
 }
 
 /// Strict base64, padded, or strict base64url, unpadded.
-fn base64_either(text: &str) -> Option<Vec<u8>> {
+pub(super) fn base64_either(text: &str) -> Option<Vec<u8>> {
     Base64::decode_vec(text)
         .or_else(|_| Base64UrlUnpadded::decode_vec(text))
         .ok()
