@@ -6,17 +6,18 @@ use crate::common;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
 use rades::pades::Document;
 use rades::validation::{
-    Context, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
+    Context, FileReport, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Formats `validate` does not read yet, by the extension of their files.
-const OTHER_FORMATS: [&str; 3] = ["xml", "asics", "asice"];
+const OTHER_FORMATS: [&str; 1] = ["xml"];
 /// Its manifest has veraPDF's verdicts.
 const NOT_SIGNATURES: &str = "pdfa";
 
@@ -190,7 +191,8 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
     (signatures.collect(), stamps.collect())
 }
 
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
+/// The reports of a CMS, PDF, JWS or container file, `None` for a container with XAdES.
+fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Option<Reports> {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -202,9 +204,23 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
     let report = match extension {
         "p7m" | "p7s" => cades::decode(signature).unwrap().validate(&context),
         "json" | "jws" => Jws::open(signature).unwrap().validate(&context),
+        "asics" | "asice" => return validate_container(signature, &context),
         _ => panic!("unknown format: {extension}"),
     };
-    (report.signatures().to_vec(), Vec::new())
+    Some((report.signatures().to_vec(), Vec::new()))
+}
+
+fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Reports> {
+    let report = Container::open(bytes).unwrap().validate(context).unwrap();
+    let mut signatures = Vec::new();
+    for file in report.files() {
+        match file.report() {
+            FileReport::Cades(report) => signatures.extend_from_slice(report.signatures()),
+            FileReport::Xades => return None,
+            other => panic!("unexpected in a manifest: {other:?}"),
+        }
+    }
+    Some((signatures, Vec::new()))
 }
 
 #[test]
@@ -222,9 +238,12 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let (signatures, document) = match extension {
-                "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),
+            let report = match extension {
+                "pdf" => Some(validate_pdf(&signature, password(&manifest, entry[0]))),
                 _ => validate(extension, &signature, &contents(dir, entry.get(3))),
+            };
+            let Some((signatures, document)) = report else {
+                continue;
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
             let findings = nodes.iter().map(|node| node.findings()).collect();
@@ -238,7 +257,16 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     directories.dedup();
-    let expected = ["autofirma", "cades", "dss", "jades", "pades", "pades-copies", "pki"];
+    let expected = [
+        "asic",
+        "autofirma",
+        "cades",
+        "dss",
+        "jades",
+        "pades",
+        "pades-copies",
+        "pki",
+    ];
     assert_eq!(directories, expected);
 }
 

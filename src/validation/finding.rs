@@ -167,6 +167,8 @@ pub enum FormatFault {
     /// A `/ByteRange` that is malformed or leaves out more of the revision than the `/Contents`
     /// (ISO 32000-1, section 12.8.1).
     InvalidByteRange,
+    /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
+    MissingAsicManifest,
 }
 
 /// What a signature signs.

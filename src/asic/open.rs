@@ -102,6 +102,12 @@ impl Container {
             }
         }
         if self.form == Form::Simple {
+            if files
+                .iter()
+                .all(|f| f.kind() == SignatureKind::AsicManifest)
+            {
+                found.push(Deviation::NoSignatureFile);
+            }
             if let Some(name) = signature.filter(|&n| n != names::CADES_S && n != names::XADES_S) {
                 found.push(Deviation::OldName {
                     name: name.to_owned(),

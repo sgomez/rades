@@ -62,7 +62,7 @@ Obligation is that of a generator at the level of the row.
 | --- | --- |
 | ASiC-E with CAdES, and containers holding only a time stamp (F-43, F-44, F-45) | P2 gives them no baseline level and rFirma uses neither: M5b. Their signature files are recognized when opening, not created |
 | B-LT, B-LTA and `ASiCArchiveManifest` | M14, M15 |
-| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | M13a with CAdES, M13c with XAdES; tampered copies of rades' containers are in the tests |
+| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | ASiC-S with CAdES: `asic::Container::validate` (`asic_validate`, `manifest_agreement`); XAdES in M13c, ASiC-E with CAdES in M5b. An ASiC-S with no signature file is a deviation (`asic_deviations::an_asic_s_with_no_signature_file_is_a_deviation`) |
 | Evidence records (`evidencerecord.*`, `ASiCEvidenceRecordManifest`) | A preservation service's concern |
 | ASiC with JAdES | JAdES does not exist yet (M6) |
 | OpenDocument | Signed with XAdES in a ZIP, but its own standard; `open` refuses it by name (#360) |
