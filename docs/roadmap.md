@@ -91,7 +91,7 @@ Second wall: a parser that keeps what C14N needs, the C14N variants and the tran
 
 B-19, B-20, B-21, B-22
 
-Done: the reader, the six canonicalizations (B-19, B-20) and the algorithm URIs (B-22). B-21 is done in part: the engine creates canonicalization, base64, `enveloped-signature` and one fixed XPath Filter 2.0 filter, and recognizes the known spellings of "leave out the signatures" in XPath 1.0 and Filter 2.0. General XPath and general Filter 2.0 wait for M13c, XSLT is never run, and the OOXML relationship transform waits until rades handles OOXML. Each is a row of [the XAdES matrix](xades-bb-matrix.md).
+Done: the reader, the six canonicalizations (B-19, B-20) and the algorithm URIs (B-22). B-21 is done in part: the engine creates canonicalization, base64, `enveloped-signature` and one fixed XPath Filter 2.0 filter, and recognizes the known spellings of "leave out the signatures" in XPath 1.0 and Filter 2.0. General XPath and general Filter 2.0 wait for a real file that needs them, XSLT is never run, and the OOXML relationship transform waits until rades handles OOXML. Each is a row of [the XAdES matrix](xades-bb-matrix.md).
 
 ### M11. XAdES B-B and B-T
 
@@ -155,7 +155,9 @@ Done: V-28 and O-24, with `pades::Document::revisions_after_signing` and the fin
 
 ### M13c. XAdES verification
 
-M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for XAdES, and general XPath and general Filter 2.0, the rest of B-21. XSLT is never run. **With M13c, rFirma no longer needs the Java bridge for signing or reading signatures.**
+M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for XAdES. The report also says what each signature covers and leaves uncovered, as a fact and not a finding (ADR-0008). The signing time and the signing certificate of XAdES 1.1.1 and 1.2.2 are decoded here; the rest of those versions waits in M18. Documents in ISO-8859-2, ISO-8859-15 and windows-1252 are opened too.
+
+General XPath and general Filter 2.0, the rest of B-21, are left out (ADR-0004): a reference that needs them is reported as unsupported. XSLT is never run. **With M13c, rFirma no longer needs the Java bridge for signing or reading signatures.**
 
 ### M14. Revocation and B-LT
 

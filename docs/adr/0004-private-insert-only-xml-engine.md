@@ -12,7 +12,8 @@ XAdES needs to read and write XML, and ADR-0001 rules out an XML crate. As with 
 
 ## Considered Options
 
+- **An XPath 1.0 engine to verify any reference.** Rejected: it also needs canonicalization of arbitrary node sets and limits against hostile expressions, and only 2 of the 212 signatures in DSS's XAdES files need it. rades recognizes the known spellings of "leave out the signatures", and validation reports any other expression as unsupported.
 - **Free functions over bytes, as in CAdES.** Rejected: each call would parse and check the XML again.
-- **Naming nodes by XPath.** Rejected: it needs an XPath engine, which waits for validation.
+- **Naming nodes by XPath.** Rejected: it needs an XPath engine.
 - **An injected `rng` for `Id` values**, which ADR-0002 allows. Rejected: an `Id` needs no secrecy, and a digest keeps the output reproducible without a seed.
 - **Refusing to co-sign an enveloping signature.** Rejected: it is AutoFirma's default packaging, so those co-signatures would stay on rFirma's Java bridge.
