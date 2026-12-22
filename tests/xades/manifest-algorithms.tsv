@@ -1,0 +1,18 @@
+# XAdES with algorithms rades verifies and does not create with (tests/integration/xades_validate_algorithms.rs): file, indication, level.
+algorithms-ecdsa-brainpoolp256r1-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+algorithms-ecdsa-brainpoolp256r1-sha224.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-ecdsa-brainpoolp256r1-sha256.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-ecdsa-brainpoolp384r1-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+algorithms-ecdsa-brainpoolp384r1-sha224.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-ecdsa-brainpoolp384r1-sha384.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-ecdsa-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+algorithms-ecdsa-sha224.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-pss-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+algorithms-pss-sha224.xml	TOTAL_PASSED	XAdES-BASELINE-B
+algorithms-rsa-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+algorithms-rsa-sha224.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#autofirma-skip algorithms-ecdsa-brainpoolp256r1-sha224.xml the XML verifier of AutoFirma 1.8.2 does not support brainpoolp256r1
+#autofirma-skip algorithms-ecdsa-brainpoolp256r1-sha256.xml the XML verifier of AutoFirma 1.8.2 does not support brainpoolp256r1
+#autofirma-skip algorithms-ecdsa-brainpoolp384r1-sha224.xml the XML verifier of AutoFirma 1.8.2 does not support brainpoolp384r1
+#autofirma-skip algorithms-ecdsa-brainpoolp384r1-sha384.xml the XML verifier of AutoFirma 1.8.2 does not support brainpoolp384r1
+#autofirma-skip algorithms-pss-sha224.xml the XML verifier of AutoFirma 1.8.2 has no RSA-PSS with SHA-224
