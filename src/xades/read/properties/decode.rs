@@ -1,4 +1,4 @@
-//! The signed properties of XAdES 1.3.2, V2 and v1, into the values every format shares.
+//! The properties rades decodes, V2 and v1, into the values every format shares.
 
 use der::asn1::ObjectIdentifier;
 
@@ -6,10 +6,10 @@ use super::super::{DSIG, XADES_132, XADES_141, base64, dsig, time};
 use super::{CommitmentScope, Properties, SigningCertificate, certificate_references, text};
 use crate::xml::{self, NodeId};
 use crate::{
-    CommitmentType, CommitmentTypeIndication, DisplayText, DocSpecification, ExplicitPolicy,
-    NoticeReference, OtherCommitmentType, PolicyDocument, PolicyHashAlgorithm, PolicyIdentifier,
-    PolicyQualifier, SignaturePolicy, SignaturePolicyStore, SignerAttributesV2, SignerLocation,
-    UserNotice,
+    Certificate, CommitmentType, CommitmentTypeIndication, DisplayText, DocSpecification,
+    ExplicitPolicy, NoticeReference, OtherCommitmentType, PolicyDocument, PolicyHashAlgorithm,
+    PolicyIdentifier, PolicyQualifier, SignaturePolicy, SignaturePolicyStore, SignerAttributesV2,
+    SignerLocation, UserNotice,
 };
 
 const SHA1: &str = "http://www.w3.org/2000/09/xmldsig#sha1";
@@ -19,11 +19,13 @@ impl Properties {
         match name {
             "SigningTime" => self.signing_time = time::signing_time(&xml.text_content(node)),
             "SigningCertificateV2" => {
+                self.signing_certificates += 1;
                 self.signing_certificate = Some(SigningCertificate::V2(certificate_references(
                     xml, node, true,
                 )));
             }
             "SigningCertificate" => {
+                self.signing_certificates += 1;
                 self.signing_certificate = Some(SigningCertificate::V1(certificate_references(
                     xml, node, false,
                 )));
@@ -63,6 +65,17 @@ impl Properties {
             .extend(raw("CertifiedRoles", "CertifiedRole"));
         self.signed_assertions = raw("SignedAssertions", "SignedAssertion");
     }
+}
+
+/// The `EncapsulatedX509Certificate`s of a `CertificateValues`; one that does not decode is left
+/// out.
+pub(super) fn certificate_values<'a>(
+    xml: &'a xml::Document,
+    node: NodeId,
+    namespace: &'a str,
+) -> impl Iterator<Item = Certificate> + 'a {
+    xml.children_named(node, namespace, "EncapsulatedX509Certificate")
+        .filter_map(|value| Certificate::from_der(&base64(&xml.text_content(value))?).ok())
 }
 
 /// An object identifier written as a URN (RFC 3061).

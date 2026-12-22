@@ -5,8 +5,8 @@ mod decode;
 use super::{DSIG, Generation, base64, dsig};
 use crate::xml::{self, NodeId};
 use crate::{
-    CommitmentTypeIndication, SignaturePolicy, SignaturePolicyStore, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, SignaturePolicy, SignaturePolicyStore,
+    SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// A signed or unsigned property as written.
@@ -122,6 +122,10 @@ pub(super) struct Properties {
     pub(super) raw: Vec<Property>,
     pub(super) signing_time: Option<SigningTime>,
     pub(super) signing_certificate: Option<SigningCertificate>,
+    /// How many signing certificate properties are signed.
+    pub(super) signing_certificates: usize,
+    /// The certificates of the unsigned `CertificateValues`.
+    pub(super) certificate_values: Vec<Certificate>,
     pub(super) signature_policy: Option<SignaturePolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
     pub(super) commitment_types: Vec<CommitmentTypeIndication>,
@@ -160,10 +164,16 @@ impl Properties {
                     xml: xml.source(node).to_owned(),
                 });
                 if signed
-                    && generation == Generation::Xades132
+                    && (generation == Generation::Xades132
+                        || ["SigningTime", "SigningCertificate"].contains(&element.local.as_str()))
                     && xml.is(node, namespace, &element.local)
                 {
                     properties.decode(xml, node, &element.local);
+                }
+                if !signed && xml.is(node, namespace, "CertificateValues") {
+                    properties
+                        .certificate_values
+                        .extend(decode::certificate_values(xml, node, namespace));
                 }
                 if !signed
                     && generation == Generation::Xades132
@@ -177,12 +187,22 @@ impl Properties {
     }
 }
 
+/// The `Cert`s of the property `node`. Before XAdES 1.3.2 the digest elements may be XAdES's own.
 fn certificate_references(
     xml: &xml::Document,
     node: NodeId,
     v2: bool,
 ) -> Vec<CertificateReference> {
-    let ns = super::XADES_132;
+    let ns = xml
+        .element(node)
+        .and_then(|e| e.namespace.as_deref())
+        .unwrap_or_default();
+    let digest_child = |parent, name| {
+        xml.child(parent, DSIG, name).or_else(|| {
+            let own = ns != super::XADES_132;
+            own.then(|| xml.child(parent, ns, name)).flatten()
+        })
+    };
     xml.children_named(node, ns, "Cert")
         .map(|cert| {
             let digest = xml.child(cert, ns, "CertDigest");
@@ -201,10 +221,10 @@ fn certificate_references(
             CertificateReference {
                 digest_method: dsig::algorithm(
                     xml,
-                    digest.and_then(|d| xml.child(d, DSIG, "DigestMethod")),
+                    digest.and_then(|d| digest_child(d, "DigestMethod")),
                 ),
                 digest: digest
-                    .and_then(|d| xml.child(d, DSIG, "DigestValue"))
+                    .and_then(|d| digest_child(d, "DigestValue"))
                     .and_then(|value| base64(&xml.text_content(value))),
                 issuer_serial,
             }

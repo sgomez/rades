@@ -6,6 +6,7 @@ use der::asn1::{ObjectIdentifier, UintRef};
 use der::{Decode, DecodePem, Sequence};
 
 mod dn;
+pub(crate) use dn::string as attribute_text;
 
 use crate::Error;
 use crate::algorithm::ID_ED25519;
@@ -146,6 +147,11 @@ impl Certificate {
     #[must_use]
     pub fn subject_attributes(&self) -> &[(ObjectIdentifier, String)] {
         &self.subject_attributes
+    }
+
+    /// The issuer's attributes in DN order, as [`Self::subject_attributes`].
+    pub(crate) fn issuer_attributes(&self) -> Vec<(ObjectIdentifier, String)> {
+        dn::attributes(self.inner.tbs_certificate().issuer())
     }
 
     pub(crate) fn new(inner: x509_cert::Certificate) -> Self {
