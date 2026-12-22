@@ -36,7 +36,7 @@ fn body(pdf: &[u8], number: u32) -> String {
 }
 
 /// `pdf` after a revision that changes the text `from` of each of these objects.
-fn edited(pdf: Vec<u8>, edits: &[(u32, &str, &str)]) -> Vec<u8> {
+pub fn edited(pdf: Vec<u8>, edits: &[(u32, &str, &str)]) -> Vec<u8> {
     let mut objects = Vec::new();
     for (number, from, to) in edits {
         let body = body(&pdf, *number);

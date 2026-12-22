@@ -148,3 +148,12 @@ not-allowed-locked-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 not-allowed-locked-field-signed.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
 #dss-changes not-allowed-locked-field-signed.pdf form Approval
 #rades-verdict not-allowed-locked-field-signed.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-then-time-stamped.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#dss-time-stamp not-allowed-then-time-stamped.pdf DOCUMENT_TIMESTAMP PASSED
+#dss-warnings not-allowed-then-time-stamped.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-then-time-stamped.pdf extension,undefined Signature1
+#rades-verdict not-allowed-then-time-stamped.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that it does not recognize
+not-allowed-then-augmented.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
+#dss-warnings not-allowed-then-augmented.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-then-augmented.pdf form,undefined Signature1
+#rades-verdict not-allowed-then-augmented.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that it does not recognize

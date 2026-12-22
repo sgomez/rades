@@ -151,6 +151,8 @@ V-28, O-24
 
 How a change is judged is in ADR-0009. The VRI keying of V-28 is in M14. Instead of point 2 of [Done means](#done-means), each case states the kinds of change DSS sees, and each difference from rades has its reason. O-24 only informs: what the certification and field locks forbid is already refused.
 
+Done: V-28 and O-24, with `pades::Document::revisions_after_signing` and the findings about changes of `validate`. Its requirements are in [the PAdES validation matrix](pades-validation-matrix.md).
+
 ### M13c. XAdES verification
 
 M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for XAdES, and general XPath and general Filter 2.0, the rest of B-21. XSLT is never run. **With M13c, rFirma no longer needs the Java bridge for signing or reading signatures.**

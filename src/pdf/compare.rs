@@ -159,9 +159,9 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
         if one.is_some_and(|one| self.rules.judged.contains(&(one, other))) {
             return Ok(());
         }
-        if let Some(trial) = &mut self.trial
-            && trial.leads_to_a_page(self.at.place, (one, other))
-        {
+        let place = self.at.place;
+        let trial = self.trial.as_mut();
+        if trial.is_some_and(|trial| trial.leads_to_a_page(place, (one, other))) {
             return Ok(());
         }
         match self.rules.relation(one, other) {
@@ -204,9 +204,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             }
             return self.meet(Some(one), other);
         }
-        if let Object::Ref(id) = other
-            && self.rules.in_page_tree(*id)
-        {
+        if matches!(other, Object::Ref(id) if self.rules.in_page_tree(*id)) {
             return self.differ();
         }
         let holder = self.at.holder;

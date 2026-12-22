@@ -14,7 +14,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 | Format | B-B | B-T | B-LT | B-LTA | Basic validation |
 | --- | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — | ✅ |
-| PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | ✅ |
+| PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | ✅ PDF revisions |
 | XAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — | — |
 | FacturaE | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | — | — | — |
 | JAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | — | — | ✅ |
@@ -23,6 +23,8 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 Each level's cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
 Basic validation is that of EN 319 102-1 at the current time, with no trust anchor: each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives typed findings for every signature, countersignature and time stamp, and no indication ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). A signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item. XAdES and FacturaE, in a container too, are not validated yet (M13c). brainpoolP512r1, FRP256v1, MD5 and MD2 are read and reported as unsupported.
+
+PDF revisions: [`pades::Document::revisions_after_signing`](https://docs.rs/rades/latest/rades/pades/struct.Document.html#method.revisions_after_signing) lists what changed after each signature, to warn a person before co-signing, and `validate` adds a finding for each change that a certification, a field lock or the general rule does not allow ([ADR-0009](https://github.com/sgomez/rades/blob/main/docs/adr/0009-pdf-revisions-judged-by-their-changes.md)).
 
 PAdES B-B and B-T cover visible signatures and encrypted PDFs. They leave out, on purpose, certified attributes, a policy next to a reason, the PAdES-E profiles, `adbe.*` signatures and document time stamps on a PDF with no signature.
 

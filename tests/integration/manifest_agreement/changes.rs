@@ -1,15 +1,12 @@
 //! The changes rades sees after each signature of a PDF, against the kinds DSS sees.
 
-use super::{NOW, manifests, not_allowed, password};
+use super::{NOW, manifests, password};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rades::pades::{Change, Document, Revision, Routine, SignatureField};
-use rades::validation::Context;
-
-/// Files with kinds of change that rades does not name yet.
-pub(super) const PENDING: [&str; 0] = [];
+use rades::validation::{Context, Finding, FindingKind};
 
 /// What stands for the changes of a revision that rades could not analyse.
 const NOT_ANALYSED: &str = "not-analysed";
@@ -110,7 +107,6 @@ fn expected<'a>(manifest: &'a str, file: &str) -> Kinds<'a> {
 
 #[test]
 fn rades_sees_the_kinds_of_change_that_dss_sees() {
-    let mut pending = BTreeSet::from(PENDING);
     let mut mismatches = Vec::new();
     for path in manifests() {
         let dir = path.parent().unwrap();
@@ -131,11 +127,9 @@ fn rades_sees_the_kinds_of_change_that_dss_sees() {
             let revisions = document.revisions_after_signing();
             let seen = seen(document.signature_fields(), &revisions);
             let expected = expected(&manifest, file);
-            let agree = seen == expected;
-            if agree == pending.remove(file) {
-                let whether = if agree { "no longer pending" } else { "differs" };
+            if seen != expected {
                 mismatches.push(format!(
-                    "{file} {whether}: {seen:?}, expected {expected:?}\n{revisions:?}"
+                    "{file}: {seen:?}, expected {expected:?}\n{revisions:?}"
                 ));
             }
         }
@@ -145,15 +139,25 @@ fn rades_sees_the_kinds_of_change_that_dss_sees() {
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
-    assert!(pending.is_empty(), "not in the manifests: {pending:?}");
 }
 
-/// Whether DSS fails a signature of `file`, or a line says that rades does on purpose.
-fn fails(manifest: &str, file: &str) -> bool {
-    let entry = |line: &str| line.split_whitespace().next() == Some(file);
-    let own = |line: &str| line.strip_prefix("#rades-verdict ").is_some_and(entry);
-    let failed = |line: &str| entry(line) && line.contains("TOTAL_FAILED");
-    manifest.lines().any(|line| own(line) || failed(line))
+/// Whether `file` is not what rades wrote where it allowed the operation: a tampered copy, or one
+/// with a fault or a change put there by hand.
+fn forged(file: &str) -> bool {
+    let faults = ["not-allowed-", "not-analysed-", "validate-"];
+    file.contains("tampered")
+        || faults.iter().any(|fault| file.starts_with(fault))
+        || file == "field-after-lock.pdf"
+}
+
+/// Whether it is about what changed after the signature.
+fn about_changes(finding: &Finding) -> bool {
+    matches!(
+        finding.kind(),
+        FindingKind::ChangeNotAllowed { .. }
+            | FindingKind::RevisionNotAnalysed { .. }
+            | FindingKind::LockUnreadable { .. }
+    )
 }
 
 #[test]
@@ -165,7 +169,7 @@ fn no_change_that_was_allowed_has_a_finding() {
         let lines = manifest.lines().filter(|line| !line.starts_with('#'));
         for file in lines.filter_map(|line| line.split_whitespace().next()) {
             let pdf = Path::new(file).extension() == Some("pdf".as_ref());
-            if !pdf || PENDING.contains(&file) || fails(&manifest, file) {
+            if !pdf || forged(file) {
                 continue;
             }
             let bytes = std::fs::read(dir.join(file)).unwrap();
@@ -175,7 +179,7 @@ fn no_change_that_was_allowed_has_a_finding() {
             let signatures = report.signatures().iter().map(|(_, node)| node.findings());
             let stamps = report.document_time_stamps().iter();
             let findings = signatures.chain(stamps.map(|(_, stamp)| stamp.findings()));
-            let found: Vec<_> = findings.flatten().filter(|f| not_allowed(f)).collect();
+            let found: Vec<_> = findings.flatten().filter(|f| about_changes(f)).collect();
             if !found.is_empty() {
                 unexplained.push(format!("{file}: {found:?}"));
             }
