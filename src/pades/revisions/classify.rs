@@ -60,7 +60,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
 }
 
 /// Whether a change may need others in the structure tree or in the resources of the form.
-fn may_bring_others(change: &Change) -> bool {
+pub(super) fn may_bring_others(change: &Change) -> bool {
     match change {
         Change::SignatureAdded { .. }
         | Change::SignatureFieldAdded { .. }

@@ -3,6 +3,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::pades::{CertificationLevel, Change};
+
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -121,6 +123,17 @@ pub enum FindingKind {
         /// written with, empty without `alg`.
         algorithm: String,
     },
+    /// A change after a signature or document time stamp of a PDF that its limits do not allow
+    /// (ISO 32000-1, section 12.8.2.2).
+    ChangeNotAllowed {
+        /// The revision that made it, as an index into
+        /// [`Document::revisions_after_signing`](crate::pades::Document::revisions_after_signing).
+        revision: usize,
+        /// The change.
+        change: Change,
+        /// The rule it breaks.
+        rule: ChangeRule,
+    },
 }
 
 impl FindingKind {
@@ -129,7 +142,9 @@ impl FindingKind {
     pub fn sub_indication(&self) -> Option<SubIndication> {
         match self {
             Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
-            Self::FormatFailure { .. } => Some(SubIndication::FormatFailure),
+            Self::FormatFailure { .. } | Self::ChangeNotAllowed { .. } => {
+                Some(SubIndication::FormatFailure)
+            }
             Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
             Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
             Self::HashFailure { .. } => Some(SubIndication::HashFailure),
@@ -152,6 +167,18 @@ impl FindingKind {
             | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
+}
+
+/// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChangeRule {
+    /// The certification that the signature had in its own revision; a level that the standard does
+    /// not define is judged as [`NoChanges`](CertificationLevel::NoChanges).
+    Certification(CertificationLevel),
+    /// What a later revision may change when the signature does not certify: the same as after a
+    /// certification at [`Annotations`](CertificationLevel::Annotations).
+    General,
 }
 
 /// What a [`FindingKind::FormatFailure`] is about.

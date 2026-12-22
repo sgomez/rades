@@ -60,6 +60,7 @@ bb-xref-stream-tampered-section.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 field-after-lock.pdf	TOTAL_PASSED	PAdES-BES
 #dss-warnings field-after-lock.pdf DocMDP,FieldMDP,SigFieldLock Author
 #dss-changes field-after-lock.pdf annotation Author
+#rades-verdict field-after-lock.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
 multi-two.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 multi-three.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 multi-three-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B,PAdES-BASELINE-B,PAdES-BASELINE-B
@@ -113,6 +114,7 @@ autofirma-rsa-ecdsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-B
 #dss-warnings autofirma-rsa-then-rades-tampered-content.pdf PdfVisualDifference,UndefinedChanges Signature1
 #dss-changes autofirma-rsa-then-rades-tampered-content.pdf extension,form,undefined Signature1
+#rades-verdict autofirma-rsa-then-rades-tampered-content.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_FAILED:HASH_FAILURE DSS only warns that the page changed after the first signature
 #autofirma-skip bb-existing-field-nested.pdf its reader finds no signature in a field under a parent
 #autofirma-skip bb-existing-field-widget.pdf its reader finds no signature in a field whose widget is a separate object
 bt-rsa.pdf	TOTAL_PASSED	PAdES-BASELINE-T

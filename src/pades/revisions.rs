@@ -3,20 +3,23 @@
 mod change;
 mod classify;
 mod form;
+mod judge;
 mod routine;
 mod signatures;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use super::Document;
 use super::fields::{self, Form, SignatureField};
+use super::{Document, FieldSignature};
 use classify::changes;
+use judge::Origin;
 use signatures::{made, signatures};
 
 pub use change::{Change, Routine};
 
 use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};
+use crate::validation::FindingKind;
 
 /// One revision of a PDF and what it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +45,22 @@ impl Revision {
     }
 }
 
+/// The revisions after the first signature, and what is needed to judge their changes.
+#[derive(Default)]
+pub(super) struct History<'a> {
+    revisions: Vec<Revision>,
+    /// Of each signature that the PDF still has, by its `/Contents`.
+    origins: HashMap<&'a [u8], Origin>,
+}
+
+impl History<'_> {
+    /// The changes after `signature` that its limits do not allow.
+    pub(super) fn not_allowed(&self, signature: &FieldSignature) -> Vec<FindingKind> {
+        let origin = self.origins.get(signature.contents());
+        origin.map_or_else(Vec::new, |origin| origin.not_allowed(&self.revisions))
+    }
+}
+
 /// The PDF as it stood at the end of a revision.
 struct State<'a> {
     pdf: Pdf<'a>,
@@ -60,12 +79,16 @@ impl Document<'_> {
     /// each with its changes: it reports them and never judges whether they are allowed.
     #[must_use]
     pub fn revisions_after_signing(&self) -> Vec<Revision> {
+        self.history().revisions
+    }
+
+    pub(super) fn history(&self) -> History<'_> {
         let mut covered = signed_ends(&self.pdf, &self.pdf.reader(), &self.fields);
         let mut ends = covered.clone();
         ends.extend(&self.pdf.ends);
         ends.extend(pdf::revision_end(self.pdf.bytes));
         if ends.len() < 2 {
-            return Vec::new();
+            return History::default();
         }
         let states = self.states(ends, &mut covered);
         let holds_one = |state: &State<'_>| signatures(&state.form.fields).next().is_some();
@@ -80,14 +103,15 @@ impl Document<'_> {
             states.keys().next().copied().filter(|_| signed)
         });
         let Some(first) = first else {
-            return Vec::new();
+            return History::default();
         };
-        let mut states = states.range(first..).map(|(_, state)| state);
-        let Some(mut before) = states.next().map(Result::as_ref) else {
-            return Vec::new();
+        let states: Vec<_> = states.range(first..).map(|(_, state)| state).collect();
+        let Some((oldest, later)) = states.split_first() else {
+            return History::default();
         };
+        let mut before = oldest.as_ref();
         let mut revisions = Vec::new();
-        for state in states {
+        for state in later {
             revisions.push(match (before, state) {
                 (Ok(before), Ok(state)) => revision(before, state),
                 (Err(error), Ok(_)) | (_, Err(error)) => Revision {
@@ -101,7 +125,11 @@ impl Document<'_> {
                 before = state.as_ref();
             }
         }
-        revisions
+        let contents = signatures(&self.fields).map(|(_, signature)| signature.contents());
+        History {
+            origins: judge::origins(&contents.collect(), &states),
+            revisions,
+        }
     }
 
     /// The revisions with these `ends` and any other that they name, by where they end. The ends of
