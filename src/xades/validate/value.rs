@@ -2,7 +2,7 @@
 
 use super::algorithm::scheme;
 use crate::validation::{
-    EllipticCurve, FindingKind, Material, Scheme, SignedObject, Verification, verify,
+    Digested, EllipticCurve, FindingKind, Material, Scheme, SignedObject, Verification, verify,
 };
 use crate::xades::Signature;
 use crate::xml::{self, DSIG, NodeId, Unevaluable};
@@ -38,7 +38,7 @@ pub(super) fn check(
         }
         _ => value.to_vec(),
     };
-    match verify(certificate, scheme, &signed_info, &value) {
+    match verify(certificate, scheme, &Digested::new(&signed_info), &value) {
         Verification::Verified => None,
         Verification::Failed => Some(FindingKind::SigCryptoFailure),
         Verification::Unsupported(oid) => Some(FindingKind::UnsupportedAlgorithm {

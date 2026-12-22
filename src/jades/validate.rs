@@ -13,7 +13,7 @@ use crate::certificate::PublicKey;
 use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
-    Context, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
+    Context, Digested, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
     SignatureSummary, SignedObject, ValidationReport, Verification, acceptance, chronology,
     judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
 };
@@ -271,17 +271,18 @@ fn report(
         .map(|kind| context.finding(kind))
         .collect();
     findings.extend(acceptance(&summary, context));
+    let stamped = payload.stamped.as_deref().map(Digested::new);
     let content_time_stamps = judge_time_stamps(
         &signature.content_time_stamp_values(),
         object,
-        payload.stamped.as_deref(),
+        stamped.as_ref(),
         context,
     );
     let covered = base64url(signature.signature_value());
     let signature_time_stamps = judge_time_stamps(
         &signature.signature_time_stamp_values(),
         &SignedObject::SignatureValue,
-        Some(covered.as_bytes()),
+        Some(&Digested::new(covered.as_bytes())),
         context,
     );
     findings.extend(chronology(
@@ -367,7 +368,7 @@ fn check_value(
         },
         _ => signature.signature_value().to_vec(),
     };
-    match verify(certificate, scheme, &input, &value) {
+    match verify(certificate, scheme, &Digested::new(&input), &value) {
         Verification::Verified => Vec::new(),
         Verification::Failed => vec![
             FindingKind::HashFailure {

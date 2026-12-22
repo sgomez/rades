@@ -31,7 +31,7 @@ pub enum HashFunction {
 }
 
 impl HashFunction {
-    const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Sha1,
         Self::Sha224,
         Self::Sha256,

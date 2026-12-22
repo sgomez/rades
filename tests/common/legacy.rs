@@ -7,7 +7,9 @@ use rsa::pkcs8::DecodePrivateKey;
 use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 use sha2::Digest;
 
-use super::cms::{attribute, children, content_info, signed_data, signer_infos, tlv};
+use super::cms::{
+    attribute, children, content_info, signed_data, signer_infos, tlv, with_signer_infos,
+};
 
 /// 2026-10-21T12:00:00Z, within the test signers' validity.
 const SIGNING_TIME: u64 = 1_792_584_000;
@@ -196,4 +198,18 @@ pub fn resign(
     fields[1] = tlv(0x31, &identifier(hash.oid()));
     *fields.last_mut().unwrap() = tlv(0x31, &tlv(0x30, &info.concat()));
     content_info(&fields)
+}
+
+/// An attached signature of `content` without signed attributes, so its value covers the content.
+pub fn sign_without_attributes(
+    signer: &str,
+    scheme: Scheme,
+    hash: Hash,
+    content: &[u8],
+) -> Vec<u8> {
+    let signature = sign(signer, scheme, hash, content);
+    let mut info = children(&signer_infos(&signature)[0]);
+    info[5] = tlv(0x04, &signature_value(signer, scheme, hash, content));
+    info.remove(3);
+    with_signer_infos(&signature, &[tlv(0x30, &info.concat())])
 }

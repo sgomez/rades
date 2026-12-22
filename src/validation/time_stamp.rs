@@ -8,8 +8,8 @@ use x509_cert::ext::pkix::{ExtendedKeyUsage, SubjectAltName};
 use super::acceptance::out_of_bounds;
 use super::chronology::Claim;
 use super::{
-    Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
-    judge_digest,
+    Context, Digested, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material,
+    SignedObject, judge_digest,
 };
 use crate::ber::Element;
 use crate::cades::{self, Signer, TimeStamps};
@@ -115,27 +115,27 @@ fn unproves(kind: &FindingKind) -> bool {
 pub(crate) fn judge_time_stamps(
     time_stamps: &TimeStamps,
     object: &SignedObject,
-    bytes: Option<&[u8]>,
+    octets: Option<&Digested<'_>>,
     context: &Context<'_>,
 ) -> Vec<TimeStampReport> {
     let tokens = time_stamps.tokens.iter();
     let others = time_stamps.others.iter();
     tokens
-        .map(|token| judge_token(token, object, bytes, context))
+        .map(|token| judge_token(token, object, octets, context))
         .chain(others.map(|value| judge_other(value, context)))
         .collect()
 }
 
-/// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave
+/// The report of `token`, which should be over `object`, whose octets are `None` if nobody gave
 /// them.
 pub(crate) fn judge_token(
     token: &TimeStampToken,
     object: &SignedObject,
-    bytes: Option<&[u8]>,
+    octets: Option<&Digested<'_>>,
     context: &Context<'_>,
 ) -> TimeStampReport {
-    judge_token_by(token, object, context, |hash| match bytes {
-        Some(bytes) => Ok(hash.map(|hash| hash.digest(bytes))),
+    judge_token_by(token, object, context, |hash| match octets {
+        Some(octets) => Ok(hash.map(|hash| octets.digest(hash).to_vec())),
         None => Err(FindingKind::SignedDataNotFound {
             object: object.clone(),
         }),
@@ -222,7 +222,8 @@ fn check_imprint(
 
 /// The signature of the TSA over `info`, and its certificate.
 fn check_signer(tsa: &Signer, info: Option<&[u8]>, context: &Context<'_>) -> Vec<Finding> {
-    let mut kinds = tsa.check(&SignedObject::TimeStampInfo, info, context.now());
+    let info = info.map(Digested::new);
+    let mut kinds = tsa.check(&SignedObject::TimeStampInfo, info.as_ref(), context.now());
     let certificate = tsa.certificate();
     if certificate.is_some_and(|certificate| !is_for_time_stamping(certificate)) {
         kinds.push(FindingKind::NotTimeStampingCertificate);
