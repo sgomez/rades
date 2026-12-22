@@ -21,6 +21,21 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// An annotation that is not the widget of a field, such as a copy of a stamp.
+    AnnotationAdded {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, with anything in it changed.
+    AnnotationModified {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, gone from a page that stays.
+    AnnotationRemoved {
+        /// The number of its page, from 1.
+        page: usize,
+    },
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,
     /// Other validation data, which may have what there was and more.
