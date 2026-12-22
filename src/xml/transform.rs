@@ -68,13 +68,32 @@ impl Document {
             .attribute(reference, "URI")
             .ok_or_else(|| Unevaluable::External(String::new()))?;
         let set = self.dereference(uri)?;
+        let apex = set.apex;
+        self.transformed(reference, apex, Data::Nodes(Cow::Borrowed(self), set))
+    }
+
+    /// The octets `reference` digests, `content` being the document its URI names outside this one.
+    pub(crate) fn external_output(
+        &self,
+        reference: NodeId,
+        content: &[u8],
+    ) -> Result<Vec<u8>, Unevaluable> {
+        self.transformed(reference, Self::NODE, Data::Octets(content.to_vec()))
+    }
+
+    /// `data` after the transforms of `reference`, whose target is `apex`.
+    fn transformed(
+        &self,
+        reference: NodeId,
+        apex: NodeId,
+        mut data: Data<'_>,
+    ) -> Result<Vec<u8>, Unevaluable> {
         let transforms = self
             .child(reference, DSIG, "Transforms")
             .into_iter()
             .flat_map(|list| self.children_named(list, DSIG, "Transform"))
-            .map(|t| self.transform(t, set.apex))
+            .map(|t| self.transform(t, apex))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut data = Data::Nodes(Cow::Borrowed(self), set);
         for (i, transform) in transforms.iter().enumerate() {
             // Whatever `enveloped-signature` means over reparsed octets, a later step that leaves
             // out every signature makes it moot: AutoFirma's spelling.

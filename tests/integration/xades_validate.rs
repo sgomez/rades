@@ -15,7 +15,7 @@ use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 const TIME: u64 = 1_792_584_000;
 /// 2026-10-21T12:00:00Z, the signing time of every signature.
-const NOW: Duration = Duration::from_secs(TIME);
+pub(crate) const NOW: Duration = Duration::from_secs(TIME);
 const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
 const ECDSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256);
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
@@ -24,7 +24,7 @@ const RSA_SHA256_URI: &str = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"
 const SHA256_URI: &str = "http://www.w3.org/2001/04/xmlenc#sha256";
 const DOCUMENT: &[u8] = b"<doc xmlns=\"urn:example\"><a Id=\"a1\">Hello</a><b>World</b></doc>";
 
-fn time() -> SigningTime {
+pub(crate) fn time() -> SigningTime {
     SigningTime::from_unix_seconds(TIME).unwrap()
 }
 
@@ -81,7 +81,7 @@ fn reports(xml: &str) -> Vec<SignatureReport> {
 }
 
 /// The findings of a signature, but the chain that is never found.
-fn kinds(report: &SignatureReport) -> Vec<FindingKind> {
+pub(crate) fn kinds(report: &SignatureReport) -> Vec<FindingKind> {
     let (chain, others): (Vec<_>, Vec<_>) = report
         .findings()
         .iter()
@@ -99,13 +99,13 @@ fn findings(xml: &str) -> Vec<FindingKind> {
     kinds(report)
 }
 
-fn reference(uri: &str) -> SignedObject {
+pub(crate) fn reference(uri: &str) -> SignedObject {
     SignedObject::Reference {
         uri: uri.to_owned(),
     }
 }
 
-fn altered(uri: &str) -> FindingKind {
+pub(crate) fn altered(uri: &str) -> FindingKind {
     let object = reference(uri);
     FindingKind::HashFailure { object }
 }
@@ -118,13 +118,13 @@ fn unsupported(material: Material, algorithm: &str) -> FindingKind {
 }
 
 /// `text` with its one `from` changed to `to`.
-fn change(text: &str, from: &str, to: &str) -> String {
+pub(crate) fn change(text: &str, from: &str, to: &str) -> String {
     assert_eq!(text.matches(from).count(), 1, "{from}");
     text.replace(from, to)
 }
 
 /// The text between `start` and the next `end`, both left out.
-fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+pub(crate) fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
     let (_, rest) = text.split_once(start).unwrap();
     rest.split_once(end).unwrap().0
 }
@@ -143,7 +143,7 @@ fn uris(xml: &str) -> Vec<String> {
     references.iter().map(|r| r.uri().unwrap().to_owned()).collect()
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     Base64::encode_string(&sha2::Sha256::digest(bytes))
 }
