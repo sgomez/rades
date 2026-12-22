@@ -109,6 +109,16 @@ pub enum Change {
 impl Change {
     /// About how many bytes it holds apart from itself.
     pub(super) fn size(&self) -> usize {
+        let path = match self {
+            Self::Unrecognized { path } => path.as_slice(),
+            _ => &[],
+        };
+        let steps = path.iter().map(|step| size_of::<String>() + step.len());
+        self.field().map_or(0, str::len) + steps.sum::<usize>()
+    }
+
+    /// The full name of the field that it is about, if it is about one.
+    pub(super) fn field(&self) -> Option<&str> {
         match self {
             Self::SignatureAdded { field, .. }
             | Self::SignatureFieldAdded { field }
@@ -119,12 +129,20 @@ impl Change {
             | Self::CertificationRemoved { field }
             | Self::FieldFilled { field }
             | Self::FieldAppearanceChanged { field }
-            | Self::FieldAdded { field } => field.len(),
-            Self::Unrecognized { path } => {
-                let steps = path.iter().map(|step| size_of::<String>() + step.len());
-                steps.sum()
-            }
-            _ => 0,
+            | Self::FieldAdded { field } => Some(field),
+            Self::AnnotationAdded { .. }
+            | Self::AnnotationModified { .. }
+            | Self::AnnotationRemoved { .. }
+            | Self::ValidationDataAdded
+            | Self::ValidationDataReplaced
+            | Self::ValidationDataRemoved
+            | Self::Routine(_)
+            | Self::StructureTree
+            | Self::FormResources
+            | Self::PageAdded { .. }
+            | Self::PageRemoved { .. }
+            | Self::PageAltered { .. }
+            | Self::Unrecognized { .. } => None,
         }
     }
 }

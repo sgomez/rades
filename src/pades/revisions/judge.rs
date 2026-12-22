@@ -1,13 +1,16 @@
-//! Which changes the limits of a signature allow: the closed list of ADR-0009.
+//! Which changes the limits of a signature allow: the closed list of ADR-0009 and its locks.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use super::change::Change;
 use super::classify::may_bring_others;
+use super::reached::of_fields;
 use super::signatures::placed;
 use super::{Revision, State};
 use crate::pades::certification::permission;
 use crate::pades::fields::SignatureField;
+use crate::pades::lock::Locks;
 use crate::pades::{CertificationLevel, FieldSignature, SignatureContent};
 use crate::pdf::{Budget, PdfError};
 use crate::validation::{ChangeRule, FindingKind};
@@ -21,10 +24,19 @@ pub(super) struct Later {
 }
 
 /// Where a signature is among the states, and the limits that it had there.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Origin {
     state: usize,
     certification: Option<CertificationLevel>,
+    locks: Rc<Result<Locks, PdfError>>,
+}
+
+/// A change to judge, or a revision that was not analysed.
+#[derive(Clone, Copy)]
+struct Entry {
+    revision: usize,
+    /// The index of the change and the lowest `/P` that allows it, 4 if none does.
+    change: Option<(usize, i64)>,
 }
 
 /// What each signature has against the revisions after it.
@@ -33,12 +45,13 @@ pub(in crate::pades) struct History<'a> {
     pub(super) later: Vec<Later>,
     /// Of each signature that the PDF still has, by its `/Contents`.
     origins: HashMap<&'a [u8], Origin>,
-    /// What each `/P` does not allow: the revision and the index of its change, or none if it was
-    /// not analysed.
-    broken: [Vec<(usize, Option<usize>)>; 3],
+    entries: Vec<Entry>,
+    /// Those that each `/P` does not allow.
+    broken: [Vec<Entry>; 3],
     /// Of each revision, the first one from it on that was analysed.
     analysed: Vec<Option<usize>>,
-    /// For the findings, since many signatures may have many changes after them.
+    /// For the findings, since many signatures may have many changes after them, and what it takes to judge
+    /// their locks.
     budget: Budget,
 }
 
@@ -50,21 +63,24 @@ impl<'a> History<'a> {
         states: &[(usize, &Result<State<'_>, PdfError>)],
         later: Vec<Later>,
     ) -> Self {
-        let mut broken = [const { Vec::new() }; 3];
+        let mut entries = Vec::new();
         for (at, Later { revision, .. }) in later.iter().enumerate() {
+            let entry = |change| Entry {
+                revision: at,
+                change,
+            };
             let Ok(changes) = revision.changes() else {
-                for broken in &mut broken {
-                    broken.push((at, None));
-                }
+                entries.push(entry(None));
                 continue;
             };
-            for (index, change) in changes.iter().enumerate() {
-                let lowest = lowest_permission(change, changes).unwrap_or(4);
-                for (_, broken) in (1..).zip(&mut broken).filter(|(p, _)| *p < lowest) {
-                    broken.push((at, Some(index)));
-                }
-            }
+            let lowest = |change| lowest_permission(change, changes).unwrap_or(4);
+            let judged = changes.iter().map(lowest).enumerate();
+            entries.extend(judged.map(|change| entry(Some(change))));
         }
+        let broken = [1, 2, 3].map(|permission| {
+            let broken = |entry: &&Entry| entry.change.is_none_or(|(_, p)| p > permission);
+            entries.iter().filter(broken).copied().collect()
+        });
         let mut analysed = vec![None; later.len()];
         let mut next = None;
         for (at, Later { revision, .. }) in later.iter().enumerate().rev() {
@@ -74,18 +90,38 @@ impl<'a> History<'a> {
         Self {
             later,
             origins: origins(fields, covered, states),
+            entries,
             broken,
             analysed,
             budget: Budget::default(),
         }
     }
 
-    /// The changes after `signature` that its limits do not allow, and the revisions that could not
-    /// be analysed. Once all the findings take too much memory, a signature gets only its first.
-    pub(in crate::pades) fn findings(&self, signature: &FieldSignature) -> Vec<FindingKind> {
-        let Some(origin) = self.origins.get(signature.contents()) else {
-            return Vec::new();
+    /// The changes after `signature` that its limits do not allow, one for each rule broken, and the
+    /// revisions that could not be analysed. Once the budget is spent, it gets only the first.
+    pub(in crate::pades) fn findings(
+        &self,
+        field: &SignatureField,
+        signature: &FieldSignature,
+    ) -> Vec<FindingKind> {
+        let mut found = Found {
+            kinds: Vec::new(),
+            budget: &self.budget,
         };
+        let Some(origin) = self.origins.get(signature.contents()) else {
+            // With no later revision, its locks are still those of its own one.
+            let error = field.locks().err();
+            found
+                .kinds
+                .extend(error.map(|error| FindingKind::LockUnreadable { error }));
+            return found.kinds;
+        };
+        // Those after the first only add to it.
+        let _ = self.judge(origin, &mut found);
+        found.kinds
+    }
+
+    fn judge(&self, origin: &Origin, found: &mut Found<'_>) -> Result<(), PdfError> {
         let (permission, rule) = match origin.certification {
             // A /P that the standard does not define allows as little as 1.
             Some(level) => (
@@ -94,38 +130,125 @@ impl<'a> History<'a> {
             ),
             None => (3, ChangeRule::General),
         };
+        let locks = match origin.locks.as_ref() {
+            Ok(locks) => Some(locks).filter(|locks| !locks.is_empty()),
+            Err(error) => {
+                let error = error.clone();
+                found.push(FindingKind::LockUnreadable { error })?;
+                None
+            }
+        };
         // The first one analysed after the signature may be compared with a state before it: its
         // changes and those the signature covers cannot be told apart.
         let first = self.analysed.get(origin.state).copied().flatten();
         let mixed = first.filter(|first| self.later[*first].base < origin.state);
-        let own = mixed.map(|_| FindingKind::RevisionNotAnalysed {
-            revision: origin.state - 1,
-        });
-
+        if mixed.is_some() {
+            found.push(FindingKind::RevisionNotAnalysed {
+                revision: origin.state - 1,
+            })?;
+        }
         let column = usize::try_from(permission - 1).unwrap_or_default();
-        let broken = &self.broken[column.min(2)];
-        let after = broken.partition_point(|(at, _)| *at < origin.state);
-        let after = broken[after..].iter();
-        let after = after.filter(|(at, change)| change.is_none() || Some(*at) != mixed);
-        let after = after.map(|(at, change)| match change {
-            None => FindingKind::RevisionNotAnalysed { revision: *at },
-            Some(change) => FindingKind::ChangeNotAllowed {
-                revision: *at,
-                change: self.later[*at].revision.changes().unwrap_or_default()[*change].clone(),
-                rule,
-            },
-        });
-        let mut kinds: Vec<FindingKind> = Vec::new();
-        for kind in own.into_iter().chain(after) {
-            let room = self.budget.spend(size(&kind)).is_ok();
-            if room || kinds.is_empty() {
-                kinds.push(kind);
+        let entries = match locks {
+            Some(_) => &self.entries,
+            None => &self.broken[column.min(2)],
+        };
+        let after = entries.partition_point(|entry| entry.revision < origin.state);
+        let mut gone = Gone::default();
+        for &Entry {
+            revision: at,
+            change,
+        } in &entries[after..]
+        {
+            let Some((index, lowest)) = change else {
+                found.push(FindingKind::RevisionNotAnalysed { revision: at })?;
+                continue;
+            };
+            if Some(at) == mixed {
+                continue;
             }
-            if !room {
-                break;
+            let revision = &self.later[at].revision;
+            let Some(change) = revision.changes().unwrap_or_default().get(index) else {
+                continue;
+            };
+            let locked = match locks {
+                None => false,
+                Some(locks) => {
+                    let locked = locked(locks, (at, revision), (index, change), &mut gone, found);
+                    if locked.is_err() && found.kinds.is_empty() {
+                        // Whether it breaks a lock is not known.
+                        found
+                            .kinds
+                            .push(FindingKind::RevisionNotAnalysed { revision: at });
+                    }
+                    locked? || locks.permission().is_some_and(|p| lowest > p)
+                }
+            };
+            let broken = [
+                (lowest > permission).then_some(rule),
+                locked.then_some(ChangeRule::Lock),
+            ];
+            for rule in broken.into_iter().flatten() {
+                found.push(FindingKind::ChangeNotAllowed {
+                    revision: at,
+                    change: change.clone(),
+                    rule,
+                })?;
             }
         }
-        kinds
+        Ok(())
+    }
+}
+
+/// Of the last revision asked for, whether the locks reach a field that is no longer there.
+#[derive(Default)]
+struct Gone(Option<(usize, bool)>);
+
+/// Whether a change, with its index in its `revision`, is to a field that the `locks` reach.
+fn locked(
+    locks: &Locks,
+    (at, revision): (usize, &Revision),
+    (index, change): (usize, &Change),
+    gone: &mut Gone,
+    found: &Found<'_>,
+) -> Result<bool, PdfError> {
+    found.budget.spend(locks.size())?;
+    Ok(match change {
+        // Its field breaks no lock, as when creating one.
+        Change::DocumentTimeStampAdded { .. } => false,
+        Change::Unrecognized { path } if of_fields(path).is_some() => {
+            let any = match gone.0 {
+                Some((known, any)) if known == at => any,
+                _ => {
+                    let names = &revision.reached.gone;
+                    found
+                        .budget
+                        .spend(names.len().saturating_mul(locks.size()))?;
+                    let any = names.iter().any(|field| locks.reaches(field));
+                    gone.0 = Some((at, any));
+                    any
+                }
+            };
+            let within = revision.reached.within.get(&index);
+            any || within.is_some_and(|field| locks.reaches(field))
+        }
+        _ => change.field().is_some_and(|field| locks.reaches(field)),
+    })
+}
+
+/// The findings of a signature so far.
+struct Found<'h> {
+    kinds: Vec<FindingKind>,
+    budget: &'h Budget,
+}
+
+impl Found<'_> {
+    /// Adds one, unless the budget is spent and it is not the first.
+    fn push(&mut self, kind: FindingKind) -> Result<(), PdfError> {
+        let room = self.budget.spend(size(&kind));
+        if room.is_ok() || self.kinds.is_empty() {
+            self.kinds.push(kind);
+        }
+        room
     }
 }
 
@@ -157,7 +280,7 @@ fn origins<'a>(
         let mut found = HashMap::new();
         for (field, signature, end) in placed(&state.form.fields, &state.covered) {
             let made = end.as_ref().and_then(index);
-            let new = Origin {
+            let new = || Origin {
                 // It may be first in a state that cannot be read.
                 state: match made {
                     Some(made) if states[made].1.is_err() => made.min(at),
@@ -165,13 +288,15 @@ fn origins<'a>(
                     None => unread,
                 },
                 certification: certification(signature),
+                locks: Rc::new(field.locks().cloned()),
             };
             // Unless it signs a revision after the last one read, it is the one that its field had,
             // altered.
             let made_since = made.is_some_and(|made| last_read.is_none_or(|last| made > last));
             let earlier = before.get(field.name()).filter(|_| !made_since);
             let first = origins.entry(signature.contents());
-            let origin = *first.or_insert_with(|| *earlier.unwrap_or(&new));
+            let origin = first.or_insert_with(|| earlier.cloned().unwrap_or_else(new));
+            let origin = origin.clone();
             found.insert(field.name(), origin);
         }
         before = found;
@@ -179,13 +304,14 @@ fn origins<'a>(
         unread = at + 1;
     }
     let mut kept = HashMap::new();
-    for (_, signature, end) in placed(fields, covered) {
+    for (field, signature, end) in placed(fields, covered) {
         let contents = signature.contents();
         kept.entry(contents).or_insert_with(|| {
-            origins.get(contents).copied().unwrap_or_else(|| Origin {
+            origins.get(contents).cloned().unwrap_or_else(|| Origin {
                 // Without a place, all of them may be after it.
                 state: end.as_ref().and_then(index).unwrap_or(0),
                 certification: certification(signature),
+                locks: Rc::new(field.locks().cloned()),
             })
         });
     }

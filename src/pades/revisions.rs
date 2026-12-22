@@ -9,6 +9,7 @@ mod fields;
 mod form;
 mod judge;
 mod pages;
+mod reached;
 mod routine;
 mod signatures;
 
@@ -19,6 +20,7 @@ use super::Document;
 use super::fields::{Form, SignatureField, read as read_form};
 use classify::changes;
 use judge::Later;
+use reached::Reached;
 use signatures::{made, placed, signatures};
 
 pub use change::{Change, Routine};
@@ -31,6 +33,7 @@ use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};
 pub struct Revision {
     signature_field: Option<String>,
     changes: Result<Vec<Change>, PdfError>,
+    reached: Reached,
 }
 
 impl Revision {
@@ -38,6 +41,7 @@ impl Revision {
         Self {
             signature_field: None,
             changes: Err(error),
+            reached: Reached::default(),
         }
     }
 
@@ -214,14 +218,23 @@ fn later(states: &[(usize, &Result<State<'_>, PdfError>)]) -> Vec<Later> {
 
 /// What `after` changed, `end` being where the revision before it ends.
 fn revision(before: &State<'_>, after: &State<'_>, end: usize) -> Revision {
-    let changes = changes(before, after);
-    // Its section is one of an earlier revision.
-    if changes.as_deref() == Ok(&[]) && after.pdf.section_start() < end {
-        return Revision::not_analysed(PdfError::NoRevision);
-    }
-    let made = made(before, after).next();
-    Revision {
-        signature_field: made.map(|field| field.name().to_owned()),
-        changes,
+    let read = || {
+        let changes = changes(before, after)?;
+        // Its section is one of an earlier revision.
+        if changes.is_empty() && after.pdf.section_start() < end {
+            return Err(PdfError::NoRevision);
+        }
+        let reached = reached::find(before, after, &changes)?;
+        Ok((changes, reached))
+    };
+    match read() {
+        Ok((changes, reached)) => Revision {
+            signature_field: made(before, after)
+                .next()
+                .map(|field| field.name().to_owned()),
+            changes: Ok(changes),
+            reached,
+        },
+        Err(error) => Revision::not_analysed(error),
     }
 }

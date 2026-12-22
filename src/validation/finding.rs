@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use crate::pades::{CertificationLevel, Change};
+use crate::pades::{CertificationLevel, Change, PdfError};
 
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,6 +142,11 @@ pub enum FindingKind {
         /// which says why.
         revision: usize,
     },
+    /// A field lock of the signature that cannot be read, so no change is held against it.
+    LockUnreadable {
+        /// What is wrong with the `/Lock` of its field or with its `FieldMDP`.
+        error: PdfError,
+    },
 }
 
 impl FindingKind {
@@ -172,8 +177,9 @@ impl FindingKind {
             | Self::SeveralSigningCertificateReferences
             | Self::TsaNameMismatch
             | Self::WeakKey
-            | Self::UnsupportedAlgorithm { .. }
-            | Self::RevisionNotAnalysed { .. } => None,
+            | Self::LockUnreadable { .. }
+            | Self::RevisionNotAnalysed { .. }
+            | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
 }
@@ -188,6 +194,9 @@ pub enum ChangeRule {
     /// What a later revision may change when the signature does not certify: the same as after a
     /// certification at [`Annotations`](CertificationLevel::Annotations).
     General,
+    /// A lock of the signature: the `/Lock` of its field or one of its `FieldMDP` reaches the field
+    /// that changed, or the `/P` of the `/Lock` does not allow the change.
+    Lock,
 }
 
 /// What a [`FindingKind::FormatFailure`] is about.

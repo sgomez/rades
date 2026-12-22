@@ -102,6 +102,32 @@ fn many_signatures_before_many_revisions_have_a_finding_each() {
 }
 
 #[test]
+fn many_locks_before_many_changes_are_not_checked_without_limit() {
+    // None of the names is that of a field that changes.
+    let names = |prefix: &str| (0..1_000).map(|n| format!("({prefix}{n})")).collect::<String>();
+    let lock = format!("<< /Action /Include /Fields [{}] >>", names("Locked"));
+    let signed: Vec<_> = (100..200).map(|n| format!("{n} 0 R")).collect();
+    let added: Vec<_> = (1_000..3_000).map(|n| format!("{n} 0 R")).collect();
+    let mut pdf = one_page("/AcroForm 6 0 R", &[(7, &lock)]);
+    for field in 100..200 {
+        pdf = pdf.object(field, "<</FT/Sig/T(A)/V 5 0 R/Lock 7 0 R>>");
+    }
+    let form = format!("<< /Fields [{}] >>", signed.join(" "));
+    pdf = pdf.object(5, &signature("", &cms())).object(6, &form).table(ROOT);
+    for field in 1_000..3_000 {
+        pdf = pdf.object(field, &format!("<</FT/Tx/T(B{field})>>"));
+    }
+    let form = format!("<< /Fields [{} {}] >>", signed.join(" "), added.join(" "));
+    let pdf = pdf.object(6, &form).table(ROOT).build();
+    let revisions = revisions(&pdf);
+    assert_eq!(revisions[0].changes().map(<[_]>::len), Ok(2_000));
+    // Those that could not be checked say so.
+    for (_, kinds) in &about_revisions(&pdf)[10..] {
+        assert_eq!(told(kinds), [0]);
+    }
+}
+
+#[test]
 fn a_byte_range_that_many_signatures_share_is_not_read_without_limit() {
     // Each one leaves out the same blanks, or covers blanks after it.
     let blanks = " ".repeat(4 * MIB);

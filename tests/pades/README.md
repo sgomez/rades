@@ -21,7 +21,7 @@ The next ones start with other structures than a cross-reference table:
 
 `-chain` embeds the chain, and `-field-name` gives the new field a name of its own.
 
-`field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`.
+`field-after-lock` has a signature made by hand, with a certification and a lock that forbid any change, and a field added after it: DSS warns of it. Its CMS is that of CAdES, so DSS calls it `PAdES-BES`. rades finds the added field against both, where DSS only warns.
 
 Each `-tampered-*` copy has one byte changed in what the name says: the page that was signed, or the signature dictionary, the field, the `/Extensions`, the trailer or the cross-reference stream (`section`) of the new revision.
 
@@ -57,7 +57,9 @@ Each `-tampered-*` copy has one byte changed in what the name says: the page tha
 * `bt-doc-between`: another signature follows the time stamp.
 * `bt-doc-both`: the signature also has a signature time stamp.
 
-DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page.
+DSS warns of any new field after a lock of `All`, or an `Exclude` that does not name it, a document time stamp included, its own ones too. rades cannot avoid it, so the manifest expects the warning of `bt-doc-locked-all`; the verdict stays `TOTAL_PASSED`. `bt-doc-rsa-tampered-content` changes the page. rades has no finding: the field of a document time stamp breaks no lock.
+
+`not-allowed-locked-*` are `lock-all`, `lock-include` and `lock-certified` with a value given to the locked field `Notes`, and `lock-all` with a signature in the locked field `Review`. DSS neither fails nor warns of them.
 
 `bt-rsa-tampered-content` changes the page. `bt-rsa-tampered-token` changes the signature value of the TSA, so the signature still passes but at B-B.
 

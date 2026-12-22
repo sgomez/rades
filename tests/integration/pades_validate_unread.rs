@@ -224,9 +224,9 @@ fn a_signature_altered_after_a_damaged_revision_is_judged_by_what_it_was() {
     let dictionary = dictionary.split_once("\nendobj").unwrap().0;
     // With other /Contents, only its field tells which one it was.
     let looser = dictionary.replace("/P 1", "/P 3").replace("00>", "01>");
-    let pdf = update(certified, &[(3, DAMAGED)]);
-    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
-    let pdf = update(pdf, &[(3, page), (5, &looser)]).build();
+    let pdf = update(certified, &[(6, "<< /Fields 1 >>")]);
+    let form = "<< /Fields [4 0 R] /SigFlags 3 >>";
+    let pdf = update(pdf, &[(6, form), (5, &looser)]).build();
     let not_allowed = |change| FindingKind::ChangeNotAllowed {
         revision: 1,
         change,
@@ -239,4 +239,22 @@ fn a_signature_altered_after_a_damaged_revision_is_judged_by_what_it_was() {
         not_allowed(Change::CertificationAltered { field: field() }),
     ];
     assert_eq!(about_revisions(&pdf)[0].1, expected);
+}
+
+#[test]
+fn a_lock_is_judged_after_a_damaged_revision_too() {
+    let lock = "/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /All >> >>]";
+    let pdf = update(signed(lock), &[(3, DAMAGED)]);
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
+    let form = "<< /Fields [4 0 R 7 0 R] /SigFlags 3 >>";
+    let text = "<< /FT /Tx /T (Text) >>";
+    let pdf = update(pdf, &[(3, page), (6, form), (7, text)]).build();
+    let added = FindingKind::ChangeNotAllowed {
+        revision: 1,
+        change: Change::FieldAdded {
+            field: "Text".to_owned(),
+        },
+        rule: ChangeRule::Lock,
+    };
+    assert_eq!(about_revisions(&pdf)[0].1, [unread(0), added]);
 }
