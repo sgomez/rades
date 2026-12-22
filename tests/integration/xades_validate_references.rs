@@ -237,3 +237,24 @@ fn a_document_outside_is_never_an_object_of_the_signature() {
     let kind = format!("Type=\"{DSIG}Object\" ");
     assert_eq!(outside(&kind, "", Some(A)), [missing("a.xml")]);
 }
+
+#[test]
+fn a_countersignature_whose_transforms_leave_nothing_of_the_value_covers_no_content() {
+    let all = xpath("not(ancestor-or-self::ds:Signature)");
+    let countersignature = signature(&reference("URI=\"#v\"", &all, b""), "");
+    let properties = format!(
+        "<ds:Object><x:QualifyingProperties xmlns:x=\"http://uri.etsi.org/01903/v1.3.2#\">\
+         <x:UnsignedProperties><x:UnsignedSignatureProperties><x:CounterSignature>\
+         {countersignature}</x:CounterSignature></x:UnsignedSignatureProperties>\
+         </x:UnsignedProperties></x:QualifyingProperties></ds:Object>"
+    );
+    let parent = signature(&reference("URI=\"#a1\"", "", A), &properties);
+    let parent = parent.replacen("<ds:SignatureValue>", "<ds:SignatureValue Id=\"v\">", 1);
+    let xml = format!("<doc><a Id=\"a1\">Hello</a>{parent}</doc>");
+    let report = report(&xml, &Context::new(NOW));
+    assert!(!kinds(&report).contains(&NO_CONTENT));
+    let [countersignature] = report.countersignatures() else {
+        panic!("one countersignature expected")
+    };
+    assert!(kinds(countersignature).contains(&NO_CONTENT));
+}

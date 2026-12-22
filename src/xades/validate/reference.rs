@@ -22,8 +22,8 @@ pub(super) fn check(
         let target = xml.reference_target(element);
         let is_foreign = is_typed_as_object(reference)
             && match target {
-                Ok(target) => !read::is_in_object(xml, node, target),
-                Err(_) => is_external(reference.uri()),
+                Some(target) => !read::is_in_object(xml, node, target),
+                None => is_external(reference.uri()),
             };
         if is_foreign {
             reaches_content = true;
@@ -39,12 +39,12 @@ pub(super) fn check(
             None => xml.reference_output_within(element, budget),
         };
         // An empty file is content; what a filter leaves empty is not.
-        let is_filtered_out = target.is_ok()
+        let is_filtered_out = target.is_some()
             && output.as_ref().is_ok_and(Vec::is_empty)
             && !reference.transforms().contains(&Transform::Base64);
         reaches_content |= !is_typed_as_properties(reference)
             && !is_filtered_out
-            && target.map_or(true, |target| read::is_content(xml, node, target));
+            && target.is_none_or(|target| read::is_content(xml, node, target));
         kinds.extend(judge(reference, output));
     }
     if !reaches_content {

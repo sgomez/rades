@@ -18,18 +18,6 @@ const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 const EXCLUSIVE: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
 
 impl Document {
-    /// The node a same-document `ds:Reference` element points at, before its transforms.
-    pub(crate) fn reference_target(&self, reference: NodeId) -> Result<NodeId, Unevaluable> {
-        Ok(self.target_set(reference)?.apex)
-    }
-
-    fn target_set(&self, reference: NodeId) -> Result<NodeSet, Unevaluable> {
-        let uri = self
-            .attribute(reference, "URI")
-            .ok_or_else(|| Unevaluable::External(String::new()))?;
-        self.dereference(uri)
-    }
-
     /// The octets the `ds:Reference` element `reference` digests.
     pub(crate) fn reference_output(&self, reference: NodeId) -> Result<Vec<u8>, Unevaluable> {
         self.reference_output_within(reference, &Budget::unlimited())
@@ -41,7 +29,10 @@ impl Document {
         reference: NodeId,
         budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
-        let set = self.target_set(reference)?;
+        let uri = self
+            .attribute(reference, "URI")
+            .ok_or_else(|| Unevaluable::External(String::new()))?;
+        let set = self.dereference(uri)?;
         let apex = set.apex;
         let data = Data::Nodes(Cow::Borrowed(self), set);
         self.transformed(reference, apex, data, budget)
@@ -122,6 +113,12 @@ impl Document {
         let prefixes: usize = c14n.inclusive_prefixes.iter().map(String::len).sum();
         budget.spend(self.node(set.apex).span.len() + inherited + prefixes)?;
         Ok(self.canonicalize(set, c14n))
+    }
+
+    /// The element the same-document URI of the `ds:Reference` element `reference` names.
+    pub(crate) fn reference_target(&self, reference: NodeId) -> Option<NodeId> {
+        let set = self.dereference(self.attribute(reference, "URI")?).ok()?;
+        Some(set.apex)
     }
 
     /// The `ds:SignedInfo` element `signed_info` canonicalized as its `CanonicalizationMethod`

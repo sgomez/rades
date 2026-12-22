@@ -49,7 +49,7 @@ pub(super) fn are_properties_signed(
             let mut transforms = transforms.transforms().iter();
             transforms.all(|t| matches!(t, dsig::Transform::Canonicalization { .. }))
         })
-        .filter_map(|reference| xml.reference_target(reference).ok())
+        .filter_map(|reference| xml.reference_target(reference))
         .collect();
     let mut properties = xml
         .child_elements(qualifying)

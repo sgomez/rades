@@ -204,3 +204,20 @@ fn countersignatures_of_autofirmas_and_dsss_signatures_match_their_golden_vector
         tampered(name, &signed);
     }
 }
+
+#[test]
+fn a_countersignature_moved_to_another_signature_matches_its_golden_vector() {
+    let cosigned = common::read("xades/enveloped-open-cosign.xml");
+    let signed = common::countersign::countersign(&cosigned, CountersignatureForm::Enveloped);
+    let mut text = String::from_utf8(signed.unwrap()).unwrap();
+    let start = text.find("<xades:UnsignedProperties").unwrap();
+    let close = "</xades:UnsignedProperties>";
+    let end = text.find(close).unwrap() + close.len();
+    let moved: String = text.drain(start..end).collect();
+    let second = text.rfind("</xades:QualifyingProperties>").unwrap();
+    text.insert_str(second, &moved);
+    common::assert_golden(
+        "xades/enveloped-open-cosign-countersign-misplaced.xml",
+        text.as_bytes(),
+    );
+}
