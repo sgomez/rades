@@ -530,7 +530,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] A-11 LMS / XMSS verification (TSTs) — TS 119 312 §6.2.2.7, A.9
 - [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) — TS 119 312 §8.4, Tables 1, 3 and 6
 - [x] A-13 Reject MD5 as a digest — EN 319 122-1 §6.2.1 (and the same clause in the other ENs)
-- [ ] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
+- [x] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
 
 ### Validation
 

@@ -37,6 +37,11 @@ fn hash_end_date(hash: HashFunction) -> Option<Date> {
     }
 }
 
+/// Whether `hash` has an end date, past or to come.
+pub(crate) fn has_end_date(hash: HashFunction) -> bool {
+    hash_end_date(hash).is_some()
+}
+
 /// The sizes of RSA moduli in bits that are weak, always if they have no date.
 const RSA_KEYS: [(RangeInclusive<usize>, Option<Date>); 3] = [
     // Not in Table 6.

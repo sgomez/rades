@@ -47,7 +47,8 @@ pub struct PendingSignature {
 /// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
 /// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
 ///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
-/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256.
+/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256, and
+///   [`Error::JwsCertificateDigestIsSha1`] with SHA-1.
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
@@ -239,6 +240,7 @@ fn certificate_members(
             string(&base64url(&DigestAlgorithm::Sha256.digest(der))),
         ),
         Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
+        Some(DigestAlgorithm::Sha1) => return Err(Error::JwsCertificateDigestIsSha1),
         Some(digest) => (
             "x5t#o",
             object([
@@ -259,6 +261,7 @@ fn certificate_members(
 /// The IANA "Named Information Hash Algorithm Registry" name (TS 119 182-1, section 5.2.2.2).
 fn hash_name(digest: DigestAlgorithm) -> &'static str {
     match digest {
+        DigestAlgorithm::Sha1 => "sha-1",
         DigestAlgorithm::Sha256 => "sha-256",
         DigestAlgorithm::Sha384 => "sha-384",
         DigestAlgorithm::Sha512 => "sha-512",
