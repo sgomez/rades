@@ -74,7 +74,8 @@ pub struct Document {
 }
 
 impl Document {
-    /// Reads a whole XML 1.0 document in UTF-8, UTF-16, US-ASCII or ISO-8859-1.
+    /// Reads a whole XML 1.0 document in UTF-8, UTF-16, US-ASCII, ISO-8859-1, ISO-8859-2,
+    /// ISO-8859-15 or windows-1252.
     ///
     /// A document that conforming readers could read differently is refused, never repaired.
     ///
