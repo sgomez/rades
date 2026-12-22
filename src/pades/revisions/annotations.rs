@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::State;
 use super::change::Change;
 use super::classify::Findings;
-use super::form::{self, Node};
+use super::form::Node;
 use crate::pdf::{self, Cursor, Id, Marks, Object, Page, PdfError, Reader, Spot};
 
 /// An item of the `/Annots` of a page.
@@ -21,7 +21,7 @@ struct Annotation {
 pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
-    tree: &[Node],
+    (earlier_tree, tree): (&[Node], &[Node]),
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
     let (older, newer) = (before.reader(), after.reader());
@@ -48,7 +48,7 @@ pub(super) fn find(
     mark(&mut marks.newer, &new_pages, &new_items, &numbers);
 
     let (mut old_widgets, mut new_widgets) = (HashSet::new(), HashSet::new());
-    gather(&form::read(before)?, &mut old_widgets);
+    gather(earlier_tree, &mut old_widgets);
     gather(tree, &mut new_widgets);
     for (number, (page, old)) in new_pages.iter().zip(pairs).enumerate() {
         let Some(old) = old else {

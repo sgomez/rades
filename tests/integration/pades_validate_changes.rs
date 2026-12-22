@@ -13,13 +13,14 @@ use rades::pades::{CertificationLevel, Change, Document, Options, Routine};
 use rades::validation::{ChangeRule, Context, Finding, FindingKind, SubIndication};
 
 const FIELD: &str = "/Type /Annot /Subtype /Widget /FT /Sig /T (Other) /Rect [0 0 0 0] /P 3 0 R /F 132";
+const TEXT: &str = "/FT /Tx /T (Other)";
 const TREE: &str = "/StructTreeRoot << /K [] >>";
 const RESOURCES: &str = "/DA (/Helv 0 Tf)";
 const TWO_FIELDS: &str = "<< /Fields [4 0 R 7 0 R] /SigFlags 3 >>";
 const OTHER_SIGNATURE: &str = "<< /SubFilter /ETSI.CAdES.detached /Contents <3001> >>";
 
 /// The index of the revision, the change and the rule of a finding.
-type NotAllowed = (usize, Change, ChangeRule);
+pub type NotAllowed = (usize, Change, ChangeRule);
 pub type Objects = Vec<(u32, String)>;
 
 fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
@@ -127,6 +128,27 @@ fn cases() -> Vec<Case> {
         Case(vec![vec![catalog("/Extra 1")]], vec![unrecognized("Extra")], None),
         Case(vec![vec![catalog(TREE)]], vec![unrecognized("StructTreeRoot")], None),
     ];
+    let text = |more: &str| (7, format!("<< {TEXT} {more} >>"));
+    let brought = || vec![catalog(TREE), form(RESOURCES)];
+    let xfa = |value| form(&format!("/XFA ({value})"));
+    let form_filled = Change::FieldFilled { field: other() };
+    let redrawn = Change::FieldAppearanceChanged { field: other() };
+    let text_added = Change::FieldAdded { field: other() };
+    for (before, after, change, lowest) in [
+        (Some(vec![form(""), text("")]), text("/V (One)"), form_filled, 2),
+        (Some(vec![form(""), text("")]), text("/AS /On"), redrawn, 3),
+        (None, text("/V (One)"), text_added, 3),
+    ] {
+        let mut revisions: Vec<_> = before.into_iter().collect();
+        revisions.push(vec![form(""), after.clone()]);
+        cases.push(Case(revisions.clone(), vec![change.clone()], Some(lowest)));
+        revisions.pop();
+        revisions.push([brought(), vec![after]].concat());
+        let changes = vec![change, Change::FormResources, Change::StructureTree];
+        cases.push(Case(revisions, changes, Some(lowest)));
+    }
+    let data = vec![vec![xfa("One")], vec![xfa("Two")]];
+    cases.push(Case(data, vec![unrecognized("AcroForm/XFA")], None));
     for (entry, routine) in [
         ("/Metadata << >>", Routine::Metadata),
         ("/Version /2.0", Routine::Version),
@@ -225,7 +247,7 @@ fn catalog_of(fields: &str, more: &str) -> (u32, String) {
     (1, format!("<< /Type /Catalog /Pages 2 0 R /AcroForm {form} {extensions} {more} >>"))
 }
 
-fn golden(name: &str, pdf: &[u8]) {
+pub fn golden(name: &str, pdf: &[u8]) {
     common::assert_golden(&format!("pades/not-allowed-{name}.pdf"), pdf);
 }
 

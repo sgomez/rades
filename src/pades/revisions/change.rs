@@ -21,6 +21,21 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// A field that is not a signature field, filled in or with another value, with its new appearance.
+    FieldFilled {
+        /// Its full name.
+        field: String,
+    },
+    /// How a field with no signature looks, where it is or whether it is seen, but not its value.
+    FieldAppearanceChanged {
+        /// Its full name.
+        field: String,
+    },
+    /// A field that is not a signature field, with its widgets and any value it came with.
+    FieldAdded {
+        /// Its full name.
+        field: String,
+    },
     /// An annotation that is not the widget of a field, such as a copy of a stamp.
     AnnotationAdded {
         /// The number of its page, from 1.

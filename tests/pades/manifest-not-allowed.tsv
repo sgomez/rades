@@ -29,6 +29,36 @@ not-allowed-between-signatures.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-changes not-allowed-between-signatures.pdf form,undefined Signature1
 #dss-signatures not-allowed-between-signatures.pdf 2 0
 #rades-verdict not-allowed-between-signatures.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that it does not recognize
+not-allowed-certified-1-field-filled.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-filled.pdf its verifier takes a field filled in for a tampered form
+#dss-warnings not-allowed-certified-1-field-filled.pdf DocMDP,PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-1-field-filled.pdf form Signature1
+#rades-verdict not-allowed-certified-1-field-filled.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-1-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-redrawn.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-1-field-redrawn.pdf DocMDP,PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-1-field-redrawn.pdf form Signature1
+#rades-verdict not-allowed-certified-1-field-redrawn.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-field-redrawn.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-2-field-redrawn.pdf PdfVisualDifference Signature1
+#dss-changes not-allowed-certified-2-field-redrawn.pdf form Signature1
+#rades-verdict not-allowed-certified-2-field-redrawn.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a field redrawn with the same value for one filled in
+not-allowed-certified-1-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-1-field-added.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-1-field-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-field-added.pdf annotation Signature1
+#rades-verdict not-allowed-certified-1-field-added.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-field-added.pdf its verifier compares the pages as they look
+#dss-warnings not-allowed-certified-2-field-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-field-added.pdf annotation Signature1
+#rades-verdict not-allowed-certified-2-field-added.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-xfa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-certified-2-xfa.pdf its verifier finds no signature in a form with XFA data
+#dss-warnings not-allowed-certified-2-xfa.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-xfa.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-xfa.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
 not-allowed-certified-2-annotation-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-warnings not-allowed-certified-2-annotation-added.pdf DocMDP Signature1
 #dss-changes not-allowed-certified-2-annotation-added.pdf annotation,form Signature1

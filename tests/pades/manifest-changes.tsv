@@ -13,3 +13,14 @@ changes-validation-data-replaced.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-changes changes-validation-data-replaced.pdf extension Signature1
 changes-validation-data-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #rades-changes changes-validation-data-removed.pdf extension Signature1: DSS compares with the last revision only, where the data added is gone again
+changes-field-filled.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip changes-field-filled.pdf its verifier takes a field filled in for a tampered form
+#dss-warnings changes-field-filled.pdf PdfVisualDifference Signature1
+#dss-changes changes-field-filled.pdf form Signature1
+changes-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip changes-field-redrawn.pdf its verifier compares the pages as they look
+#dss-warnings changes-field-redrawn.pdf PdfVisualDifference Signature1
+#dss-changes changes-field-redrawn.pdf form Signature1
+changes-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip changes-field-added.pdf its verifier compares the pages as they look
+#dss-changes changes-field-added.pdf annotation Signature1
