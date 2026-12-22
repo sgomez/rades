@@ -3,6 +3,7 @@
 use der::Encode;
 use der::asn1::{ObjectIdentifier, OctetString};
 use ecdsa::signature::hazmat::PrehashVerifier;
+use ed25519_dalek::Verifier as _;
 use rsa::pkcs1::RsaPublicKeyRef;
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{BoxedUint, Pkcs1v15Sign, Pss};
@@ -26,6 +27,8 @@ pub(crate) enum Scheme {
     },
     /// The value is a DER `ECDSA-Sig-Value`.
     Ecdsa(HashFunction),
+    /// Over the message itself, with no digest of the caller's.
+    Ed25519,
 }
 
 /// The outcome of a check that was done, or what rades does not compute of one that was not.
@@ -88,9 +91,31 @@ pub(crate) fn verify(
             }
             None => Verification::Failed,
         },
+        (Scheme::Ed25519, PublicKey::Ed25519) => {
+            ed25519_key(certificate).map_or(unreadable, |key| {
+                // Not `verify_strict`, which refuses what DSS accepts.
+                ed25519_dalek::Signature::from_slice(value)
+                    .is_ok_and(|signature| key.verify(message, &signature).is_ok())
+                    .into()
+            })
+        }
         // The value cannot come from a key of another type.
         _ => Verification::Failed,
     }
+}
+
+/// Whether `certificate` has an Ed25519 key of small order.
+pub(super) fn has_weak_key(certificate: &Certificate) -> bool {
+    ed25519_key(certificate).is_some_and(|key| key.is_weak())
+}
+
+/// `None` for another key, or one that cannot be read.
+fn ed25519_key(certificate: &Certificate) -> Option<ed25519_dalek::VerifyingKey> {
+    let spki = certificate
+        .inner()
+        .tbs_certificate()
+        .subject_public_key_info();
+    ed25519_dalek::VerifyingKey::from_public_key_der(&spki.to_der().ok()?).ok()
 }
 
 /// The length in bits of the modulus of an RSA key, `None` for another key.

@@ -70,9 +70,8 @@ impl Signature {
                 salt_len: digest.output_len(),
             }),
             Some(SignatureAlgorithm::Ecdsa(digest)) => Ok(Scheme::Ecdsa(digest.into())),
-            Some(SignatureAlgorithm::Ed25519) | None => {
-                Err(self.alg().unwrap_or_default().to_owned())
-            }
+            Some(SignatureAlgorithm::Ed25519) => Ok(Scheme::Ed25519),
+            None => Err(self.alg().unwrap_or_default().to_owned()),
         }
     }
 

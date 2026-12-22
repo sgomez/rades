@@ -10,7 +10,7 @@ use der::DateTime;
 use der::asn1::ObjectIdentifier;
 
 use super::algorithm::signature_scheme;
-use super::verify::{RSA_SIZES, Scheme, rsa_key_size};
+use super::verify::{RSA_SIZES, Scheme, has_weak_key, rsa_key_size};
 use super::{FindingKind, HashFunction, Material};
 use crate::Certificate;
 use crate::certificate::RSA_ENCRYPTION;
@@ -106,15 +106,19 @@ pub(crate) fn judge_hash(
     }
 }
 
-/// What is weak at `at` in the algorithm of a signature value and in the key of `certificate`, or
-/// that rades does not compute the scheme.
+/// What is weak at `at` in the algorithm of a signature value and in the key of `certificate`, an
+/// Ed25519 one of small order at any time, or that rades does not compute the scheme.
 pub(crate) fn judge_value(
     scheme: Result<Scheme, impl Display>,
     certificate: Option<&Certificate>,
     at: Duration,
 ) -> Vec<FindingKind> {
     let key_size = certificate.and_then(rsa_key_size);
-    judge_scheme(scheme, key_size, Material::SignatureValue, at)
+    let mut kinds = judge_scheme(scheme, key_size, Material::SignatureValue, at);
+    if certificate.is_some_and(has_weak_key) {
+        kinds.push(FindingKind::WeakKey);
+    }
+    kinds
 }
 
 /// What is weak at `at` in the signature of its issuer on `certificate`, or that rades does not
@@ -146,6 +150,8 @@ fn judge_scheme(
     let (hash, key_size) = match scheme {
         Ok(Scheme::RsaPkcs1v15(hash) | Scheme::RsaPss { digest: hash, .. }) => (hash, key_size),
         Ok(Scheme::Ecdsa(hash)) => (hash, None),
+        // Its SHA-512 is part of the scheme, and has no end date.
+        Ok(Scheme::Ed25519) => return Vec::new(),
         Err(oid) => return vec![unsupported(oid, material)],
     };
     let key = key_size.and_then(|key_size| weak_rsa_key(key_size, material, at));
