@@ -1,6 +1,6 @@
 //! Annotations that are not the widget of a field, page by page.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::State;
 use super::change::Change;
@@ -18,19 +18,34 @@ struct Annotation {
     widget: bool,
 }
 
-pub(super) fn find(
-    before: &State<'_>,
-    after: &State<'_>,
-    (earlier_tree, tree): (&[Node], &[Node]),
-    findings: &mut Findings,
-) -> Result<(), PdfError> {
+/// The pages of both revisions and what is on them.
+pub(super) struct Pages {
+    new: Vec<Page>,
+    /// The older page of each newer one.
+    pairs: Vec<Option<usize>>,
+    old_items: Vec<Vec<Annotation>>,
+    new_items: Vec<Vec<Annotation>>,
+    pub(super) marks: Marks,
+    /// The older pages that stay and have each annotation, of the older revision and of the newer
+    /// one, where those of a page added are after the others.
+    shown: (HashMap<Id, BTreeSet<usize>>, HashMap<Id, BTreeSet<usize>>),
+}
+
+impl Pages {
+    /// Whether the same pages have the older annotation `one` and the newer `other`.
+    pub(super) fn both_show(&self, one: Id, other: Id) -> bool {
+        self.shown.0.get(&one) == self.shown.1.get(&other)
+    }
+}
+
+/// `None` without the pages of both, when a change in them is unrecognized.
+pub(super) fn read(before: &State<'_>, after: &State<'_>) -> Result<Option<Pages>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
-    // Without the pages of both, a change in them is unrecognized.
     let (Ok(old_pages), Ok(new_pages)) = (
         pdf::pages(&older, &before.pdf.catalog),
         pdf::pages(&newer, &after.pdf.catalog),
     ) else {
-        return Ok(());
+        return Ok(None);
     };
     let pairs = pair_pages(&old_pages, &new_pages);
     let old_items = annotations(&older, &old_pages)?;
@@ -47,18 +62,53 @@ pub(super) fn find(
     let numbers: Vec<_> = (0..new_pages.len()).map(|i| i.to_string()).collect();
     mark(&mut marks.newer, &new_pages, &new_items, &numbers);
 
+    let mut shown = (HashMap::new(), HashMap::new());
+    let kept: BTreeSet<usize> = pairs.iter().flatten().copied().collect();
+    for (number, items) in old_items.iter().enumerate() {
+        if kept.contains(&number) {
+            show(&mut shown.0, items, number);
+        }
+    }
+    for (number, (items, old)) in new_items.iter().zip(&pairs).enumerate() {
+        show(&mut shown.1, items, old.unwrap_or(old_pages.len() + number));
+    }
+    Ok(Some(Pages {
+        new: new_pages,
+        pairs,
+        old_items,
+        new_items,
+        marks,
+        shown,
+    }))
+}
+
+fn show(shown: &mut HashMap<Id, BTreeSet<usize>>, items: &[Annotation], page: usize) {
+    for id in items.iter().filter_map(|item| item.id) {
+        shown.entry(id).or_default().insert(page);
+    }
+}
+
+pub(super) fn find(
+    before: &State<'_>,
+    after: &State<'_>,
+    (earlier_tree, tree): (&[Node], &[Node]),
+    pages: &Pages,
+    findings: &mut Findings,
+) -> Result<(), PdfError> {
+    let (older, newer) = (before.reader(), after.reader());
     let (mut old_widgets, mut new_widgets) = (HashSet::new(), HashSet::new());
     gather(earlier_tree, &mut old_widgets);
     gather(tree, &mut new_widgets);
-    for (number, (page, old)) in new_pages.iter().zip(pairs).enumerate() {
-        let Some(old) = old else {
+    for (number, (page, old)) in pages.new.iter().zip(&pages.pairs).enumerate() {
+        let Some(old) = *old else {
             continue;
         };
-        let (old, new) = (&old_items[old], &new_items[number]);
+        let (old, new) = (&pages.old_items[old], &pages.new_items[number]);
         let kept = |items: &[Annotation]| {
             let ids = items.iter().filter_map(|item| item.id);
             let mut ids: Vec<_> = ids
                 .filter(|id| old_widgets.contains(id) && new_widgets.contains(id))
+                .filter(|id| !findings.settled.contains(id))
                 .collect();
             ids.sort_unstable();
             ids
@@ -70,7 +120,7 @@ pub(super) fn find(
         let old = others(old, &old_widgets, &new_widgets);
         let new = others(new, &new_widgets, &old_widgets);
         let same = |one: &Annotation, other: &Annotation| {
-            pdf::same_values(&older, &newer, &one.value, &other.value, &marks)
+            pdf::same_values(&older, &newer, &one.value, &other.value, &pages.marks)
         };
         changes(&old, &new, number + 1, &same, &mut findings.changes)?;
     }

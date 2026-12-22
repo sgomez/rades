@@ -21,6 +21,27 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// An earlier signature or document time stamp with anything in its dictionary, its field or its
+    /// appearance changed, or another in its place.
+    SignatureAltered {
+        /// The full name of its field, before the change.
+        field: String,
+    },
+    /// An earlier signature or document time stamp is gone, with its field or leaving it empty.
+    SignatureRemoved {
+        /// The full name of its field.
+        field: String,
+    },
+    /// An earlier signature certifies at another level, or the `/Perms` name another one.
+    CertificationAltered {
+        /// The full name of its field.
+        field: String,
+    },
+    /// An earlier signature no longer certifies, or the `/Perms` no longer name it.
+    CertificationRemoved {
+        /// The full name of its field.
+        field: String,
+    },
     /// A field that is not a signature field, filled in or with another value, with its new appearance.
     FieldFilled {
         /// Its full name.

@@ -1,6 +1,6 @@
 //! What the caller of a comparison already knows of the newer PDF.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Bound;
 
 use crate::pdf::object::Id;
@@ -14,12 +14,18 @@ pub(super) enum Rule<P> {
 /// What to do with some spots of the newer PDF.
 pub(crate) struct Rules<P> {
     by_holder: HashMap<Option<Id>, BTreeMap<Vec<Step>, Rule<P>>>,
+    /// The older and the newer object of what was compared before.
+    pub(super) judged: HashSet<(Id, Id)>,
+    /// Objects of the older PDF that arrays may no longer have.
+    pub(super) lost: HashSet<Id>,
 }
 
 impl<P> Default for Rules<P> {
     fn default() -> Self {
         Self {
             by_holder: HashMap::new(),
+            judged: HashSet::new(),
+            lost: HashSet::new(),
         }
     }
 }
@@ -34,6 +40,16 @@ impl<P> Rules<P> {
     /// reached in another way.
     pub(crate) fn set_apart(&mut self, spot: Spot, part: P) {
         self.set(spot, Rule::Apart(part));
+    }
+
+    /// Leaves out what `one` and `other` hold where they are met as a pair.
+    pub(crate) fn judged(&mut self, one: Id, other: Id) {
+        self.judged.insert((one, other));
+    }
+
+    /// Leaves out that an array no longer has the older object `id`.
+    pub(crate) fn lose(&mut self, id: Id) {
+        self.lost.insert(id);
     }
 
     fn set(&mut self, spot: Spot, rule: Rule<P>) {

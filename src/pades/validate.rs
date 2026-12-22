@@ -15,7 +15,7 @@ impl Document<'_> {
     ///
     /// Each one also has a [`ChangeNotAllowed`](FindingKind::ChangeNotAllowed) for every change after
     /// it that its certification or, without one, the general rule does not allow (ADR-0009). A
-    /// signature that a later revision removed has no report: only
+    /// signature that a later revision removed, or replaced by another, has no report: only
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {

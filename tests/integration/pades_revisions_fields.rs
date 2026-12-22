@@ -144,7 +144,8 @@ fn a_value_that_a_signature_field_inherits_too_is_not_hidden() {
     });
     after.push((10, "<< /SubFilter /ETSI.CAdES.detached /Contents <3001> >>"));
     let changes = between(&before, &after);
-    assert!(changes.contains(&unrecognized("AcroForm/Fields/1/V/Contents")), "{changes:?}");
+    let altered = Change::SignatureAltered { field: "Group.Two".to_owned() };
+    assert_eq!(changes, [altered, filled("Group.One")]);
 }
 
 #[test]
@@ -177,7 +178,8 @@ fn an_empty_signature_field_that_is_redrawn_is_told_and_a_signed_one_is_not() {
     assert_eq!(changes, [redrawn("Other")]);
     let signed = |state| field(&format!("/V 5 0 R /AS /{state}"));
     let changes = between(&[(7, &signed("On"))], &[(7, &signed("Off"))]);
-    assert_eq!(changes, [unrecognized("AcroForm/Fields/1/AS")]);
+    let altered = Change::SignatureAltered { field: "Other".to_owned() };
+    assert_eq!(changes, [altered]);
     // What signing does not change in it.
     let sign = [(7, &*field("/V 8 0 R /BS << /W 3 >>")), (8, "<< /SubFilter /ETSI.CAdES.detached /Contents <3001> >>")];
     let changes = between(&[(7, &field(""))], &sign);
@@ -275,12 +277,13 @@ fn a_field_that_becomes_a_signature_field_or_stops_being_one_is_not_filled_in() 
     assert_eq!(between(&[(7, &text)], &[(7, &signature)]), kind);
     let emptied = between(&[(7, &signature)], &[(7, "<< /T (Notes) /FT /Tx >>")]);
     let value = unrecognized("AcroForm/Fields/1/V");
-    assert_eq!(emptied, [kind[0].clone(), value.clone()]);
+    let gone = Change::SignatureRemoved { field: "Notes".to_owned() };
+    assert_eq!(emptied, [gone.clone(), kind[0].clone(), value.clone()]);
     let empty = "<< /T (Notes) /FT /Sig >>";
     let filled = between(&[(7, empty)], &[(7, "<< /T (Notes) /FT /Tx /V (One) >>")]);
     assert_eq!(filled, [kind[0].clone(), value.clone()]);
     let removed = between(&[(7, &signature)], &[(7, "<< /T (Notes) /FT /Sig /AS /On >>")]);
-    assert_eq!(removed, [unrecognized("AcroForm/Fields/1/AS"), value]);
+    assert_eq!(removed, [gone]);
 }
 
 #[test]
