@@ -100,6 +100,11 @@ impl<'a> Pdf<'a> {
         Ok(pdf)
     }
 
+    /// Where its newest cross-reference section starts.
+    pub(crate) fn section_start(&self) -> usize {
+        usize::try_from(self.start).unwrap_or(usize::MAX)
+    }
+
     pub(crate) fn is_encrypted(&self) -> bool {
         self.crypt.is_some()
     }

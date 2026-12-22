@@ -72,7 +72,7 @@ fn form(more: &str) -> (u32, String) {
     (6, TWO_FIELDS.replace(">>", &format!("{more} >>")))
 }
 
-fn unrecognized(path: &str) -> Change {
+pub fn unrecognized(path: &str) -> Change {
     let path = path.split('/').map(str::to_owned).collect();
     Change::Unrecognized { path }
 }
@@ -262,7 +262,7 @@ fn the_certification_that_judges_is_that_of_the_revision_of_the_signature() {
 }
 
 /// The catalog of a PDF that rades signed, whose field is 5, with these fields and entries.
-fn catalog_of(fields: &str, more: &str) -> (u32, String) {
+pub fn catalog_of(fields: &str, more: &str) -> (u32, String) {
     let form = format!("<< /Fields [{fields}] /SigFlags 3 >>");
     let extensions = "/Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >>";
     (1, format!("<< /Type /Catalog /Pages 2 0 R /AcroForm {form} {extensions} {more} >>"))

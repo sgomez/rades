@@ -2,7 +2,7 @@
 
 use super::{Document, FieldSignature, SignatureContent, SignatureKind};
 use crate::cades::{DecodedSignature, Signer};
-use crate::pdf;
+use crate::pdf::{self, Budget, PdfError};
 use crate::validation::{
     Context, DocumentReport, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm,
     SignatureReport, SignatureSummary, SignedObject, acceptance, judge_hash, judge_other,
@@ -17,7 +17,11 @@ impl Document<'_> {
     /// it that its certification or, without one, the general rule does not allow (ADR-0009), and
     /// one for every change that breaks its field locks: those that the `/Lock` of its field and its
     /// `FieldMDP` had in its own revision. A
-    /// signature that a later revision removed, or replaced by another, has no report: only
+    /// [`RevisionNotAnalysed`](FindingKind::RevisionNotAnalysed) stands for every revision after it
+    /// whose changes are not known. In a PDF made to have too many of all these, a signature may
+    /// have only the first ones.
+    ///
+    /// A signature that a later revision removed, or replaced by another, has no report: only
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {
@@ -35,19 +39,20 @@ impl Document<'_> {
             let covered = signature.covered(file);
             let covered = covered.as_deref();
             let offset = field.holder().and_then(|id| reader.offset(id));
-            let bad_range = signature.covered_revision(file, offset).is_none().then(|| {
+            let whole = signature.covered_revision(file, offset, &Budget::default());
+            let bad_range = matches!(whole, Ok(None) | Err(_)).then(|| {
                 context.finding(FindingKind::FormatFailure {
                     fault: FormatFault::InvalidByteRange,
                 })
             });
-            let not_allowed = history.not_allowed(field, signature).into_iter();
-            let not_allowed = not_allowed.map(|kind| context.finding(kind));
+            let later = history.findings(field, signature).into_iter();
+            let later = later.map(|kind| context.finding(kind));
             let name = field.name().to_owned();
             let mut stamp = match signature.content() {
                 SignatureContent::Cms(decoded) => {
                     let mut node = signature.report(decoded, covered, context);
                     node.findings.splice(0..0, bad_range);
-                    node.findings.extend(not_allowed);
+                    node.findings.extend(later);
                     report.signatures.push((name, node));
                     continue;
                 }
@@ -62,7 +67,7 @@ impl Document<'_> {
                 SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
             };
             stamp.findings.splice(0..0, bad_range);
-            stamp.findings.extend(not_allowed);
+            stamp.findings.extend(later);
             report.document_time_stamps.push((name, stamp));
         }
         report
@@ -143,16 +148,27 @@ impl FieldSignature {
 
     /// Where the revision of the file ends that its `/ByteRange` covers, all but the `/Contents`, and
     /// in it its dictionary, whose object is at `offset`; `None` if it covers none.
-    pub(super) fn covered_revision(&self, file: &[u8], offset: Option<usize>) -> Option<usize> {
+    pub(super) fn covered_revision(
+        &self,
+        file: &[u8],
+        offset: Option<usize>,
+        budget: &Budget,
+    ) -> Result<Option<usize>, PdfError> {
         let Ok([before, after]) = self.byte_range() else {
-            return None;
+            return Ok(None);
         };
-        let left_out = file.get(before.end..after.start);
-        let whole = before.start == 0
-            && offset.is_some_and(|offset| offset < before.end)
-            && left_out.and_then(pdf::hex_string).as_deref() == Some(self.contents());
-        let covered = file.get(..after.end).filter(|_| whole)?;
-        pdf::revision_end(covered)
+        let whole = before.start == 0 && offset.is_some_and(|offset| offset < before.end);
+        let left_out = file.get(before.end..after.start).filter(|_| whole);
+        let (Some(left_out), Some(covered)) = (left_out, file.get(..after.end)) else {
+            return Ok(None);
+        };
+        budget.spend(left_out.len())?;
+        if pdf::hex_string(left_out).as_deref() != Some(self.contents()) {
+            return Ok(None);
+        }
+        let (end, read) = pdf::revision_end(covered);
+        budget.spend(read)?;
+        Ok(end)
     }
 }
 

@@ -126,9 +126,10 @@ pub(super) fn within(mut tree: &[Node], mut steps: &[String]) -> Option<String> 
     let mut names = Vec::new();
     while let [index, after @ ..] = steps {
         let index = index.parse().ok();
-        let Some(node) = tree.iter().find(|node| node.spot.index() == index) else {
+        let Ok(at) = tree.binary_search_by_key(&index, |node| node.spot.index()) else {
             break;
         };
+        let node = &tree[at];
         names.push(node.name.as_str());
         let [kids, rest @ ..] = after else {
             break;

@@ -134,6 +134,14 @@ pub enum FindingKind {
         /// The rule it breaks.
         rule: ChangeRule,
     },
+    /// A later revision of the PDF could not be analysed, so what it changed is not known. That of a
+    /// signature itself counts if what came after it cannot be told from what it signed.
+    RevisionNotAnalysed {
+        /// The revision, as an index into
+        /// [`Document::revisions_after_signing`](crate::pades::Document::revisions_after_signing),
+        /// which says why.
+        revision: usize,
+    },
     /// A field lock of the signature that cannot be read, so no change is held against it.
     LockUnreadable {
         /// What is wrong with the `/Lock` of its field or with its `FieldMDP`.
@@ -170,6 +178,7 @@ impl FindingKind {
             | Self::TsaNameMismatch
             | Self::WeakKey
             | Self::LockUnreadable { .. }
+            | Self::RevisionNotAnalysed { .. }
             | Self::UnsupportedAlgorithm { .. } => None,
         }
     }

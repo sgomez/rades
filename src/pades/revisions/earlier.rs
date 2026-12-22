@@ -9,7 +9,8 @@ use super::classify::Findings;
 use super::explain::Touched;
 use super::form::{self, Entry, Field, Node};
 use super::signatures::signatures;
-use super::{FieldSignature, SignatureField, State};
+use super::{SignatureField, State};
+use crate::pades::FieldSignature;
 use crate::pdf::{self, Cursor, Id, Marks, Object, PdfError, Reader};
 
 /// A field with a signature in one of the revisions.

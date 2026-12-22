@@ -75,6 +75,22 @@ pub(super) struct Locks {
 }
 
 impl Locks {
+    pub(super) fn is_empty(&self) -> bool {
+        self.fields.is_empty() && self.permission.is_none()
+    }
+
+    /// About how many bytes are read to tell whether they reach a field.
+    pub(super) fn size(&self) -> usize {
+        let names = self.fields.iter().map(|lock| match lock {
+            Lock::All => 0,
+            Lock::Include(names) | Lock::Exclude(names) => names
+                .iter()
+                .map(|name| size_of::<Vec<u8>>() + name.len())
+                .sum(),
+        });
+        size_of::<Self>() + names.sum::<usize>()
+    }
+
     /// Whether one of them reaches the field with this full name.
     pub(super) fn reaches(&self, field: &str) -> bool {
         self.fields.iter().any(|lock| lock.reaches(field))

@@ -20,6 +20,17 @@ pub(super) fn signatures(
     signed.filter(|(_, signature)| *signature.content() != SignatureContent::Unfilled)
 }
 
+/// Those of [`signatures`] with what `covered` has for each of the `fields`.
+pub(super) fn placed<'f>(
+    fields: &'f [SignatureField],
+    covered: &[Option<usize>],
+) -> impl Iterator<Item = (&'f SignatureField, &'f FieldSignature, Option<usize>)> {
+    let covered = fields.iter().zip(covered);
+    let signed = covered
+        .filter_map(|(field, end)| Some((signatures(std::slice::from_ref(field)).next()?, *end)));
+    signed.map(|((field, signature), end)| (field, signature, end))
+}
+
 /// The fields with a signature that no field had before.
 pub(super) fn made<'s>(
     before: &'s State<'_>,

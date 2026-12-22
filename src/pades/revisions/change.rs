@@ -128,6 +128,16 @@ pub enum Edit {
 }
 
 impl Change {
+    /// About how many bytes it holds apart from itself.
+    pub(super) fn size(&self) -> usize {
+        let path = match self {
+            Self::Unrecognized { path } => path.as_slice(),
+            _ => &[],
+        };
+        let steps = path.iter().map(|step| size_of::<String>() + step.len());
+        self.field().map_or(0, str::len) + steps.sum::<usize>()
+    }
+
     /// The full name of the field that it is about, if it is about one.
     pub(super) fn field(&self) -> Option<&str> {
         match self {

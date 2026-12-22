@@ -113,6 +113,12 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `signature-removed`: the first of two signatures gone from the form and the page.
 * `time-stamp-altered`: the same `/TU` in the field of a document time stamp.
 
+`not-analysed-*` have a revision after rades' signature that cannot be analysed; their lines are in `manifest-not-analysed.tsv`:
+
+* `middle` and `two`: one or two revisions with a page cut short, and another that restores it and adds an entry to the catalog that rades does not know.
+* `end`: only the page cut short.
+* `trailing-bytes`: an object after the last revision and a `startxref` to the section of that one, so they form none.
+
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 
 * `byte-range-*`: a `/ByteRange` that is malformed or covers more or less than all but the `/Contents`.

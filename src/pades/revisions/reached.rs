@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use super::change::Change;
 use super::{State, form};
+use crate::pdf::PdfError;
 
 /// The steps of a path from the fields of the form, if it goes through them.
 pub(super) fn of_fields(path: &[String]) -> Option<&[String]> {
@@ -22,7 +23,11 @@ pub(super) struct Reached {
     pub(super) gone: Vec<String>,
 }
 
-pub(super) fn find(before: &State<'_>, after: &State<'_>, changes: &[Change]) -> Reached {
+pub(super) fn find(
+    before: &State<'_>,
+    after: &State<'_>,
+    changes: &[Change],
+) -> Result<Reached, PdfError> {
     let paths = changes.iter().enumerate().filter_map(|(index, change)| {
         let Change::Unrecognized { path } = change else {
             return None;
@@ -32,12 +37,11 @@ pub(super) fn find(before: &State<'_>, after: &State<'_>, changes: &[Change]) ->
     let paths: Vec<_> = paths.collect();
     let mut reached = Reached::default();
     if paths.is_empty() {
-        return reached;
+        return Ok(reached);
     }
     let names = before.form.names.difference(&after.form.names);
     reached.gone = names.cloned().collect();
-    // The changes were found by reading it.
-    let tree = form::read(after).unwrap_or_default();
+    let tree = form::read(after)?;
     for (index, steps) in paths {
         // An item of an array of fields that differs as a whole may not be the field now there.
         let item = match steps {
@@ -49,5 +53,5 @@ pub(super) fn find(before: &State<'_>, after: &State<'_>, changes: &[Change]) ->
             reached.within.insert(index, field);
         }
     }
-    reached
+    Ok(reached)
 }

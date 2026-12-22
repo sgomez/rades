@@ -11,6 +11,9 @@ use rades::validation::Context;
 /// Files with kinds of change that rades does not name yet.
 pub(super) const PENDING: [&str; 0] = [];
 
+/// What stands for the changes of a revision that rades could not analyse.
+const NOT_ANALYSED: &str = "not-analysed";
+
 /// The kinds of change of each field that sees any.
 type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
 
@@ -62,8 +65,11 @@ fn seen<'a>(fields: &'a [SignatureField], revisions: &[Revision]) -> Kinds<'a> {
         let own = |revision: &Revision| revision.signature_field() == Some(field.name());
         // The first signature is before all of them.
         let after = revisions.iter().position(own).map_or(0, |own| own + 1);
-        let changes = revisions[after..].iter().flat_map(|r| r.changes().unwrap());
-        let kinds: BTreeSet<_> = changes.filter_map(kind).collect();
+        let kinds = revisions[after..].iter().flat_map(|r| match r.changes() {
+            Ok(changes) => changes.iter().filter_map(kind).collect(),
+            Err(_) => vec![NOT_ANALYSED],
+        });
+        let kinds: BTreeSet<_> = kinds.collect();
         if !kinds.is_empty() {
             seen.insert(field.name(), kinds);
         }
