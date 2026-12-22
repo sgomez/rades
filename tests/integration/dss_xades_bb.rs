@@ -335,6 +335,27 @@ fn enveloped_cases() -> Vec<EnvelopedCase> {
             (b"Hola".to_vec(), b"Bola".to_vec()),
         ),
         (
+            "enveloped-latin2",
+            "document-latin2.xml",
+            open,
+            Options::default(),
+            (b"Hola".to_vec(), b"Bola".to_vec()),
+        ),
+        (
+            "enveloped-latin9",
+            "document-latin9.xml",
+            open,
+            Options::default(),
+            (b"Hola".to_vec(), b"Bola".to_vec()),
+        ),
+        (
+            "enveloped-windows1252",
+            "document-windows1252.xml",
+            open,
+            Options::default(),
+            (b"Hola".to_vec(), b"Bola".to_vec()),
+        ),
+        (
             "enveloped-empty-root",
             "empty-root.xml",
             alone,

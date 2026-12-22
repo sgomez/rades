@@ -1,5 +1,7 @@
 //! Which bytes stand for which characters (XML 1.0 §4.3.3 and Appendix F).
 
+mod tables;
+
 use super::XmlError;
 
 /// The encoding a document is read in, and what rades writes into it.
@@ -10,6 +12,9 @@ pub(crate) enum Encoding {
     Utf16Le,
     UsAscii,
     Latin1,
+    Latin2,
+    Latin9,
+    Windows1252,
 }
 
 /// What the first bytes of a file say before any declaration is read.
@@ -110,6 +115,11 @@ fn named(label: &str) -> Option<Encoding> {
         "us-ascii" | "ascii" | "ansi_x3.4-1968" | "iso646-us" | "csascii" => Encoding::UsAscii,
         "iso-8859-1" | "iso_8859-1" | "iso_8859-1:1987" | "latin1" | "l1" | "iso-ir-100"
         | "cp819" | "ibm819" | "csisolatin1" => Encoding::Latin1,
+        "iso-8859-2" | "iso_8859-2" | "latin2" | "l2" | "iso-ir-101" | "csisolatin2" => {
+            Encoding::Latin2
+        }
+        "iso-8859-15" | "iso_8859-15" | "latin-9" | "csiso885915" => Encoding::Latin9,
+        "windows-1252" | "cswindows1252" => Encoding::Windows1252,
         _ => return None,
     })
 }
@@ -126,11 +136,20 @@ impl Encoding {
             Self::Utf8 => std::str::from_utf8(body)
                 .map_err(|e| malformed(e.valid_up_to(), "invalid utf-8"))?
                 .to_owned(),
-            Self::UsAscii => match body.iter().position(|b| !b.is_ascii()) {
-                Some(offset) => return Err(malformed(offset, "byte outside us-ascii")),
-                None => body.iter().map(|&b| char::from(b)).collect(),
-            },
-            Self::Latin1 => body.iter().map(|&b| char::from(b)).collect(),
+            Self::UsAscii | Self::Latin1 | Self::Latin2 | Self::Latin9 | Self::Windows1252 => {
+                let undefined = if self == Self::UsAscii {
+                    "byte outside us-ascii"
+                } else {
+                    "byte with no character in windows-1252"
+                };
+                body.iter()
+                    .enumerate()
+                    .map(|(offset, &b)| {
+                        self.character(b)
+                            .ok_or_else(|| malformed(offset, undefined))
+                    })
+                    .collect::<Result<_, _>>()?
+            }
             Self::Utf16Be | Self::Utf16Le => {
                 if body.len() % 2 == 1 {
                     return Err(malformed(body.len() - 1, "odd number of bytes in utf-16"));
@@ -166,8 +185,43 @@ impl Encoding {
     pub(super) fn offset(self, before: &str, mark: usize) -> usize {
         mark + match self {
             Self::Utf8 => before.len(),
-            Self::UsAscii | Self::Latin1 => before.chars().count(),
+            Self::UsAscii | Self::Latin1 | Self::Latin2 | Self::Latin9 | Self::Windows1252 => {
+                before.chars().count()
+            }
             Self::Utf16Be | Self::Utf16Le => 2 * before.encode_utf16().count(),
+        }
+    }
+}
+
+impl Encoding {
+    /// Bytes 0x80 to 0xFF, of the encodings that need a table for them.
+    fn table(self) -> Option<&'static [char; 128]> {
+        match self {
+            Self::Latin2 => Some(&tables::LATIN_2),
+            Self::Latin9 => Some(&tables::LATIN_9),
+            Self::Windows1252 => Some(&tables::WINDOWS_1252),
+            _ => None,
+        }
+    }
+
+    /// The character of a byte, in an encoding of one byte for each.
+    fn character(self, byte: u8) -> Option<char> {
+        match self.table() {
+            _ if byte.is_ascii() => Some(char::from(byte)),
+            Some(table) => Some(table[usize::from(byte - 0x80)]).filter(|&c| c != '\0'),
+            None => (self == Self::Latin1).then(|| char::from(byte)),
+        }
+    }
+
+    /// The byte of a character, in an encoding of one byte for each.
+    fn byte(self, c: char) -> Option<u8> {
+        match self.table() {
+            _ if c.is_ascii() => u8::try_from(c).ok(),
+            Some(table) => (0x80..=0xFF)
+                .zip(table)
+                .find(|&(_, &t)| t == c)
+                .map(|p| p.0),
+            None => u8::try_from(c).ok().filter(|_| self == Self::Latin1),
         }
     }
 }
@@ -184,13 +238,12 @@ impl Encoding {
             Self::Utf8 => text.as_bytes().to_vec(),
             Self::Utf16Be => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
             Self::Utf16Le => text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
-            Self::UsAscii | Self::Latin1 => {
-                let last = if self == Self::UsAscii { 0x7F } else { 0xFF };
+            Self::UsAscii | Self::Latin1 | Self::Latin2 | Self::Latin9 | Self::Windows1252 => {
                 let mut out = Vec::with_capacity(text.len());
                 for c in text.chars() {
-                    match u8::try_from(c) {
-                        Ok(byte) if byte <= last => out.push(byte),
-                        _ => out.extend(format!("&#x{:X};", u32::from(c)).bytes()),
+                    match self.byte(c) {
+                        Some(byte) => out.push(byte),
+                        None => out.extend(format!("&#x{:X};", u32::from(c)).bytes()),
                     }
                 }
                 out

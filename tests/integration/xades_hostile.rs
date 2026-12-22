@@ -125,7 +125,7 @@ fn a_version_other_than_1_0_is_refused() {
 
 #[test]
 fn an_unsupported_encoding_is_refused() {
-    for label in ["windows-1252", "ISO-8859-15", "Shift_JIS"] {
+    for label in ["windows-1250", "ISO-8859-3", "Shift_JIS"] {
         let xml = format!("<?xml version='1.0' encoding='{label}'?><r/>");
         let expected = XmlError::UnsupportedEncoding(label.into());
         assert_eq!(error(xml.as_bytes()), expected);
