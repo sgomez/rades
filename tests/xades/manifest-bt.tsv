@@ -5,6 +5,9 @@ bt-enveloping-twice.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-enveloping-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-T
 bt-enveloped.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloped-latin2.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloped-latin9.xml	TOTAL_PASSED	XAdES-BASELINE-T
+bt-enveloped-windows1252.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-detached-digest.xml	TOTAL_PASSED	XAdES-BASELINE-T	digest:SHA-256:hello.txt
 bt-place-roles.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-T

@@ -13,8 +13,8 @@ use sha2::Digest as _;
 /// DSS's XAdES test files, in a checkout.
 const CORPUS: &str = "dss-xades/src/test/resources";
 /// The files that open at the oracles' version; the build may raise it, never lower it.
-/// The ones refused are the DOCTYPE, the malformed one and two in ISO-8859-2.
-const OPENED_FLOOR: usize = 242;
+/// The ones refused are the DOCTYPE and the malformed one.
+const OPENED_FLOOR: usize = 244;
 /// The distinct XML files of the corpus at the oracles' version.
 const DISTINCT: usize = 246;
 

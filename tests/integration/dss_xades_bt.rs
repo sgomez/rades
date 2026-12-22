@@ -31,6 +31,9 @@ fn each_packaging_matches_its_golden_vector() {
         ("enveloped", "xades/enveloped-open.xml"),
         ("enveloped-utf16", "xades/enveloped-utf16.xml"),
         ("detached-digest", "xades/detached-digest.xml"),
+        ("enveloped-latin2", "xades/enveloped-latin2.xml"),
+        ("enveloped-latin9", "xades/enveloped-latin9.xml"),
+        ("enveloped-windows1252", "xades/enveloped-windows1252.xml"),
     ] {
         let stamped = stamp(input, &first(), Exclusive, name);
         common::assert_golden(&format!("xades/bt-{name}.xml"), &stamped);
