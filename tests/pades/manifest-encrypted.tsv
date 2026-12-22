@@ -18,21 +18,28 @@ bt-encrypted-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #autofirma-skip bt-encrypted-aes-256.pdf its reader does not know revision 6
 bt-doc-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-rc4-40.pdf owner
+#dss-changes bt-doc-encrypted-rc4-40.pdf extension Signature1
 bt-doc-encrypted-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-rc4-40-r3.pdf owner
 #autofirma-skip bt-doc-encrypted-rc4-40-r3.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
+#dss-changes bt-doc-encrypted-rc4-40-r3.pdf extension Signature1
 bt-doc-encrypted-rc4-64.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-rc4-64.pdf owner
 #autofirma-skip bt-doc-encrypted-rc4-64.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
+#dss-changes bt-doc-encrypted-rc4-64.pdf extension Signature1
 bt-doc-encrypted-rc4-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-rc4-128.pdf owner
+#dss-changes bt-doc-encrypted-rc4-128.pdf extension Signature1
 bt-doc-encrypted-v4-rc4-128-clear-metadata.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-v4-rc4-128-clear-metadata.pdf owner
+#dss-changes bt-doc-encrypted-v4-rc4-128-clear-metadata.pdf extension Signature1
 bt-doc-encrypted-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-128.pdf owner
+#dss-changes bt-doc-encrypted-aes-128.pdf extension Signature1
 bt-doc-encrypted-aes-256.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #password bt-doc-encrypted-aes-256.pdf owner
 #autofirma-skip bt-doc-encrypted-aes-256.pdf its reader does not know revision 6
+#dss-changes bt-doc-encrypted-aes-256.pdf extension Signature1
 bb-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40.pdf owner
 bb-encrypted-rc4-40-r3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -84,6 +91,7 @@ certified-encrypted-rc4-40.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-encrypted-rc4-40-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-40-then-new-field.pdf owner
 #dss-signatures certified-encrypted-rc4-40-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-rc4-40-then-new-field.pdf form Approval
 bb-encrypted-rc4-40-r3-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-40-r3-streams.pdf owner
 #autofirma-skip bb-encrypted-rc4-40-r3-streams.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
@@ -97,6 +105,7 @@ certified-encrypted-rc4-40-r3-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-40-r3-then-new-field.pdf owner
 #autofirma-skip certified-encrypted-rc4-40-r3-then-new-field.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
 #dss-signatures certified-encrypted-rc4-40-r3-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-rc4-40-r3-then-new-field.pdf form Approval
 bb-encrypted-rc4-64-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-64-streams.pdf owner
 #autofirma-skip bb-encrypted-rc4-64-streams.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
@@ -110,6 +119,7 @@ certified-encrypted-rc4-64-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-64-then-new-field.pdf owner
 #autofirma-skip certified-encrypted-rc4-64-then-new-field.pdf its reader refuses the owner's password at revision 3 with a key under 128 bits
 #dss-signatures certified-encrypted-rc4-64-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-rc4-64-then-new-field.pdf form Approval
 bb-encrypted-rc4-128-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-rc4-128-streams.pdf owner
 bb-encrypted-rc4-128-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
@@ -119,6 +129,7 @@ certified-encrypted-rc4-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-encrypted-rc4-128-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-rc4-128-then-new-field.pdf owner
 #dss-signatures certified-encrypted-rc4-128-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-rc4-128-then-new-field.pdf form Approval
 bb-encrypted-v4-rc4-128-clear-metadata-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-v4-rc4-128-clear-metadata-streams.pdf owner
 bb-encrypted-v4-rc4-128-clear-metadata-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
@@ -128,6 +139,7 @@ certified-encrypted-v4-rc4-128-clear-metadata.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf owner
 #dss-signatures certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-v4-rc4-128-clear-metadata-then-new-field.pdf form Approval
 bb-encrypted-aes-128-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-aes-128-streams.pdf owner
 bb-encrypted-aes-128-tampered-reason.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
@@ -137,6 +149,7 @@ certified-encrypted-aes-128.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-encrypted-aes-128-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-aes-128-then-new-field.pdf owner
 #dss-signatures certified-encrypted-aes-128-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-aes-128-then-new-field.pdf form Approval
 bb-encrypted-aes-256-streams.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password bb-encrypted-aes-256-streams.pdf owner
 #autofirma-skip bb-encrypted-aes-256-streams.pdf its reader does not know revision 6
@@ -150,3 +163,4 @@ certified-encrypted-aes-256-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #password certified-encrypted-aes-256-then-new-field.pdf owner
 #autofirma-skip certified-encrypted-aes-256-then-new-field.pdf its reader does not know revision 6
 #dss-signatures certified-encrypted-aes-256-then-new-field.pdf 2 0
+#dss-changes certified-encrypted-aes-256-then-new-field.pdf form Approval
