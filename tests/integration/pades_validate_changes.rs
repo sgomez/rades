@@ -21,7 +21,7 @@ const OTHER_SIGNATURE: &str = "<< /SubFilter /ETSI.CAdES.detached /Contents <300
 
 /// The index of the revision, the change and the rule of a finding.
 pub type NotAllowed = (usize, Change, ChangeRule);
-type Objects = Vec<(u32, String)>;
+pub type Objects = Vec<(u32, String)>;
 
 fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
     let found = findings.iter().filter_map(|finding| match finding.kind() {
@@ -45,12 +45,12 @@ pub fn judged(pdf: &[u8]) -> Vec<(String, Vec<NotAllowed>)> {
     signatures.chain(stamps).collect()
 }
 
-fn reference(p: &str) -> String {
+pub fn reference(p: &str) -> String {
     format!("/Reference [<< /TransformMethod /DocMDP /TransformParams << {p} >> >>]")
 }
 
 /// A PDF with a signature in the field `Foreign`, object 4, with these entries. The form is 6.
-fn signed(entries: &str) -> PdfBuilder {
+pub fn signed(entries: &str) -> PdfBuilder {
     let entries = format!("/M (D:20261021120000Z) {entries}");
     let foreign = Foreign {
         entries: &entries,
@@ -161,7 +161,7 @@ fn cases() -> Vec<Case> {
 }
 
 /// The changes of the last of these revisions after `pdf`, and the findings about them.
-fn last(pdf: PdfBuilder, revisions: &[Objects]) -> (Vec<Change>, Vec<(Change, ChangeRule)>) {
+pub fn last(pdf: PdfBuilder, revisions: &[Objects]) -> (Vec<Change>, Vec<(Change, ChangeRule)>) {
     let pdf = revisions.iter().fold(pdf, with).build();
     let last = revisions.len() - 1;
     let listed = Document::open(&pdf).unwrap().revisions_after_signing();

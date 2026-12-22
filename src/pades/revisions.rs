@@ -1,5 +1,6 @@
 //! What each revision after the first signature changed (ADR-0009).
 
+mod annotations;
 mod change;
 mod classify;
 mod explain;

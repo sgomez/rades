@@ -9,18 +9,7 @@ use rades::pades::{Change, Document, Revision, Routine, SignatureField};
 use rades::validation::Context;
 
 /// Files with kinds of change that rades does not name yet.
-pub(super) const PENDING: [&str; 9] = [
-    // Annotations.
-    "bt-doc-signed-then-copies.pdf",
-    "bt-doc-certified-3-then-copies.pdf",
-    "bt-doc-encrypted-aes-128-signed-then-copies.pdf",
-    "bt-doc-encrypted-aes-128-certified-3-then-copies.pdf",
-    "bt-doc-encrypted-aes-256-signed-then-copies.pdf",
-    "bt-doc-encrypted-aes-256-certified-3-then-copies.pdf",
-    "bt-doc-open-aes-128-signed-then-copies.pdf",
-    "new-field-then-existing-field.pdf",
-    "certified-3-then-copies.pdf",
-];
+pub(super) const PENDING: [&str; 0] = [];
 
 /// The kinds of change of each field that sees any.
 type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
@@ -35,7 +24,11 @@ fn kind(change: &Change) -> Option<&'static str> {
         | Change::FormResources
         | Change::Routine(Routine::PieceInfo) => "form",
         // DSS tells a new field from an annotation only by its value.
-        Change::SignatureFieldAdded { .. } | Change::FieldAdded { .. } => "annotation",
+        Change::SignatureFieldAdded { .. }
+        | Change::FieldAdded { .. }
+        | Change::AnnotationAdded { .. }
+        | Change::AnnotationModified { .. }
+        | Change::AnnotationRemoved { .. } => "annotation",
         Change::DocumentTimeStampAdded { .. }
         | Change::ValidationDataAdded
         | Change::ValidationDataReplaced

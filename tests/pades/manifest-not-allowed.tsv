@@ -59,3 +59,16 @@ not-allowed-certified-2-xfa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-warnings not-allowed-certified-2-xfa.pdf DocMDP,UndefinedChanges Signature1
 #dss-changes not-allowed-certified-2-xfa.pdf undefined Signature1
 #rades-verdict not-allowed-certified-2-xfa.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-annotation-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-annotation-added.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-annotation-added.pdf annotation,form Signature1
+#dss-changes not-allowed-certified-2-annotation-added.pdf annotation Signature2
+#dss-signatures not-allowed-certified-2-annotation-added.pdf 2 0
+#rades-verdict not-allowed-certified-2-annotation-added.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-2-annotation-modified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes not-allowed-certified-2-annotation-modified.pdf annotation Signature1: DSS ignores a modified /F
+#rades-verdict not-allowed-certified-2-annotation-modified.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not see a modified /F
+not-allowed-certified-2-annotation-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-annotation-removed.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-2-annotation-removed.pdf annotation Signature1
+#rades-verdict not-allowed-certified-2-annotation-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids

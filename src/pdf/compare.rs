@@ -1,5 +1,6 @@
 //! What differs between two states of a PDF, object by object (ADR-0009).
 
+mod marks;
 mod rules;
 mod streams;
 
@@ -9,6 +10,7 @@ use super::object::{Dict, Id, Object};
 use super::reader::{Found, Reader};
 use super::spot::Step;
 use super::{MAX_NESTING, PdfError};
+pub(crate) use marks::{Marks, same_values};
 use rules::Rule;
 pub(crate) use rules::Rules;
 use streams::CODING;
@@ -29,7 +31,19 @@ pub(crate) fn compare<P: Copy + Ord>(
     entry: &str,
     rules: &Rules<P>,
 ) -> Result<Vec<Difference<P>>, PdfError> {
-    let mut comparison = Comparison::new(older, newer, rules);
+    let mut comparison = Comparison {
+        older,
+        newer,
+        rules,
+        marks: None,
+        seen: HashSet::new(),
+        queue: VecDeque::new(),
+        apart: BTreeMap::new(),
+        part: None,
+        places: Vec::new(),
+        at: At::default(),
+        differences: Vec::new(),
+    };
     let one = older.pdf.trailer.get(entry)?;
     let other = newer.pdf.trailer.get(entry)?;
     comparison.entry(one, other)?;
@@ -44,21 +58,6 @@ pub(crate) fn compare<P: Copy + Ord>(
         comparison.drain()?;
     }
     Ok(comparison.differences)
-}
-
-/// Whether a value of each PDF, of which one may be missing, are not the same.
-pub(crate) fn differ(
-    (older, one): (&Reader<'_>, Option<&Object>),
-    (newer, other): (&Reader<'_>, Option<&Object>),
-) -> Result<bool, PdfError> {
-    // Many may share one of these.
-    let size = [one, other].into_iter().flatten().map(Object::size).sum();
-    newer.budget.spend(size)?;
-    let rules = Rules::<()>::default();
-    let mut comparison = Comparison::new(older, newer, &rules);
-    comparison.entry(one, other)?;
-    comparison.drain()?;
-    Ok(!comparison.differences.is_empty())
 }
 
 /// Where a pair of objects was first met.
@@ -98,6 +97,7 @@ struct Comparison<'r, 'p, P> {
     older: &'r Reader<'p>,
     newer: &'r Reader<'p>,
     rules: &'r Rules<P>,
+    marks: Option<&'r Marks>,
     /// The pairs of references met, which are visited once; the older one may be missing.
     seen: HashSet<(Option<Id>, Id)>,
     queue: VecDeque<((Option<Id>, Id), usize)>,
@@ -109,22 +109,7 @@ struct Comparison<'r, 'p, P> {
     differences: Vec<Difference<P>>,
 }
 
-impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
-    fn new(older: &'r Reader<'p>, newer: &'r Reader<'p>, rules: &'r Rules<P>) -> Self {
-        Self {
-            older,
-            newer,
-            rules,
-            seen: HashSet::new(),
-            queue: VecDeque::new(),
-            apart: BTreeMap::new(),
-            part: None,
-            places: Vec::new(),
-            at: At::default(),
-            differences: Vec::new(),
-        }
-    }
-
+impl<P: Copy + Ord> Comparison<'_, '_, P> {
     /// Compares the pairs met, in order of distance, so that each object has the shortest path.
     fn drain(&mut self) -> Result<(), PdfError> {
         while let Some(((one, other), place)) = self.queue.pop_front() {
@@ -158,6 +143,12 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
 
     fn values(&mut self, one: &Object, other: &Object) -> Result<(), PdfError> {
         if let (&Object::Ref(one), &Object::Ref(other)) = (one, other) {
+            if let Some(marks) = self.marks {
+                let (one, other) = (marks.older.get(&one), marks.newer.get(&other));
+                if one.is_some() || other.is_some() {
+                    return if one == other { Ok(()) } else { self.differ() };
+                }
+            }
             return self.meet(Some(one), other);
         }
         let holder = self.at.holder;

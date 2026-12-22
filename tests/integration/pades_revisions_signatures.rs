@@ -226,7 +226,8 @@ fn a_signature_hides_no_other_change_of_its_revision() {
     assert_eq!(signed(&[(3, turned)]), with("Pages/Kids/0/Rotate"));
     let page = format!("{PAGE_WITH} [9 0 R 7 0 R] >>");
     let note = "<< /Subtype /FreeText >>";
-    assert_eq!(signed(&[(3, &page), (9, note)]), with("Pages/Kids/0/Annots/0"));
+    let noted = [signature("Other", true), Change::AnnotationAdded { page: 1 }];
+    assert_eq!(signed(&[(3, &page), (9, note)]), noted);
     let reason = SIGNATURE.replacen("<<", "<< /Reason (Other)", 1);
     assert_eq!(signed(&[(5, &reason)]), with("AcroForm/Fields/0/V/Reason"));
     let text = [(6, "<< /Fields [7 0 R 4 0 R 9 0 R] >>"), (9, "<< /FT /Tx /T (Text) >>")];
@@ -245,8 +246,8 @@ fn a_new_field_in_the_object_of_something_older_does_not_hide_it() {
     let note = [(3, page.as_str()), (7, "<< /Subtype /Text /P 3 0 R >>")];
     let pdf = update(signed_with(&note), &[(6, "<< /Fields [4 0 R 7 0 R] >>"), (7, NEW), (8, OTHER_SIGNATURE)]);
     let changes = last(pdf);
-    assert_eq!(changes[0], signature("Other", true));
-    assert!(changes.contains(&unrecognized("Pages/Kids/0/Annots/0/Subtype")), "{changes:?}");
+    let removed = Change::AnnotationRemoved { page: 1 };
+    assert_eq!(changes, [signature("Other", true), removed]);
     // An earlier field under another name.
     let renamed = SIGNED.replace("Approval", "Other");
     assert_eq!(after(&[(4, &renamed)]), [unrecognized("AcroForm/Fields/0/T")]);

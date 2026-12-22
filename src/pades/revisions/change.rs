@@ -26,7 +26,7 @@ pub enum Change {
         /// Its full name.
         field: String,
     },
-    /// The appearance of a field with no signature, whose value is the same.
+    /// How a field with no signature looks, where it is or whether it is seen, but not its value.
     FieldAppearanceChanged {
         /// Its full name.
         field: String,
@@ -35,6 +35,21 @@ pub enum Change {
     FieldAdded {
         /// Its full name.
         field: String,
+    },
+    /// An annotation that is not the widget of a field, such as a copy of a stamp.
+    AnnotationAdded {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, with anything in it changed.
+    AnnotationModified {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, gone from a page that stays.
+    AnnotationRemoved {
+        /// The number of its page, from 1.
+        page: usize,
     },
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,

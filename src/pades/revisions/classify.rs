@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, fields, form, routine, signatures};
+use super::{State, annotations, fields, form, routine, signatures};
 use crate::pdf::{self, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Part {
-    /// How the field with this index in [`Findings::unfilled`] looks. First, so that a font of the
+    /// How the field with this index in [`Findings::fields`] looks. First, so that a font of the
     /// form that redraws a field is not only a resource.
     Appearance(usize),
     /// When a widget of that field was modified.
@@ -28,23 +28,26 @@ pub(super) enum Part {
 pub(super) struct Findings {
     pub(super) changes: Vec<Change>,
     pub(super) rules: Rules<Part>,
-    /// The names of the fields whose value is the same, which may look different.
-    pub(super) unfilled: Vec<String>,
+    /// The names of the fields that may look different.
+    pub(super) fields: Vec<String>,
 }
 
 /// What `after` changed. What no kind explains is unrecognized, never left out.
 pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Change>, PdfError> {
     let mut findings = Findings::default();
     let tree = form::read(after)?;
+    let earlier_tree = form::read(before)?;
+    let trees = (&earlier_tree[..], &tree[..]);
     let mut touched = Touched::default();
     signatures::find(before, after, &mut touched, &mut findings)?;
-    fields::find(before, after, &tree, &mut touched, &mut findings)?;
+    fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
+    annotations::find(before, after, trees, &mut findings)?;
     routine::find(after, &mut findings)?;
     let Findings {
         mut changes,
         rules,
-        unfilled,
+        fields: names,
     } = findings;
 
     let mut accompanied = changes.iter().any(may_bring_others);
@@ -56,7 +59,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
         let meaning = match difference.part {
             Some(Part::Appearance(field)) => {
                 accompanied = true;
-                let field = unfilled[field].clone();
+                let field = names[field].clone();
                 Some(Change::FieldAppearanceChanged { field })
             }
             Some(Part::WidgetDate(field)) if met.contains(&Part::Appearance(field)) => continue,
@@ -92,7 +95,10 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::DocumentTimeStampAdded { .. }
         | Change::FieldFilled { .. }
         | Change::FieldAppearanceChanged { .. }
-        | Change::FieldAdded { .. } => true,
+        | Change::FieldAdded { .. }
+        | Change::AnnotationAdded { .. }
+        | Change::AnnotationModified { .. }
+        | Change::AnnotationRemoved { .. } => true,
         Change::ValidationDataAdded
         | Change::ValidationDataReplaced
         | Change::ValidationDataRemoved

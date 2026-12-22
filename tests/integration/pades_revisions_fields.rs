@@ -76,11 +76,12 @@ fn what_filling_in_does_not_change_is_still_a_change_of_its_own() {
     let with = |path: &str| [filled("Notes"), unrecognized(path)];
     assert_eq!(notes("", "/V (One) /TU (Pay)"), with("AcroForm/Fields/1/TU"));
     let field = |more: &str| format!("<< /FT /Tx /T (Notes) {more} >>");
-    let moved = between(
-        &[(7, &field("/Rect [0 0 9 9]"))],
-        &[(7, &field("/Rect [0 0 90 90] /V (One)"))],
-    );
-    assert_eq!(moved, with("AcroForm/Fields/1/Rect/2").into_iter().chain([unrecognized("AcroForm/Fields/1/Rect/3")]).collect::<Vec<_>>());
+    // What moves it, resizes it or hides it.
+    for (before, after) in [("/Rect [0 0 9 9]", "/Rect [0 0 90 90]"), ("/F 4", "/F 2")] {
+        let changes = |value: &str| between(&[(7, &field(before))], &[(7, &field(&format!("{after} {value}")))]);
+        assert_eq!(changes("/V (One)"), [filled("Notes"), redrawn("Notes")]);
+        assert_eq!(changes(""), [redrawn("Notes")]);
+    }
     let page = format!("{PAGE} [8 0 R] >>");
     let more = between(
         &[(7, &field(""))],
@@ -213,6 +214,24 @@ fn a_font_of_the_form_that_redraws_a_field_is_not_only_a_resource() {
         &[(9, &font("Symbol")), (10, &other("/V (One)"))],
     );
     assert_eq!(changes, [filled("Other"), redrawn("Notes")]);
+}
+
+#[test]
+fn fields_and_annotations_of_one_revision_are_told_apart() {
+    let page = |more: &str| format!("{PAGE} [7 0 R {more}] >>");
+    let field = |more: &str| format!("<< {TEXT} {more} >>");
+    let note = "<< /Subtype /FreeText /Rect [0 0 9 9] >>";
+    let changes = between(
+        &[(3, &page("")), (7, &field(""))],
+        &[
+            (3, &page("8 0 R 9 0 R")),
+            (6, "<< /Fields [4 0 R 7 0 R 9 0 R] >>"),
+            (7, &field("/V (One)")),
+            (8, note),
+            (9, &field("").replace("Notes", "Extra")),
+        ],
+    );
+    assert_eq!(changes, [filled("Notes"), added("Extra"), Change::AnnotationAdded { page: 1 }]);
 }
 
 #[test]
