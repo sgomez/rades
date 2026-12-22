@@ -207,7 +207,10 @@ impl SignedPayload {
         let mut stamped = Some(Vec::new());
         for (position, uri) in sig_d.uris().iter().enumerate() {
             let object = SignedObject::Reference { uri: uri.clone() };
-            let Some(document) = document(uri, sig_d.uris().len(), context).map(octets) else {
+            let Some(document) = context
+                .document(Some(uri), sig_d.uris().len() == 1)
+                .map(octets)
+            else {
                 findings.push(missing(object));
                 stamped = None;
                 continue;
@@ -245,17 +248,6 @@ impl SignedPayload {
             findings: Vec::new(),
         }
     }
-}
-
-/// The document named `uri` or, if a `sigD` names no other, the detached content.
-fn document<'a>(uri: &str, count: usize, context: &Context<'a>) -> Option<&'a [u8]> {
-    let named = context
-        .references()
-        .iter()
-        .find(|reference| reference.uri() == uri);
-    named
-        .map(sig_d::Reference::content)
-        .or_else(|| context.content().filter(|_| count == 1))
 }
 
 /// The report of a signature of `object`.

@@ -51,7 +51,7 @@ fn report(
 ) -> SignatureReport {
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
-    let mut kinds = reference::check(xml, signature, node);
+    let mut kinds = reference::check(xml, signature, node, context);
     kinds.extend(certificate::check(signature, certificate));
     if let Some(certificate) = certificate {
         kinds.extend(value::check(xml, signature, node, certificate));
