@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod algorithm;
+mod document;
 mod end_dates;
 mod finding;
 mod hash;
@@ -9,6 +10,7 @@ mod time_stamp;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
+pub use document::DocumentReport;
 pub use finding::{
     Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };

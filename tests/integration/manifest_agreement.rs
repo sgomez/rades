@@ -1,4 +1,4 @@
-//! rades' findings on every CMS and JWS line of the manifests, against the verdict DSS gives in
+//! rades' findings on every CMS, PDF and JWS line of the manifests, against the verdict DSS gives in
 //! `just oracles`; the other formats are skipped.
 
 use crate::common;
@@ -8,14 +8,17 @@ use std::time::Duration;
 
 use rades::cades;
 use rades::jades::{Jws, Reference};
+use rades::pades::Document;
 use rades::validation::{
-    Context, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport, ValidationReport,
+    Context, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Formats `validate` does not read yet, by the extension of their files.
-const OTHER_FORMATS: [&str; 4] = ["pdf", "xml", "asics", "asice"];
+const OTHER_FORMATS: [&str; 3] = ["xml", "asics", "asice"];
+/// Its manifest has veraPDF's verdicts.
+const NOT_SIGNATURES: &str = "pdfa";
 
 /// The verdict of a `#rades-verdict` line for an algorithm DSS verifies and rades does not.
 const UNSUPPORTED_ALGORITHM: &str = "UNSUPPORTED_ALGORITHM";
@@ -74,8 +77,13 @@ fn stamp_verdicts<'a>(
 
 /// Whether rades agrees with the time-stamp lines of the file, if it has any; a `#rades-time-stamp`
 /// line takes the place of DSS's where rades differs on purpose: file, type, verdict, reason.
-fn time_stamps_agree(manifest: &str, file: &str, nodes: &[&SignatureReport]) -> bool {
-    ["CONTENT_TIMESTAMP", "SIGNATURE_TIMESTAMP"]
+fn time_stamps_agree(
+    manifest: &str,
+    file: &str,
+    nodes: &[&SignatureReport],
+    document: &[TimeStampReport],
+) -> bool {
+    ["CONTENT_TIMESTAMP", "SIGNATURE_TIMESTAMP", "DOCUMENT_TIMESTAMP"]
         .into_iter()
         .all(|stamp_type| {
             let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
@@ -84,11 +92,13 @@ fn time_stamps_agree(manifest: &str, file: &str, nodes: &[&SignatureReport]) -> 
             else {
                 return true;
             };
-            let stamps = nodes.iter().flat_map(|node| match stamp_type {
-                "CONTENT_TIMESTAMP" => node.content_time_stamps(),
-                _ => node.signature_time_stamps(),
-            });
-            all_agree(verdicts, stamps.map(TimeStampReport::findings).collect())
+            let stamps: Vec<_> = match stamp_type {
+                "DOCUMENT_TIMESTAMP" => document.iter().collect(),
+                "CONTENT_TIMESTAMP" => nodes.iter().flat_map(|n| n.content_time_stamps()).collect(),
+                _ => nodes.iter().flat_map(|n| n.signature_time_stamps()).collect(),
+            };
+            let findings = stamps.into_iter().map(TimeStampReport::findings);
+            all_agree(verdicts, findings.collect())
         })
 }
 
@@ -131,7 +141,7 @@ fn manifests() -> Vec<PathBuf> {
     };
     let mut manifests: Vec<_> = entries(&common::path(""))
         .into_iter()
-        .filter(|path| path.is_dir())
+        .filter(|path| path.is_dir() && !path.ends_with(NOT_SIGNATURES))
         .flat_map(|dir| entries(&dir))
         .filter(|path| {
             let name = path.file_name().unwrap().to_str().unwrap();
@@ -157,7 +167,30 @@ fn contents<'a>(dir: &Path, column: Option<&&'a str>) -> Vec<(&'a str, Vec<u8>)>
         .collect()
 }
 
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> ValidationReport {
+/// The roots of the signer trees of a file and its document time stamps.
+type Reports = (Vec<SignatureReport>, Vec<TimeStampReport>);
+
+/// The password of the `#password` line of `file`.
+fn password<'a>(manifest: &'a str, file: &str) -> Option<&'a str> {
+    let lines = manifest.lines().filter_map(|l| l.strip_prefix("#password "));
+    lines
+        .filter_map(|line| line.split_once(' '))
+        .find_map(|(named, password)| (named == file).then_some(password))
+}
+
+fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
+    let document = match password {
+        Some(password) => Document::open_with_password(pdf, password),
+        None => Document::open(pdf),
+    };
+    let report = document.unwrap().validate(&Context::new(NOW));
+    let signatures = report.signatures().iter().map(|(_, report)| report.clone());
+    let stamps = report.document_time_stamps().iter();
+    let stamps = stamps.map(|(_, report)| report.clone());
+    (signatures.collect(), stamps.collect())
+}
+
+fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -166,15 +199,16 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
     if let [(_, only)] = contents {
         context = context.detached_content(only);
     }
-    match extension {
+    let report = match extension {
         "p7m" | "p7s" => cades::decode(signature).unwrap().validate(&context),
         "json" | "jws" => Jws::open(signature).unwrap().validate(&context),
         _ => panic!("unknown format: {extension}"),
-    }
+    };
+    (report.signatures().to_vec(), Vec::new())
 }
 
 #[test]
-fn rades_agrees_with_dss_on_every_cms_and_jws_line() {
+fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
     let mut mismatches = Vec::new();
     let mut directories = Vec::new();
     for path in manifests() {
@@ -188,20 +222,24 @@ fn rades_agrees_with_dss_on_every_cms_and_jws_line() {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let report = validate(extension, &signature, &contents(dir, entry.get(3)));
-            let nodes: Vec<_> = report.signatures().iter().flat_map(nodes).collect();
+            let (signatures, document) = match extension {
+                "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),
+                _ => validate(extension, &signature, &contents(dir, entry.get(3))),
+            };
+            let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
             let findings = nodes.iter().map(|node| node.findings()).collect();
             if !all_agree(verdicts(&manifest, &entry), findings)
-                || !time_stamps_agree(&manifest, entry[0], &nodes)
+                || !time_stamps_agree(&manifest, entry[0], &nodes, &document)
             {
-                mismatches.push(format!("{}: {line}\n{report:?}", dir.display()));
+                mismatches.push(format!("{}: {line}\n{signatures:?}\n{document:?}", dir.display()));
             }
             directories.push(dir.file_name().unwrap().to_owned());
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     directories.dedup();
-    assert_eq!(directories, ["autofirma", "cades", "dss", "jades", "pki"]);
+    let expected = ["autofirma", "cades", "dss", "jades", "pades", "pades-copies", "pki"];
+    assert_eq!(directories, expected);
 }
 
 /// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
@@ -260,7 +298,7 @@ fn the_time_stamp_lines_say_what_is_found_of_each_time_stamp() {
     let content = common::read("cades/content.txt");
     let detached = Context::new(NOW).detached_content(&content);
     let report = cades::decode(&foreign).unwrap().validate(&detached);
-    let agree = |manifest: &str| time_stamps_agree(manifest, "f", &[&report.signatures()[0]]);
+    let agree = |manifest: &str| time_stamps_agree(manifest, "f", &[&report.signatures()[0]], &[]);
     let dss = "#dss-time-stamp f SIGNATURE_TIMESTAMP";
     assert!(agree(&format!("{dss} FAILED:HASH_FAILURE")));
     assert!(agree(&format!("{dss} FAILED")));

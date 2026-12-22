@@ -318,6 +318,19 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// The hexadecimal string that `bytes` is, from its `<` to its `>`.
+pub(crate) fn hex_string(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut parser = Parser::new(bytes, 0);
+    match parser
+        .peek()
+        .filter(|b| *b == b'<')
+        .map(|_| parser.object())
+    {
+        Some(Ok(Object::Str(string))) if parser.pos == bytes.len() => Some(string),
+        _ => None,
+    }
+}
+
 fn deeper(depth: usize) -> Result<usize, PdfError> {
     if depth == MAX_NESTING {
         return Err(PdfError::Limit("the nesting of objects"));
