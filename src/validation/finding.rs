@@ -158,9 +158,15 @@ pub enum FormatFault {
     MissingMessageDigest,
     /// A signer's signed attributes without `content-type`.
     MissingContentType,
-    /// The value of a time-stamp attribute that is not a `SignedData` of one signer over a
+    /// A time-stamp attribute or document time stamp that is not a `SignedData` of one signer over a
     /// `TSTInfo` (RFC 3161, section 2.4.2).
     NotTimeStampToken,
+    /// The CMS of a PDF signature that does not have exactly one `SignerInfo` (EN 319 142-1,
+    /// section 4.1).
+    NotOneSigner,
+    /// A `/ByteRange` that is malformed or leaves out more of the revision than the `/Contents`
+    /// (ISO 32000-1, section 12.8.1).
+    InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
 }

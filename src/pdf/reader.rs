@@ -208,6 +208,15 @@ impl<'p> Reader<'p> {
         }
     }
 
+    /// Where the object `id` starts in the file; `None` if there is none or it is in an object
+    /// stream.
+    pub(crate) fn offset(&self, id: Id) -> Option<usize> {
+        match self.pdf.entries.get(&id.0) {
+            Some(&Entry::At { offset, .. }) => Some(offset),
+            _ => None,
+        }
+    }
+
     /// `object`, or what it refers to.
     pub(crate) fn follow<'o>(&self, object: &'o Object) -> Result<Cow<'o, Object>, PdfError> {
         Ok(self.locate(object)?.1)

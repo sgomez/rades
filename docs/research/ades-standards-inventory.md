@@ -490,7 +490,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
 - [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
-- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
+- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES and PAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
 - [ ] B-15 CRL fetch and parse — RFC 5280 §5
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
@@ -534,8 +534,8 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 ### Validation
 
-- [ ] V-01 Format checking per format (CAdES signers and their time stamps, and JAdES signatures done; PAdES and JAdES time stamps are not) — EN 319 102-1 §5.2.2
-- [ ] V-02 Signing certificate identification (CAdES signers and their time stamps, and JAdES signatures done; JAdES time stamps are not) — EN 319 102-1 §5.2.3
+- [ ] V-01 Format checking per format (CAdES and PAdES signers and their time stamps, and JAdES signatures done; JAdES time stamps are not) — EN 319 102-1 §5.2.2
+- [ ] V-02 Signing certificate identification (CAdES and PAdES signers and their time stamps, and JAdES signatures done; JAdES time stamps are not) — EN 319 102-1 §5.2.3
 - [ ] V-03 Validation context initialization (policy and constraints) — EN 319 102-1 §5.2.4
 - [ ] V-04 Revocation freshness checker — EN 319 102-1 §5.2.5
 - [ ] V-05 X.509 certificate validation — EN 319 102-1 §5.2.6

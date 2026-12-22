@@ -190,17 +190,8 @@ fn pades_takes_sha1_only_from_the_legacy_list() {
     assert_eq!(refused.unwrap_err(), REFUSED);
     let signed = legacy_pdf();
     let document = Document::open(&signed).unwrap();
-    let field = &document.signature_fields()[0];
-    let signature = field.signature().unwrap();
-    let [first, second] = signature.byte_range().unwrap() else {
-        panic!("two ranges expected");
-    };
-    let covered = [&signed[first.clone()], &signed[second.clone()]].concat();
-    let context = Context::new(Duration::from_secs(TIME)).detached_content(&covered);
-    let (_, _, rest) = common::split(signature.contents());
-    let cms = &signature.contents()[..signature.contents().len() - rest.len()];
-    let report = cades::decode(cms).unwrap().validate(&context);
-    let findings = report.signatures()[0].findings();
+    let report = document.validate(&Context::new(Duration::from_secs(TIME)));
+    let findings = report.signatures()[0].1.findings();
     assert!(findings.iter().any(|finding| matches!(
         finding.kind(),
         FindingKind::WeakAlgorithm { algorithm, .. } if algorithm == "SHA-1"
