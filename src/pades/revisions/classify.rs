@@ -1,8 +1,10 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
+use std::collections::HashSet;
+
 use super::change::{Change, Routine};
-use super::{State, annotations, form, routine, signatures};
-use crate::pdf::{self, PdfError, Rules};
+use super::{State, annotations, earlier, form, routine, signatures};
+use crate::pdf::{self, Id, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,16 +22,25 @@ pub(super) enum Part {
 pub(super) struct Findings {
     pub(super) changes: Vec<Change>,
     pub(super) rules: Rules<Part>,
+    /// The widgets of earlier signatures, whose place on the pages is judged with them.
+    pub(super) settled: HashSet<Id>,
 }
 
 /// What `after` changed. What no kind explains is unrecognized, never left out.
 pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Change>, PdfError> {
     let mut findings = Findings::default();
-    let tree = form::read(after)?;
+    let (old_tree, tree) = (form::read(before)?, form::read(after)?);
+    let pages = annotations::read(before, after)?;
     signatures::find(before, after, &tree, &mut findings)?;
-    annotations::find(before, after, &tree, &mut findings)?;
+    let trees = (&old_tree[..], &tree[..]);
+    earlier::find(before, after, trees, pages.as_ref(), &mut findings)?;
+    if let Some(pages) = &pages {
+        annotations::find(before, after, trees, pages, &mut findings)?;
+    }
     routine::find(after, &mut findings)?;
-    let Findings { mut changes, rules } = findings;
+    let Findings {
+        mut changes, rules, ..
+    } = findings;
 
     let accompanied = changes.iter().any(may_bring_others);
     let signed = changes.iter().any(changes_signatures);
@@ -66,6 +77,7 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         Change::SignatureAdded { .. }
         | Change::SignatureFieldAdded { .. }
         | Change::DocumentTimeStampAdded { .. }
+        | Change::SignatureRemoved { .. }
         | Change::AnnotationAdded { .. }
         | Change::AnnotationModified { .. }
         | Change::AnnotationRemoved { .. } => true,
@@ -75,6 +87,9 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::Routine(_)
         | Change::StructureTree
         | Change::FormResources
+        | Change::SignatureAltered { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
         | Change::Unrecognized { .. } => false,
     }
 }
@@ -86,5 +101,6 @@ fn changes_signatures(change: &Change) -> bool {
         Change::SignatureAdded { .. }
             | Change::SignatureFieldAdded { .. }
             | Change::DocumentTimeStampAdded { .. }
+            | Change::SignatureRemoved { .. }
     )
 }

@@ -19,7 +19,7 @@ const TWO_FIELDS: &str = "<< /Fields [4 0 R 7 0 R] /SigFlags 3 >>";
 const OTHER_SIGNATURE: &str = "<< /SubFilter /ETSI.CAdES.detached /Contents <3001> >>";
 
 /// The index of the revision, the change and the rule of a finding.
-type NotAllowed = (usize, Change, ChangeRule);
+pub type NotAllowed = (usize, Change, ChangeRule);
 pub type Objects = Vec<(u32, String)>;
 
 fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
