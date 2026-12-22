@@ -37,17 +37,19 @@ pub(super) fn read<'a>(
 /// Whether rades undoes every `/Filter`, which can be told before decrypting the data: a `/Crypt`
 /// changes how that is done.
 pub(super) fn check_filters(dict: &Dict) -> Result<(), PdfError> {
-    for filter in one_or_more(dict.get("Filter")?) {
-        match filter {
-            Object::Name(name) if name == b"FlateDecode" => {}
-            Object::Name(name) => {
-                let name = String::from_utf8_lossy(name).into_owned();
-                return Err(PdfError::UnsupportedFilter(name));
-            }
-            _ => return Err(PdfError::InvalidEntry("/Filter")),
+    let mut filters = one_or_more(dict.get("Filter")?).iter();
+    filters.try_for_each(check_filter)
+}
+
+fn check_filter(filter: &Object) -> Result<(), PdfError> {
+    match filter {
+        Object::Name(name) if name == b"FlateDecode" => Ok(()),
+        Object::Name(name) => {
+            let name = String::from_utf8_lossy(name).into_owned();
+            Err(PdfError::UnsupportedFilter(name))
         }
+        _ => Err(PdfError::InvalidEntry("/Filter")),
     }
-    Ok(())
 }
 
 pub(super) fn decode(dict: &Dict, data: &[u8], budget: &Budget) -> Result<Vec<u8>, PdfError> {
@@ -55,18 +57,29 @@ pub(super) fn decode(dict: &Dict, data: &[u8], budget: &Budget) -> Result<Vec<u8
     let mut data = data.to_vec();
     let filters = one_or_more(dict.get("Filter")?);
     let parms = one_or_more(dict.get("DecodeParms")?);
-    for i in 0..filters.len() {
-        data = inflate(&data, budget)?;
-        match parms.get(i) {
-            None | Some(Object::Null) => {}
-            Some(Object::Dict(parms)) => data = undo_predictor(data, parms)?,
-            Some(_) => return Err(PdfError::InvalidEntry("/DecodeParms")),
-        }
+    for (i, filter) in filters.iter().enumerate() {
+        data = undo(filter, parms.get(i).unwrap_or(&Object::Null), &data, budget)?;
     }
     Ok(data)
 }
 
-fn one_or_more(value: Option<&Object>) -> &[Object] {
+/// `data` with one filter undone.
+pub(super) fn undo(
+    filter: &Object,
+    parms: &Object,
+    data: &[u8],
+    budget: &Budget,
+) -> Result<Vec<u8>, PdfError> {
+    check_filter(filter)?;
+    let data = inflate(data, budget)?;
+    match parms {
+        Object::Null => Ok(data),
+        Object::Dict(parms) => undo_predictor(data, parms),
+        _ => Err(PdfError::InvalidEntry("/DecodeParms")),
+    }
+}
+
+pub(super) fn one_or_more(value: Option<&Object>) -> &[Object] {
     match value {
         None => &[],
         Some(Object::Array(items)) => items,

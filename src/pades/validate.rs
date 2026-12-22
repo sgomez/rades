@@ -27,7 +27,7 @@ impl Document<'_> {
             let covered = signature.covered(file);
             let covered = covered.as_deref();
             let offset = field.holder().and_then(|id| reader.offset(id));
-            let bad_range = (!signature.covers_its_revision(file, offset)).then(|| {
+            let bad_range = signature.covered_revision(file, offset).is_none().then(|| {
                 context.finding(FindingKind::FormatFailure {
                     fault: FormatFault::InvalidByteRange,
                 })
@@ -129,17 +129,18 @@ impl FieldSignature {
         Some(parts.concat())
     }
 
-    /// Whether its `/ByteRange` covers a revision of the file, all but the `/Contents`, and in it
-    /// its dictionary, whose object is at `offset`.
-    fn covers_its_revision(&self, file: &[u8], offset: Option<usize>) -> bool {
+    /// Where the revision of the file ends that its `/ByteRange` covers, all but the `/Contents`, and
+    /// in it its dictionary, whose object is at `offset`; `None` if it covers none.
+    pub(super) fn covered_revision(&self, file: &[u8], offset: Option<usize>) -> Option<usize> {
         let Ok([before, after]) = self.byte_range() else {
-            return false;
+            return None;
         };
         let left_out = file.get(before.end..after.start);
-        before.start == 0
+        let whole = before.start == 0
             && offset.is_some_and(|offset| offset < before.end)
-            && left_out.and_then(pdf::hex_string).as_deref() == Some(self.contents())
-            && pdf::ends_revision(&file[..after.end])
+            && left_out.and_then(pdf::hex_string).as_deref() == Some(self.contents());
+        let covered = file.get(..after.end).filter(|_| whole)?;
+        pdf::revision_end(covered)
     }
 }
 

@@ -207,10 +207,10 @@ pub(super) struct Form {
     pub(super) xfa: bool,
 }
 
-/// The signature fields of the form, in its order.
-pub(super) fn read(pdf: &Pdf<'_>) -> Result<Form, PdfError> {
+/// The signature fields of the form of `pdf`, in its order, through a `reader` of it.
+pub(super) fn read(pdf: &Pdf<'_>, reader: Reader<'_>) -> Result<Form, PdfError> {
     let mut walk = Walk {
-        reader: pdf.reader(),
+        reader,
         end: pdf.bytes.len(),
         seen: HashSet::new(),
         found: Vec::new(),

@@ -14,6 +14,7 @@ mod pages;
 mod pdfa;
 mod permissions;
 mod reference;
+mod revisions;
 mod seed;
 mod sign;
 mod signature_time_stamp;
@@ -32,6 +33,7 @@ pub use options::Options;
 pub use pages::{FieldPosition, Page, Rect};
 pub use pdfa::PdfA;
 pub use permissions::Permissions;
+pub use revisions::{Change, Revision};
 pub use sign::PendingSignature;
 pub use stamp::{Font, Place, Stamp, StampWarning};
 
@@ -100,7 +102,7 @@ impl<'a> Document<'a> {
 
     fn read(bytes: &'a [u8], password: Option<&str>) -> Result<Self, Error> {
         let pdf = Pdf::open(bytes, password)?;
-        let form = fields::read(&pdf)?;
+        let form = fields::read(&pdf, pdf.reader())?;
         let reader = pdf.reader();
         let in_perms = certification::of_catalog(&reader, &pdf.catalog)?;
         let signatures = form.fields.iter().filter_map(SignatureField::signature);
