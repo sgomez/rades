@@ -101,7 +101,7 @@ impl<'a> References<'a> {
                 && self.xml.parent(target) == qualifying
         };
         (0..self.nodes.len()).filter(move |&position| {
-            let target = self.xml.target(self.nodes[position]);
+            let target = self.xml.reference_target(self.nodes[position]);
             !target.is_some_and(is_signed_properties)
         })
     }

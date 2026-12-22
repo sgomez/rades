@@ -93,12 +93,6 @@ impl Document {
         self.transformed(reference, Self::NODE, data, c14n)
     }
 
-    /// The element the same-document `reference` points at.
-    pub(crate) fn target(&self, reference: NodeId) -> Option<NodeId> {
-        let set = self.dereference(self.attribute(reference, "URI")?).ok()?;
-        Some(set.apex)
-    }
-
     /// `data` after the transforms of `reference`, whose target is `apex`.
     fn transformed(
         &self,
@@ -131,6 +125,12 @@ impl Document {
             Data::Octets(octets) => octets,
             Data::Nodes(doc, set) => doc.canonicalize(&set, c14n),
         })
+    }
+
+    /// The element the same-document URI of the `ds:Reference` element `reference` names.
+    pub(crate) fn reference_target(&self, reference: NodeId) -> Option<NodeId> {
+        let set = self.dereference(self.attribute(reference, "URI")?).ok()?;
+        Some(set.apex)
     }
 
     /// The `ds:SignedInfo` element `signed_info` canonicalized as its `CanonicalizationMethod`

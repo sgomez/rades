@@ -429,3 +429,33 @@ fn the_time_stamps_of_older_generations_are_not_judged() {
         assert_eq!(first, judged == 1, "{namespace}");
     }
 }
+
+#[test]
+fn the_time_stamp_of_a_countersignature_is_judged_over_its_own_value() {
+    let bytes = common::read("xades/enveloped-open-countersign.xml");
+    let xml = String::from_utf8(bytes).unwrap();
+    let at_value = xml.rfind("<ds:SignatureValue ").unwrap();
+    let (tag, rest) = xml[at_value..].split_once('>').unwrap();
+    let value = rest.split_once('<').unwrap().0;
+    let id = between(tag, "Id=\"", "\"");
+    let covered = format!(
+        "<ds:SignatureValue xmlns:ds=\"{DSIG}\" Id=\"{id}\">{value}</ds:SignatureValue>"
+    );
+    let stamp = method(EXCLUSIVE) + &encapsulated(&sound(&covered));
+    let unsigned = property("SignatureTimeStamp", &stamp);
+    let unsigned = property("UnsignedSignatureProperties", &unsigned);
+    let end = xml.rfind("</xades:SignedProperties>").unwrap() + "</xades:SignedProperties>".len();
+    let xml = format!("{}{}{}", &xml[..end], property("UnsignedProperties", &unsigned), &xml[end..]);
+
+    let report = report(&xml, &Context::new(NOW));
+    let [child] = report.countersignatures() else {
+        panic!("one countersignature expected")
+    };
+    assert_eq!(kinds(child), []);
+    assert_eq!(report.signature_time_stamps(), []);
+    let [stamp] = child.signature_time_stamps() else {
+        panic!("one time stamp expected")
+    };
+    assert_eq!(stamp_kinds(stamp), []);
+    assert!(child.summary().signature_time_stamp().is_some());
+}
