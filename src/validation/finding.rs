@@ -218,6 +218,8 @@ pub enum FormatFault {
     InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
+    /// A XAdES signature file of an ASiC-E without `META-INF/manifest.xml` (EN 319 162-1).
+    MissingManifest,
 }
 
 /// What a signature signs.

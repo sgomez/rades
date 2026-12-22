@@ -190,7 +190,7 @@ fn a_time_stamp_file_that_is_not_a_token_is_a_format_failure() {
 }
 
 #[test]
-fn every_signature_file_has_an_entry_and_xades_is_not_validated() {
+fn every_signature_file_has_an_entry() {
     let mut zip = asic_s("content.txt", &content(), Some((CADES, &detached())));
     zip.items.push(Item::deflated(XADES, b"<xades/>"));
     let report = validate(&zip.bytes());
@@ -199,7 +199,7 @@ fn every_signature_file_has_an_entry_and_xades_is_not_validated() {
     };
     assert_eq!((cades.name(), xades.name()), (CADES, XADES));
     assert!(matches!(cades.report(), FileReport::Cades(_)));
-    assert_eq!(xades.report(), &FileReport::Xades);
+    assert!(matches!(xades.report(), FileReport::Xades(_)));
 }
 
 #[test]

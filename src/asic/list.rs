@@ -142,7 +142,11 @@ impl Container {
     /// The names each signature file covers, by the file that covers them.
     pub(super) fn covered<'a>(&'a self, file: &SignatureFile<'a>) -> Vec<(&'a str, Vec<String>)> {
         match (file.kind, self.form) {
-            (SignatureKind::Xades, _) => vec![(file.name, xades_references(file.bytes))],
+            (SignatureKind::Xades, _) => {
+                let uris = xades_uris(file.bytes);
+                let names = uris.iter().filter_map(|uri| names::from_uri(uri));
+                vec![(file.name, names.collect())]
+            }
             (SignatureKind::AsicManifest, _) => {
                 let (signature, objects) = asic_manifest(file.bytes);
                 let mut covered = vec![(file.name, objects.clone())];
@@ -160,8 +164,8 @@ impl Container {
     }
 }
 
-/// The entries the references of every signature in a XAdES file, or of its manifests, point at.
-fn xades_references(bytes: &[u8]) -> Vec<String> {
+/// The URIs of the references of every signature in a XAdES file, and of its manifests, as written.
+pub(super) fn xades_uris(bytes: &[u8]) -> Vec<String> {
     let Ok(document) = xml::Document::parse(bytes) else {
         return Vec::new();
     };
@@ -173,7 +177,7 @@ fn xades_references(bytes: &[u8]) -> Vec<String> {
                 document.is(p, DSIG, "SignedInfo") || document.is(p, DSIG, "Manifest")
             })
         })
-        .filter_map(|e| document.attribute(e, "URI").and_then(names::from_uri))
+        .filter_map(|e| document.attribute(e, "URI").map(str::to_owned))
         .collect()
 }
 
