@@ -2,7 +2,7 @@
 name = "rades"
 version = "0.4.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.87"
 license = "EUPL-1.2"
 description = "AdES signature formats from the ETSI standards: CAdES, PAdES, XAdES, JAdES and ASiC"
 repository = "https://github.com/sgomez/rades"
@@ -14,12 +14,21 @@ categories = ["cryptography"]
 [dependencies]
 aes = "0.9"
 base64ct = { version = "1.8", features = ["alloc"] }
+bp256 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa", "pkcs8"] }
+bp384 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa", "pkcs8"] }
 cbc = { version = "0.2", features = ["alloc"] }
 der = { version = "0.8", features = ["derive", "oid", "alloc", "pem"] }
 md-5 = "0.11"
+ecdsa = { version = "0.17.1", default-features = false, features = ["der", "digest", "pkcs8"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "pkcs8", "zeroize"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
+p521 = { version = "0.14.1", default-features = false, features = ["ecdsa", "pkcs8"] }
 rand_core = "0.10"
 rc4 = "0.2"
+rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"] }
+sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12.0"
 x509-cert = { version = "0.3", default-features = false, features = ["pem"] }
@@ -39,9 +48,6 @@ p256 = { version = "0.14", features = ["ecdsa"] }
 p384 = { version = "0.14", features = ["ecdsa"] }
 p521 = { version = "0.14", features = ["ecdsa", "pem"] }
 proptest = "1.11.0"
-rand_chacha = "0.3"
-rsa = "0.9"
-sha1 = "0.11"
-sha2_10 = { version = "0.10", package = "sha2" }
+rand_chacha = "0.10"
+rsa = { version = "0.10", features = ["pkcs1v15"] }
 sha3 = "0.12.0"
-sha3_10 = { version = "0.10", package = "sha3" }

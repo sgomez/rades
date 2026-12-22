@@ -2,7 +2,7 @@
 policy-store-base.xml	TOTAL_PASSED	XAdES-BASELINE-B
 policy-store.xml	TOTAL_PASSED	XAdES-BASELINE-B
 policy-store-uri.xml	TOTAL_PASSED	XAdES-BASELINE-B
-policy-store-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-B
+policy-store-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 policy-store-altered.xml	TOTAL_PASSED	XAdES-BASELINE-B
 policy-store-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-signatures policy-store-cosign.xml 2 0

@@ -89,3 +89,15 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 `-tampered-reason` has the first byte of the encrypted `/Reason` changed, or that of its IV, which changes the same character.
 
 `bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.
+
+`validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
+
+* `byte-range-*`: a `/ByteRange` that is malformed or covers more or less than all but the `/Contents`.
+* `dictionary-not-covered`: a later revision replaces the signature dictionary by a copy with another `/M`.
+* `two-signers`: a CMS with two `SignerInfo`.
+* `no-claimed-time`: neither `signing-time` nor `/M`.
+* `adbe-pkcs7-sha1`: sound but for the SHA-1 that its `/SubFilter` asks for.
+* `unknown-sub-filter`: sound, under a `/SubFilter` rades does not know.
+* `trailing-bytes`: sound, with a byte that is no padding after its CMS.
+* `time-stamp-two-values`: sound, with two tokens in one `signature-time-stamp`.
+* `stamp`: a sound document time stamp in a PDF without signatures; `stamp-byte-range` leaves a byte out, `stamp-trailing-bytes` has a byte that is no padding after its token and `stamp-not-token` has a CMS that is no token.

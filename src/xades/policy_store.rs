@@ -23,7 +23,7 @@ impl Document {
     /// # What is not checked
     /// An embedded document must have the digest the signature's policy carries, but rades cannot
     /// tell and adds it unchecked when:
-    /// - the policy hash is SHA-1, which rades does not compute;
+    /// - the policy hash is SHA-1, which rades only computes to validate;
     /// - the document is a machine-readable policy, ASN.1 (a single `SEQUENCE`) or XML in an ETSI
     ///   policy namespace, whose specification hashes a part of it rather than its bytes.
     ///

@@ -13,6 +13,8 @@ const BOOLEAN: u8 = 0x01;
 const INTEGER: u8 = 0x02;
 const BIT_STRING: u8 = 0x03;
 const SEQUENCE: u8 = 0x30;
+const MILLIS: u8 = 0x80;
+const MICROS: u8 = 0x81;
 const TSA: u8 = 0xa0;
 const EXTENSIONS: u8 = 0xa1;
 
@@ -77,13 +79,18 @@ impl<'a> Response<'a> {
     }
 }
 
-/// `TSTInfo` without its accuracy, ordering, TSA name and extensions.
+/// `TSTInfo` without its extensions.
 pub(super) struct TstInfo {
     pub(super) policy: ObjectIdentifier,
     pub(super) message_imprint: MessageImprint,
     pub(super) serial_number: Int,
     pub(super) time: Duration,
+    /// Zero if it has none or one rades cannot read.
+    pub(super) accuracy: Duration,
+    pub(super) ordering: bool,
     pub(super) nonce: Option<Int>,
+    /// The contents of `tsa`, a `GeneralName`.
+    pub(super) tsa: Option<Vec<u8>>,
 }
 
 impl TstInfo {
@@ -94,10 +101,12 @@ impl TstInfo {
         let message_imprint = fields.read()?.decode()?;
         let serial_number = fields.read()?.decode()?;
         let time = generalized_time(&fields.read()?.decode()?)?;
-        fields.read_if(SEQUENCE)?;
-        fields.read_if(BOOLEAN)?;
+        let accuracy = fields.read_if(SEQUENCE)?;
+        let accuracy = accuracy.and_then(|value| read_accuracy(value).ok());
+        let ordering = fields.read_if(BOOLEAN)?;
+        let ordering = ordering.is_some_and(|value| value.contents() != [0]);
         let nonce = fields.read_if(INTEGER)?.map(Element::decode).transpose()?;
-        fields.read_if(TSA)?;
+        let tsa = fields.read_if(TSA)?.map(|tsa| tsa.contents().to_vec());
         fields.read_if(EXTENSIONS)?;
         fields.finish()?;
         Ok(Self {
@@ -105,9 +114,30 @@ impl TstInfo {
             message_imprint,
             serial_number,
             time,
+            accuracy: accuracy.unwrap_or_default(),
+            ordering,
             nonce,
+            tsa,
         })
     }
+}
+
+/// `Accuracy`: seconds, then milliseconds and microseconds, implicitly tagged.
+fn read_accuracy(element: Element<'_>) -> ber::Result<Duration> {
+    let number = |value: Option<Element<'_>>| {
+        let digits = value.map_or(&[][..], |value| value.contents());
+        digits.iter().fold(0_u64, |number, digit| {
+            number.saturating_mul(256).saturating_add((*digit).into())
+        })
+    };
+    let mut fields = element.children(SEQUENCE)?;
+    let seconds = number(fields.read_if(INTEGER)?);
+    let milliseconds = number(fields.read_if(MILLIS)?);
+    let microseconds = number(fields.read_if(MICROS)?);
+    fields.finish()?;
+    Ok(Duration::from_secs(seconds)
+        .saturating_add(Duration::from_millis(milliseconds))
+        .saturating_add(Duration::from_micros(microseconds)))
 }
 
 /// The time since the Unix epoch; unlike RFC 5280, RFC 3161 allows fractions of a second.

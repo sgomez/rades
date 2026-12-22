@@ -21,6 +21,7 @@ mod stamp;
 mod stamp_check;
 #[cfg(test)]
 mod tests;
+mod validate;
 
 pub use crate::pdf::{PdfError, PdfVersion};
 pub use certification::CertificationLevel;

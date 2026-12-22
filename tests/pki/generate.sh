@@ -38,14 +38,16 @@ key() { # name genpkey-options...
   [[ -e "$name.key" ]] || openssl genpkey "$@" -out "$name.key" 2>/dev/null
 }
 
-issue() { # name common-name extensions parent
-  local name=$1 cn=$2 ext=$3 parent=$4
+issue() { # name common-name extensions parent [not-before not-after digest]
+  local name=$1 cn=$2 ext=$3 parent=$4 digest=${7:-sha384}
   [[ -e "$name.crt" ]] && return
-  not_before=$(openssl x509 -in "$parent.crt" -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')
+  not_before=${5:-$(openssl x509 -in "$parent.crt" -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')}
+  local validity=(-days "$DAYS")
+  [[ -n "${6:-}" ]] && validity=(-not_after "$6")
   printf '%s\n' "$ext" >"$work/$name.ext"
   openssl req -new -key "$name.key" -subj "$SUBJECT_BASE/CN=$cn" -out "$work/$name.csr"
   openssl x509 -req -in "$work/$name.csr" -CA "$parent.crt" -CAkey "$parent.key" \
-    -CAcreateserial -CAserial "$work/serial" -sha384 -not_before "$not_before" -days "$DAYS" \
+    -CAcreateserial -CAserial "$work/serial" "-$digest" -not_before "$not_before" "${validity[@]}" \
     -extfile "$work/$name.ext" -out "$name.crt" 2>/dev/null
 }
 
@@ -75,11 +77,60 @@ issue signer-ecdsa-p521 "rades test signer ECDSA P-521" "$(signer_ext)" intermed
 key signer-ecdsa-brainpool -algorithm EC -pkeyopt ec_paramgen_curve:brainpoolP256r1
 issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer_ext)" intermediate
 
+for bits in 384 512; do
+  key "signer-ecdsa-brainpool$bits" -algorithm EC -pkeyopt "ec_paramgen_curve:brainpoolP${bits}r1"
+  issue "signer-ecdsa-brainpool$bits" "rades test signer ECDSA brainpoolP${bits}r1" "$(signer_ext)" intermediate
+done
+
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
+key intermediate-ed25519 -algorithm ED25519
+issue intermediate-ed25519 "rades test intermediate CA Ed25519" "$(ca_ext 0)" root
+key signer-ed25519-issued -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+issue signer-ed25519-issued "rades test signer issued with Ed25519" "$(signer_ext)" intermediate-ed25519
+
+# The neutral element as its public key: of small order, and with no private key.
+if [[ ! -e signer-ed25519-weak.crt ]]; then
+  { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00\x01'; head -c 31 /dev/zero; } >"$work/weak.der"
+  openssl pkey -pubin -inform DER -in "$work/weak.der" -out "$work/weak.pub"
+  signer_ext >"$work/weak.ext"
+  not_before=$(openssl x509 -in intermediate.crt -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')
+  openssl x509 -new -force_pubkey "$work/weak.pub" -subj "$SUBJECT_BASE/CN=rades test signer Ed25519 weak key" \
+    -CA intermediate.crt -CAkey intermediate.key -CAcreateserial -CAserial "$work/serial" -sha384 \
+    -not_before "$not_before" -days "$DAYS" -extfile "$work/weak.ext" -out signer-ed25519-weak.crt
+fi
+
+# Outside their validity whenever the tests run.
+key signer-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue signer-expired "rades test signer expired" "$(signer_ext)" intermediate 20200101000000Z 20210101000000Z
+
+key signer-not-yet-valid -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue signer-not-yet-valid "rades test signer not yet valid" "$(signer_ext)" intermediate 20900101000000Z 20910101000000Z
+
+# Weak or legacy keys, and a certificate with a weak signature, for the validation findings.
+for bits in 512 1024 2048; do
+  key "signer-rsa-$bits" -algorithm RSA -pkeyopt "rsa_keygen_bits:$bits"
+  issue "signer-rsa-$bits" "rades test signer RSA $bits" "$(signer_ext)" intermediate
+done
+
+key signer-sha1-issued -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" intermediate "" "" sha1
+
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
+
+# TSAs `openssl ts` refuses to stamp with: the tests sign their tokens.
+key tsa-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-expired "rades test TSA expired" "$(tsa_ext)" intermediate 20200101000000Z 20210101000000Z
+
+key tsa-no-purpose -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-no-purpose "rades test TSA with no purpose" "$(signer_ext)" intermediate
+
+# A multi-valued RDN and every character RFC 4514 escapes, for the certificate accessors.
+[[ -e dn.crt ]] || openssl req -new -x509 -key signer-ecdsa.key -sha256 -days "$DAYS" -utf8 \
+  -subj '/C=ES/O= #rades, "test"; <ñ> \\ \+ /OU=#unit+serialNumber=TINES-00000000T/organizationIdentifier=VATES-00000000/CN=rades test DN' \
+  -out dn.crt
 
 signers=(signer-rsa signer-ecdsa signer-ecdsa-p384 signer-ecdsa-p521 signer-ecdsa-brainpool signer-ed25519)
 
@@ -91,8 +142,16 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" tsa; do
+for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,1024,2048} signer-sha1-issued signer-ed25519-weak tsa tsa-no-purpose; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
+    { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
+done
+
+openssl verify -x509_strict -CAfile root.crt -untrusted intermediate-ed25519.crt signer-ed25519-issued.crt >/dev/null ||
+  { echo "chain of signer-ed25519-issued does not verify up to the root" >&2; exit 1; }
+
+for signer in signer-expired signer-not-yet-valid tsa-expired; do
+  openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
 
@@ -109,7 +168,12 @@ if [[ ! -e cades-bb-ber.p7m ]]; then
     -certfile "$work/chain.pem" -out cades-bb-ber.p7m
 fi
 
-for fixture in cades-bb.p7m cades-bb-ber.p7m; do
+# A curve rades does not verify on, signed by OpenSSL since rades does not create on it.
+[[ -e cades-bb-brainpool512.p7m ]] || openssl cms -sign -binary -cades -md sha512 -nodetach -outform DER \
+  -in content.txt -signer signer-ecdsa-brainpool512.crt -inkey signer-ecdsa-brainpool512.key \
+  -certfile "$work/chain.pem" -out cades-bb-brainpool512.p7m
+
+for fixture in cades-bb.p7m cades-bb-ber.p7m cades-bb-brainpool512.p7m; do
   openssl cms -verify -binary -inform DER -in "$fixture" -CAfile root.crt -out /dev/null 2>/dev/null ||
     { echo "$fixture does not verify" >&2; exit 1; }
 done

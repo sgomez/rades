@@ -1,0 +1,49 @@
+# Faults that `validate` finds.
+validate-no-claimed-time.pdf	INDETERMINATE:SIG_CONSTRAINTS_FAILURE	PAdES-BES
+validate-byte-range-past-end.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+validate-byte-range-overlap.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#autofirma-skip validate-byte-range-no-start.pdf it does not check what the /ByteRange leaves out
+validate-byte-range-no-start.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#autofirma-skip validate-byte-range-wide-gap-before.pdf it does not check what the /ByteRange leaves out
+validate-byte-range-wide-gap-before.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#autofirma-skip validate-byte-range-wide-gap-after.pdf it does not check what the /ByteRange leaves out
+validate-byte-range-wide-gap-after.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#autofirma-skip validate-byte-range-narrow-gap.pdf it does not check what the /ByteRange leaves out
+validate-byte-range-narrow-gap.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#autofirma-skip validate-byte-range-missing-length.pdf it cannot read such a /ByteRange
+validate-byte-range-missing-length.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-byte-range-missing-length.pdf 0 0
+#rades-verdict validate-byte-range-missing-length.pdf TOTAL_FAILED:FORMAT_FAILURE DSS leaves out a signature whose /ByteRange does not have four numbers
+#autofirma-skip validate-byte-range-one-range.pdf it cannot read such a /ByteRange
+validate-byte-range-one-range.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-byte-range-one-range.pdf 0 0
+#rades-verdict validate-byte-range-one-range.pdf TOTAL_FAILED:FORMAT_FAILURE DSS leaves out a signature whose /ByteRange does not have four numbers
+validate-byte-range-no-end.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-verdict validate-byte-range-no-end.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not check that the range reaches the end of the revision
+#autofirma-skip validate-dictionary-not-covered.pdf it does not check that the dictionary is signed
+validate-dictionary-not-covered.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BES
+#autofirma-skip validate-two-signers.pdf it reads only a CMS with one signer
+validate-two-signers.pdf	TOTAL_FAILED:FORMAT_FAILURE	PDF-NOT-ETSI
+#autofirma-skip validate-adbe-pkcs7-sha1.pdf it compares the signature with the bytes themselves
+validate-adbe-pkcs7-sha1.pdf	TOTAL_PASSED	PKCS7-B
+#rades-verdict validate-adbe-pkcs7-sha1.pdf TOTAL_FAILED:CRYPTO_CONSTRAINTS_FAILURE_NO_POE DSS does not judge the SHA-1 of the /ByteRange, only the digests of the CMS
+#autofirma-skip validate-stamp-byte-range.pdf it finds no signature to verify
+validate-stamp-byte-range.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-stamp-byte-range.pdf 0 0
+#dss-time-stamp validate-stamp-byte-range.pdf DOCUMENT_TIMESTAMP FAILED:FORMAT_FAILURE
+#autofirma-skip validate-stamp-not-token.pdf it finds no signature to verify
+validate-stamp-not-token.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-stamp-not-token.pdf 0 0
+#dss-time-stamp validate-stamp-not-token.pdf DOCUMENT_TIMESTAMP absent
+#autofirma-skip validate-stamp.pdf it finds no signature to verify
+validate-stamp.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-stamp.pdf 0 0
+#dss-time-stamp validate-stamp.pdf DOCUMENT_TIMESTAMP PASSED
+# Oddities that `validate` reads through.
+validate-unknown-sub-filter.pdf	TOTAL_PASSED	PDF-NOT-ETSI
+validate-trailing-bytes.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+validate-time-stamp-two-values.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip validate-stamp-trailing-bytes.pdf it finds no signature to verify
+validate-stamp-trailing-bytes.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-stamp-trailing-bytes.pdf 0 0
+#dss-time-stamp validate-stamp-trailing-bytes.pdf DOCUMENT_TIMESTAMP PASSED

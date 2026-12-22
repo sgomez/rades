@@ -183,6 +183,7 @@ fn digest_method(
         return Ok(());
     };
     let name = match signature.digest {
+        DigestAlgorithm::Sha1 => "SHA1",
         DigestAlgorithm::Sha256 => "SHA256",
         DigestAlgorithm::Sha384 => "SHA384",
         DigestAlgorithm::Sha512 => "SHA512",

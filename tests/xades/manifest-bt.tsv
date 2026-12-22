@@ -2,7 +2,7 @@
 bt-enveloping.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-enveloping-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-enveloping-twice.xml	TOTAL_PASSED	XAdES-BASELINE-T
-bt-enveloping-tampered.xml	TOTAL_FAILED	XAdES-BASELINE-T
+bt-enveloping-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-T
 bt-enveloped.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-T
 bt-detached-digest.xml	TOTAL_PASSED	XAdES-BASELINE-T	digest:SHA-256:hello.txt

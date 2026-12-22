@@ -70,13 +70,18 @@ pub fn with_unsigned(info: &[u8], attributes: &[u8]) -> Vec<u8> {
 /// The signature of `signer-rsa` over SHA-256 with its signed attributes edited, put in order and
 /// signed again: what rades reads and does not make.
 pub fn resigned(signature: &[u8], edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    resigned_by("signer-rsa", signature, edit)
+}
+
+/// The same with the key `pki/<key>.key`, that of its signer.
+pub fn resigned_by(key: &str, signature: &[u8], edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
     let mut fields = children(&signer_infos(signature)[0]);
     let mut attributes = children(&fields[3]);
     edit(&mut attributes);
     attributes.sort();
     let signed = attributes.concat();
     fields[3] = tlv(0xa0, &signed);
-    fields[5] = tlv(0x04, &super::sign_rsa_sha256(&tlv(0x31, &signed)));
+    fields[5] = tlv(0x04, &super::sign_rsa_sha256_with(key, &tlv(0x31, &signed)));
     with_signer_infos(signature, &[tlv(0x30, &fields.concat())])
 }
 
@@ -92,4 +97,18 @@ pub fn assert_der(der: &[u8]) {
             }
         }
     }
+}
+
+/// The signature whose only signer names `signer` by its subject key identifier, with these
+/// certificates.
+pub fn with_key_identifier(signature: &[u8], signer: &[u8], certificates: &[Vec<u8>]) -> Vec<u8> {
+    let ski = b"\x06\x03\x55\x1d\x0e\x04\x16\x04\x14";
+    let at = signer.windows(ski.len()).position(|w| w == ski).unwrap() + ski.len();
+    let mut info = children(&signer_infos(signature)[0]);
+    info[1] = tlv(0x80, &signer[at..at + 20]);
+    let mut fields = signed_data(signature);
+    let at = fields.len() - 2;
+    fields[at] = tlv(0xa0, &certificates.concat());
+    *fields.last_mut().unwrap() = tlv(0x31, &tlv(0x30, &info.concat()));
+    content_info(&fields)
 }

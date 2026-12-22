@@ -113,7 +113,7 @@ fn tampered(
     );
     assert_listed(
         "manifest-payload.tsv",
-        &format!("{file}\tTOTAL_FAILED\tJAdES-BASELINE-B{content}"),
+        &format!("{file}\tTOTAL_FAILED:HASH_FAILURE\tJAdES-BASELINE-B{content}"),
     );
 }
 

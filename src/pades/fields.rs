@@ -18,6 +18,8 @@ pub struct SignatureField {
     signature: Option<FieldSignature>,
     /// The object of the terminal field; none if it is a direct object.
     object: Option<Id>,
+    /// The object that holds the dictionary of its signature.
+    holder: Option<Id>,
     /// What its signature locks, or what is wrong with it: that does not stop the PDF from opening.
     locks: Result<Locks, PdfError>,
     widget: Result<pages::Widget, PdfError>,
@@ -48,6 +50,10 @@ impl SignatureField {
         widget
             .id()
             .ok_or_else(|| PdfError::DirectField(self.name.clone()))
+    }
+
+    pub(super) fn holder(&self) -> Option<Id> {
+        self.holder
     }
 
     pub(super) fn object(&self) -> Option<Id> {
@@ -241,6 +247,13 @@ struct Node<'n> {
     parent: Option<&'n Node<'n>>,
 }
 
+/// An entry of a field, which may be of one above it.
+struct Inherited<'n> {
+    value: Cow<'n, Object>,
+    /// The object that holds the value.
+    holder: Option<Id>,
+}
+
 impl Walk<'_> {
     fn form(&mut self, catalog: &Dict) -> Result<(), PdfError> {
         let Some(form) = self.reader.lookup(catalog, "AcroForm")? else {
@@ -354,12 +367,15 @@ impl Walk<'_> {
         node: Node<'_>,
         widget: Option<&(Option<Id>, Dict)>,
     ) -> Result<(), PdfError> {
-        match self.inherited(&node, "FT")?.as_deref() {
+        let kind = self.inherited(&node, "FT")?;
+        match kind.as_ref().map(|kind| &*kind.value) {
             Some(Object::Name(kind)) if kind == b"Sig" => {}
             None | Some(Object::Name(_)) => return Ok(()),
             Some(_) => return Err(PdfError::InvalidEntry("/FT")),
         }
-        let (signature, locks) = match self.inherited(&node, "V")?.as_deref() {
+        let value = self.inherited(&node, "V")?;
+        let holder = value.as_ref().and_then(|value| value.holder);
+        let (signature, locks) = match value.as_ref().map(|value| &*value.value) {
             None => (None, Ok(Locks::default())),
             Some(Object::Dict(dict)) => (
                 Some(self.signature(dict)?),
@@ -374,6 +390,7 @@ impl Walk<'_> {
             position: Ok(None),
             name: node.name,
             object: node.id,
+            holder,
             signature,
             locks,
         });
@@ -384,12 +401,16 @@ impl Walk<'_> {
         &self,
         node: &'n Node<'n>,
         key: &str,
-    ) -> Result<Option<Cow<'n, Object>>, PdfError> {
+    ) -> Result<Option<Inherited<'n>>, PdfError> {
         let mut next = Some(node);
         while let Some(node) = next {
             self.reader.budget.spend(node.dict.len())?;
-            if let Some(value) = self.reader.lookup(node.dict, key)? {
-                return Ok(Some(value));
+            if let Some(value) = node.dict.get(key)? {
+                let (id, value) = self.reader.locate(value)?;
+                if *value != Object::Null {
+                    let holder = id.or(node.id);
+                    return Ok(Some(Inherited { value, holder }));
+                }
             }
             next = node.parent;
         }

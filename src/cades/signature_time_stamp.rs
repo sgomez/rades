@@ -3,8 +3,9 @@
 use der::Encode;
 use rand_core::CryptoRng;
 
+use super::decode::decode_to_extend;
 use super::rewrite::Rewrite;
-use super::{SignerPath, decode, raw_attribute};
+use super::{SignerPath, raw_attribute};
 use crate::cms::ID_SIGNATURE_TIME_STAMP;
 use crate::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use crate::{DigestAlgorithm, Error, ObjectIdentifier};
@@ -16,8 +17,8 @@ use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 /// [`add_signature_time_stamp`].
 ///
 /// # Errors
-/// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
-///   not [decode](super::decode()).
+/// - Those of [`decode`](super::decode()), and [`Error::RejectedDigestAlgorithm`] if a signer uses
+///   MD5.
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp, so no token could be added.
 /// - [`Error::SignerNotFound`] if the tree has no signer at that path.
 pub fn signature_time_stamp_request(
@@ -27,7 +28,7 @@ pub fn signature_time_stamp_request(
     policy: Option<ObjectIdentifier>,
     rng: &mut impl CryptoRng,
 ) -> Result<TimeStampRequest, Error> {
-    let decoded = decode(signature)?;
+    let decoded = decode_to_extend(signature)?;
     Rewrite::open(signature)?;
     let digest = algorithm.digest(signer.find(decoded.signers())?.signature_value());
     TimeStampRequest::new(algorithm, &digest, policy, rng)
@@ -37,18 +38,18 @@ pub fn signature_time_stamp_request(
 /// [`decode`](super::decode()) returns for `signature`, which raises a B-B signer to B-T. A signer
 /// may have several, and each signer has its own.
 ///
-/// The signature may come from another program and be in BER. The result is DER, the token
-/// included, so its signers may come in another order: decode it again before naming another.
-/// What was signed, the certificates and the unsigned attributes already there do not change,
-/// except that a time-stamped countersignature carries the new one.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped. The
+/// result is DER, the token included, so its signers may come in another order: decode it again
+/// before naming another. What was signed, the certificates and the unsigned attributes already
+/// there do not change, except that a time-stamped countersignature carries the new one.
 ///
 /// # What is not checked
 /// B-T needs a time before the signing certificate expired or was revoked; rades does not check
 /// it, nor anything [`TimeStampRequest::check`] does not.
 ///
 /// # Errors
-/// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
-///   not [decode](super::decode()).
+/// - Those of [`decode`](super::decode()), and [`Error::RejectedDigestAlgorithm`] if a signer uses
+///   MD5.
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
 /// - [`Error::SignerNotFound`] if the tree has no signer at that path.
 /// - [`TimeStampError::ImprintMismatch`] if the token covers another signature value.
@@ -57,7 +58,7 @@ pub fn add_signature_time_stamp(
     signer: &SignerPath,
     token: &TimeStampToken,
 ) -> Result<Vec<u8>, Error> {
-    let decoded = decode(signature)?;
+    let decoded = decode_to_extend(signature)?;
     let mut rewrite = Rewrite::open(signature)?;
     if !token
         .imprint()

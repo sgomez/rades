@@ -1,0 +1,217 @@
+//! The report of a time stamp: its token judged as a basic signature (EN 319 102-1, section 5.4).
+
+use std::time::Duration;
+
+use x509_cert::ext::pkix::name::GeneralName;
+use x509_cert::ext::pkix::{ExtendedKeyUsage, SubjectAltName};
+
+use super::acceptance::out_of_bounds;
+use super::chronology::Claim;
+use super::{
+    Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
+    judge_digest,
+};
+use crate::ber::Element;
+use crate::cades::{self, Signer, TimeStamps};
+use crate::time_stamp::TimeStampToken;
+use crate::{Certificate, ObjectIdentifier};
+
+const ID_KP_TIME_STAMPING: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.8");
+
+/// What was read of a time stamp and its own findings, which are not those of its signature.
+///
+/// Its time is what an unverified TSA claims, never a proof of existence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeStampReport {
+    gen_time: Option<Duration>,
+    tsa_certificate: Option<Certificate>,
+    tsa_name: Option<String>,
+    accuracy: Duration,
+    ordering: bool,
+    pub(crate) findings: Vec<Finding>,
+}
+
+impl TimeStampReport {
+    pub(crate) fn add(&mut self, finding: Finding) {
+        self.findings.push(finding);
+    }
+
+    /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp
+    /// token.
+    #[must_use]
+    pub fn gen_time(&self) -> Option<Duration> {
+        self.gen_time
+    }
+
+    /// The certificate the time stamp identifies as the TSA's, `None` if it does not carry it.
+    #[must_use]
+    pub fn tsa_certificate(&self) -> Option<&Certificate> {
+        self.tsa_certificate.as_ref()
+    }
+
+    /// The directory name the TSA gives itself, as an RFC 4514 string.
+    #[must_use]
+    pub fn tsa_name(&self) -> Option<&str> {
+        self.tsa_name.as_deref()
+    }
+
+    /// The findings about this time stamp alone.
+    #[must_use]
+    pub fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+
+    /// The time this claims, `None` if it was not checked to hold over what it should.
+    pub(super) fn claim(&self) -> Option<Claim<'_>> {
+        let unproven = self.findings.iter().any(|finding| {
+            matches!(
+                finding.kind(),
+                FindingKind::FormatFailure { .. }
+                    | FindingKind::NoSigningCertificateFound
+                    | FindingKind::SignedDataNotFound { .. }
+                    | FindingKind::HashFailure { .. }
+                    | FindingKind::SigCryptoFailure
+                    | FindingKind::UnsupportedAlgorithm {
+                        material: Material::TimeStampImprint
+                            | Material::SignatureValue
+                            | Material::MessageDigest,
+                        ..
+                    }
+            )
+        });
+        Some(Claim {
+            time: self.gen_time.filter(|_| !unproven)?,
+            accuracy: self.accuracy,
+            ordering: self.ordering,
+            tsa: self.tsa_certificate.as_ref(),
+        })
+    }
+}
+
+/// The reports of `time_stamps`, which should be over `object`.
+pub(crate) fn judge_time_stamps(
+    time_stamps: &TimeStamps,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> Vec<TimeStampReport> {
+    let tokens = time_stamps.tokens.iter();
+    let others = time_stamps.others.iter();
+    tokens
+        .map(|token| judge_token(token, object, bytes, context))
+        .chain(others.map(|value| judge_other(value, context)))
+        .collect()
+}
+
+/// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave
+/// them.
+pub(crate) fn judge_token(
+    token: &TimeStampToken,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> TimeStampReport {
+    let mut findings: Vec<_> = check_imprint(token, object, bytes, context).collect();
+    let info = Some(token.info());
+    findings.extend(check_signer(token.signer(), info, context));
+    let certificate = token.certificate();
+    let misnamed = certificate
+        .zip(token.tsa())
+        .is_some_and(|(certificate, name)| !name.is_ok_and(|name| names(&name, certificate)));
+    findings.extend(misnamed.then(|| context.finding(FindingKind::TsaNameMismatch)));
+    findings.push(context.finding(FindingKind::NoCertificateChainFound));
+    TimeStampReport {
+        gen_time: Some(token.time()),
+        tsa_certificate: certificate.cloned(),
+        tsa_name: token.tsa_name(),
+        accuracy: token.accuracy(),
+        ordering: token.ordering(),
+        findings,
+    }
+}
+
+/// The report of the value of a time-stamp attribute that is not a time-stamp token, whose
+/// signature is still checked if it has one signer, whatever follows it.
+pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
+    let fault = FormatFault::NotTimeStampToken;
+    let mut findings = vec![context.finding(FindingKind::FormatFailure { fault })];
+    let value = Element::first(value).map_or(value, |element| element.raw());
+    let decoded = cades::decode_without_time_stamps(value).ok();
+    let decoded = decoded.map(|(decoded, _)| decoded);
+    let signer = decoded.as_ref().and_then(|decoded| {
+        let [signer] = decoded.signers() else {
+            return None;
+        };
+        findings.extend(check_signer(signer, decoded.content(), context));
+        Some(signer)
+    });
+    findings.push(context.finding(FindingKind::NoCertificateChainFound));
+    TimeStampReport {
+        gen_time: None,
+        tsa_certificate: signer.and_then(Signer::certificate).cloned(),
+        tsa_name: None,
+        accuracy: Duration::ZERO,
+        ordering: false,
+        findings,
+    }
+}
+
+/// The digest `token` is over against that of `object`, its algorithm judged at the `genTime`
+/// (TS 119 312, section 9.2).
+fn check_imprint(
+    token: &TimeStampToken,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> impl Iterator<Item = Finding> {
+    let object = object.clone();
+    let imprint = token.imprint();
+    let digest = match (bytes, HashFunction::from_oid(imprint.algorithm())) {
+        (None, _) => Some(FindingKind::SignedDataNotFound { object }),
+        (Some(bytes), Some(hash)) if hash.digest(bytes) != imprint.digest() => {
+            Some(FindingKind::HashFailure { object })
+        }
+        _ => None,
+    };
+    let time = token.time();
+    let algorithm = judge_digest(imprint.algorithm(), Material::TimeStampImprint, time)
+        .map(|kind| Finding::new(kind, JudgedAt::TimeStamp(time)));
+    digest
+        .map(|kind| context.finding(kind))
+        .into_iter()
+        .chain(algorithm)
+}
+
+/// The signature of the TSA over `info`, and its certificate.
+fn check_signer(tsa: &Signer, info: Option<&[u8]>, context: &Context<'_>) -> Vec<Finding> {
+    let mut kinds = tsa.check(&SignedObject::TimeStampInfo, info, context.now());
+    let certificate = tsa.certificate();
+    if certificate.is_some_and(|certificate| !is_for_time_stamping(certificate)) {
+        kinds.push(FindingKind::NotTimeStampingCertificate);
+    }
+    let findings = kinds.into_iter().map(|kind| context.finding(kind));
+    findings
+        .chain(certificate.and_then(|certificate| out_of_bounds(certificate, context)))
+        .collect()
+}
+
+fn is_for_time_stamping(certificate: &Certificate) -> bool {
+    let tbs = certificate.inner().tbs_certificate();
+    let usage = tbs.get_extension::<ExtendedKeyUsage>();
+    matches!(usage, Ok(Some((true, usage))) if usage.0 == [ID_KP_TIME_STAMPING])
+}
+
+/// Whether `name` is the subject of `certificate` or one of its alternative names.
+fn names(name: &GeneralName, certificate: &Certificate) -> bool {
+    let tbs = certificate.inner().tbs_certificate();
+    let same = |other: &GeneralName| match (name, other) {
+        // As strings, since the TSA may encode them in another string type.
+        (GeneralName::DirectoryName(name), GeneralName::DirectoryName(other)) => {
+            name.to_string() == other.to_string()
+        }
+        _ => name == other,
+    };
+    let alternative = tbs.get_extension::<SubjectAltName>().ok().flatten();
+    same(&GeneralName::DirectoryName(tbs.subject().clone()))
+        || alternative.is_some_and(|(_, names)| names.0.iter().any(same))
+}

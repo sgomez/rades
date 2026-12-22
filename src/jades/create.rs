@@ -47,7 +47,8 @@ pub struct PendingSignature {
 /// - [`Error::NoJwsAlgorithm`] if RFC 7518 has no `alg` for `algorithm`, as for SHA-3.
 /// - [`Error::JwsCurveMismatch`] if the `ES*` identifier of `algorithm` names another curve than
 ///   the key's: `ES256` is P-256, `ES384` P-384 and `ES512` P-521.
-/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256.
+/// - [`Error::JwsCertificateDigestIsSha256`] if `x5t#o` is asked with SHA-256, and
+///   [`Error::JwsCertificateDigestIsSha1`] with SHA-1.
 /// - [`Error::UnencodedPayloadWithPeriod`] if an unencoded attached payload has a `.` and the
 ///   serialization is compact.
 /// - [`Error::UnencodedPayloadNotUtf8`] if an unencoded attached payload is not UTF-8.
@@ -239,6 +240,7 @@ fn certificate_members(
             string(&base64url(&DigestAlgorithm::Sha256.digest(der))),
         ),
         Some(DigestAlgorithm::Sha256) => return Err(Error::JwsCertificateDigestIsSha256),
+        Some(DigestAlgorithm::Sha1) => return Err(Error::JwsCertificateDigestIsSha1),
         Some(digest) => (
             "x5t#o",
             object([
@@ -259,6 +261,7 @@ fn certificate_members(
 /// The IANA "Named Information Hash Algorithm Registry" name (TS 119 182-1, section 5.2.2.2).
 fn hash_name(digest: DigestAlgorithm) -> &'static str {
     match digest {
+        DigestAlgorithm::Sha1 => "sha-1",
         DigestAlgorithm::Sha256 => "sha-256",
         DigestAlgorithm::Sha384 => "sha-384",
         DigestAlgorithm::Sha512 => "sha-512",
@@ -305,20 +308,22 @@ fn identifier(
 ) -> Result<&'static str, Error> {
     use DigestAlgorithm::{Sha256, Sha384, Sha512};
     use SignatureAlgorithm::{Ecdsa, Ed25519, RsaPkcs1v15, RsaPss};
-    let (identifier, curve) = match algorithm {
-        RsaPkcs1v15(Sha256) => ("RS256", None),
-        RsaPkcs1v15(Sha384) => ("RS384", None),
-        RsaPkcs1v15(Sha512) => ("RS512", None),
-        RsaPss(Sha256) => ("PS256", None),
-        RsaPss(Sha384) => ("PS384", None),
-        RsaPss(Sha512) => ("PS512", None),
-        Ecdsa(Sha256) => ("ES256", Some(Curve::P256)),
-        Ecdsa(Sha384) => ("ES384", Some(Curve::P384)),
-        Ecdsa(Sha512) => ("ES512", Some(Curve::P521)),
-        Ed25519 => ("EdDSA", None),
+    let identifier = match algorithm {
+        RsaPkcs1v15(Sha256) => "RS256",
+        RsaPkcs1v15(Sha384) => "RS384",
+        RsaPkcs1v15(Sha512) => "RS512",
+        RsaPss(Sha256) => "PS256",
+        RsaPss(Sha384) => "PS384",
+        RsaPss(Sha512) => "PS512",
+        Ecdsa(Sha256) => "ES256",
+        Ecdsa(Sha384) => "ES384",
+        Ecdsa(Sha512) => "ES512",
+        Ed25519 => "EdDSA",
         _ => return Err(Error::NoJwsAlgorithm { algorithm }),
     };
-    if let (Some(expected), PublicKey::Ec { curve }) = (curve, certificate.public_key()?) {
+    if let (Some(expected), PublicKey::Ec { curve }) =
+        (named_curve(algorithm), certificate.public_key()?)
+    {
         if curve != expected {
             return Err(Error::JwsCurveMismatch {
                 identifier,
@@ -327,6 +332,16 @@ fn identifier(
         }
     }
     Ok(identifier)
+}
+
+/// The curve the `ES*` identifier of `algorithm` names (RFC 7518, section 3.4).
+pub(super) fn named_curve(algorithm: SignatureAlgorithm) -> Option<Curve> {
+    match algorithm {
+        SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256) => Some(Curve::P256),
+        SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha384) => Some(Curve::P384),
+        SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha512) => Some(Curve::P521),
+        _ => None,
+    }
 }
 
 impl PendingSignature {

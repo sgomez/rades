@@ -140,7 +140,7 @@ fn a_tampered_document_copy_fails_each_kind() {
         assert_listed(
             "manifest-sig-d.tsv",
             &format!(
-                "general-sigd-{kind}-rs256.json\tTOTAL_FAILED\tJAdES-BASELINE-B\thello.txt,tampered/second.txt"
+                "general-sigd-{kind}-rs256.json\tTOTAL_FAILED:HASH_FAILURE\tJAdES-BASELINE-B\thello.txt,tampered/second.txt"
             ),
         );
     }

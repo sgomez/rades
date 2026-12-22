@@ -17,4 +17,5 @@ Building on the existing Rust AdES crates (`underskrift`, `bergshamra`, `tsp-ltv
 - Deflate also compresses (2026-12-18): a container stores its data objects deflated, as AutoFirma's and DSS's do. The same `miniz_oxide` does it; CRC-32 is ours.
 - Symmetric ciphers are primitives too (2026-12-13): signing an encrypted PDF needs AES and, to open most of them, RC4 and MD5. They come from RustCrypto, and RC4 and MD5 stay in one private module that serves nothing else.
 - A primitive used only by the tests may come from outside RustCrypto (2026-12-19): RustCrypto has no Ed25519 signer, so JAdES's tests sign with `ed25519-dalek` as a dev-dependency. The crate itself never signs.
+- `ed25519-dalek` also verifies Ed25519 in the crate, and never signs there (2026-12-22): RustCrypto has no Ed25519 either way.
 - A third-party crate in the format layers needs a new ADR that supersedes this one.

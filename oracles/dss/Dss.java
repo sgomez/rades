@@ -17,6 +17,7 @@
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
 import eu.europa.esig.dss.enumerations.Indication;
 import eu.europa.esig.dss.enumerations.SignatureLevel;
+import eu.europa.esig.dss.enumerations.SubIndication;
 import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
@@ -35,11 +36,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -73,6 +76,7 @@ public class Dss {
         int checked = 0;
         int read = 0;
         int stamped = 0;
+        int tokens = 0;
         for (Path dir : dirs) {
             List<String> lines = manifest(dir);
             Map<String, String> commitments = new HashMap<>();
@@ -80,8 +84,16 @@ public class Dss {
             Map<String, String> contentTimeStamps = new HashMap<>();
             Map<String, Map<String, String>> warnings = new HashMap<>();
             Map<String, String> passwords = new HashMap<>();
+            Map<String, Map<String, List<String>>> timeStamps = new HashMap<>();
             for (String line : lines) {
-                if (line.startsWith("#dss-warnings ")) {
+                if (line.startsWith("#dss-time-stamp ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    List<String> verdicts = timeStamps.computeIfAbsent(entry[1], file -> new TreeMap<>())
+                            .computeIfAbsent(entry[2], type -> new ArrayList<>());
+                    if (!entry[3].equals("absent")) {
+                        verdicts.add(entry[3]);
+                    }
+                } else if (line.startsWith("#dss-warnings ")) {
                     String[] entry = line.trim().split("\\s+", 4);
                     warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], sorted(Stream.of(entry[2].split(","))));
                 } else if (line.startsWith("#password ")) {
@@ -115,11 +127,14 @@ public class Dss {
                 }
                 Verdict verdict = verdict(signature.toFile(), passwords.get(entry[0]), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
-                String expected = counts == null
-                        ? outcome(paired(entry[1].split(","), entry[2].split(",")))
-                        : outcome(Stream.concat(
+                if (counts != null && entry[1].contains(":")) {
+                    throw new IllegalArgumentException("a `#dss-signatures` file takes no sub-indication: " + line);
+                }
+                List<String> expected = counts == null
+                        ? paired(entry[1].split(","), entry[2].split(",")).toList()
+                        : Stream.concat(
                                 Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
-                                Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()));
+                                Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()).toList();
                 checked++;
                 String commitment = commitments.get(entry[0]);
                 if (commitment != null) {
@@ -139,18 +154,32 @@ public class Dss {
                         mismatches.add(signature.toString());
                     }
                 }
+                for (var stamps : timeStamps.getOrDefault(entry[0], Map.of()).entrySet()) {
+                    tokens += stamps.getValue().size();
+                    List<String> found = verdict.timeStamps().getOrDefault(stamps.getKey(), List.of());
+                    if (!matches(stamps.getValue(), found)) {
+                        System.out.println("MISMATCH " + signature + ": DSS finds " + stamps.getKey() + " " + found
+                                + ", expected " + stamps.getValue());
+                        mismatches.add(signature.toString());
+                    }
+                }
+                timeStamps.remove(entry[0]);
                 Map<String, String> warned = warnings.getOrDefault(entry[0], Map.of());
                 if (!verdict.warnings().equals(warned)) {
                     System.out.println("MISMATCH " + signature + ": DSS warns of " + verdict.warnings() + ", expected " + warned);
                     mismatches.add(signature.toString());
                 }
-                if (verdict.outcome().equals(expected)) {
-                    System.out.println("ok       " + signature + ": " + verdict.outcome());
+                String outcome = String.join(", ", verdict.outcomes());
+                if (matches(expected, verdict.outcomes())) {
+                    System.out.println("ok       " + signature + ": " + outcome);
                 } else {
-                    System.out.println("MISMATCH " + signature + ": expected " + expected + ", got " + verdict.outcome()
+                    System.out.println("MISMATCH " + signature + ": expected " + String.join(", ", expected) + ", got " + outcome
                             + " (" + verdict.detail() + ")");
                     mismatches.add(signature.toString());
                 }
+            }
+            if (!timeStamps.isEmpty()) {
+                throw new IllegalArgumentException("`#dss-time-stamp` names no signature of " + dir + ": " + timeStamps.keySet());
             }
         }
         if (!mismatches.isEmpty()) {
@@ -158,7 +187,7 @@ public class Dss {
             return mismatches.size();
         }
         System.out.println("DSS agrees with the manifest on " + checked + " signatures, on the commitment type of " + read
-                + " and on the content time stamp of " + stamped);
+                + ", on the content time stamp of " + stamped + " and on " + tokens + " time stamps");
         return 0;
     }
 
@@ -190,8 +219,8 @@ public class Dss {
         return document;
     }
 
-    private record Verdict(String outcome, String detail, List<String> commitments, String contentTimeStamp,
-            Map<String, String> warnings) {}
+    private record Verdict(List<String> outcomes, String detail, List<String> commitments, String contentTimeStamp,
+            Map<String, List<String>> timeStamps, Map<String, String> warnings) {}
 
     private static Verdict verdict(File signature, String password, List<DSSDocument> content, File policy,
             CommonCertificateVerifier verifier) {
@@ -219,9 +248,29 @@ public class Dss {
                 .filter(t -> t.getType().isContentTimestamp())
                 .map(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact()).toList();
         String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
+        Map<String, List<String>> timeStamps = reports.getDiagnosticData().getTimestampList().stream()
+                .collect(Collectors.groupingBy(t -> t.getType().name(), TreeMap::new, Collectors.mapping(
+                        t -> indication(report, t.getId()), Collectors.toList())));
         return new Verdict(
-                outcome(ids.stream().map(id -> report.getIndication(id) + " " + level(reports, id))),
-                String.join("; ", details), commitments, contentTimeStamp, warnings(reports));
+                ids.stream().map(id -> indication(report, id) + " " + level(reports, id)).sorted().toList(),
+                String.join("; ", details), commitments, contentTimeStamp, timeStamps, warnings(reports));
+    }
+
+    /** `INDICATION`, with `:SUB_INDICATION` when DSS gives one. */
+    private static String indication(SimpleReport report, String id) {
+        SubIndication sub = report.getSubIndication(id);
+        return report.getIndication(id) + (sub == null ? "" : ":" + sub);
+    }
+
+    /** Whether each expected verdict takes a distinct found one; without a sub-indication it takes any. */
+    private static boolean matches(List<String> expected, List<String> found) {
+        List<String> left = new ArrayList<>(found);
+        // Those with a sub-indication first, so that one without never takes their match.
+        return expected.size() == found.size() && expected.stream()
+                .sorted(Comparator.comparing(verdict -> !verdict.contains(":")))
+                .allMatch(verdict -> left.remove(left.stream()
+                        .filter(other -> (verdict.contains(":") ? other : other.replaceFirst(":\\S+", "")).equals(verdict))
+                        .findFirst().orElse(null)));
     }
 
     /** The `PDF_WARNINGS` of each signature that has any, by the name of its field. */
@@ -263,11 +312,6 @@ public class Dss {
     private static Stream<String> paired(String[] indications, String[] levels) {
         return IntStream.range(0, levels.length)
                 .mapToObj(i -> indications[indications.length == 1 ? 0 : i] + " " + levels[i]);
-    }
-
-    /** The verdicts of every signature of a file, in an order of their own since its signers have none. */
-    private static String outcome(Stream<String> verdicts) {
-        return String.join(", ", verdicts.sorted().toList());
     }
 
     /** The lines of every `manifest*.tsv` of `dir`. */

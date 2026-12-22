@@ -1,17 +1,25 @@
 //! The signer's X.509 certificate.
 
+use std::time::Duration;
+
 use der::asn1::{ObjectIdentifier, UintRef};
 use der::{Decode, DecodePem, Sequence};
+
+mod dn;
 
 use crate::Error;
 use crate::algorithm::ID_ED25519;
 
-const RSA_ENCRYPTION: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
+pub(crate) const RSA_ENCRYPTION: ObjectIdentifier =
+    ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
 const EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
 
 /// An X.509 certificate (RFC 5280).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Certificate(x509_cert::Certificate);
+pub struct Certificate {
+    inner: x509_cert::Certificate,
+    subject_attributes: Vec<(ObjectIdentifier, String)>,
+}
 
 /// The certificate's public key, as far as signing needs it.
 pub(crate) enum PublicKey {
@@ -82,7 +90,7 @@ impl Certificate {
     /// [`Error::InvalidCertificate`] if the bytes are not one.
     pub fn from_der(der: &[u8]) -> Result<Self, Error> {
         x509_cert::Certificate::from_der(der)
-            .map(Self)
+            .map(Self::new)
             .map_err(|e| Error::InvalidCertificate(e.to_string()))
     }
 
@@ -92,20 +100,68 @@ impl Certificate {
     /// [`Error::InvalidCertificate`] if the text is not one.
     pub fn from_pem(pem: &str) -> Result<Self, Error> {
         x509_cert::Certificate::from_pem(pem)
-            .map(Self)
+            .map(Self::new)
             .map_err(|e| Error::InvalidCertificate(e.to_string()))
     }
 
+    /// The subject, as an RFC 4514 string.
+    #[must_use]
+    pub fn subject(&self) -> String {
+        self.inner.tbs_certificate().subject().to_string()
+    }
+
+    /// The issuer, as an RFC 4514 string.
+    #[must_use]
+    pub fn issuer(&self) -> String {
+        self.inner.tbs_certificate().issuer().to_string()
+    }
+
+    /// The serial number, big-endian.
+    #[must_use]
+    pub fn serial_number(&self) -> &[u8] {
+        self.inner.tbs_certificate().serial_number().as_bytes()
+    }
+
+    /// The first instant of validity, since the Unix epoch.
+    #[must_use]
+    pub fn not_before(&self) -> Duration {
+        self.inner
+            .tbs_certificate()
+            .validity()
+            .not_before
+            .to_unix_duration()
+    }
+
+    /// The last instant of validity, since the Unix epoch.
+    #[must_use]
+    pub fn not_after(&self) -> Duration {
+        self.inner
+            .tbs_certificate()
+            .validity()
+            .not_after
+            .to_unix_duration()
+    }
+
+    /// The subject's attributes in DN order, as encoded: the reverse of [`Self::subject`]'s.
+    #[must_use]
+    pub fn subject_attributes(&self) -> &[(ObjectIdentifier, String)] {
+        &self.subject_attributes
+    }
+
     pub(crate) fn new(inner: x509_cert::Certificate) -> Self {
-        Self(inner)
+        let subject_attributes = dn::attributes(inner.tbs_certificate().subject());
+        Self {
+            inner,
+            subject_attributes,
+        }
     }
 
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {
-        &self.0
+        &self.inner
     }
 
     pub(crate) fn public_key(&self) -> Result<PublicKey, Error> {
-        let spki = self.0.tbs_certificate().subject_public_key_info();
+        let spki = self.inner.tbs_certificate().subject_public_key_info();
         let oid = spki.algorithm.oid;
         if oid == EC_PUBLIC_KEY {
             let curve = spki

@@ -69,7 +69,8 @@ Obligation is that of a generator at the level of the row, as Table 1 states it;
 
 | Item | Reason |
 | --- | --- |
-| Deciding whether a JWS is valid | M13a |
+| Verifying `EdDSA`, with what both of DSS's verifiers accept; a key of small order is a finding | `jades_validate_ed25519`, DSS over `tests/jades/*ed25519*` |
+| Deciding whether a JWS is valid | `Jws::validate` gives findings, no verdict (ADR-0008): `jades_validate`, `jades_identification` |
 | ASiC with JAdES | No ETSI text defines it, DSS has none and the CIR requires none (#384) |
 | QWAC 2 TLS certificate binding (TS 119 411-5) | Not a Table 1 row (#388) |
 | Interoperability with AutoFirma (C-14) | AutoFirma has no JAdES |

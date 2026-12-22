@@ -1,13 +1,13 @@
 # file	indication	level	[content]
 compact-commitment-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
 compact-commitments-rs256.jws	TOTAL_PASSED	JAdES-BASELINE-B
-compact-commitment-rs256-tampered-protected.jws	TOTAL_FAILED	JAdES-BASELINE-B
+compact-commitment-rs256-tampered-protected.jws	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 flattened-commitment-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-commitments-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
-flattened-commitment-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+flattened-commitment-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 general-commitment-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-commitments-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
-general-commitment-rs256-tampered-protected.json	TOTAL_FAILED	JAdES-BASELINE-B
+general-commitment-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 #dss-commitment compact-commitment-rs256.jws http://uri.etsi.org/01903/v1.2.2#ProofOfOrigin
 #dss-commitment compact-commitments-rs256.jws http://uri.etsi.org/01903/v1.2.2#ProofOfOrigin,http://uri.etsi.org/01903/v1.2.2#ProofOfApproval
 #dss-commitment flattened-commitment-rs256.json http://uri.etsi.org/01903/v1.2.2#ProofOfOrigin

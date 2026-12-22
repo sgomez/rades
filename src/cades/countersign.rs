@@ -2,9 +2,10 @@
 
 use der::Encode;
 
+use super::decode::decode_to_extend;
 use super::rewrite::Rewrite;
 use super::{
-    Options, PendingSignature, PendingSigner, Profile, Signer, decode, pending, signed_attributes,
+    Options, PendingSignature, PendingSigner, Profile, Signer, pending, signed_attributes,
 };
 use crate::ber;
 use crate::{Certificate, Error, SignatureAlgorithm, SigningTime};
@@ -70,11 +71,11 @@ impl SignerPath {
 /// may be countersignatures. `certificate`, `algorithm`, `signing_time` and `options` are the
 /// same for all.
 ///
-/// The signature may come from another program and be in BER. [`PendingSignature::complete`]
-/// returns all of it in DER, so its signers and countersignatures may come in another order:
-/// decode it again before naming new targets. What the earlier signers signed and their signature
-/// values do not change, nor do their unsigned attributes, except that a countersigned
-/// countersignature carries the new one.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped.
+/// [`PendingSignature::complete`] returns all of it in DER, so its signers and countersignatures
+/// may come in another order: decode it again before naming new targets. What the earlier signers
+/// signed and their signature values do not change, nor do their unsigned attributes, except that
+/// a countersigned countersignature carries the new one.
 ///
 /// # What is not checked
 /// The signature values it signs are not verified.
@@ -82,8 +83,8 @@ impl SignerPath {
 /// # Errors
 /// - [`Error::NotInCountersignature`] if `options` has a `content-hints`, a `mime-type` or a
 ///   `content-time-stamp`.
-/// - [`Error::MalformedSignature`] or [`Error::RejectedDigestAlgorithm`] if the signature does
-///   not [decode](super::decode()).
+/// - Those of [`decode`](super::decode()), and [`Error::RejectedDigestAlgorithm`] if a signer uses
+///   MD5.
 /// - [`Error::ArchiveTimeStamp`] if it has an archive time stamp.
 /// - [`Error::NoCountersignatureTarget`] if `targets` is empty, and
 ///   [`Error::RepeatedCountersignatureTarget`] if it names a signer twice.
@@ -110,7 +111,7 @@ pub fn countersign(
             return Err(Error::NotInCountersignature { attribute });
         }
     }
-    let decoded = decode(signature)?;
+    let decoded = decode_to_extend(signature)?;
     let signed_data = Rewrite::open(signature)?;
     if targets.is_empty() {
         return Err(Error::NoCountersignatureTarget);

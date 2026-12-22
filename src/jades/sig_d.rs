@@ -39,6 +39,14 @@ impl<'a> Reference<'a> {
     pub fn new(uri: &'a str, content: &'a [u8]) -> Self {
         Self { uri, content }
     }
+
+    pub(super) fn uri(&self) -> &'a str {
+        self.uri
+    }
+
+    pub(super) fn content(&self) -> &'a [u8] {
+        self.content
+    }
 }
 
 /// The octets one document adds to the payload: its bytes, base64url-encoded unless `b64` is false.

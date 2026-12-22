@@ -14,6 +14,8 @@ mod read;
 mod rewrite;
 mod sig_d;
 mod signature_time_stamp;
+mod time_stamps;
+mod validate;
 
 pub use create::{PendingSignature, content_time_stamp_request, sign};
 pub use defect::Defect;

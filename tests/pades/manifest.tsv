@@ -9,8 +9,8 @@ bb-ecdsa-p521-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-field-name.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-existing-field-nested.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-existing-field-simple.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-existing-field-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-existing-field-tampered-form.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-existing-field-tampered-field.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-existing-field-tampered-form.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 bb-existing-field-widget.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-extensions-esic.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-extensions-other.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -24,15 +24,15 @@ bb-options-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-options-commitment.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-options-policy.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-options-roles.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-options-texts-tampered-location.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-options-texts-tampered-reason.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-options-texts-tampered-location.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-options-texts-tampered-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
 bb-options-texts-utf16.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-options-texts.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-rsa-sha256-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-rsa-sha256-tampered-dictionary.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-rsa-sha256-tampered-extensions.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-rsa-sha256-tampered-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-rsa-sha256-tampered-trailer.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-dictionary.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-extensions.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-field.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-rsa-sha256-tampered-trailer.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 bb-rsa-sha256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsa-sha3-256.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rsa-sha3-384.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -52,27 +52,26 @@ bb-object-stream.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-object-stream-predictor.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-xref-stream.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-xref-stream-predictor.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-hybrid-tampered-trailer.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-linearized-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-linearized-xref-stream-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-object-stream-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-xref-stream-tampered-section.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-hybrid-tampered-trailer.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-linearized-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-linearized-xref-stream-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-object-stream-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-xref-stream-tampered-section.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 field-after-lock.pdf	TOTAL_PASSED	PAdES-BES
 #dss-warnings field-after-lock.pdf DocMDP,FieldMDP,SigFieldLock Author
 multi-two.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 multi-three.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-multi-three-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-multi-three-tampered-second-field.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+multi-three-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B,PAdES-BASELINE-B,PAdES-BASELINE-B
+multi-three-tampered-second-field.pdf	TOTAL_FAILED:HASH_FAILURE,TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-B,PAdES-BASELINE-B
 foreign-adbe-pkcs7-detached.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PKCS7-B
-foreign-adbe-pkcs7-sha1.pdf	TOTAL_FAILED,TOTAL_PASSED	PDF-NOT-ETSI,PAdES-BASELINE-B
+#autofirma-skip foreign-adbe-pkcs7-sha1.pdf AutoFirma passes the signature DSS fails
+foreign-adbe-pkcs7-sha1.pdf	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	PDF-NOT-ETSI,PAdES-BASELINE-B
 foreign-unknown.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 foreign-undecodable.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-foreign-adbe-pkcs7-detached-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B,PKCS7-B
-foreign-unknown-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+foreign-adbe-pkcs7-detached-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B,PKCS7-B
+foreign-unknown-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #dss-signatures multi-two.pdf 2 0
 #dss-signatures multi-three.pdf 3 0
-#dss-signatures multi-three-tampered-content.pdf 0 3
-#dss-signatures multi-three-tampered-second-field.pdf 1 2
 #dss-warnings foreign-adbe-pkcs7-detached-tampered-content.pdf PdfVisualDifference,UndefinedChanges Foreign
 autofirma-rsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 autofirma-rsa-ecdsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -94,8 +93,7 @@ autofirma-rsa-ecdsa-then-rades.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip foreign-unknown.pdf it cannot decode the earlier signature, which the file is made to hold
 #autofirma-skip foreign-undecodable.pdf it cannot decode the earlier signature, which the file is made to hold
 #autofirma-skip foreign-unknown-tampered-content.pdf it cannot decode the earlier signature, which the file is made to hold
-autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-#dss-signatures autofirma-rsa-then-rades-tampered-content.pdf 1 1
+autofirma-rsa-then-rades-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-B
 #dss-warnings autofirma-rsa-then-rades-tampered-content.pdf PdfVisualDifference,UndefinedChanges Signature1
 #autofirma-skip bb-existing-field-nested.pdf its reader finds no signature in a field under a parent
 #autofirma-skip bb-existing-field-widget.pdf its reader finds no signature in a field whose widget is a separate object
@@ -109,9 +107,10 @@ bt-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-multi.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
 bt-autofirma.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-adbe.pdf	TOTAL_PASSED	PKCS7-T
-bt-rsa-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-T
+bt-rsa-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-T
 bt-rsa-tampered-token.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bt-doc-rsa.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#dss-time-stamp bt-doc-rsa.pdf DOCUMENT_TIMESTAMP PASSED
 bt-doc-xref-stream.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-T
@@ -121,7 +120,8 @@ bt-doc-locked-exclude.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-locked-first-name.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-between.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
 bt-doc-both.pdf	TOTAL_PASSED	PAdES-BASELINE-T
-bt-doc-rsa-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-T
+bt-doc-rsa-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-T
+#dss-time-stamp bt-doc-rsa-tampered-content.pdf DOCUMENT_TIMESTAMP FAILED:HASH_FAILURE
 certified-1.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-2.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-3.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -129,16 +129,17 @@ certified-2-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-2-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-3-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 certified-3-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-certified-1-tampered-level.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-certified-1-tampered-perms.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+certified-1-tampered-level.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+certified-1-tampered-perms.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #dss-signatures certified-2-then-new-field.pdf 2 0
 #dss-signatures certified-2-then-existing-field.pdf 2 0
 #dss-signatures certified-3-then-new-field.pdf 2 0
 #dss-signatures certified-3-then-existing-field.pdf 2 0
 bb-content.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-content-sha512.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-content-tampered-content.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-bb-content-tampered-token.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-content-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+bb-content-tampered-token.pdf	TOTAL_FAILED:SIG_CRYPTO_FAILURE	PAdES-BASELINE-B
+#dss-time-stamp bb-content-tampered-token.pdf CONTENT_TIMESTAMP FAILED:SIG_CRYPTO_FAILURE
 bt-content.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-content-all.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 lock-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -149,8 +150,8 @@ lock-include-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 lock-include-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 lock-exclude-then-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 lock-exclude-then-new-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-lock-include-tampered-reference.pdf	TOTAL_FAILED	PAdES-BASELINE-B
-lock-include-tampered-lock.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+lock-include-tampered-reference.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+lock-include-tampered-lock.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 #dss-signatures lock-include-then-existing-field.pdf 2 0
 #dss-signatures lock-include-then-new-field.pdf 2 0
 #dss-signatures lock-exclude-then-existing-field.pdf 2 0
@@ -162,7 +163,7 @@ bb-stamp-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-cut.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-fixed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-word.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-stamp-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-stamp-tampered-appearance.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 bb-rubric-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
@@ -172,11 +173,13 @@ bb-rubric-text-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-text-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-text-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-rubric-progressive.pdf	TOTAL_PASSED	PAdES-BASELINE-B
-bb-rubric-tampered-image.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-rubric-tampered-image.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
 bb-stamp-field-0.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-field-90.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-field-180.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-field-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-field-kid.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip bb-stamp-field-kid.pdf its reader finds no signature in a field whose widget is a separate object
-bb-stamp-field-tampered-appearance.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+bb-stamp-field-tampered-appearance.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+# A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
+bb-legacy-rsa-sha1.pdf	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	PAdES-BASELINE-B

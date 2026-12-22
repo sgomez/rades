@@ -27,6 +27,8 @@ pub(super) fn signed_attributes(
     options: Option<&Options>,
 ) -> Result<SetOfVec<DerAttribute>, Error> {
     let digest_algorithm = algorithm.digest_in("CAdES")?;
+    let legacy = options.map_or(&[][..], |options| &options.legacy_digests);
+    digest_algorithm.check_creation(legacy)?;
     let mut attributes = vec![attribute(
         ID_MESSAGE_DIGEST,
         &OctetString::new(message_digest)?,
@@ -135,6 +137,11 @@ fn signing_certificate_v2(
     certificate: &Certificate,
     digest_algorithm: DigestAlgorithm,
 ) -> Result<SigningCertificateV2, Error> {
+    // With SHA-1 it would take the v1 attribute (EN 319 122-1), which rades does not create.
+    let digest_algorithm = match digest_algorithm {
+        DigestAlgorithm::Sha1 => DigestAlgorithm::Sha256,
+        other => other,
+    };
     let tbs = certificate.inner().tbs_certificate();
     Ok(SigningCertificateV2 {
         certs: vec![EssCertIdV2 {

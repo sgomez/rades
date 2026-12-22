@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,13 +59,16 @@ public class AutoFirma {
                     System.out.println("skipped  " + signature + ": the manifest records AutoFirma cannot judge it");
                     continue;
                 }
-                SignValidity.SIGN_DETAIL_TYPE expected = switch (entry[1]) {
+                // One failing signature of a list fails the file.
+                List<String> indications = Arrays.stream(entry[1].split(",")).map(i -> i.replaceFirst(":.*", "")).toList();
+                String indication = indications.contains("TOTAL_FAILED") ? "TOTAL_FAILED" : indications.get(0);
+                SignValidity.SIGN_DETAIL_TYPE expected = switch (indication) {
                     case "TOTAL_PASSED" -> SignValidity.SIGN_DETAIL_TYPE.OK;
                     case "TOTAL_FAILED" -> SignValidity.SIGN_DETAIL_TYPE.KO;
                     default -> null;
                 };
                 if (expected == null) {
-                    System.out.println("skipped  " + signature + ": AutoFirma has no verdict for " + entry[1]);
+                    System.out.println("skipped  " + signature + ": AutoFirma has no verdict for " + indication);
                     continue;
                 }
                 byte[] bytes = Files.readAllBytes(signature);

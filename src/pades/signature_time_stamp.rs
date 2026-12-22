@@ -4,14 +4,14 @@ use std::ops::Range;
 
 use rand_core::CryptoRng;
 
-use super::content::unpadded;
 use super::{Document, SignatureContent, SignatureField, SignatureKind};
+use crate::ber::Element;
 use crate::cades::{self, SignerPath};
 use crate::pdf::{PdfError, Revision, reserved_space};
 use crate::time_stamp::{TimeStampRequest, TimeStampToken};
 use crate::{DigestAlgorithm, Error, ObjectIdentifier};
 
-/// The CMS of a signature that can change, without its padding, and the space it is in.
+/// The CMS of a signature that can change, without what follows it, and the space it is in.
 struct Target<'d> {
     cms: &'d [u8],
     space: Range<usize>,
@@ -47,8 +47,8 @@ impl Document<'_> {
     /// B-B to B-T, and returns the whole PDF.
     ///
     /// The token goes in the space the signature reserved, so there is no new revision and no other
-    /// byte changes. [`Options::time_stamp_allowance`](super::Options::time_stamp_allowance)
-    /// reserves it. An encrypted PDF needs no password beyond the one it was opened with, since the
+    /// byte changes; anything after the CMS in that space is dropped.
+    /// [`Options::time_stamp_allowance`](super::Options::time_stamp_allowance) reserves it. An encrypted PDF needs no password beyond the one it was opened with, since the
     /// `/Contents` is in clear. The signature may have been made by another program, if it left enough space,
     /// and may already have time stamps. An `adbe.*` signature takes one too, but it is not PAdES
     /// baseline.
@@ -112,7 +112,9 @@ impl Document<'_> {
             let (field, by) = (name.to_owned(), by.name().to_owned());
             return Err(PdfError::SignatureCovered { field, by }.into());
         }
-        let cms = unpadded(signature.contents()).map_err(Error::MalformedSignature)?;
+        let cms = Element::first(signature.contents())
+            .map_err(|error| Error::MalformedSignature(error.to_string()))?
+            .raw();
         Ok(Target { cms, space })
     }
 

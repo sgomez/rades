@@ -51,7 +51,7 @@ pub enum TimeStampError {
     MissingSigningCertificate,
     /// The signing-certificate attribute of a time-stamp token names another certificate.
     SigningCertificateMismatch,
-    /// The signing-certificate attribute has a hash rades does not compute, and no issuer and serial.
+    /// The signing-certificate attribute has a hash rades does not sign with, and no issuer and serial.
     UnsupportedCertificateHash {
         /// The object identifier of the hash algorithm.
         algorithm: String,

@@ -38,7 +38,7 @@ const AGE_V1_9_URL: &str = "https://sede.administracion.gob.es/politica_de_firma
 
 /// The hash algorithm of a policy document's hash.
 ///
-/// SHA-1 is only admitted here: rades never hashes with it, the value identifies a document.
+/// SHA-1 needs no legacy list here: the value only identifies a document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum PolicyHashAlgorithm {

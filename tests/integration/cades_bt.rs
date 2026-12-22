@@ -8,7 +8,7 @@ use common::cms::{
     with_unsigned,
 };
 use common::tsa::{position, stamp, stamp_at};
-use rades::cades::{self, Content, Options, SignerPath};
+use rades::cades::{self, Content, Defect, Options, SignerPath};
 use rades::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use rades::{DigestAlgorithm, Error, ObjectIdentifier, SignatureAlgorithm, SigningTime};
 use sha2::Digest;
@@ -343,43 +343,46 @@ fn a_time_stamp_wrapped_in_an_octet_string_is_read() {
 }
 
 #[test]
-fn a_value_that_is_not_one_time_stamp_token_is_an_error() {
+fn a_value_that_is_no_time_stamp_token_is_not_among_the_time_stamps() {
     let token = token().as_bytes().to_vec();
-    let not_token = TimeStampError::NotToken {
-        content_type: "1.2.840.113549.1.7.1".to_owned(),
-    };
     let other_content = common::substitute(&token, ID_TST_INFO_TLV, ID_DATA_TLV);
-    assert_eq!(
-        cades::decode(&with_stamp(&other_content)),
-        Err(not_token.into())
-    );
-    assert!(matches!(
-        cades::decode(&with_stamp(b"\x02\x01x")),
-        Err(Error::TimeStamp(TimeStampError::Malformed(_)))
-    ));
-    for values in [token.repeat(2), Vec::new()] {
-        assert_eq!(
-            cades::decode(&with_stamp(&values)),
-            Err(Error::MalformedSignature(
-                "signature-time-stamp does not have exactly one value".to_owned()
-            ))
-        );
+    for value in [&other_content[..], b"\x02\x01x"] {
+        assert_eq!(time_stamps(&with_stamp(value), "signer-rsa"), []);
     }
 }
 
 #[test]
-fn md5_is_rejected_anywhere_in_a_time_stamp() {
-    let rejected = Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
+fn a_time_stamp_attribute_without_exactly_one_value_is_a_defect() {
+    let oid = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.14");
+    for values in [token().as_bytes().repeat(2), Vec::new()] {
+        let signature = with_stamp(&values);
+        let decoded = cades::decode(&signature).unwrap();
+        assert_eq!(decoded.defects(), [Defect::MalformedAttribute { oid }]);
+        let signer = &decoded.signers()[0];
+        assert_eq!(signer.signature_time_stamps(), []);
+        assert_eq!(signer.unsigned_attributes()[0].oid(), oid);
+    }
+    let two = with_stamp(&token().as_bytes().repeat(2));
+    assert_golden("bt-detached-rsa-sha256-two-values", &two);
+}
+
+#[test]
+fn md5_is_read_anywhere_in_a_time_stamp() {
     let token = token().as_bytes().to_vec();
     let by_the_tsa = common::substitute(&token, SHA256_WITH_NULL, MD5);
-    assert_eq!(cades::decode(&with_stamp(&by_the_tsa)), rejected);
+    let stamps = time_stamps(&with_stamp(&by_the_tsa), "signer-rsa");
+    assert_eq!(stamps[0].as_bytes(), by_the_tsa);
 
     let content = children(&signed_data(&token)[2])[1].clone();
     let info = common::split(&children(&content)[0]).1.to_vec();
     let sha256 = children(&children(&info)[2])[0].clone();
     let info = tlv(0x04, &common::substitute(&info, &sha256, MD5));
     let imprint = common::substitute(&token, &children(&content)[0], &info);
-    assert_eq!(cades::decode(&with_stamp(&imprint)), rejected);
+    let stamps = time_stamps(&with_stamp(&imprint), "signer-rsa");
+    assert_eq!(
+        stamps[0].imprint().algorithm().to_string(),
+        "1.2.840.113549.2.5"
+    );
 }
 
 /// The time stamps of a TSA's signature are not read, so nesting them does not recurse.

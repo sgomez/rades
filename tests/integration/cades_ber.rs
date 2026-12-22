@@ -6,7 +6,6 @@ use rades::cades::{self, Attribute, Signer};
 
 const END: [u8; 2] = [0, 0];
 const SHA256_TLV: &[u8] = b"\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01";
-const MD5_TLV: &[u8] = b"\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05";
 const COUNTERSIGNATURE_TLV: &[u8] = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x09\x06";
 
 fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
@@ -31,6 +30,8 @@ fn every_signature_decodes_in_ber_as_in_der() {
             let name = path.file_name().unwrap().to_str().unwrap();
             if !path.extension().is_some_and(|e| e == "p7m" || e == "p7s")
                 || name == "cades-bb-ber.p7m"
+                // Not one element, so it cannot be written over again in BER.
+                || name.ends_with("-trailing-bytes.p7m")
             {
                 continue;
             }
@@ -140,39 +141,6 @@ fn a_certificate_in_ber_is_rejected_rather_than_altered() {
 }
 
 #[test]
-fn md5_is_rejected_in_ber() {
-    for (file, algorithm, md5) in [
-        ("cades/bb-detached-rsa-sha256.p7m", SHA256_TLV, MD5_TLV),
-        (
-            "cades/bb-detached-rsa-sha256.p7m",
-            b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b",
-            b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x04",
-        ),
-    ] {
-        let ber = common::indefinite(&common::read(file), &common::certificates());
-        assert_eq!(
-            error(&common::replace(&ber, algorithm, md5)),
-            "rejected digest algorithm MD5"
-        );
-    }
-}
-
-#[test]
-fn md5_in_a_countersignature_is_rejected_in_ber() {
-    let ber = common::indefinite(
-        &common::read("autofirma/countersign-ecdsa-by-rsa.p7s"),
-        &common::certificates(),
-    );
-    let at = ber
-        .windows(COUNTERSIGNATURE_TLV.len())
-        .position(|w| w == COUNTERSIGNATURE_TLV)
-        .unwrap();
-    let mut md5 = ber[..at].to_vec();
-    md5.extend(common::replace(&ber[at..], SHA256_TLV, MD5_TLV));
-    assert_eq!(error(&md5), "rejected digest algorithm MD5");
-}
-
-#[test]
 fn truncated_ber_is_an_error() {
     let signature = with_content(b"\x24\x80\x04\x01a\x04\x01b\x00\x00");
     cades::decode(&signature).unwrap();
@@ -232,16 +200,6 @@ fn an_indefinite_length_on_a_primitive_is_an_error() {
     assert_eq!(
         error(&with_content(b"\x04\x80a\x00\x00")),
         "malformed signature: indefinite length on a primitive"
-    );
-}
-
-#[test]
-fn bytes_after_the_signature_are_an_error() {
-    let mut signature = with_content(b"\x04\x01a");
-    signature.push(0);
-    assert_eq!(
-        error(&signature),
-        "malformed signature: unexpected data after the last element"
     );
 }
 

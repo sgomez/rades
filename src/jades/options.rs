@@ -19,6 +19,7 @@ pub struct Options {
     key_identifier: bool,
     x5t_o: Option<DigestAlgorithm>,
     chain: Vec<Certificate>,
+    legacy_digests: Vec<DigestAlgorithm>,
     content_type: Option<String>,
     pub(super) signature_policy: Option<ExplicitPolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
@@ -93,6 +94,14 @@ impl Options {
     #[must_use]
     pub fn certificate_chain(mut self, chain: impl IntoIterator<Item = Certificate>) -> Self {
         self.chain.extend(chain);
+        self
+    }
+
+    /// As in every format, but it unlocks nothing: RFC 7518 registers no `alg` for SHA-1, and
+    /// `JAdES` refuses it whatever the list holds.
+    #[must_use]
+    pub fn legacy_digests(mut self, digests: impl IntoIterator<Item = DigestAlgorithm>) -> Self {
+        self.legacy_digests.extend(digests);
         self
     }
 
