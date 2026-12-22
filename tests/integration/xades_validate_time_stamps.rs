@@ -254,6 +254,23 @@ fn an_include_that_names_no_reference_of_the_signature_is_not_found() {
 }
 
 #[test]
+fn an_include_of_the_reference_itself_is_not_found() {
+    let sound = signed(&BOTH, &individual(&["#r1"], HELLO));
+    for (attribute, expected) in [
+        ("", vec![missing(reference("#r1"))]),
+        (" referencedData=\"false\"", vec![missing(reference("#r1"))]),
+        (" referencedData=\"1\"", vec![]),
+    ] {
+        let stamp = individual(&["#r1"], HELLO).replace(" referencedData=\"true\"", attribute);
+        let xml = signed(&BOTH, &stamp);
+        assert_ne!(xml, sound);
+        assert_eq!(content(&xml), expected, "{attribute}");
+    }
+    let stamp = individual(&["#r1"], HELLO).replace("\"true\"", "\"false\"");
+    assert_vector("include-not-referenced-data", &signed(&BOTH, &stamp));
+}
+
+#[test]
 fn a_time_stamp_over_no_object_covers_nothing() {
     let expected = [missing(SignedObject::Content)];
     let xml = signed(&BOTH, &individual(&[], ""));

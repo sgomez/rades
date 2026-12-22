@@ -11,8 +11,26 @@ pub(in crate::xades) enum Covered {
     SignatureValue,
     /// Every reference but that of the signed properties.
     AllReferences,
-    /// The references that its `Include`s name, by their `URI`s.
-    Included(Vec<String>),
+    Included(Vec<Include>),
+}
+
+/// An `Include` as written.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(in crate::xades) struct Include {
+    pub(in crate::xades) uri: String,
+    /// Whether it covers what the reference it names yields, as an `IndividualDataObjectsTimeStamp`
+    /// has to, rather than the element itself (section 5.2.8.2).
+    pub(in crate::xades) is_referenced_data: bool,
+}
+
+impl Include {
+    fn read(xml: &xml::Document, node: NodeId) -> Self {
+        let referenced = xml.attribute(node, "referencedData");
+        Self {
+            uri: xml.attribute(node, "URI").unwrap_or_default().to_owned(),
+            is_referenced_data: matches!(referenced.map(str::trim), Some("true" | "1")),
+        }
+    }
 }
 
 /// A time-stamp property as written.
@@ -36,7 +54,7 @@ impl TimeStampProperty {
             let includes = xml.children_named(node, XADES_132, "Include");
             Covered::Included(
                 includes
-                    .map(|include| xml.attribute(include, "URI").unwrap_or_default().to_owned())
+                    .map(|include| Include::read(xml, include))
                     .collect(),
             )
         } else {

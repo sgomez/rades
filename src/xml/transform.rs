@@ -18,6 +18,11 @@ const XPATH: &str = "http://www.w3.org/TR/1999/REC-xpath-19991116";
 const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 const EXCLUSIVE: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
 
+/// Octets of the budget that evaluating a reference takes, and each transform, whatever they read.
+const STEP: usize = 1024;
+/// Octets of the budget that a prefix of an `InclusiveNamespaces` takes besides its own.
+const LISTED: usize = 16;
+
 impl Document {
     /// The octets the `ds:Reference` element `reference` digests.
     pub(crate) fn reference_output(&self, reference: NodeId) -> Result<Vec<u8>, Unevaluable> {
@@ -37,6 +42,7 @@ impl Document {
         c14n: &Canonicalization,
         budget: &Budget,
     ) -> Result<Output, Unevaluable> {
+        self.charge(reference, budget)?;
         let uri = self
             .attribute(reference, "URI")
             .ok_or_else(|| Unevaluable::External(String::new()))?;
@@ -55,9 +61,24 @@ impl Document {
         c14n: &Canonicalization,
         budget: &Budget,
     ) -> Result<Output, Unevaluable> {
+        self.charge(reference, budget)?;
         budget.spend(content.len())?;
         let data = Data::Octets(content.to_vec());
         self.transformed(reference, Self::NODE, data, c14n, budget)
+    }
+
+    /// Takes from `budget` what reading `reference` and its transforms takes, even over nothing.
+    fn charge(&self, reference: NodeId, budget: &Budget) -> Result<(), Unevaluable> {
+        budget.spend(self.source(reference).len())?;
+        let steps = 1 + self.transforms(reference).count();
+        budget.spend(steps.saturating_mul(STEP))
+    }
+
+    /// The `ds:Transform` elements of `reference`.
+    fn transforms(&self, reference: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        self.child(reference, DSIG, "Transforms")
+            .into_iter()
+            .flat_map(|list| self.children_named(list, DSIG, "Transform"))
     }
 
     /// `data` after the transforms of `reference`, whose target is `apex`.
@@ -74,9 +95,7 @@ impl Document {
             Data::Octets(_) => None,
         };
         let (transforms, errors): (Vec<_>, Vec<_>) = self
-            .child(reference, DSIG, "Transforms")
-            .into_iter()
-            .flat_map(|list| self.children_named(list, DSIG, "Transform"))
+            .transforms(reference)
             .map(|t| {
                 let algorithm = self.attribute(t, "Algorithm").unwrap_or_default();
                 Ok((algorithm, self.transform(t, apex, budget)?))
@@ -146,7 +165,8 @@ impl Document {
         // An apex also takes the namespaces and `xml:` attributes of its ancestors.
         let inherited = self.ancestors(set.apex).filter_map(|a| self.element(a));
         let inherited: usize = inherited.map(|e| e.start_tag.len()).sum();
-        let prefixes: usize = c14n.inclusive_prefixes.iter().map(String::len).sum();
+        let prefixes = c14n.inclusive_prefixes.iter();
+        let prefixes: usize = prefixes.map(|prefix| prefix.len() + LISTED).sum();
         budget.spend(self.node(set.apex).span.len() + inherited + prefixes)?;
         Ok(self.canonicalize(set, c14n))
     }
@@ -402,6 +422,7 @@ impl Data<'_> {
                 return decode(&doc.text_in(&set)).map(Self::Octets);
             }
             (Self::Octets(octets), Transform::Base64) => {
+                budget.spend(octets.len())?;
                 return decode(&String::from_utf8_lossy(&octets)).map(Self::Octets);
             }
             (Self::Octets(_), Transform::Enveloped(_)) => {

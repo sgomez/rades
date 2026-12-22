@@ -28,7 +28,7 @@ impl<'a> Elements<'a> {
             offsets: xml.byte_offsets(),
             own_text: xml.own_text(),
             located: RefCell::default(),
-            budget: xml::Budget::of(xml),
+            budget: xml::Budget::of(xml, 0),
         }
     }
 

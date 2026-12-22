@@ -3,10 +3,15 @@
 mod algorithm;
 mod certificate;
 mod coverage;
+mod documents;
 mod reference;
 mod time_stamp;
 mod value;
 
+#[cfg(test)]
+mod tests;
+
+use self::documents::Documents;
 use super::{Document, Signature, read};
 use crate::validation::{
     Context, FindingKind, ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject,
@@ -18,14 +23,15 @@ impl Document {
     /// Validates each signature, and its countersignatures, at the time of `context`.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
-        let budget = xml::Budget::of(&self.xml);
+        let documents = Documents::of(context);
+        let budget = xml::Budget::of(&self.xml, documents.size());
         let elements = coverage::Elements::of(&self.xml);
         ValidationReport::new(
             self.signatures
                 .iter()
                 .zip(&self.located)
                 .map(|(signature, located)| {
-                    report(&elements, signature, located, None, context, &budget)
+                    report(&elements, signature, located, None, &documents, &budget)
                 })
                 .collect(),
         )
@@ -61,14 +67,15 @@ fn report(
     signature: &Signature,
     located: &read::Located,
     parent: Option<NodeId>,
-    context: &Context<'_>,
+    documents: &Documents<'_>,
     budget: &xml::Budget,
 ) -> SignatureReport {
+    let context = documents.context();
     let node = located.node;
     let xml = elements.xml();
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
-    let references = reference::References::new(xml, signature, node, context, budget);
+    let references = reference::References::new(xml, signature, node, documents, budget);
     let (mut kinds, coverage) = references.check(elements);
     if parent.is_some_and(|parent| !countersigns(xml, node, parent)) {
         let object = SignedObject::CountersignedValue;
@@ -108,7 +115,7 @@ fn report(
                 countersignature,
                 located,
                 Some(node),
-                context,
+                documents,
                 budget,
             )
         })

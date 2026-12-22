@@ -9,7 +9,7 @@ use crate::validation::{
     judge_token_by,
 };
 use crate::xades::Signature;
-use crate::xades::read::{Covered, TimeStampProperty};
+use crate::xades::read::{Covered, Include, TimeStampProperty};
 use crate::xml::{self, Canonicalization, DSIG, NodeId, NodeSet};
 
 /// The digest of what a property covers with a hash rades computes, or why it is not known.
@@ -52,32 +52,38 @@ pub(super) fn content(
     if stamps.is_empty() {
         return Vec::new();
     }
-    let all: Vec<_> = references.but_signed_properties().map(Ok).collect();
+    let all: Vec<_> = references.but_signed_properties().collect();
     let positions = references.positions();
     judge(
         stamps,
         &SignedObject::Content,
         context,
         |covered, c14n, hash| {
-            let mut covered: Vec<_> = match covered {
-                Covered::Included(uris) => uris
-                    .iter()
-                    .map(|uri| {
-                        let id = uri.strip_prefix('#');
-                        let position = id.and_then(|id| positions.get(id)).copied();
-                        position.ok_or_else(|| SignedObject::Reference { uri: uri.clone() })
-                    })
-                    .collect(),
-                _ => all.clone(),
+            let output_of = |include: &Include| {
+                let id = include.uri.strip_prefix('#');
+                let id = id.filter(|_| include.is_referenced_data);
+                let Some(&position) = id.and_then(|id| positions.get(id)) else {
+                    let uri = include.uri.clone();
+                    let object = SignedObject::Reference { uri };
+                    return Err(FindingKind::SignedDataNotFound { object });
+                };
+                references.output(position, c14n)
             };
-            if covered.is_empty() {
-                covered.push(Err(SignedObject::Content));
+            match covered {
+                Covered::Included(includes) if !includes.is_empty() => {
+                    digest(includes.iter().map(output_of), hash)
+                }
+                Covered::AllReferences if !all.is_empty() => {
+                    let parts = all
+                        .iter()
+                        .map(|&position| references.output(position, c14n));
+                    digest(parts, hash)
+                }
+                _ => {
+                    let object = SignedObject::Content;
+                    Err(FindingKind::SignedDataNotFound { object })
+                }
             }
-            let parts = covered.into_iter().map(|position| match position {
-                Ok(position) => references.output(position, c14n),
-                Err(object) => Err(FindingKind::SignedDataNotFound { object }),
-            });
-            digest(parts, hash)
         },
     )
 }
@@ -102,9 +108,9 @@ fn judge(
 ) -> Vec<TimeStampReport> {
     // Many tokens over the same would otherwise evaluate every reference once each.
     let mut digests = HashMap::new();
-    let mut digest_of = |stamp: &TimeStampProperty, hash| match &stamp.canonicalization {
+    let mut digest_of = |stamp: &TimeStampProperty, same, hash| match &stamp.canonicalization {
         Ok(c14n) => digests
-            .entry((stamp.covered.clone(), c14n.clone(), hash))
+            .entry((same, hash))
             .or_insert_with(|| digest(&stamp.covered, c14n, hash))
             .clone(),
         Err(uri) => Err(FindingKind::UnsupportedAlgorithm {
@@ -112,12 +118,18 @@ fn judge(
             algorithm: uri.clone(),
         }),
     };
-    let tokens = stamps
-        .iter()
-        .flat_map(|stamp| stamp.stamps.tokens.iter().map(move |token| (stamp, token)));
-    let mut reports: Vec<_> = tokens
-        .map(|(stamp, token)| judge_token_by(token, object, context, |hash| digest_of(stamp, hash)))
-        .collect();
+    let mut reports = Vec::new();
+    // The first property over the same as each, so that a long list is hashed once and not for
+    // each of its tokens.
+    let mut firsts = HashMap::new();
+    for (position, stamp) in stamps.iter().enumerate() {
+        let over = (&stamp.covered, &stamp.canonicalization);
+        let same = *firsts.entry(over).or_insert(position);
+        let tokens = stamp.stamps.tokens.iter();
+        reports.extend(tokens.map(|token| {
+            judge_token_by(token, object, context, |hash| digest_of(stamp, same, hash))
+        }));
+    }
     let others = stamps.iter().flat_map(|stamp| &stamp.stamps.others);
     reports.extend(others.map(|value| judge_other(value, context)));
     reports

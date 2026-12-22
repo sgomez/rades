@@ -55,6 +55,24 @@ fn every_step_of_a_chain_takes_what_it_reads() {
 }
 
 #[test]
+fn a_reference_and_each_transform_over_nothing_take_something() {
+    let base64 = "<ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#base64\"/>";
+    let xml = document(&base64.repeat(1000)).replace(&"x".repeat(TARGET), "");
+    let doc = parse(&xml);
+    let output = |octets| {
+        let budget = Budget::octets(octets);
+        doc.reference_output_as(find(&doc, "ref"), &Canonicalization::default(), &budget)
+    };
+    let xml = document("").replace(&"x".repeat(TARGET), "");
+    let bare = parse(&xml);
+    let budget = Budget::octets(1_000);
+    let bare = bare.reference_output_as(find(&bare, "ref"), &Canonicalization::default(), &budget);
+    assert_eq!(bare, Err(Unevaluable::WorkLimit));
+    assert_eq!(output(1_000_000), Err(Unevaluable::WorkLimit));
+    assert!(output(2_000_000).is_ok());
+}
+
+#[test]
 fn a_target_takes_its_size_even_with_no_transform() {
     assert_eq!(evaluate("", TARGET), Err(Unevaluable::WorkLimit));
     assert!(evaluate("", 2 * TARGET).is_ok());
@@ -87,5 +105,5 @@ fn a_document_outside_takes_its_size() {
         .map(|output| output.octets)
     };
     assert_eq!(output(TARGET - 1), Err(Unevaluable::WorkLimit));
-    assert_eq!(output(TARGET), Ok(content.clone()));
+    assert_eq!(output(2 * TARGET), Ok(content.clone()));
 }

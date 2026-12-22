@@ -82,6 +82,10 @@ impl<'a> Context<'a> {
             .or_else(|| self.detached_content.filter(|_| single))
     }
 
+    pub(crate) fn references(&self) -> &'a [Reference<'a>] {
+        self.references
+    }
+
     pub(crate) fn content(&self) -> Option<&'a [u8]> {
         self.detached_content
     }

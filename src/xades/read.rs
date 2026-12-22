@@ -18,7 +18,7 @@ pub use properties::{
 pub(super) use coverage::uncovered;
 pub(super) use dsig::reference;
 pub(super) use place::{is_content, is_in_object, manifest_members};
-pub(super) use time_stamp::{Covered, TimeStampProperty};
+pub(super) use time_stamp::{Covered, Include, TimeStampProperty};
 
 use base64ct::{Base64, Encoding};
 

@@ -3,7 +3,10 @@
 use crate::common;
 use crate::xades_validate::{NOW, altered, reference as object};
 
+use base64ct::{Base64, Encoding as _};
 use common::plain_xmldsig::{DSIG, ENVELOPED, EXCLUSIVE, reference, report, signature, transform};
+use common::token::Token;
+use common::xades::{XADES_132, property};
 use rades::validation::{Context, Finding, FindingKind, SignatureReport, SignedObject};
 use rades::xades::Document;
 
@@ -129,4 +132,31 @@ fn many_signatures_that_leave_out_many_elements_end_in_the_root_alone() {
         panic!("one element expected")
     };
     assert_eq!(root.name(), "doc");
+}
+
+#[test]
+fn a_time_stamp_that_includes_a_reference_of_many_transforms_many_times_is_left_and_says_so() {
+    let count = 2_000;
+    let base64 = transform("http://www.w3.org/2000/09/xmldsig#base64", "").repeat(count);
+    let references = [
+        reference("Id=\"r\" URI=\"#o\"", &base64, b""),
+        reference("URI=\"#p\"", "", b"other"),
+    ];
+    let include = "<xades:Include URI=\"#r\" referencedData=\"true\"></xades:Include>";
+    let token = Base64::encode_string(&Token::over(b"", NOW.as_secs()).sign());
+    let stamp = include.repeat(count) + &property("EncapsulatedTimeStamp", &token);
+    let stamp = property("IndividualDataObjectsTimeStamp", &stamp);
+    let properties = property("SignedDataObjectProperties", &stamp);
+    let objects = format!(
+        "<ds:Object Id=\"o\"></ds:Object><ds:Object>\
+         <xades:QualifyingProperties xmlns:xades=\"{XADES_132}\" Target=\"#s\">\
+         <xades:SignedProperties Id=\"p\">{properties}</xades:SignedProperties>\
+         </xades:QualifyingProperties></ds:Object>"
+    );
+    let report = report(&signature(&references.concat(), &objects), &Context::new(NOW));
+    let [stamp] = report.content_time_stamps() else {
+        panic!("one content time stamp expected")
+    };
+    let mut kinds = stamp.findings().iter().map(Finding::kind);
+    assert!(kinds.any(|kind| *kind == not_evaluated("#o")), "{stamp:?}");
 }

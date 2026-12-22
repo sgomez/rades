@@ -4,8 +4,9 @@ use std::collections::HashMap;
 
 use super::algorithm::hash_function;
 use super::coverage::{Covered, Elements};
+use super::documents::Documents;
 use crate::validation::{
-    Context, Coverage, DigestCheck, FindingKind, FormatFault, Material, Reached, ReferenceCoverage,
+    Coverage, DigestCheck, FindingKind, FormatFault, Material, Reached, ReferenceCoverage,
     SignedObject,
 };
 use crate::xades::{Reference, Signature, Transform, read, uri};
@@ -18,7 +19,8 @@ pub(super) struct References<'a> {
     node: NodeId,
     nodes: Vec<NodeId>,
     members: Vec<(NodeId, Reference)>,
-    context: &'a Context<'a>,
+    key_info: Option<NodeId>,
+    documents: &'a Documents<'a>,
     budget: &'a xml::Budget,
     /// Whether only one is to something outside the document.
     single: bool,
@@ -32,7 +34,7 @@ impl<'a> References<'a> {
         xml: &'a xml::Document,
         signature: &'a Signature,
         node: NodeId,
-        context: &'a Context<'a>,
+        documents: &'a Documents<'a>,
         budget: &'a xml::Budget,
     ) -> Self {
         let members: Vec<_> = read::manifest_members(xml, node)
@@ -50,7 +52,8 @@ impl<'a> References<'a> {
             single: references == 1,
             single_member: references + listed.count() == 1,
             members,
-            context,
+            key_info: xml.child(node, DSIG, "KeyInfo"),
+            documents,
             budget,
         }
     }
@@ -191,10 +194,9 @@ impl<'a> References<'a> {
         c14n: &Canonicalization,
     ) -> Result<Output, Failure> {
         let is_external = is_external(reference.uri());
-        let key_info = self.xml.child(self.node, DSIG, "KeyInfo");
         let is_foreign = match self.xml.reference_target(node) {
             Some(target) => {
-                Some(target) != key_info && !read::is_in_object(self.xml, self.node, target)
+                Some(target) != self.key_info && !read::is_in_object(self.xml, self.node, target)
             }
             None => is_external,
         };
@@ -202,7 +204,7 @@ impl<'a> References<'a> {
             return Err(Failure::Elsewhere);
         }
         let document = is_external
-            .then(|| self.context.document(reference.uri(), single))
+            .then(|| self.documents.get(reference.uri(), single))
             .flatten();
         let output = match document {
             Some(content) => self
