@@ -9,6 +9,7 @@ mod fields;
 mod form;
 mod judge;
 mod pages;
+mod reached;
 mod routine;
 mod signatures;
 
@@ -19,6 +20,7 @@ use super::fields::{Form, SignatureField, read as read_form};
 use super::{Document, FieldSignature};
 use classify::changes;
 use judge::Origin;
+use reached::Reached;
 use signatures::{made, signatures};
 
 pub use change::{Change, Routine};
@@ -31,6 +33,7 @@ use crate::validation::FindingKind;
 pub struct Revision {
     signature_field: Option<String>,
     changes: Result<Vec<Change>, PdfError>,
+    reached: Reached,
 }
 
 impl Revision {
@@ -60,9 +63,19 @@ pub(super) struct History<'a> {
 
 impl History<'_> {
     /// The changes after `signature` that its limits do not allow.
-    pub(super) fn not_allowed(&self, signature: &FieldSignature) -> Vec<FindingKind> {
-        let origin = self.origins.get(signature.contents());
-        origin.map_or_else(Vec::new, |origin| origin.not_allowed(&self.revisions))
+    pub(super) fn not_allowed(
+        &self,
+        field: &SignatureField,
+        signature: &FieldSignature,
+    ) -> Vec<FindingKind> {
+        if let Some(origin) = self.origins.get(signature.contents()) {
+            return origin.not_allowed(&self.revisions);
+        }
+        // With no later revision, its locks are still those of its own one.
+        let error = field.locks().err().into_iter();
+        error
+            .map(|error| FindingKind::LockUnreadable { error })
+            .collect()
     }
 }
 
@@ -122,6 +135,7 @@ impl Document<'_> {
                 (Err(error), Ok(_)) | (_, Err(error)) => Revision {
                     signature_field: None,
                     changes: Err(error.clone()),
+                    reached: Reached::default(),
                 },
             });
             let compared = revisions.last().is_some_and(|last| last.changes.is_ok());
@@ -184,8 +198,11 @@ fn signed_ends(pdf: &Pdf<'_>, reader: &Reader<'_>, fields: &[SignatureField]) ->
 
 fn revision(before: &State<'_>, after: &State<'_>) -> Revision {
     let made = made(before, after).next();
+    let changes = changes(before, after);
+    let found = changes.as_deref().unwrap_or_default();
     Revision {
         signature_field: made.map(|field| field.name().to_owned()),
-        changes: changes(before, after),
+        reached: reached::find(before, after, found),
+        changes,
     }
 }

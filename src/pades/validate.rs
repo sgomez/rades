@@ -14,7 +14,9 @@ impl Document<'_> {
     /// bytes of the PDF its `/ByteRange` covers; a detached content of `context` is ignored.
     ///
     /// Each one also has a [`ChangeNotAllowed`](FindingKind::ChangeNotAllowed) for every change after
-    /// it that its certification or, without one, the general rule does not allow (ADR-0009). A
+    /// it that its certification or, without one, the general rule does not allow (ADR-0009), and
+    /// one for every change that breaks its field locks: those that the `/Lock` of its field and its
+    /// `FieldMDP` had in its own revision. A
     /// signature that a later revision removed, or replaced by another, has no report: only
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
@@ -38,7 +40,7 @@ impl Document<'_> {
                     fault: FormatFault::InvalidByteRange,
                 })
             });
-            let not_allowed = history.not_allowed(signature).into_iter();
+            let not_allowed = history.not_allowed(field, signature).into_iter();
             let not_allowed = not_allowed.map(|kind| context.finding(kind));
             let name = field.name().to_owned();
             let mut stamp = match signature.content() {

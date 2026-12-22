@@ -42,6 +42,14 @@ impl Spot {
         Self::of(id).then(Step::Key(key.as_bytes().to_vec()))
     }
 
+    /// The index in the array that has it, if it is an item of one.
+    pub(crate) fn index(&self) -> Option<usize> {
+        match self.steps.last() {
+            Some(Step::Index(index)) => Some(*index),
+            _ => None,
+        }
+    }
+
     fn of(id: Id) -> Self {
         Self {
             holder: Some(id),
