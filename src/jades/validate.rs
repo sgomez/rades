@@ -57,6 +57,7 @@ impl Signature {
             claimed_signing_time,
             algorithm: ReadAlgorithm::new(self.scheme(), certificate.as_ref()),
             signing_certificate: certificate,
+            signature_time_stamp: None,
         }
     }
 
@@ -273,6 +274,8 @@ fn report(signature: &Signature, payload: SignedPayload, context: &Context<'_>) 
     SignatureReport {
         summary,
         findings,
+        content_time_stamps: Vec::new(),
+        signature_time_stamps: Vec::new(),
         countersignatures,
     }
 }

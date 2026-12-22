@@ -99,6 +99,13 @@ issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" i
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
 
+# TSAs `openssl ts` refuses to stamp with: the tests sign their tokens.
+key tsa-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-expired "rades test TSA expired" "$(tsa_ext)" intermediate 20200101000000Z 20210101000000Z
+
+key tsa-no-purpose -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-no-purpose "rades test TSA with no purpose" "$(signer_ext)" intermediate
+
 # A multi-valued RDN and every character RFC 4514 escapes, for the certificate accessors.
 [[ -e dn.crt ]] || openssl req -new -x509 -key signer-ecdsa.key -sha256 -days "$DAYS" -utf8 \
   -subj '/C=ES/O= #rades, "test"; <ñ> \\ \+ /OU=#unit+serialNumber=TINES-00000000T/organizationIdentifier=VATES-00000000/CN=rades test DN' \
@@ -114,12 +121,12 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa; do
+for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa tsa-no-purpose; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
 
-for signer in signer-expired signer-not-yet-valid; do
+for signer in signer-expired signer-not-yet-valid tsa-expired; do
   openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
