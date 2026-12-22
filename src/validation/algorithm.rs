@@ -76,14 +76,27 @@ pub enum EllipticCurve {
     P384,
     /// P-521 (SP 800-186).
     P521,
+    /// brainpoolP256r1 (RFC 5639).
+    BrainpoolP256r1,
+    /// brainpoolP384r1 (RFC 5639).
+    BrainpoolP384r1,
 }
 
-impl From<Curve> for EllipticCurve {
-    fn from(curve: Curve) -> Self {
-        match curve {
-            Curve::P256 => Self::P256,
-            Curve::P384 => Self::P384,
-            Curve::P521 => Self::P521,
+impl EllipticCurve {
+    /// The curve of an EC key, or the identifier of one rades does not verify on; `None` for
+    /// another key.
+    pub(super) fn of(key: PublicKey) -> Option<Result<Self, String>> {
+        match key {
+            PublicKey::Ec { curve: Curve::P256 } => Some(Ok(Self::P256)),
+            PublicKey::Ec { curve: Curve::P384 } => Some(Ok(Self::P384)),
+            PublicKey::Ec { curve: Curve::P521 } => Some(Ok(Self::P521)),
+            // Verified, though rades does not create on them.
+            PublicKey::UnsupportedCurve(oid) => Some(match oid.as_str() {
+                "1.3.36.3.3.2.8.1.1.7" => Ok(Self::BrainpoolP256r1),
+                "1.3.36.3.3.2.8.1.1.11" => Ok(Self::BrainpoolP384r1),
+                _ => Err(oid),
+            }),
+            _ => None,
         }
     }
 }
@@ -98,17 +111,13 @@ impl ReadAlgorithm {
         match scheme {
             Ok(Scheme::RsaPkcs1v15(digest)) => Self::RsaPkcs1v15 { digest, key_size },
             Ok(Scheme::RsaPss { digest, .. }) => Self::RsaPss { digest, key_size },
-            Ok(Scheme::Ecdsa(digest)) => match certificate.map(Certificate::public_key) {
-                Some(Ok(PublicKey::UnsupportedCurve(curve))) => Self::Unsupported(curve),
-                Some(Ok(PublicKey::Ec { curve })) => Self::Ecdsa {
-                    digest,
-                    curve: Some(curve.into()),
-                },
-                _ => Self::Ecdsa {
-                    digest,
-                    curve: None,
-                },
-            },
+            Ok(Scheme::Ecdsa(digest)) => {
+                let key = certificate.and_then(|c| c.public_key().ok());
+                match key.and_then(EllipticCurve::of).transpose() {
+                    Ok(curve) => Self::Ecdsa { digest, curve },
+                    Err(curve) => Self::Unsupported(curve),
+                }
+            }
             Err(oid) => Self::Unsupported(oid.to_string()),
         }
     }
