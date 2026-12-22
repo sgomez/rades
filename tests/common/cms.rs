@@ -70,13 +70,18 @@ pub fn with_unsigned(info: &[u8], attributes: &[u8]) -> Vec<u8> {
 /// The signature of `signer-rsa` over SHA-256 with its signed attributes edited, put in order and
 /// signed again: what rades reads and does not make.
 pub fn resigned(signature: &[u8], edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    resigned_by("signer-rsa", signature, edit)
+}
+
+/// The same with the key `pki/<key>.key`, that of its signer.
+pub fn resigned_by(key: &str, signature: &[u8], edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
     let mut fields = children(&signer_infos(signature)[0]);
     let mut attributes = children(&fields[3]);
     edit(&mut attributes);
     attributes.sort();
     let signed = attributes.concat();
     fields[3] = tlv(0xa0, &signed);
-    fields[5] = tlv(0x04, &super::sign_rsa_sha256(&tlv(0x31, &signed)));
+    fields[5] = tlv(0x04, &super::sign_rsa_sha256_with(key, &tlv(0x31, &signed)));
     with_signer_infos(signature, &[tlv(0x30, &fields.concat())])
 }
 

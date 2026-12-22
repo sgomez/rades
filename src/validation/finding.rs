@@ -85,6 +85,18 @@ pub enum FindingKind {
     NotTimeStampingCertificate,
     /// The `tsa` name of the time stamp is not one of its certificate's.
     TsaNameMismatch,
+    /// A content time stamp says it was made after a signature time stamp, by more than their
+    /// accuracies allow (RFC 3161, section 2.4.2); judged at its `genTime`.
+    TimestampOrderFailure {
+        /// The `genTime` of the signature time stamp.
+        signature_gen_time: Duration,
+    },
+    /// The signing certificate had expired at the `genTime` of a content time stamp, which is
+    /// before the signature.
+    ExpiredBeforeContentTimeStamp,
+    /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, which
+    /// is after the signature.
+    NotYetValidAtSignatureTimeStamp,
     /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
     WeakAlgorithm {
         /// What the algorithm protects.
@@ -125,7 +137,10 @@ impl FindingKind {
             Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
             Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
-            Self::IssuerSerialMismatch
+            Self::TimestampOrderFailure { .. } => Some(SubIndication::TimestampOrderFailure),
+            Self::ExpiredBeforeContentTimeStamp
+            | Self::NotYetValidAtSignatureTimeStamp
+            | Self::IssuerSerialMismatch
             | Self::KeyIdentifierMismatch
             | Self::NoSigningCertificateReference
             | Self::SeveralSigningCertificateReferences
@@ -211,6 +226,8 @@ pub enum SubIndication {
     OutOfBoundsNoPoe,
     /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
     CryptoConstraintsFailureNoPoe,
+    /// `TIMESTAMP_ORDER_FAILURE`.
+    TimestampOrderFailure,
 }
 
 impl fmt::Display for SubIndication {
@@ -226,6 +243,7 @@ impl fmt::Display for SubIndication {
             Self::ChainConstraintsFailure => "CHAIN_CONSTRAINTS_FAILURE",
             Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
             Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
+            Self::TimestampOrderFailure => "TIMESTAMP_ORDER_FAILURE",
         })
     }
 }
