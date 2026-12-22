@@ -13,3 +13,9 @@ bt-enveloping-individual-all-time-stamps.xml	TOTAL_PASSED	XAdES-BASELINE-T
 #dss-content-time-stamp detached-individual-time-stamp.xml intact
 #dss-content-time-stamp bt-enveloping-individual-time-stamp.xml intact
 #dss-content-time-stamp bt-enveloping-individual-all-time-stamps.xml intact
+#dss-time-stamp enveloping-individual-time-stamp.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp enveloping-individual-time-stamp-tampered.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP FAILED:HASH_FAILURE
+#dss-time-stamp enveloping-individual-all-time-stamps.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp enveloping-individual-all-time-stamps.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp enveloping-individual-all-time-stamps.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp detached-individual-time-stamp.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED

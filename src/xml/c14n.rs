@@ -6,7 +6,7 @@ use std::rc::Rc;
 use super::tree::{Document, Kind, NodeId};
 use super::{XML, base};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Method {
     Inclusive10,
     Inclusive11,
@@ -47,7 +47,7 @@ const URIS: [(&str, Method, bool); 6] = [
 ];
 
 /// A canonicalization method, its comment flag and, for exclusive, the `InclusiveNamespaces`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Canonicalization {
     pub(crate) method: Method,
     pub(crate) comments: bool,
@@ -75,6 +75,13 @@ impl Canonicalization {
             .find(|(_, m, c)| *m == self.method && *c == self.comments)
             .map(|(u, _, _)| *u)
             .expect("each of the six has a uri")
+    }
+}
+
+impl Default for Canonicalization {
+    /// What XMLDSig writes a node set with when nothing names another: C14N 1.0 (section 4.4.3.2).
+    fn default() -> Self {
+        Self::new(Method::Inclusive10, false)
     }
 }
 
