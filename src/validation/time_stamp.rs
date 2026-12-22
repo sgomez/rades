@@ -31,6 +31,10 @@ pub struct TimeStampReport {
 }
 
 impl TimeStampReport {
+    pub(crate) fn add(&mut self, finding: Finding) {
+        self.findings.push(finding);
+    }
+
     /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp
     /// token.
     #[must_use]
