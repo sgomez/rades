@@ -2,6 +2,7 @@
 
 mod algorithm;
 mod certificate;
+mod coverage;
 mod reference;
 mod time_stamp;
 mod value;
@@ -18,12 +19,13 @@ impl Document {
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let budget = xml::Budget::of(&self.xml);
+        let elements = coverage::Elements::of(&self.xml);
         ValidationReport::new(
             self.signatures
                 .iter()
                 .zip(&self.located)
                 .map(|(signature, located)| {
-                    report(&self.xml, signature, located, None, context, &budget)
+                    report(&elements, signature, located, None, context, &budget)
                 })
                 .collect(),
         )
@@ -55,7 +57,7 @@ impl Signature {
 /// The report of `signature`, a countersignature of the signature `parent` if any. It recurses
 /// as deep as the reader nests the signer tree.
 fn report(
-    xml: &xml::Document,
+    elements: &coverage::Elements<'_>,
     signature: &Signature,
     located: &read::Located,
     parent: Option<NodeId>,
@@ -63,10 +65,11 @@ fn report(
     budget: &xml::Budget,
 ) -> SignatureReport {
     let node = located.node;
+    let xml = elements.xml();
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
     let references = reference::References::new(xml, signature, node, context, budget);
-    let mut kinds = references.check();
+    let (mut kinds, coverage) = references.check(elements);
     if parent.is_some_and(|parent| !countersigns(xml, node, parent)) {
         let object = SignedObject::CountersignedValue;
         kinds.push(FindingKind::HashFailure { object });
@@ -100,7 +103,14 @@ fn report(
         .iter()
         .zip(located.countersignatures())
         .map(|(countersignature, located)| {
-            report(xml, countersignature, located, Some(node), context, budget)
+            report(
+                elements,
+                countersignature,
+                located,
+                Some(node),
+                context,
+                budget,
+            )
         })
         .collect();
     SignatureReport {
@@ -109,6 +119,7 @@ fn report(
         content_time_stamps,
         signature_time_stamps,
         countersignatures,
+        coverage: Some(coverage),
     }
 }
 

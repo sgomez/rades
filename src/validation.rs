@@ -4,6 +4,7 @@ mod acceptance;
 mod algorithm;
 mod chronology;
 mod container;
+mod coverage;
 mod document;
 mod end_dates;
 mod finding;
@@ -13,6 +14,7 @@ mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
+pub use coverage::{Coverage, DigestCheck, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
@@ -127,6 +129,7 @@ pub struct SignatureReport {
     pub(crate) content_time_stamps: Vec<TimeStampReport>,
     pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
+    pub(crate) coverage: Option<Coverage>,
 }
 
 impl SignatureReport {
@@ -158,6 +161,15 @@ impl SignatureReport {
     #[must_use]
     pub fn countersignatures(&self) -> &[SignatureReport] {
         &self.countersignatures
+    }
+
+    /// What an XML signature protects and what it leaves out, `None` for the other formats.
+    ///
+    /// It is a fact and never a finding: a signature may cover only a part, or a part that is not
+    /// the one you show, and still have no finding for it. Compare it with what you show.
+    #[must_use]
+    pub fn coverage(&self) -> Option<&Coverage> {
+        self.coverage.as_ref()
     }
 }
 

@@ -300,6 +300,7 @@ fn report(
         })
         .collect();
     SignatureReport {
+        coverage: None,
         summary,
         findings,
         content_time_stamps,

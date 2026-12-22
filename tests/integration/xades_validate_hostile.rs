@@ -113,3 +113,20 @@ fn a_signature_value_left_for_the_work_it_takes_says_so() {
     assert!(!is_left(&report.signatures()[0]));
     assert!(is_left(&report.signatures()[159]));
 }
+
+#[test]
+fn many_signatures_that_leave_out_many_elements_end_in_the_root_alone() {
+    let one = signature(&reference("URI=\"#a\"", "", b"<a Id=\"a\"></a>"), "");
+    let xml = format!(
+        "<doc><a Id=\"a\"/>{}{}</doc>",
+        "<b/>".repeat(200_000),
+        one.repeat(20)
+    );
+    let report = Document::open(xml.as_bytes()).unwrap().validate(&Context::new(NOW));
+    let uncovered = |at: usize| report.signatures()[at].coverage().unwrap().uncovered_elements();
+    assert_eq!(uncovered(0).len(), 200_000);
+    let [root] = uncovered(19) else {
+        panic!("one element expected")
+    };
+    assert_eq!(root.name(), "doc");
+}

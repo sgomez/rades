@@ -91,6 +91,32 @@ impl Document {
             .offset(&self.text[..self.nodes[id.0].span.start], self.mark)
     }
 
+    /// The byte of the file where each node starts, by its [`index`](NodeId::index).
+    pub(crate) fn byte_offsets(&self) -> Vec<usize> {
+        let (mut read, mut offset) = (0, self.mark);
+        let starts = self.nodes.iter().map(|node| node.span.start);
+        starts
+            .map(|start| {
+                offset = self.encoding.offset(&self.text[read..start], offset);
+                read = start;
+                offset
+            })
+            .collect()
+    }
+
+    /// Whether each node has text of its own that is not white space, by its
+    /// [`index`](NodeId::index).
+    pub(crate) fn own_text(&self) -> Vec<bool> {
+        let has_text = |node: &NodeId| match &self.nodes[node.0].kind {
+            Kind::Text(chars) => !chars.trim_ascii().is_empty(),
+            _ => false,
+        };
+        let nodes = self.nodes.iter();
+        nodes
+            .map(|node| node.children.iter().any(has_text))
+            .collect()
+    }
+
     /// Each identifier value with the one element that has it; `None` when several have it.
     pub(crate) fn identifiers(&self) -> &HashMap<String, Option<NodeId>> {
         self.identifiers.get_or_init(|| {
