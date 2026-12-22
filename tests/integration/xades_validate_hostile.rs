@@ -134,16 +134,19 @@ fn many_signatures_that_leave_out_many_elements_end_in_the_root_alone() {
     assert_eq!(root.name(), "doc");
 }
 
-#[test]
-fn a_time_stamp_that_includes_a_reference_of_many_transforms_many_times_is_left_and_says_so() {
-    let count = 2_000;
+/// Year 2200, when the certificate of `signer-rsa` has expired.
+const EXPIRED: u64 = 7_258_118_400;
+
+/// The report of a signature whose content time stamp, over its first reference of `count`
+/// transforms, includes it `count` times.
+fn stamped_over_many(count: usize) -> SignatureReport {
     let base64 = transform("http://www.w3.org/2000/09/xmldsig#base64", "").repeat(count);
     let references = [
         reference("Id=\"r\" URI=\"#o\"", &base64, b""),
         reference("URI=\"#p\"", "", b"other"),
     ];
     let include = "<xades:Include URI=\"#r\" referencedData=\"true\"></xades:Include>";
-    let token = Base64::encode_string(&Token::over(b"", NOW.as_secs()).sign());
+    let token = Base64::encode_string(&Token::over(b"", EXPIRED).sign());
     let stamp = include.repeat(count) + &property("EncapsulatedTimeStamp", &token);
     let stamp = property("IndividualDataObjectsTimeStamp", &stamp);
     let properties = property("SignedDataObjectProperties", &stamp);
@@ -153,10 +156,20 @@ fn a_time_stamp_that_includes_a_reference_of_many_transforms_many_times_is_left_
          <xades:SignedProperties Id=\"p\">{properties}</xades:SignedProperties>\
          </xades:QualifyingProperties></ds:Object>"
     );
-    let report = report(&signature(&references.concat(), &objects), &Context::new(NOW));
+    report(&signature(&references.concat(), &objects), &Context::new(NOW))
+}
+
+#[test]
+fn a_time_stamp_that_includes_a_reference_of_many_transforms_many_times_is_left_and_says_so() {
+    let expired = FindingKind::ExpiredBeforeContentTimeStamp;
+    let has_expired = |report: &SignatureReport| report.findings().iter().any(|f| *f.kind() == expired);
+    assert!(has_expired(&stamped_over_many(1)));
+
+    let report = stamped_over_many(2_000);
     let [stamp] = report.content_time_stamps() else {
         panic!("one content time stamp expected")
     };
     let mut kinds = stamp.findings().iter().map(Finding::kind);
     assert!(kinds.any(|kind| *kind == not_evaluated("#o")), "{stamp:?}");
+    assert!(!has_expired(&report), "{report:?}");
 }

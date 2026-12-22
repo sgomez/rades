@@ -63,28 +63,51 @@ impl TimeStampReport {
 
     /// The time this claims, `None` if it was not checked to hold over what it should.
     pub(super) fn claim(&self) -> Option<Claim<'_>> {
-        let unproven = self.findings.iter().any(|finding| {
-            matches!(
-                finding.kind(),
-                FindingKind::FormatFailure { .. }
-                    | FindingKind::NoSigningCertificateFound
-                    | FindingKind::SignedDataNotFound { .. }
-                    | FindingKind::HashFailure { .. }
-                    | FindingKind::SigCryptoFailure
-                    | FindingKind::UnsupportedAlgorithm {
-                        material: Material::TimeStampImprint
-                            | Material::SignatureValue
-                            | Material::MessageDigest,
-                        ..
-                    }
-            )
-        });
+        let unproven = self.findings.iter().any(|finding| unproves(finding.kind()));
         Some(Claim {
             time: self.gen_time.filter(|_| !unproven)?,
             accuracy: self.accuracy,
             ordering: self.ordering,
             tsa: self.tsa_certificate.as_ref(),
         })
+    }
+}
+
+/// Whether a time stamp with this finding was not shown to hold over what it should.
+fn unproves(kind: &FindingKind) -> bool {
+    match kind {
+        FindingKind::FormatFailure { .. }
+        | FindingKind::NoSigningCertificateFound
+        | FindingKind::SignedDataNotFound { .. }
+        | FindingKind::HashFailure { .. }
+        | FindingKind::SigCryptoFailure
+        | FindingKind::WorkLimitReached { .. } => true,
+        FindingKind::UnsupportedAlgorithm { material, .. } => match material {
+            Material::TimeStampImprint
+            | Material::SignatureValue
+            | Material::MessageDigest
+            | Material::Transform => true,
+            Material::SigningCertificateReference | Material::SigningCertificateSignature => false,
+        },
+        FindingKind::NoCertificateChainFound
+        | FindingKind::IssuerSerialMismatch
+        | FindingKind::KeyIdentifierMismatch
+        | FindingKind::NoSigningCertificateReference
+        | FindingKind::SeveralSigningCertificateReferences
+        | FindingKind::ManifestMemberNotGiven { .. }
+        | FindingKind::NoClaimedSigningTime
+        | FindingKind::ClaimedSigningTimeOutsideCertificate
+        | FindingKind::OutOfBoundsNoPoe
+        | FindingKind::NotTimeStampingCertificate
+        | FindingKind::TsaNameMismatch
+        | FindingKind::TimestampOrderFailure { .. }
+        | FindingKind::ExpiredBeforeContentTimeStamp
+        | FindingKind::NotYetValidAtSignatureTimeStamp
+        | FindingKind::WeakKey
+        | FindingKind::WeakAlgorithm { .. }
+        | FindingKind::ChangeNotAllowed { .. }
+        | FindingKind::RevisionNotAnalysed { .. }
+        | FindingKind::LockUnreadable { .. } => false,
     }
 }
 

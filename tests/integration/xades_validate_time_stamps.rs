@@ -1,6 +1,7 @@
 //! What `xades::Document::validate` finds of the signature and content time stamps: each token has
 //! a report of its own.
 
+mod order;
 mod signed;
 
 use crate::common;
@@ -15,7 +16,7 @@ use common::xades::{HandMade, XADES_111, XADES_122, XADES_132, property};
 use rades::jades::Reference;
 use rades::time_stamp::TimeStampToken;
 use rades::validation::{
-    Context, Finding, FindingKind, FormatFault, JudgedAt, Material, SignatureReport, SignedObject,
+    Context, Finding, FindingKind, FormatFault, Material, SignatureReport, SignedObject,
     TimeStampReport,
 };
 use rades::xades::Document;
@@ -378,49 +379,6 @@ fn a_summary_gives_the_first_signature_time_stamp_that_is_one() {
     let seconds = |seconds| Some(Duration::from_secs(seconds));
     let expected = [seconds(DECEMBER), seconds(DECEMBER + 1), None];
     assert_eq!(times.collect::<Vec<_>>(), expected);
-}
-
-/// The findings of the signature that are judged at a `genTime`.
-fn at_gen_time(xml: &str) -> Vec<(FindingKind, JudgedAt)> {
-    let report = report(xml, &Context::new(NOW));
-    let findings = report.findings().iter();
-    findings
-        .filter(|f| matches!(f.judged_at(), JudgedAt::TimeStamp(_)))
-        .map(|f| (f.kind().clone(), f.judged_at()))
-        .collect()
-}
-
-fn judged(kind: FindingKind, seconds: u64) -> [(FindingKind, JudgedAt); 1] {
-    [(kind, JudgedAt::TimeStamp(Duration::from_secs(seconds)))]
-}
-
-#[test]
-fn a_content_time_stamp_after_a_signature_one_is_out_of_order() {
-    let later = all(&encapsulated(&at(&[HELLO, WORLD].concat(), DECEMBER + 60)));
-    let xml = stamped(&signed(&BOTH, &later), sound);
-    let order = FindingKind::TimestampOrderFailure {
-        signature_gen_time: Duration::from_secs(DECEMBER),
-    };
-    assert_eq!(at_gen_time(&xml), judged(order, DECEMBER + 60));
-    assert_vector("order", &xml);
-}
-
-#[test]
-fn a_content_time_stamp_after_the_certificate_expired_is_reported() {
-    let stamp = all(&encapsulated(&sound(&[HELLO, WORLD].concat())));
-    let xml = signed_by("signer-expired", "2020-06-01T00:00:00Z", &BOTH, &stamp);
-    let expired = FindingKind::ExpiredBeforeContentTimeStamp;
-    assert_eq!(at_gen_time(&xml), judged(expired, DECEMBER));
-    assert_vector("content-expired", &xml);
-}
-
-#[test]
-fn a_signature_time_stamp_before_the_certificate_was_valid_is_reported() {
-    let xml = signed_by("signer-not-yet-valid", "2026-10-21T12:00:00Z", &BOTH, "");
-    let xml = stamped(&xml, sound);
-    let not_yet = FindingKind::NotYetValidAtSignatureTimeStamp;
-    assert_eq!(at_gen_time(&xml), judged(not_yet, DECEMBER));
-    assert_vector("signature-not-yet-valid", &xml);
 }
 
 #[test]
