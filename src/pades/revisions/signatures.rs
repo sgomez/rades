@@ -21,9 +21,9 @@ pub(super) fn signatures(
 }
 
 /// Those of [`signatures`] with what `covered` has for each of the `fields`.
-pub(super) fn placed<'f, 'c>(
+pub(super) fn placed<'f>(
     fields: &'f [SignatureField],
-    covered: &'c [Option<usize>],
+    covered: &[Option<usize>],
 ) -> impl Iterator<Item = (&'f SignatureField, &'f FieldSignature, Option<usize>)> {
     let covered = fields.iter().zip(covered);
     let signed = covered
