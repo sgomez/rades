@@ -9,11 +9,10 @@ use std::time::Duration;
 use common::cms::{
     attribute, children, resigned_by, signer_infos, tlv, with_signer_infos, with_unsigned,
 };
-use common::token::{GEN_TIME, IMPRINT, Token};
+use common::token::Token;
 use rades::cades::{self, Certificates, Content, Options};
 use rades::validation::{Context, FindingKind, JudgedAt, SubIndication};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
-use sha2::Digest as _;
 
 const SIGNATURE_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.14";
 const CONTENT_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.20";
@@ -37,23 +36,8 @@ fn stamp(data: &[u8], seconds: i64) -> Stamp {
 }
 
 fn stamp_at(data: &[u8], time: u64) -> Stamp {
-    let mut token = Token::of("content", "tsa");
-    let algorithm = children(&token.info[IMPRINT])[0].clone();
-    let digest = tlv(0x04, &sha2::Sha256::digest(data));
-    token.info[IMPRINT] = tlv(0x30, &[algorithm, digest].concat());
-    let time = der::DateTime::from_unix_duration(Duration::from_secs(time)).unwrap();
-    let text = format!(
-        "{:04}{:02}{:02}{:02}{:02}{:02}Z",
-        time.year(),
-        time.month(),
-        time.day(),
-        time.hour(),
-        time.minutes(),
-        time.seconds()
-    );
-    token.info[GEN_TIME] = tlv(0x18, text.as_bytes());
     Stamp {
-        token,
+        token: Token::over(data, time),
         signer: "tsa",
     }
 }

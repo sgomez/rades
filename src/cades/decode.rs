@@ -4,7 +4,7 @@ mod attributes;
 mod signing_certificate;
 mod time_stamps;
 
-pub(super) use time_stamps::TimeStamps;
+pub(crate) use time_stamps::TimeStamps;
 
 pub use signing_certificate::{CertId, IssuerAndSerial, SigningCertificate};
 

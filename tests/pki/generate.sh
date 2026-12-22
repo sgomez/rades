@@ -85,6 +85,17 @@ done
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
+# The neutral element as its public key: of small order, and with no private key.
+if [[ ! -e signer-ed25519-weak.crt ]]; then
+  { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00\x01'; head -c 31 /dev/zero; } >"$work/weak.der"
+  openssl pkey -pubin -inform DER -in "$work/weak.der" -out "$work/weak.pub"
+  signer_ext >"$work/weak.ext"
+  not_before=$(openssl x509 -in intermediate.crt -noout -startdate -dateopt iso_8601 | sed 's/^notBefore=//; s/[-: ]//g')
+  openssl x509 -new -force_pubkey "$work/weak.pub" -subj "$SUBJECT_BASE/CN=rades test signer Ed25519 weak key" \
+    -CA intermediate.crt -CAkey intermediate.key -CAcreateserial -CAserial "$work/serial" -sha384 \
+    -not_before "$not_before" -days "$DAYS" -extfile "$work/weak.ext" -out signer-ed25519-weak.crt
+fi
+
 # Outside their validity whenever the tests run.
 key signer-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue signer-expired "rades test signer expired" "$(signer_ext)" intermediate 20200101000000Z 20210101000000Z
@@ -126,7 +137,7 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,1024,2048} signer-sha1-issued tsa tsa-no-purpose; do
+for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,1024,2048} signer-sha1-issued signer-ed25519-weak tsa tsa-no-purpose; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
