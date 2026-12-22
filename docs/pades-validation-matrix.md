@@ -8,7 +8,7 @@ What `pades::Document::validate` finds of each, at the current time and with no 
 
 | Case | What is wrong | Covered by |
 | --- | --- | --- |
-| `PAdES/BBN/1` | The signature is not over the bytes of the `/ByteRange` | `manifest_agreement::rades_agrees_with_dss_on_every_cms_pdf_and_jws_line` (`bb-rsa-sha256-tampered-content`) |
+| `PAdES/BBN/1` | The signature is not over the bytes of the `/ByteRange` | `manifest_agreement::rades_agrees_with_dss_on_every_line_but_those_pending` (`bb-rsa-sha256-tampered-content`) |
 | `PAdES/BBN/2`, `PAdES/BTN/6` | An untrusted signing certificate or TSA | rades has no trust anchor, so every chain is missing: `cades_validate::a_correct_signature_of_every_algorithm_only_lacks_its_chain`, `cades_validate_time_stamps::a_correct_time_stamp_says_who_stamped_and_when_and_only_lacks_its_chain` |
 | `PAdES/BBN/3` | An expired signing certificate | `cades_acceptance::an_expired_certificate_is_out_of_bounds_now` |
 | `PAdES/BBN/4`, `/5`, `PAdES/BTN/2`, `/4`, `/7` | A revoked or suspended certificate | M14 |
