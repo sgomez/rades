@@ -5,10 +5,12 @@ pub(crate) mod read;
 use der::Sequence;
 use der::asn1::{ObjectIdentifier, OctetString, SetOfVec};
 use x509_cert::attr::Attribute;
-use x509_cert::ext::pkix::name::GeneralNames;
+use x509_cert::ext::pkix::name::{GeneralName, GeneralNames};
 use x509_cert::name::Name;
 use x509_cert::serial_number::SerialNumber;
 use x509_cert::spki::AlgorithmIdentifierOwned;
+
+use crate::Certificate;
 
 pub(crate) const ID_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.7.1");
 pub(crate) const ID_SIGNED_DATA: ObjectIdentifier =
@@ -87,6 +89,15 @@ pub(crate) struct EssCertIdV2 {
 pub(crate) struct IssuerSerial {
     pub(crate) issuer: GeneralNames,
     pub(crate) serial_number: SerialNumber,
+}
+
+impl IssuerSerial {
+    /// Whether it is the issuer and serial number of `certificate`.
+    pub(crate) fn names(&self, certificate: &Certificate) -> bool {
+        let tbs = certificate.inner().tbs_certificate();
+        let is_issuer = |name: &GeneralName| matches!(name, GeneralName::DirectoryName(name) if name == tbs.issuer());
+        self.serial_number == *tbs.serial_number() && self.issuer.iter().any(is_issuer)
+    }
 }
 
 #[derive(Sequence)]

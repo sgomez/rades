@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use base64ct::{Base64, Encoding as _};
 use der::{Decode, Encode};
-use x509_cert::ext::pkix::name::GeneralName;
 
 use super::co_sign::HTTP_HEADERS;
 use super::create::named_curve;
@@ -339,7 +338,7 @@ fn check_identification(
     if reference.is_some_and(|reference| reference.binds(certificate) == Some(false)) {
         kinds.push(FindingKind::NoSigningCertificateFound);
     }
-    if key_identifier(signature).is_some_and(|kid| !names(&kid, certificate)) {
+    if key_identifier(signature).is_some_and(|kid| !kid.names(certificate)) {
         kinds.push(FindingKind::KeyIdentifierMismatch);
     }
     kinds
@@ -349,12 +348,6 @@ fn check_identification(
 fn key_identifier(signature: &Signature) -> Option<IssuerSerial> {
     let kid = signature.kid().filter(|_| signature.is_signed("kid"))?;
     IssuerSerial::from_der(&base64_either(kid)?).ok()
-}
-
-fn names(identifier: &IssuerSerial, certificate: &Certificate) -> bool {
-    let tbs = certificate.inner().tbs_certificate();
-    let is_issuer = |name: &GeneralName| matches!(name, GeneralName::DirectoryName(name) if name == tbs.issuer());
-    identifier.serial_number == *tbs.serial_number() && identifier.issuer.iter().any(is_issuer)
 }
 
 /// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
