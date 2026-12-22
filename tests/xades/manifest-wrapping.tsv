@@ -1,6 +1,7 @@
 # Documents rearranged around an intact signature, and references rades does not evaluate, of tests/integration/xades_validate_wrapping.rs: file, indication, level.
 enveloped-by-identifier.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-general-xpath.xml	TOTAL_PASSED	XAdES-BASELINE-B
+key-info-as-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
 properties-alone.xml	INDETERMINATE:SIGNED_DATA_NOT_FOUND	XML-NOT-ETSI
 wrapped-content-elsewhere.xml	TOTAL_PASSED	XAdES-BASELINE-B
 wrapped-content-in-signature.xml	TOTAL_PASSED	XAdES-BASELINE-B

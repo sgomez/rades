@@ -247,6 +247,25 @@ fn an_object_that_is_not_in_the_signature_is_not_found() {
     }
 }
 
+/// Czech and Slovak signers type the reference to their `KeyInfo` so.
+#[test]
+fn a_key_info_referenced_as_an_object_is_in_its_signature() {
+    let pending = rades::xades::sign_enveloping(
+        b"hello",
+        "text/plain",
+        &common::certificate("signer-rsa"),
+        RSA_SHA256,
+        time(),
+        &Options::default().sign_key_info(true),
+    )
+    .unwrap();
+    let xml = complete(pending);
+    let start = format!(" URI=\"{}\"", uri(&xml, 1));
+    let typed = format!(" Type=\"{DSIG}Object\"{start}");
+    let typed = sign_again(&change(&xml, &start, &typed));
+    assert_eq!(kinds(&judge("key-info-as-object", &typed)), []);
+}
+
 /// An enveloped signature of an element with an identifier, as other signers write it.
 fn enveloped_by_identifier() -> String {
     let document = b"<invoice Id=\"root\"><line>Hello, world</line></invoice>";
