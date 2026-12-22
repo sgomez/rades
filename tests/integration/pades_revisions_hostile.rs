@@ -104,8 +104,8 @@ fn many_signatures_before_many_revisions_have_a_finding_each() {
 #[test]
 fn many_locks_before_many_changes_are_not_checked_without_limit() {
     // None of the names is that of a field that changes.
-    let names = |prefix: &str| (0..1_000).map(|n| format!("({prefix}{n})")).collect::<String>();
-    let lock = format!("<< /Action /Include /Fields [{}] >>", names("Locked"));
+    let names: Vec<_> = (0..1_000).map(|n| format!("(Locked{n})")).collect();
+    let lock = format!("<< /Action /Include /Fields [{}] >>", names.concat());
     let signed: Vec<_> = (100..200).map(|n| format!("{n} 0 R")).collect();
     let added: Vec<_> = (1_000..3_000).map(|n| format!("{n} 0 R")).collect();
     let mut pdf = one_page("/AcroForm 6 0 R", &[(7, &lock)]);
