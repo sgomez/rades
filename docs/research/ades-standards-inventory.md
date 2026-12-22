@@ -490,7 +490,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
 - [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
-- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES, PAdES and JAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
+- [x] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES, PAdES, ASiC and JAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
 - [ ] B-15 CRL fetch and parse — RFC 5280 §5
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
@@ -519,7 +519,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 - [x] A-01 SHA-256/384/512 — TS 119 312 §5.1
 - [x] A-02 SHA3-256/384/512 — TS 119 312 §5.1
-- [ ] A-03 SHA-1, SHA-224 verification (CAdES signers and their time stamps, and JAdES done; creation on request is A-14) — TS 119 312 Table 1
+- [x] A-03 SHA-1, SHA-224 verification (CMS and JWS signatures and their time stamps done in M13a, XAdES in M13c; creation on request is A-14) — TS 119 312 Table 1
 - [x] A-04 RSA PKCS#1 v1.5 (legacy) — TS 119 312 §6.2.2.1
 - [x] A-05 RSA-PSS (recommended; parameters in CMS, XML, JOSE) — TS 119 312 §6.2.2.1; RFC 8017
 - [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 verification done in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate and are reported unsupported)
@@ -534,14 +534,14 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 ### Validation
 
-- [ ] V-01 Format checking per format (CAdES and PAdES signers, JAdES signatures and their time stamps done) — EN 319 102-1 §5.2.2
-- [ ] V-02 Signing certificate identification (CAdES and PAdES signers, JAdES signatures and their time stamps done) — EN 319 102-1 §5.2.3
+- [x] V-01 Format checking per format (CMS and JWS signatures and their time stamps done in M13a, XAdES in M13c) — EN 319 102-1 §5.2.2
+- [x] V-02 Signing certificate identification (CMS and JWS signatures and their time stamps done in M13a, XAdES in M13c) — EN 319 102-1 §5.2.3
 - [ ] V-03 Validation context initialization (policy and constraints) — EN 319 102-1 §5.2.4
 - [ ] V-04 Revocation freshness checker — EN 319 102-1 §5.2.5
 - [ ] V-05 X.509 certificate validation — EN 319 102-1 §5.2.6
-- [ ] V-06 Cryptographic verification (incl. reference and digest checks) — EN 319 102-1 §5.2.7
-- [ ] V-07 Signature acceptance validation (AdES attributes) — EN 319 102-1 §5.2.8
-- [ ] V-08 Basic signature validation process — EN 319 102-1 §5.3
+- [x] V-06 Cryptographic verification (incl. reference and digest checks) (CMS and JWS done in M13a, XAdES in M13c) — EN 319 102-1 §5.2.7
+- [x] V-07 Signature acceptance validation (AdES attributes) (CMS and JWS done in M13a, XAdES in M13c) — EN 319 102-1 §5.2.8
+- [x] V-08 Basic signature validation process (findings with no indication, ADR-0008) — EN 319 102-1 §5.3
 - [ ] V-09 Time-stamp validation building block — EN 319 102-1 §5.4
 - [ ] V-10 Validation of signatures with time and with LT material — EN 319 102-1 §5.5
 - [ ] V-11 Past certificate validation — EN 319 102-1 §5.6.2.1

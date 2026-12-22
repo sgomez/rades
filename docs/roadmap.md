@@ -113,7 +113,7 @@ B-33 is only partly here: an `ASiCManifest` is recognized when opening, and crea
 
 ### M5b. Additional ASiC forms
 
-The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES, but for public bodies to accept, which is M13a's.
+The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES for public bodies to accept; accepting it stays here too, since validating it needs the `ASiCManifest` digests.
 
 B-33, F-43, F-44, F-45
 
@@ -139,7 +139,9 @@ Basic validation at the current time, with no trust anchor and no long-term mate
 
 V-01, V-02, V-06, V-07, V-08, B-13, A-03, A-14
 
-V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else, the one exception to point 2 of [Done means](#done-means).
+V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else.
+
+Done: V-01, V-02, V-06, V-07, V-08, B-13, A-03 and A-14, with `validate` for CAdES, PDF, ASiC with CAdES and JAdES. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` or `#rades-time-stamp` line or, for a missing `message-digest` and A-14's SHA-1, in the verdict column.
 
 ### M13b. PDF revisions
 

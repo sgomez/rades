@@ -10,9 +10,8 @@ impl Signature {
     /// Those of a signed `adoTst`.
     pub(super) fn content_time_stamp_values(&self) -> TimeStamps {
         let mut stamps = TimeStamps::default();
-        if self.is_signed("adoTst")
-            && let Some(container) = self.get("adoTst")
-        {
+        let container = self.get("adoTst").filter(|_| self.is_signed("adoTst"));
+        if let Some(container) = container {
             read(Some(container), &mut stamps);
         }
         stamps
