@@ -39,15 +39,8 @@ pub(crate) struct Marks {
 }
 
 impl Marks {
-    /// Those of two references that the last of these `steps` leads to, in an action that `hides` what
-    /// its `/T` names or in something else.
-    fn of(&self, (one, other): Pair, steps: &[Step], hides: bool) -> [Option<&Mark>; 2] {
-        // The steps start at the object, so one in an array of its own does not count.
-        let key = steps.iter().rev().find_map(|step| match step {
-            Step::Key(key) => Some(key.as_slice()),
-            Step::Index(_) => None,
-        });
-        let meant = key.is_some_and(|key| NAMES_ONE.contains(&key) || hides && key == b"T");
+    /// Those of two references, where an annotation or a field is `meant` or not.
+    fn of(&self, (one, other): Pair, meant: bool) -> [Option<&Mark>; 2] {
         let counts = |mark: &&Mark| meant || matches!(mark, Mark::Always(_));
         let one = one.and_then(|one| self.older.get(&one));
         [one, self.newer.get(&other)].map(|mark| mark.filter(counts))
@@ -60,7 +53,7 @@ impl<P> Comparison<'_, '_, P> {
         let Some(marks) = self.marks else {
             return Ok(None);
         };
-        let same = match marks.of((Some(one), other), self.at.holder().1, self.hides) {
+        let same = match marks.of((Some(one), other), self.names_one()) {
             [None, None] => return Ok(None),
             [Some(Mark::Always(a)), Some(Mark::Always(b))] => a == b,
             [Some(Mark::Named(a)), Some(Mark::Named(b))] => a.iter().any(|name| b.contains(name)),
@@ -71,6 +64,18 @@ impl<P> Comparison<'_, '_, P> {
             _ => false,
         };
         Ok(Some(same))
+    }
+
+    /// Whether the values being compared name an annotation or a field, by the last key that leads to
+    /// them, which may be in the object that refers to their array.
+    pub(super) fn names_one(&self) -> bool {
+        let key = self.at.steps.iter().rev().find_map(|step| match step {
+            Step::Key(key) => Some(key.as_slice()),
+            Step::Index(_) => None,
+        });
+        key.map_or(self.at.names, |key| {
+            NAMES_ONE.contains(&key) || self.hides && key == b"T"
+        })
     }
 
     /// Whether both are actions that hide annotations: in others, `/T` is something else.

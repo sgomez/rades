@@ -18,7 +18,7 @@ const COVER: &str = "<< /Subtype /Widget /Rect [0 0 200 200] /AP << /N 10 0 R >>
 const DRAWN: &str = "<< /Subtype /Form /BBox [0 0 9 9] /Length 3 >>\nstream\n1 g\nendstream";
 const REDRAWN: &str = "<< /Subtype /Form /BBox [0 0 9 9] /Length 3 >>\nstream\n0 g\nendstream";
 
-fn page(annotations: &str) -> String {
+pub fn page(annotations: &str) -> String {
     let page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >>";
     format!("<< {page} /Annots [{annotations}] >>")
 }
@@ -28,7 +28,7 @@ fn form(fields: &str) -> String {
 }
 
 /// A signed PDF with the pages 3 and 12, which have these annotations, and these fields and objects.
-fn signed(pages: [&str; 2], fields: &str, objects: Objects<'_>) -> PdfBuilder {
+pub fn signed(pages: [&str; 2], fields: &str, objects: Objects<'_>) -> PdfBuilder {
     let (one, two, form) = (page(pages[0]), page(pages[1]), form(fields));
     let kids = "<< /Type /Pages /Kids [3 0 R 12 0 R] /Count 2 >>";
     let base = [(2, kids), (3, &*one), (12, &*two), (4, SIGNED), (5, SIGNATURE), (6, &*form)];

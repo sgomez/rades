@@ -73,6 +73,8 @@ struct At {
     place: Option<usize>,
     /// The steps from it.
     steps: Vec<Step>,
+    /// Whether what led to the pair names annotations or fields, as the items of an array do then.
+    names: bool,
     /// The object of the newer PDF that holds them, and how many steps lead to it.
     holder: (Option<Id>, usize),
 }
@@ -99,9 +101,10 @@ struct Comparison<'r, 'p, P> {
     newer: &'r Reader<'p>,
     rules: &'r Rules<P>,
     marks: Option<&'r Marks>,
-    /// The pairs of references met, which are visited once, and their places.
-    seen: HashMap<Pair, usize>,
-    queue: VecDeque<(Pair, usize)>,
+    /// The pairs of references met, which are visited once for each `names` of [`At`], and their
+    /// places.
+    seen: HashMap<(Pair, bool), usize>,
+    queue: VecDeque<((Pair, bool), usize)>,
     apart: BTreeMap<P, Vec<Apart>>,
     /// The part being compared.
     part: Option<P>,
@@ -138,11 +141,12 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
 
     /// Compares the pairs met, in order of distance, so that each object has the shortest path.
     fn drain(&mut self) -> Result<(), PdfError> {
-        while let Some((pair, place)) = self.queue.pop_front() {
+        while let Some(((pair, names), place)) = self.queue.pop_front() {
             let (one, other) = pair;
             self.at = At {
                 place: Some(place),
                 steps: Vec::new(),
+                names,
                 holder: (Some(other), 0),
             };
             let other = Object::Ref(other);
@@ -155,6 +159,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
                 self.at = At {
                     place: Some(place),
                     steps: steps.clone(),
+                    names: false,
                     holder: (None, 0),
                 };
                 self.visit(*pair)?;
@@ -182,13 +187,14 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
 
     /// Leaves a pair to be compared, if it was not met.
     fn visit(&mut self, pair: Pair) -> Result<(), PdfError> {
-        let place = match self.seen.entry(pair) {
-            Entry::Occupied(met) => *met.get(),
+        let met = (pair, self.marks.is_some() && self.names_one());
+        let place = match self.seen.entry(met) {
+            Entry::Occupied(place) => *place.get(),
             Entry::Vacant(new) => {
                 let size = self.at.steps.iter().map(Step::size).sum();
                 self.newer.budget.spend(size)?;
                 let place = *new.insert(self.places.len());
-                self.queue.push_back((pair, place));
+                self.queue.push_back((met, place));
                 self.places.push(Place {
                     id: Some(pair.1),
                     from: self.at.place,

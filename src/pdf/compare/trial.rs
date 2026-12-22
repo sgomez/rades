@@ -89,6 +89,7 @@ impl Comparison<'_, '_, ()> {
             self.at = At {
                 place: Some(place),
                 steps: vec![Step::Key(key.as_bytes().to_vec())],
+                names: false,
                 holder: (None, 0),
             };
             self.entry(one.as_deref(), other.as_deref())?;
