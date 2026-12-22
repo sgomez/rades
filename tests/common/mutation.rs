@@ -86,6 +86,7 @@ pub fn mutate(bytes: &mut Vec<u8>, changes: Vec<(Index, Change)>) {
 pub fn exercise(document: &Document<'_>) {
     let rng = &mut SeededRng::new(1);
     let _ = (document.pages(), document.permissions(), document.pdfa());
+    let _ = document.revisions_after_signing();
     for field in document.signature_fields() {
         let _ = field.position();
         let _ = field.signature().map(|s| (s.kind(), s.contents().len()));
