@@ -85,9 +85,18 @@ pub enum EllipticCurve {
 }
 
 impl EllipticCurve {
+    /// Length in bytes of the curve's order.
+    pub(crate) fn order_len(self) -> usize {
+        match self {
+            Self::P256 | Self::BrainpoolP256r1 => 32,
+            Self::P384 | Self::BrainpoolP384r1 => 48,
+            Self::P521 => 66,
+        }
+    }
+
     /// The curve of an EC key, or the identifier of one rades does not verify on; `None` for
     /// another key.
-    pub(super) fn of(key: PublicKey) -> Option<Result<Self, String>> {
+    pub(crate) fn of(key: PublicKey) -> Option<Result<Self, String>> {
         match key {
             PublicKey::Ec { curve: Curve::P256 } => Some(Ok(Self::P256)),
             PublicKey::Ec { curve: Curve::P384 } => Some(Ok(Self::P384)),
