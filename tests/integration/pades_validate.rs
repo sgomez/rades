@@ -240,12 +240,12 @@ fn a_dictionary_outside_what_it_covers_is_a_format_failure() {
          << /Size 7 /Root 1 0 R /Prev {section} >>\nstartxref\n{table}\n%%EOF\n"
     );
     let forged = [&signed[..], update.as_bytes()].concat();
-    let path = ["AcroForm", "Fields", "0", "V", "M"].map(str::to_owned);
+    let field = "Foreign".to_owned();
     let expected = [
         format(FormatFault::InvalidByteRange),
         FindingKind::ChangeNotAllowed {
             revision: 0,
-            change: Change::Unrecognized { path: path.into() },
+            change: Change::SignatureAltered { field },
             rule: ChangeRule::General,
         },
     ];

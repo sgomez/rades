@@ -6,60 +6,55 @@ use std::hash::Hash;
 use super::annotations::Pages;
 use super::change::Change;
 use super::classify::Findings;
-use super::form::Node;
+use super::explain::Touched;
+use super::form::{self, Entry, Field, Node};
 use super::signatures::signatures;
 use super::{FieldSignature, SignatureField, State};
 use crate::pdf::{self, Cursor, Id, Marks, Object, PdfError, Reader};
-
-/// The fields of a revision, with the one above each.
-type Above<'t> = HashMap<Id, (&'t Node, Option<Id>)>;
-
-fn above(tree: &[Node]) -> Above<'_> {
-    let mut above = HashMap::new();
-    let mut nodes: Vec<_> = tree.iter().map(|node| (node, None)).collect();
-    while let Some((node, parent)) = nodes.pop() {
-        above.insert(node.id, (node, parent));
-        nodes.extend(node.kids.iter().map(|kid| (kid, Some(node.id))));
-    }
-    above
-}
 
 /// A field with a signature in one of the revisions.
 struct Signed<'a> {
     field: &'a SignatureField,
     signature: &'a FieldSignature,
-    node: &'a Node,
-    parent: Option<Id>,
+    place: Field<'a>,
 }
 
 impl<'a> Signed<'a> {
-    fn all(state: &'a State<'_>, above: &Above<'a>) -> Vec<Self> {
+    fn all(
+        reader: &Reader<'_>,
+        state: &'a State<'_>,
+        tree: &'a [Node],
+    ) -> Result<Vec<Self>, PdfError> {
+        let terminals = form::terminals(reader, tree)?.into_iter();
+        let mut places: HashMap<_, _> = terminals.map(|place| (place.node.id, place)).collect();
         let signed = signatures(&state.form.fields).filter_map(|(field, signature)| {
-            let (node, parent) = *above.get(&field.object()?)?;
             Some(Self {
                 field,
                 signature,
-                node,
-                parent,
+                place: places.remove(&field.object()?)?,
             })
         });
-        signed.collect()
+        Ok(signed.collect())
     }
 
     fn name(&self) -> &'a str {
         self.field.name()
     }
 
-    /// Its signature dictionary, which may be of a field above it.
-    fn value(&self, reader: &Reader<'_>, above: &Above<'_>) -> Result<Option<Cursor>, PdfError> {
-        let mut next = Some(self.node.id);
-        while let Some(id) = next {
-            if let Some(value) = Cursor::object(reader, id)?.child(reader, "V")? {
-                return Ok(Some(value));
-            }
-            next = above.get(&id).and_then(|(_, parent)| *parent);
+    fn node(&self) -> &'a Node {
+        self.place.node
+    }
+
+    fn parent(&self) -> Option<Id> {
+        self.place.path.iter().rev().nth(1).copied()
+    }
+
+    /// The object of its signature dictionary, if it is one of its own.
+    fn value_id(&self) -> Option<Id> {
+        match self.place.value(Entry::Value) {
+            Some(Object::Ref(id)) => Some(*id),
+            _ => None,
         }
-        Ok(None)
     }
 }
 
@@ -68,8 +63,6 @@ struct Search<'s> {
     newer: Reader<'s>,
     pages: Option<&'s Pages>,
     marks: Marks,
-    /// The fields of the older revision and of the newer one.
-    above: (Above<'s>, Above<'s>),
 }
 
 pub(super) fn find(
@@ -77,55 +70,57 @@ pub(super) fn find(
     after: &State<'_>,
     (old_tree, new_tree): (&[Node], &[Node]),
     pages: Option<&Pages>,
+    touched: &mut Touched,
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
-    let above = (above(old_tree), above(new_tree));
-    let (old, new) = (Signed::all(before, &above.0), Signed::all(after, &above.1));
+    let (older, newer) = (before.reader(), after.reader());
+    let old = Signed::all(&older, before, old_tree)?;
+    let new = Signed::all(&newer, after, new_tree)?;
     if old.is_empty() {
         return Ok(());
     }
     let mut marks = pages.map(|pages| pages.marks.clone()).unwrap_or_default();
-    let (older, newer) = (before.reader(), after.reader());
     mark_roots(&older, &newer, &mut marks)?;
     let search = Search {
         older,
         newer,
         pages,
         marks,
-        above,
     };
     let matched = pair(&old, &new);
-    let fields = after.form.fields.iter();
-    let fields: HashMap<_, _> = fields.map(|field| (field.name(), field.object())).collect();
+    let unsigned: HashMap<_, _> = after
+        .form
+        .fields
+        .iter()
+        .map(|field| (field.name(), field.object()))
+        .collect();
+    let mut nodes: HashMap<Id, &Node> = HashMap::new();
+    for field in form::terminals(&search.newer, new_tree)? {
+        nodes.insert(field.node.id, field.node);
+    }
 
-    let (mut gone, mut moved) = (HashSet::new(), HashSet::new());
+    let mut gone = HashSet::new();
     for (one, other) in old.iter().zip(&matched) {
-        let id = one.node.id;
-        findings.settled.extend(&one.node.widgets);
+        let id = one.node().id;
+        findings.settled.extend(&one.node().widgets);
         let Some(other) = other else {
             findings.changes.push(Change::SignatureRemoved {
                 field: one.name().to_owned(),
             });
-            let empty = fields.get(one.name()).copied().flatten();
-            match empty.and_then(|id| search.above.1.get(&id)) {
-                Some((empty, _)) => settle(one.node, empty, findings),
+            let empty = unsigned.get(one.name()).copied().flatten();
+            match empty.and_then(|id| nodes.get(&id)) {
+                Some(empty) => settle(one.node(), empty, findings),
                 None => drop(gone.insert(id)),
             }
             continue;
         };
-        settle(one.node, other.node, findings);
-        if search.compare(one, other, findings)? && id != other.node.id {
+        settle(one.node(), other.node(), findings);
+        if search.compare(one, other, findings)? && id != other.node().id {
             gone.insert(id);
-            moved.insert(other.node.id);
+            touched.new.insert(other.node().id);
         }
     }
-    explain_fields(
-        (before, after),
-        (old_tree, new_tree),
-        &gone,
-        &moved,
-        findings,
-    )?;
+    explain_gone((before, after), (old_tree, new_tree), &gone, findings)?;
     search.certification(&old, &matched, findings)
 }
 
@@ -152,12 +147,15 @@ fn pair_by<'n, 'a, K: Hash + Eq>(
     key: impl Fn(&Signed<'a>) -> K,
 ) {
     let mut left: HashMap<K, VecDeque<&Signed<'_>>> = HashMap::new();
-    for signed in new.iter().filter(|signed| !taken.contains(&signed.node.id)) {
+    for signed in new
+        .iter()
+        .filter(|signed| !taken.contains(&signed.node().id))
+    {
         left.entry(key(signed)).or_default().push_back(signed);
     }
     for (one, pair) in old.iter().zip(pairs).filter(|(_, pair)| pair.is_none()) {
         *pair = left.get_mut(&key(one)).and_then(VecDeque::pop_front);
-        taken.extend(pair.map(|signed| signed.node.id));
+        taken.extend(pair.map(|signed| signed.node().id));
     }
 }
 
@@ -191,12 +189,11 @@ fn settle(old: &Node, new: &Node, findings: &mut Findings) {
     }
 }
 
-/// Leaves out of the form the fields that are `gone` and where those that `moved` are now.
-fn explain_fields(
+/// Leaves out of the form the fields that are `gone`.
+fn explain_gone(
     (before, after): (&State<'_>, &State<'_>),
     (old, new): (&[Node], &[Node]),
     gone: &HashSet<Id>,
-    moved: &HashSet<Id>,
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
     let is_gone = |node: &Node| gone.contains(&node.id);
@@ -204,14 +201,6 @@ fn explain_fields(
     while let Some(node) = nodes.pop() {
         if node.all(&is_gone) {
             findings.rules.lose(node.id);
-        } else {
-            nodes.extend(&node.kids);
-        }
-    }
-    let mut nodes: Vec<&Node> = new.iter().collect();
-    while let Some(node) = nodes.pop() {
-        if node.all(&|node| moved.contains(&node.id)) {
-            findings.rules.explain(node.spot.clone());
         } else {
             nodes.extend(&node.kids);
         }
@@ -244,12 +233,15 @@ impl Search<'_> {
         findings: &mut Findings,
     ) -> Result<bool, PdfError> {
         let field = one.name().to_owned();
-        let old = one.value(&self.older, &self.above.0)?;
-        let values = (old, other.value(&self.newer, &self.above.1)?);
+        let values = (
+            one.place.value(Entry::Value),
+            other.place.value(Entry::Value),
+        );
         let (Some(old), Some(new)) = values else {
             return Ok(false);
         };
-        if let (Some(old), Some(new)) = (old.id(), new.id()) {
+        let (old, new) = (self.older.follow(old)?, self.newer.follow(new)?);
+        if let (Some(old), Some(new)) = (one.value_id(), other.value_id()) {
             findings.rules.judged(old, new);
         }
         let levels = (
@@ -282,9 +274,9 @@ impl Search<'_> {
     }
 
     fn field_differs(&self, one: &Signed<'_>, other: &Signed<'_>) -> Result<bool, PdfError> {
-        let (old, new) = (one.node, other.node);
+        let (old, new) = (one.node(), other.node());
         if old.widgets.len() != new.widgets.len()
-            || self.differ((old.id, one.parent), (new.id, other.parent))?
+            || self.differ((old.id, one.parent()), (new.id, other.parent()))?
         {
             return Ok(true);
         }
@@ -308,7 +300,10 @@ impl Search<'_> {
         let read = |reader: &Reader<'_>, (id, parent): (Id, Option<Id>)| {
             let node = Cursor::object(reader, id)?;
             let named = node.child(reader, "Parent")?.and_then(|named| named.id());
-            Ok::<_, PdfError>((without(&node, &["Kids", "Parent", "V"]), named == parent))
+            Ok::<_, PdfError>((
+                without(node.value(), &["Kids", "Parent", "V"]),
+                named == parent,
+            ))
         };
         let (one, right) = read(&self.older, one)?;
         let (other, still_right) = read(&self.newer, other)?;
@@ -333,8 +328,7 @@ impl Search<'_> {
         };
         let mut signature = None;
         for (one, other) in old.iter().zip(new) {
-            let value = one.value(&self.older, &self.above.0)?;
-            if value.is_some_and(|value| value.id() == certified.id()) {
+            if one.value_id() == certified.id() {
                 signature = Some((one.name().to_owned(), other));
                 break;
             }
@@ -345,9 +339,7 @@ impl Search<'_> {
         let (perms, current) = named(&self.newer)?;
         let change = match current {
             Some(current) => {
-                let value = matched.map(|matched| matched.value(&self.newer, &self.above.1));
-                let value = value.transpose()?;
-                let id = value.flatten().and_then(|value| value.id());
+                let id = matched.and_then(Signed::value_id);
                 let still = id.is_some() && current.id() == id;
                 if still || self.same(certified.value(), current.value())? {
                     return Ok(());
@@ -368,9 +360,9 @@ impl Search<'_> {
     }
 }
 
-/// The dictionary at `cursor` without these entries.
-fn without(cursor: &Cursor, keys: &[&str]) -> Object {
-    let mut value = cursor.value().clone();
+/// The dictionary `value` without these entries.
+fn without(value: &Object, keys: &[&str]) -> Object {
+    let mut value = value.clone();
     if let Object::Dict(dict) = &mut value {
         for key in keys {
             dict.remove(key);

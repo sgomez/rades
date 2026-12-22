@@ -334,3 +334,30 @@ fn co_signing_a_time_stamped_or_stamped_pdf_alters_no_signature() {
         assert!(matches!(changes[..], [Change::SignatureAdded { .. }]), "{changes:?}");
     }
 }
+
+#[test]
+fn a_field_filled_in_hides_nothing_of_an_earlier_signature_in_the_same_group() {
+    let text = |value: &str| format!("<< /T (Text) /FT /Tx /Parent 9 0 R /V ({value}) >>");
+    let group = "<< /T (Group) /Kids [4 0 R 11 0 R] >>";
+    let field = WIDGET.replace("/T ", "/Parent 9 0 R /T ");
+    let before = [
+        (3, &page("4 0 R")[..]),
+        (4, &field),
+        (5, SIGNATURE),
+        (6, "<< /Fields [9 0 R] >>"),
+        (7, APPEARANCE),
+        (9, group),
+        (11, &text("One")),
+    ];
+    let pdf = one_page("/AcroForm 6 0 R", &before);
+    let two = (11, &text("Two")[..]);
+    let filled = Change::FieldFilled {
+        field: "Group.Text".to_owned(),
+    };
+    let hidden = field.replace("/F 4", "/F 2");
+    let changes = last(update(pdf.clone(), &[two, (4, &hidden)]));
+    assert_eq!(changes, [altered("Group.Approval"), filled.clone()]);
+    let only_text = "<< /T (Group) /Kids [11 0 R] >>";
+    let changes = last(update(pdf, &[two, (3, &page("")), (9, only_text)]));
+    assert_eq!(changes, [removed("Group.Approval"), filled]);
+}

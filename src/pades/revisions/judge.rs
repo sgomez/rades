@@ -92,8 +92,12 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
         | Change::ValidationDataRemoved
         | Change::DocumentTimeStampAdded { .. }
         | Change::Routine(_) => Some(1),
-        Change::SignatureAdded { .. } | Change::SignatureFieldAdded { .. } => Some(2),
-        Change::AnnotationAdded { .. }
+        Change::SignatureAdded { .. }
+        | Change::SignatureFieldAdded { .. }
+        | Change::FieldFilled { .. } => Some(2),
+        Change::FieldAppearanceChanged { .. }
+        | Change::FieldAdded { .. }
+        | Change::AnnotationAdded { .. }
         | Change::AnnotationModified { .. }
         | Change::AnnotationRemoved { .. } => Some(3),
         Change::StructureTree | Change::FormResources => revision

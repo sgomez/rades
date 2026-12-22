@@ -91,13 +91,13 @@ fn show(shown: &mut HashMap<Id, BTreeSet<usize>>, items: &[Annotation], page: us
 pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
-    (old_tree, tree): (&[Node], &[Node]),
+    (earlier_tree, tree): (&[Node], &[Node]),
     pages: &Pages,
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
     let (older, newer) = (before.reader(), after.reader());
     let (mut old_widgets, mut new_widgets) = (HashSet::new(), HashSet::new());
-    gather(old_tree, &mut old_widgets);
+    gather(earlier_tree, &mut old_widgets);
     gather(tree, &mut new_widgets);
     for (number, (page, old)) in pages.new.iter().zip(&pages.pairs).enumerate() {
         let Some(old) = *old else {
