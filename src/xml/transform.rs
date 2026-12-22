@@ -97,6 +97,12 @@ impl Document {
         })
     }
 
+    /// The element the same-document URI of the `ds:Reference` element `reference` names.
+    pub(crate) fn reference_target(&self, reference: NodeId) -> Option<NodeId> {
+        let set = self.dereference(self.attribute(reference, "URI")?).ok()?;
+        Some(set.apex)
+    }
+
     /// The `ds:SignedInfo` element `signed_info` canonicalized as its `CanonicalizationMethod`
     /// says, or the method's URI when it is not one of the six.
     pub(crate) fn canonical_signed_info(&self, signed_info: NodeId) -> Result<Vec<u8>, String> {
