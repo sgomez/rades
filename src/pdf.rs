@@ -20,7 +20,7 @@ mod xref;
 
 pub(crate) use budget::Budget;
 pub(crate) use compare::{
-    Difference, Mark, Marks, Rules, compare, pages as compare_pages, same_values,
+    Difference, Leads, Mark, Marks, Rules, compare, pages as compare_pages, same_values,
 };
 pub(crate) use crypt::Access;
 pub(crate) use date::unix_seconds;

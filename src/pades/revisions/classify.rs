@@ -52,7 +52,7 @@ pub(super) fn changes(
     let mut touched = Touched::default();
     signatures::find(before, after, &mut touched, &mut findings)?;
     let paired = pages::find(before, after, &mut findings)?;
-    let pages = annotations::read(before, after, paired)?;
+    let pages = annotations::read(before, after, trees, paired)?;
     earlier::find(
         before,
         after,
@@ -65,7 +65,7 @@ pub(super) fn changes(
     explain(after, &tree, &touched, &mut findings)?;
     active::find(before, after, trees, pages.as_ref(), &mut findings)?;
     if let Some(pages) = &pages {
-        annotations::find(before, after, trees, pages, &touched, &mut findings)?;
+        annotations::find(before, after, pages, &touched, &mut findings)?;
     }
     routine::find(after, &mut findings)?;
     let Findings {
@@ -83,7 +83,8 @@ pub(super) fn changes(
     let mut unrecognized = Vec::new();
     let mut met = BTreeSet::new();
     let mut told = BTreeSet::new();
-    for difference in pdf::compare(&older, &newer, "Root", &rules)? {
+    let (differences, leads) = pdf::compare(&older, &newer, "Root", &rules)?;
+    for difference in differences {
         told.extend(reached::array_of(&difference, &moved).map(|(spot, _)| spot));
         let meaning = match difference.part {
             Some(Part::Appearance(field)) => {
@@ -107,7 +108,8 @@ pub(super) fn changes(
             Some(_) => {}
         }
     }
-    if !pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?.is_empty() {
+    let (information, _) = pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?;
+    if !information.is_empty() {
         changes.push(Change::Routine(Routine::Information));
     }
     // Where something that looks the same took the place of a widget.
@@ -129,7 +131,7 @@ pub(super) fn changes(
     reached.find(
         (before, after),
         &tree,
-        &unrecognized,
+        (&unrecognized, &leads),
         changes.len(),
         (&moved, &pages),
     )?;

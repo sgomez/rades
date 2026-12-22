@@ -8,13 +8,14 @@ mod scan;
 use std::collections::BTreeSet;
 
 use super::State;
-use super::annotations::{Pages, matched};
+use super::annotations::Pages;
 use super::change::{Change, Edit};
 use super::classify::Findings;
 use super::form::Node;
+use super::pairing::matched;
 use crate::pdf::{self, Cursor, Marks, PdfError, Spot};
-pub(super) use scan::apart;
 use scan::{Item, Scan};
+pub(super) use scan::{apart, plain};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum What {
@@ -87,7 +88,7 @@ pub(super) fn find(
             (true, Some(id)) => Some((item.entry, Some(id), String::new())),
             (true, None) => None,
         };
-        let matched = matched(&one, &other, handle, same)?;
+        let matched = matched((&one, &other), &(handle, handle), same)?;
         for (items, indices, edit) in [
             (&other, matched.added, Edit::Added),
             (&other, matched.modified, Edit::Modified),

@@ -1,6 +1,6 @@
 //! What the caller of a comparison already knows of the newer PDF.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Bound;
 
 use super::Pair;
@@ -17,6 +17,8 @@ pub(super) enum Rule<P> {
 pub(crate) struct Rules<P> {
     by_holder: HashMap<Option<Id>, BTreeMap<Vec<Step>, Rule<P>>>,
     partners: Option<Partners>,
+    /// The parts that differ by all that they lead to.
+    whole: BTreeSet<P>,
     /// The older and the newer object of what was compared before.
     pub(super) judged: HashSet<(Id, Id)>,
     /// Objects of the older PDF that arrays may no longer have.
@@ -28,6 +30,7 @@ impl<P> Default for Rules<P> {
         Self {
             by_holder: HashMap::new(),
             partners: None,
+            whole: BTreeSet::new(),
             judged: HashSet::new(),
             lost: HashSet::new(),
         }
@@ -44,6 +47,22 @@ impl<P> Rules<P> {
     /// reached in another way.
     pub(crate) fn set_apart(&mut self, spot: Spot, part: P) {
         self.set(spot, Rule::Apart(part));
+    }
+
+    /// As [`set_apart`](Self::set_apart), but what differs under several of these parts is of each.
+    pub(crate) fn set_whole_apart(&mut self, spot: Spot, part: P)
+    where
+        P: Copy + Ord,
+    {
+        self.whole.insert(part);
+        self.set_apart(spot, part);
+    }
+
+    pub(super) fn is_whole(&self, part: &P) -> bool
+    where
+        P: Ord,
+    {
+        self.whole.contains(part)
     }
 
     /// Compares each page with its partner only, but for what it shows, and leaves out how the tree

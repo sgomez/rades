@@ -10,6 +10,7 @@ mod fields;
 mod form;
 mod judge;
 mod pages;
+mod pairing;
 mod reached;
 mod routine;
 mod signatures;

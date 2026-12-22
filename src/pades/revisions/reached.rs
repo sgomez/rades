@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use super::State;
 use super::classify::Part;
 use super::form::{self, Node};
-use crate::pdf::{Difference, Id, PdfError, Spot};
+use crate::pdf::{Cursor, Difference, Id, Leads, PdfError, Spot};
 
 /// The fields with a widget that left or joined a page, by the `/Annots` of the page.
 type Moved = BTreeMap<Spot, BTreeSet<String>>;
@@ -40,7 +40,7 @@ impl Reached {
         &mut self,
         (before, after): (&State<'_>, &State<'_>),
         tree: &[Node],
-        unrecognized: &[Difference<Part>],
+        (unrecognized, leads): (&[Difference<Part>], &Leads),
         first: usize,
         (moved, pages): (&Moved, &HashSet<Id>),
     ) -> Result<(), PdfError> {
@@ -58,15 +58,17 @@ impl Reached {
                 fields.entry(id).or_insert_with(|| (name.clone(), node));
             }
         }
+        // What a page or the catalog holds is not of the field that leads to it.
+        let catalog = Cursor::catalog(&reader)?.id();
+        let is_end =
+            |id: &Id| fields.contains_key(id) || pages.contains(id) || catalog == Some(*id);
         for (index, difference) in unrecognized.iter().enumerate() {
             let mut found = BTreeSet::new();
             if let Some((_, fields)) = array_of(difference, moved) {
                 found.clone_from(fields);
             }
-            // What a page holds is not of the field that leads to it.
-            let holders = difference.holders.iter();
-            let mut holders = holders.take_while(|id| !pages.contains(id));
-            if let Some((name, node)) = holders.find_map(|id| fields.get(id)) {
+            let ends = leads.ends(&reader, difference, is_end)?;
+            for (name, node) in ends.iter().filter_map(|id| fields.get(id)) {
                 // A field below others that differs as a whole may not be the one now there.
                 let is_item = matches!(&difference.path[..], [.., key, _] if key == "Kids");
                 if node.kids.is_empty() || !is_item {

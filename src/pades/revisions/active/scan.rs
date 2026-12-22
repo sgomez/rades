@@ -35,6 +35,8 @@ struct Owner {
     /// What tells it from the others.
     name: String,
     field: Option<String>,
+    /// Whether only its object tells if it is one of the other revision.
+    is_alone: bool,
 }
 
 /// One of them, and what it is matched by.
@@ -42,7 +44,7 @@ struct Owner {
 pub(super) struct Item {
     pub(super) what: What,
     pub(super) entry: &'static str,
-    /// The page or annotation that has it. A field is known by its name, whatever its object.
+    /// The page or annotation that has it, if only its object tells which it was.
     pub(super) id: Option<Id>,
     /// The full name of the field that has it.
     pub(super) field: Option<String>,
@@ -168,6 +170,7 @@ impl<'r, 'p> Scan<'r, 'p> {
                         id: Some(id),
                         name: format!("field {time} {index} {field}"),
                         field: Some(field.clone()),
+                        is_alone: false,
                     };
                     self.object(&Object::Ref(id), &owner)?;
                 }
@@ -178,14 +181,18 @@ impl<'r, 'p> Scan<'r, 'p> {
 
     fn pages(&mut self, side: &Side) -> Result<(), PdfError> {
         let reader = self.reader;
+        let mut placed = Vec::new();
         let pages = side.pages.iter().zip(&side.annotations);
-        for ((page, annotations), number) in pages.zip(&side.numbers) {
+        for ((page, annotations), (number, paired)) in
+            pages.zip(side.numbers.iter().zip(&side.paired))
+        {
             let object = Object::Ref(page.id);
             let object = reader.follow(&object)?;
             let owner = Owner {
                 id: Some(page.id),
                 name: format!("page {number}"),
                 field: None,
+                is_alone: !paired,
             };
             self.own(&owner)?;
             if let Object::Dict(dict) = &*object {
@@ -196,14 +203,32 @@ impl<'r, 'p> Scan<'r, 'p> {
                 }
             }
             for annotation in annotations {
-                if annotation.id.is_none_or(|id| self.seen.insert(id)) {
+                let Some(pair) = annotation.pair else {
+                    continue;
+                };
+                if annotation.id.is_none_or(|id| !self.seen.contains(&id)) {
+                    placed.extend(annotation.id);
                     let owner = Owner {
                         id: annotation.id,
-                        name: format!("annotation {number} {}", annotation.key),
-                        field: None,
+                        name: format!("annotation {pair}"),
+                        ..Owner::default()
                     };
                     self.object(&annotation.value, &owner)?;
                 }
+            }
+        }
+        // One that stays on another page is neither added nor removed.
+        self.seen.extend(placed);
+        let alone = side.annotations.iter().flatten();
+        for (at, annotation) in alone.enumerate().filter(|(_, one)| one.pair.is_none()) {
+            if annotation.id.is_none_or(|id| self.seen.insert(id)) {
+                let owner = Owner {
+                    id: annotation.id,
+                    name: format!("{} {at}", side.name),
+                    field: None,
+                    is_alone: true,
+                };
+                self.object(&annotation.value, &owner)?;
             }
         }
         Ok(())
@@ -244,7 +269,7 @@ impl<'r, 'p> Scan<'r, 'p> {
         self.items.push(Item {
             what,
             entry,
-            id: owner.id.filter(|_| owner.field.is_none()),
+            id: owner.id.filter(|_| owner.is_alone),
             field: owner.field,
             owner: owner.name,
             value,
@@ -284,6 +309,17 @@ pub(in crate::pades::revisions) fn apart(
         }
     }
     Ok(found)
+}
+
+/// The entries of an annotation that are not `apart` only for what they hold.
+pub(in crate::pades::revisions) fn plain(
+    dict: &Dict,
+    apart: &[(What, &'static str)],
+) -> Vec<&'static str> {
+    let has = |key: &str| dict.entries().any(|(name, _)| name == key.as_bytes());
+    let is_apart = |key| apart.iter().any(|(_, entry)| *entry == key);
+    let keys = ["A", "FS"].into_iter();
+    keys.filter(|key| has(key) && !is_apart(*key)).collect()
 }
 
 /// Whether an action, or one that follows it, runs JavaScript.

@@ -9,6 +9,8 @@ use rades::pades::{Change, Edit};
 use crate::common;
 
 type Objects<'a> = &'a [(u32, &'a str)];
+/// Makes an annotation from what tells it from others and its entry.
+type Make<'a> = &'a dyn Fn(&str, &str) -> String;
 
 const TEXT: &str = "<< /Subtype /Widget /FT /Tx /T (Text) /V (100 EUR) /Rect [0 0 9 9] >>";
 const NOTE: &str = "<< /Subtype /Text /Rect [20 20 30 30] >>";
@@ -197,4 +199,101 @@ fn the_stamp_of_a_signature_that_is_also_an_annotation_is_still_of_the_signature
     let altered = Change::SignatureAltered { field };
     let found = last(update(pdf, &[(9, REDRAWN)]));
     assert_eq!(found, [altered, Change::AnnotationModified { page: 1 }]);
+}
+
+/// The changes when the annotations 7 and 8 of the page are now these.
+fn exchanged(before: [&str; 2], after: [&str; 2]) -> Vec<Change> {
+    let pdf = signed(["7 0 R 8 0 R", ""], "", &[(7, before[0]), (8, before[1])]);
+    last(update(pdf, &[(7, after[0]), (8, after[1])]))
+}
+
+#[test]
+fn annotations_with_the_same_key_do_not_exchange_what_they_run_in_silence() {
+    let script = |name: &str| format!("/A << /S /JavaScript /JS ({name}) >>");
+    let automatic = |name: &str| format!("/AA << /E << /S /URI /URI ({name}) >> >>");
+    let file = |name: &str| format!("/FS << /F ({name}) >>");
+    let [ran, acted, attached] = [Change::Script, Change::AutomaticAction, Change::Attachment];
+    for (subtype, entry, change) in [
+        ("Link", &script as &dyn Fn(&str) -> String, ran(Edit::Modified)),
+        ("Link", &automatic, acted(Edit::Modified)),
+        ("FileAttachment", &file, attached(Edit::Modified)),
+    ] {
+        let named = |rect: &str, entry: &str| {
+            format!("<< /Subtype /{subtype} /NM (a) /Rect [{rect}] /Contents ({rect}) {entry} >>")
+        };
+        let placed = |text: &str, entry: &str| {
+            format!("<< /Subtype /{subtype} /Rect [0 0 9 9] /Contents ({text}) {entry} >>")
+        };
+        let (a, b) = (entry("a"), entry("b"));
+        for make in [&named as Make<'_>, &placed] {
+            let (one, two) = ("0 0 9 9", "9 9 20 20");
+            let before = [&*make(one, &a), &*make(two, &b)];
+            let scripts = exchanged(before, [&make(one, &b), &make(two, &a)]);
+            assert_eq!(scripts, std::slice::from_ref(&change));
+            // The same, but it is the rest that is exchanged.
+            let rest = exchanged(before, [&make(two, &a), &make(one, &b)]);
+            assert_eq!(rest, std::slice::from_ref(&change));
+            // Both are the same as before under other numbers.
+            assert_eq!(exchanged(before, [before[1], before[0]]), []);
+        }
+        // Nor do they if nothing else tells one from the other.
+        let same = [&*placed("", &a), &*placed("", &b)];
+        assert_eq!(exchanged(same, [same[1], same[0]]), [change]);
+    }
+}
+
+#[test]
+fn a_script_that_goes_to_another_annotation_is_told() {
+    let script = "/A << /S /JavaScript /JS (a) >>";
+    let moved = [Change::Script(Edit::Added), Change::Script(Edit::Removed)];
+    for name in ["/NM (a)", ""] {
+        let with = format!("{name} {script}");
+        let before = [&*link("0 0 9 9", &with), &*link("9 9 20 20", name)];
+        let after = [&*link("0 0 9 9", name), &*link("9 9 20 20", &with)];
+        assert_eq!(exchanged(before, after), moved);
+        let rest = [&*link("9 9 20 20", &with), &*link("0 0 9 9", name)];
+        assert_eq!(exchanged(before, rest), moved);
+    }
+}
+
+#[test]
+fn annotations_with_the_same_key_in_another_order_are_no_change() {
+    let note = |text: &str| {
+        let action = format!("/AA << /E << /S /URI /URI ({text}) >> >>");
+        format!("<< /Subtype /Text /NM (a) /Rect [0 0 9 9] /Contents ({text}) {action} >>")
+    };
+    let catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /OpenAction << /S /Hide /T 7 0 R >> >>";
+    let objects = [(1, catalog), (7, &*note("a")), (8, &*note("b"))];
+    let pdf = signed(["7 0 R 8 0 R", ""], "", &objects);
+    assert_eq!(last(update(pdf, &[(3, &page("8 0 R 7 0 R"))])), []);
+}
+
+#[test]
+fn hiding_another_annotation_with_the_same_key_is_a_change() {
+    let hide = |target: u32| {
+        let action = format!("/OpenAction << /S /Hide /T {target} 0 R >>");
+        format!("<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R {action} >>")
+    };
+    let changed = [Change::AutomaticAction(Edit::Modified)];
+    for (one, two, fields) in [
+        ("/Text /NM (a) /Rect [0 0 9 9]", "/Text /NM (a) /Rect [9 9 20 20]", ""),
+        ("/Text /Rect [0 0 9 9]", "/Text /Rect [0 0 9 9] /Contents (b)", ""),
+        ("/Widget /FT /Tx /T (One) /Rect [0 0 9 9]", "/Widget /FT /Tx /T (Two) /Rect [0 0 9 9]", "7 0 R 8 0 R"),
+    ] {
+        let [one, two] = [one, two].map(|entries| format!("<< /Subtype {entries} >>"));
+        let objects = [(1, &*hide(7)), (7, &*one), (8, &*two)];
+        let pdf = signed(["7 0 R 8 0 R", ""], fields, &objects);
+        assert_eq!(last(update(pdf, &[(1, &hide(8))])), changed, "{one}");
+    }
+}
+
+#[test]
+fn the_target_of_an_action_that_hides_nothing_is_compared_by_what_it_holds() {
+    let target = |name: &str| format!("<< /Subtype /Text /Rect [0 0 9 9] /R /C /N ({name}) >>");
+    let found = |action: &str| listed(action, &target("good"), &target("evil"));
+    let modified = Change::AnnotationModified { page: 1 };
+    let changed = [Change::AutomaticAction(Edit::Modified), modified];
+    assert_eq!(found("/OpenAction << /S /GoToE /D [0 /Fit] /T 8 0 R >>"), changed);
+    let deeper = "/OpenAction << /S /Hide /T (a) /Next << /S /GoToE /T << /R /C /T 8 0 R >> >> >>";
+    assert_eq!(found(deeper), changed);
 }

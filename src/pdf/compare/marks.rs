@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::{Comparison, Pair, Rules};
-use crate::pdf::object::{Id, Object};
+use crate::pdf::object::{Dict, Id, Object};
 use crate::pdf::spot::Step;
 use crate::pdf::{PdfError, Reader};
 
@@ -16,7 +16,7 @@ pub(crate) enum Mark {
 }
 
 /// The entries that name an annotation, in others, in actions and in the structure tree.
-const NAMES_ONE: [&[u8]; 8] = [
+const NAMES_ONE: [&[u8]; 7] = [
     b"AN",
     b"Annotation",
     b"Fields",
@@ -24,7 +24,6 @@ const NAMES_ONE: [&[u8]; 8] = [
     b"Obj",
     b"Parent",
     b"Popup",
-    b"T",
 ];
 
 /// The marks of some objects of each PDF.
@@ -35,17 +34,30 @@ pub(crate) struct Marks {
 }
 
 impl Marks {
-    /// Those of two references that the last of these `steps` leads to.
-    pub(super) fn of(&self, (one, other): Pair, steps: &[Step]) -> [Option<&Mark>; 2] {
+    /// Those of two references that the last of these `steps` leads to, in an action that `hides` what
+    /// its `/T` names or in something else.
+    pub(super) fn of(&self, (one, other): Pair, steps: &[Step], hides: bool) -> [Option<&Mark>; 2] {
         // The steps start at the object, so one in an array of its own does not count.
         let key = steps.iter().rev().find_map(|step| match step {
             Step::Key(key) => Some(key.as_slice()),
             Step::Index(_) => None,
         });
-        let meant = key.is_some_and(|key| NAMES_ONE.contains(&key));
+        let meant = key.is_some_and(|key| NAMES_ONE.contains(&key) || hides && key == b"T");
         let counts = |mark: &&Mark| meant || matches!(mark, Mark::Always(_));
         let one = one.and_then(|one| self.older.get(&one));
         [one, self.newer.get(&other)].map(|mark| mark.filter(counts))
+    }
+}
+
+impl<P> Comparison<'_, '_, P> {
+    /// Whether both are actions that hide annotations: in others, `/T` is something else.
+    pub(super) fn is_hide(&self, one: &Dict, other: &Dict) -> Result<bool, PdfError> {
+        let is_hide = |reader: &Reader<'_>, dict: &Dict| {
+            let kind = reader.lookup(dict, "S")?;
+            Ok::<_, PdfError>(kind.as_deref() == Some(&Object::name("Hide")))
+        };
+        let has_target = one.entries().any(|(key, _)| key == b"T");
+        Ok(has_target && is_hide(self.older, one)? && is_hide(self.newer, other)?)
     }
 }
 

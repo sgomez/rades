@@ -1,6 +1,7 @@
 //! What differs between two states of a PDF, object by object (ADR-0009).
 
 mod fingerprint;
+mod leads;
 mod marks;
 mod pages;
 mod rules;
@@ -15,6 +16,7 @@ use super::object::{Dict, Id, Object};
 use super::reader::{Found, Reader};
 use super::spot::{Spot, Step};
 use super::{MAX_NESTING, PdfError};
+pub(crate) use leads::Leads;
 pub(crate) use marks::{Mark, Marks, same_values};
 use pages::Relation;
 pub(crate) use pages::pages;
@@ -31,33 +33,27 @@ pub(crate) struct Difference<P> {
     pub(crate) path: Vec<String>,
     /// Where it is in the newer PDF.
     pub(crate) spot: Spot,
-    /// The objects of the newer PDF that lead to it, the closest first.
-    pub(crate) holders: Vec<Id>,
+    /// The index of the place of the pair it is in.
+    place: Option<usize>,
 }
 
 /// What differs in the objects that the trailers of both PDFs reach from `entry`, which may be
-/// missing, but for what the `rules` explain.
+/// missing, but for what the `rules` explain, and what leads to each object.
 pub(crate) fn compare<P: Copy + Ord>(
     older: &Reader<'_>,
     newer: &Reader<'_>,
     entry: &str,
     rules: &Rules<P>,
-) -> Result<Vec<Difference<P>>, PdfError> {
+) -> Result<(Vec<Difference<P>>, Leads), PdfError> {
     let mut comparison = Comparison::new(older, newer, rules);
     let one = older.pdf.trailer.get(entry)?;
     let other = newer.pdf.trailer.get(entry)?;
     comparison.entry(one, other)?;
     comparison.drain()?;
     // Last, so that they hide nothing that is reached in another way.
-    while let Some((part, values)) = comparison.apart.pop_first() {
-        comparison.part = Some(part);
-        for Apart { one, other, at } in values {
-            comparison.at = at;
-            comparison.entry(one.as_ref(), other.as_ref())?;
-        }
-        comparison.drain()?;
-    }
-    Ok(comparison.differences)
+    comparison.compare_apart()?;
+    let leads = comparison.leads();
+    Ok((comparison.differences, leads))
 }
 
 /// Where a pair of objects was first met.
@@ -110,6 +106,10 @@ struct Comparison<'r, 'p, P> {
     /// The part being compared.
     part: Option<P>,
     places: Vec<Place>,
+    /// Each place and one that it leads to.
+    links: Vec<(usize, usize)>,
+    /// Whether the dictionary being compared is an action that hides what its `/T` names.
+    hides: bool,
     at: At,
     differences: Vec<Difference<P>>,
     /// What it notes instead of the differences when it only tells which pages are the same.
@@ -128,6 +128,8 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             apart: BTreeMap::new(),
             part: None,
             places: Vec::new(),
+            links: Vec::new(),
+            hides: false,
             at: At::default(),
             differences: Vec::new(),
             trial: None,
@@ -195,8 +197,13 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
                 place
             }
         };
-        if let Some(trial) = &mut self.trial {
-            trial.link(self.at.place, place);
+        match (&mut self.trial, self.at.place) {
+            (Some(trial), from) => trial.link(from, place),
+            (None, Some(from)) => {
+                self.newer.budget.spend(size_of::<(usize, usize)>())?;
+                self.links.push((from, place));
+            }
+            (None, None) => {}
         }
         Ok(())
     }
@@ -204,7 +211,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
     fn values(&mut self, one: &Object, other: &Object) -> Result<(), PdfError> {
         if let (&Object::Ref(one), &Object::Ref(other)) = (one, other) {
             if let Some(marks) = self.marks {
-                match marks.of((Some(one), other), self.at.holder().1) {
+                match marks.of((Some(one), other), self.at.holder().1, self.hides) {
                     [None, None] => {}
                     [one, other] if one == other => return Ok(()),
                     _ => return self.differ(),
@@ -279,6 +286,8 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
     }
 
     fn dicts(&mut self, one: &Dict, other: &Dict, except: &[&str]) -> Result<(), PdfError> {
+        let hides = self.marks.is_some() && self.is_hide(one, other)?;
+        let outer = std::mem::replace(&mut self.hides, hides);
         // Readers disagree on which value of a repeated key counts, so all do.
         let mut entries: BTreeMap<&[u8], [Vec<&Object>; 2]> = BTreeMap::new();
         for (side, dict) in [one, other].into_iter().enumerate() {
@@ -302,6 +311,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             }
             self.at.steps.pop();
         }
+        self.hides = outer;
         Ok(())
     }
 
@@ -397,14 +407,12 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             holder,
             steps: spot.to_vec(),
         };
-        let mut holders = Vec::from_iter(holder);
         let mut parts = vec![&self.at.steps];
         let mut next = self.at.place;
         while let Some(place) = next {
-            let Place { id, from, steps } = &self.places[place];
+            let Place { from, steps, .. } = &self.places[place];
             let size: usize = steps.iter().map(Step::size).sum();
-            self.newer.budget.spend(size + size_of::<Id>())?;
-            holders.extend(id);
+            self.newer.budget.spend(size)?;
             parts.push(steps);
             next = *from;
         }
@@ -413,7 +421,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             part: self.part,
             path: steps.map(Step::text).collect(),
             spot,
-            holders,
+            place: self.at.place,
         });
         Ok(())
     }

@@ -1,7 +1,6 @@
 //! Annotations that are not the widget of a field, page by page.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::hash::Hash;
 
 use super::State;
 use super::active::{self, What};
@@ -9,21 +8,29 @@ use super::change::Change;
 use super::classify::Findings;
 use super::explain::Touched;
 use super::form::Node;
-use super::widgets::{self, Widgets};
-use crate::pdf::{self, Cursor, Id, Mark, Marks, Object, Page, PdfError, Reader};
+use super::pairing::{given, pair};
+use super::widgets::Widgets;
+use crate::pdf::{self, Cursor, Id, Marks, Object, Page, PdfError, Reader};
 
 /// An item of the `/Annots` of a page.
 pub(super) struct Annotation {
     pub(super) id: Option<Id>,
     pub(super) value: Object,
-    /// What tells it from the others on its page when its object does not: its `/NM` or `/Rect`.
+    /// What it is known by when its object does not tell: its `/NM` or `/Rect`, which others of its
+    /// page may have too.
     pub(super) key: String,
     /// Whether its `/Subtype` says it is a widget.
-    widget: bool,
+    pub(super) widget: bool,
     /// Whether it is a dictionary with a `/Subtype` and no stream, as an annotation has to be.
-    is_sound: bool,
+    pub(super) is_sound: bool,
     /// Its entries that are compared apart.
-    apart: Vec<(What, &'static str)>,
+    pub(super) apart: Vec<(What, &'static str)>,
+    /// Those that would be if they held something else.
+    pub(super) plain: Vec<&'static str>,
+    /// The number of the pair it is in, if it is the same as one of the other revision.
+    pub(super) pair: Option<usize>,
+    /// Whether its page is in both revisions and it is not: it was added or removed.
+    pub(super) is_alone: bool,
 }
 
 /// What makes an annotation the widget of a field, or the field itself.
@@ -39,16 +46,21 @@ pub(super) struct Pages {
     pub(super) old: Side,
     pub(super) new: Side,
     pub(super) marks: Marks,
+    widgets: Widgets,
     /// The older pages that stay and have each annotation, of the older revision and of the newer
     /// one, where those of a page added are after the others.
     shown: (HashMap<Id, BTreeSet<usize>>, HashMap<Id, BTreeSet<usize>>),
 }
 
 pub(super) struct Side {
+    /// Which revision it is.
+    pub(super) name: &'static str,
     pub(super) pages: Vec<Page>,
     pub(super) annotations: Vec<Vec<Annotation>>,
     /// Of each page, the number it has in the newer revision, or that it is gone.
     pub(super) numbers: Vec<String>,
+    /// Whether each page is in the other revision.
+    pub(super) paired: Vec<bool>,
 }
 
 impl Pages {
@@ -62,6 +74,7 @@ impl Pages {
 pub(super) fn read(
     before: &State<'_>,
     after: &State<'_>,
+    trees: (&[Node], &[Node]),
     paired: Option<Vec<Option<usize>>>,
 ) -> Result<Option<Pages>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
@@ -78,23 +91,26 @@ pub(super) fn read(
             numbers[*old] = new.to_string();
         }
     }
-    let old = Side {
+    let kept: BTreeSet<usize> = pairs.iter().flatten().copied().collect();
+    let mut old = Side {
+        name: "older",
         annotations: annotations(&older, &old_pages)?,
+        paired: (0..old_pages.len()).map(|i| kept.contains(&i)).collect(),
         pages: old_pages,
         numbers,
     };
-    let new = Side {
+    let mut new = Side {
+        name: "newer",
+        paired: pairs.iter().map(Option::is_some).collect(),
         annotations: annotations(&newer, &new_pages)?,
         numbers: (0..new_pages.len()).map(|i| i.to_string()).collect(),
         pages: new_pages,
     };
-    let mut marks = Marks::default();
-    mark(&mut marks.older, &old);
-    mark(&mut marks.newer, &new);
+    let widgets = Widgets::read(&older, &newer, trees)?;
+    let marks = pair((&older, &newer), &pairs, (&mut old, &mut new), &widgets)?;
     let mut shown = (HashMap::new(), HashMap::new());
-    let kept: BTreeSet<usize> = pairs.iter().flatten().copied().collect();
     for (number, items) in old.annotations.iter().enumerate() {
-        if kept.contains(&number) {
+        if old.paired[number] {
             show(&mut shown.0, items, number);
         }
     }
@@ -110,6 +126,7 @@ pub(super) fn read(
         old,
         new,
         marks,
+        widgets,
         shown,
     }))
 }
@@ -124,13 +141,12 @@ fn show(shown: &mut HashMap<Id, BTreeSet<usize>>, items: &[Annotation], page: us
 pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
-    trees: (&[Node], &[Node]),
     pages: &Pages,
     touched: &Touched,
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
     let (older, newer) = (before.reader(), after.reader());
-    let widgets = Widgets::read(&older, &newer, trees)?;
+    let widgets = &pages.widgets;
     let told: Vec<What> = What::ALL
         .into_iter()
         .filter(|what| what.is_in(&findings.changes))
@@ -140,7 +156,7 @@ pub(super) fn find(
             continue;
         };
         let (old, new) = (&pages.old.annotations[old], &pages.new.annotations[number]);
-        let moved = moved(&newer, &widgets, (old, new), touched, findings)?;
+        let moved = moved(&newer, widgets, (old, new), touched, findings)?;
         let object = Cursor::object(&newer, page.id)?;
         if moved.is_empty() {
             findings.rules.explain(object.entry("Annots"));
@@ -154,7 +170,6 @@ pub(super) fn find(
         let same = |one: &Annotation, other: &Annotation, except: &[&'static str]| {
             let both = |entry| one.apart.contains(entry) && other.apart.contains(entry);
             let apart = one.apart.iter().chain(&other.apart);
-            // One that only one of them has may have been matched with that of another.
             let apart = apart.filter(|entry| both(entry) || told.contains(&entry.0));
             let except: Vec<_> = apart
                 .map(|(_, key)| *key)
@@ -163,29 +178,27 @@ pub(super) fn find(
             let values = (&one.value, &other.value);
             pdf::same_values(&older, &newer, values, &except, &pages.marks)
         };
-        let mut turned = 0;
+        let mut modified = 0;
         let new_by_id = by_id(new);
         for one in old {
             let other = one.id.and_then(|id| new_by_id.get(&id));
             if let Some(other) = other.filter(|_| given(one, &widgets.old, &widgets.new)) {
-                turned += usize::from(!same(one, other, &OF_FIELD)?);
+                modified += usize::from(!same(one, other, &OF_FIELD)?);
             }
         }
-        let old_by_id = by_id(old);
-        let old = others(old, (&widgets.old, &widgets.new), &new_by_id);
-        let new = others(new, (&widgets.new, &widgets.old), &old_by_id);
-        let handle = |item: &&Annotation, by_object| match (by_object, item.id) {
-            (false, _) => Some((None, item.key.clone())),
-            (true, Some(id)) => Some((Some(id), String::new())),
-            (true, None) => None,
-        };
-        let matched = matched(&old, &new, handle, |one, other| same(one, other, &[]))?;
+        let pairs = old.iter().filter_map(|one| Some((one.pair?, one)));
+        let pairs: HashMap<_, _> = pairs.collect();
+        for other in new {
+            if let Some(one) = other.pair.and_then(|pair| pairs.get(&pair)) {
+                modified += usize::from(!same(one, other, &[])?);
+            }
+        }
+        let alone = |items: &[Annotation]| items.iter().filter(|item| item.is_alone).count();
         let page = number + 1;
         let changes = &mut findings.changes;
-        let modified = matched.modified.len() + turned;
         changes.extend((0..modified).map(|_| Change::AnnotationModified { page }));
-        changes.extend((0..matched.added.len()).map(|_| Change::AnnotationAdded { page }));
-        changes.extend((0..matched.removed.len()).map(|_| Change::AnnotationRemoved { page }));
+        changes.extend((0..alone(new)).map(|_| Change::AnnotationAdded { page }));
+        changes.extend((0..alone(old)).map(|_| Change::AnnotationRemoved { page }));
     }
     Ok(())
 }
@@ -260,6 +273,10 @@ fn annotations(reader: &Reader<'_>, pages: &[Page]) -> Result<Vec<Vec<Annotation
                 ),
                 _ => (None, Vec::new()),
             };
+            let plain = match &*object {
+                Object::Dict(dict) => active::plain(dict, &apart),
+                _ => Vec::new(),
+            };
             annotations.push(Annotation {
                 id,
                 value: value.clone(),
@@ -267,6 +284,9 @@ fn annotations(reader: &Reader<'_>, pages: &[Page]) -> Result<Vec<Vec<Annotation
                 widget: subtype.as_deref() == Some(&Object::name("Widget")),
                 is_sound: subtype.is_some() && !is_stream,
                 apart,
+                plain,
+                pair: None,
+                is_alone: false,
             });
         }
         Ok(annotations)
@@ -287,98 +307,7 @@ fn key(reader: &Reader<'_>, annotation: &Object) -> Result<String, PdfError> {
     Ok(format!("{subtype:?} {rect:?}"))
 }
 
-/// Makes the pages and annotations count, where others refer to them, by which they are.
-fn mark(marks: &mut HashMap<Id, Mark>, side: &Side) {
-    let pages = side.pages.iter().zip(&side.annotations);
-    for ((page, items), number) in pages.zip(&side.numbers) {
-        for item in items.iter().filter(|item| item.is_sound) {
-            if let Some(id) = item.id {
-                let name = format!("{number} {}", item.key);
-                marks.insert(id, Mark::Annotation(name));
-            }
-        }
-        marks.insert(page.id, Mark::Always(format!("page {number}")));
-    }
-}
-
 fn by_id(items: &[Annotation]) -> HashMap<Id, &Annotation> {
     let with_id = items.iter().filter_map(|item| Some((item.id?, item)));
     with_id.collect()
-}
-
-/// Whether the object of an annotation of no field is, in the other revision, of a field that this
-/// one does not have: a new field may take it, and a removed one leave it.
-fn given(item: &Annotation, own: &widgets::Side, other: &widgets::Side) -> bool {
-    let given = |id| !own.all.contains(&id) && other.is_alone(id);
-    item.widget && item.id.is_some_and(given)
-}
-
-/// The items that are not widgets of a field of their `own` form nor were `given` where they are.
-fn others<'a>(
-    items: &'a [Annotation],
-    (own, other): (&widgets::Side, &widgets::Side),
-    there: &HashMap<Id, &Annotation>,
-) -> Vec<&'a Annotation> {
-    let stays = |id: &Id| there.contains_key(id);
-    let of_field = |item: &Annotation| {
-        item.id.is_some_and(|id| own.all.contains(&id))
-            || item.id.as_ref().is_some_and(stays) && given(item, own, other)
-    };
-    items.iter().filter(|item| !of_field(item)).collect()
-}
-
-/// How two lists of things differ, by their indices: in the older one for those removed.
-#[derive(Default)]
-pub(super) struct Matched {
-    pub(super) modified: Vec<usize>,
-    pub(super) added: Vec<usize>,
-    pub(super) removed: Vec<usize>,
-}
-
-/// Pairs the `old` and `new` things, by their object and then by their key: `handle` gives the one
-/// asked for.
-pub(super) fn matched<T, H: Eq + Hash>(
-    old: &[T],
-    new: &[T],
-    handle: impl Fn(&T, bool) -> Option<H>,
-    same: impl Fn(&T, &T) -> Result<bool, PdfError>,
-) -> Result<Matched, PdfError> {
-    let mut found = Matched::default();
-    let mut old_left = vec![true; old.len()];
-    let mut new_left = vec![true; new.len()];
-    // First those that did not change, so that none of them is taken for another that did.
-    for (by_object, unchanged) in [(true, true), (false, true), (true, false), (false, false)] {
-        let mut candidates: HashMap<_, Vec<usize>> = HashMap::new();
-        for (i, item) in old.iter().enumerate().rev() {
-            if let Some(handle) = handle(item, by_object).filter(|_| old_left[i]) {
-                candidates.entry(handle).or_default().push(i);
-            }
-        }
-        for (i, item) in new.iter().enumerate() {
-            let Some(handle) = handle(item, by_object).filter(|_| new_left[i]) else {
-                continue;
-            };
-            let Some(candidates) = candidates.get_mut(&handle) else {
-                continue;
-            };
-            let mut matched = None;
-            for (at, other) in candidates.iter().enumerate().rev() {
-                if !unchanged || same(&old[*other], item)? {
-                    matched = Some(at);
-                    break;
-                }
-            }
-            if let Some(at) = matched {
-                old_left[candidates.remove(at)] = false;
-                new_left[i] = false;
-                if !unchanged {
-                    found.modified.push(i);
-                }
-            }
-        }
-    }
-    let left = |left: &[bool]| (0..left.len()).filter(|i| left[*i]).collect();
-    found.added = left(&new_left);
-    found.removed = left(&old_left);
-    Ok(found)
 }

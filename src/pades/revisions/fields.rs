@@ -80,7 +80,9 @@ pub(super) fn find(
             set_widgets_apart(field, &PLACE, findings);
             for widget in &field.node.widgets {
                 let date = Part::WidgetDate(findings.fields.len() - 1);
-                findings.rules.set_apart(Spot::entry(*widget, "M"), date);
+                findings
+                    .rules
+                    .set_whole_apart(Spot::entry(*widget, "M"), date);
             }
         }
     }
@@ -128,7 +130,9 @@ fn set_widgets_apart(field: &Field<'_>, keys: &[&str], findings: &mut Findings) 
         let inherited = |key: &str| DRAWING.iter().any(|entry| entry.key() == key);
         let own = *widget == field.node.id;
         for key in keys.iter().filter(|key| !(own && inherited(key))) {
-            findings.rules.set_apart(Spot::entry(*widget, key), part);
+            findings
+                .rules
+                .set_whole_apart(Spot::entry(*widget, key), part);
         }
     }
 }

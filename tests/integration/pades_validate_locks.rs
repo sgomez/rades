@@ -321,3 +321,42 @@ fn a_change_that_does_not_name_its_field_breaks_the_lock_that_reaches_it() {
         }
     }
 }
+
+/// The findings after object 8, which the text fields `One` (6) and `Two` (7) share, goes from one
+/// body to another; the signature locks `Two`.
+fn of_shared(entry: &str, before: &str, after: &str) -> Vec<NotAllowed> {
+    let lock = lock("/Action /Include /Fields [(Two)]");
+    let approval = format!("<< /FT /Sig /T (Approval) /V 5 0 R {lock} >>");
+    let field = |name: &str| format!("<< /Subtype /Widget /FT /Tx /T ({name}) /Rect [0 0 9 9] {entry} >>");
+    let signature = dictionary("");
+    let objects = [
+        (4, &*approval),
+        (5, &*signature),
+        (6, &*field("One")),
+        (7, &*field("Two")),
+        (8, before),
+        (10, "<< /Fields [4 0 R 6 0 R 7 0 R] >>"),
+    ];
+    let pdf = PdfBuilder::after(fill(&one_page("/AcroForm 10 0 R", &objects).build()));
+    of_approval(pdf, &[(8, after)])
+}
+
+#[test]
+fn a_change_to_what_two_fields_share_is_held_against_the_lock_of_each() {
+    let stream = |body: &str| format!("<< /Length 3 >>\nstream\n{body}\nendstream");
+    let look = Change::FieldAppearanceChanged {
+        field: "Two".to_owned(),
+    };
+    let (one, two) = (stream("1 g"), stream("0 g"));
+    for entry in ["/AP << /N 8 0 R >>", "/AP << /N << /Off 8 0 R >> >>"] {
+        assert_eq!(of_shared(entry, &one, &two), [locked(look.clone())], "{entry}");
+    }
+    assert_eq!(of_shared("/MK 8 0 R", "<< /CA (1) >>", "<< /CA (2) >>"), [locked(look)]);
+
+    let options = unrecognized("AcroForm/Fields/1/Opt/0");
+    let general = (0, options.clone(), ChangeRule::General);
+    assert_eq!(of_shared("/Opt 8 0 R", "[(a)]", "[(b)]"), [general, locked(options)]);
+    // The date of a widget that does not change its look.
+    let dates = of_shared("/M 8 0 R", "(D:2026)", "(D:2027)");
+    assert!(dates.contains(&locked(unrecognized("AcroForm/Fields/2/M"))), "{dates:?}");
+}
