@@ -9,7 +9,7 @@ mod time_stamp;
 
 pub(crate) use time::signing_time;
 
-pub use coverage::UncoveredElement;
+pub use coverage::{LocatedElement, UncoveredElement};
 pub use dsig::{Canonicalization, Reference, Transform, XPathFilter};
 pub use properties::{
     CertificateReference, CommitmentScope, IssuerSerial, Property, SigningCertificate,
@@ -417,7 +417,7 @@ fn root(roots: &mut [usize], node: usize) -> usize {
 }
 
 /// Whether `id` is an element named `local` in the namespace of a XAdES generation.
-fn is_xades(xml: &xml::Document, id: NodeId, local: &str) -> bool {
+pub(super) fn is_xades(xml: &xml::Document, id: NodeId, local: &str) -> bool {
     xml.element(id).is_some_and(|e| {
         e.local == local
             && e.namespace

@@ -180,6 +180,7 @@ fn unsigned(summary: SignatureSummary, context: &Context<'_>) -> SignatureReport
     ];
     findings.extend(acceptance(&summary, context));
     SignatureReport {
+        coverage: None,
         summary,
         findings,
         content_time_stamps: Vec::new(),

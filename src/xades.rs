@@ -35,8 +35,9 @@ pub use objects::{
 };
 pub use options::Options;
 pub use read::{
-    Canonicalization, CertificateReference, CommitmentScope, Generation, IssuerSerial, Property,
-    Reference, Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
+    Canonicalization, CertificateReference, CommitmentScope, Generation, IssuerSerial,
+    LocatedElement, Property, Reference, Signature, SigningCertificate, Transform,
+    UncoveredElement, XPathFilter,
 };
 pub use signature::PendingSignature;
 

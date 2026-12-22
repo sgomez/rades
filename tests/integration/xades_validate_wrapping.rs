@@ -6,7 +6,7 @@ use crate::xades_validate::{NOW, altered, change, kinds, reference, sha256, time
 
 use common::plain_xmldsig::{DSIG, ENVELOPED, report, sign_again};
 use rades::validation::{
-    Context, FindingKind, FormatFault, Material, SignatureReport, SignedObject,
+    Context, DigestCheck, FindingKind, FormatFault, Material, Reached, SignatureReport, SignedObject,
 };
 use rades::xades::{Canonicalization, Document, EnvelopedForm, Options, PendingSignature};
 use rades::{DigestAlgorithm, SignatureAlgorithm};
@@ -263,7 +263,11 @@ fn a_key_info_referenced_as_an_object_is_in_its_signature() {
     let start = format!(" URI=\"{}\"", uri(&xml, 1));
     let typed = format!(" Type=\"{DSIG}Object\"{start}");
     let typed = sign_again(&change(&xml, &start, &typed));
-    assert_eq!(kinds(&judge("key-info-as-object", &typed)), []);
+    let report = judge("key-info-as-object", &typed);
+    assert_eq!(kinds(&report), []);
+    let coverage = &report.coverage().unwrap().references()[1];
+    assert!(matches!(coverage.reached(), Reached::Element(_)));
+    assert_eq!(coverage.digest(), DigestCheck::Matches);
 }
 
 /// An enveloped signature of an element with an identifier, as other signers write it.

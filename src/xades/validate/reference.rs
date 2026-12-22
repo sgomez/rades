@@ -3,9 +3,13 @@
 use std::collections::HashMap;
 
 use super::algorithm::hash_function;
-use crate::validation::{Context, FindingKind, FormatFault, Material, SignedObject};
+use super::coverage::{Covered, Elements};
+use crate::validation::{
+    Context, Coverage, DigestCheck, FindingKind, FormatFault, Material, Reached, ReferenceCoverage,
+    SignedObject,
+};
 use crate::xades::{Reference, Signature, Transform, read, uri};
-use crate::xml::{self, Canonicalization, DSIG, NodeId, Unevaluable};
+use crate::xml::{self, Canonicalization, DSIG, NodeId, Output, Unevaluable};
 
 /// The references of a signature, each by its position.
 pub(super) struct References<'a> {
@@ -57,31 +61,95 @@ impl<'a> References<'a> {
     }
 
     /// What each reference and member reaches, against its digest, and whether any reference
-    /// reaches content. Of a digest rades does not compute,
+    /// reaches content; and what the signature covers. Of a digest rades does not compute,
     /// [`judge`](super::algorithm::judge) says so.
-    pub(super) fn check(&self) -> Vec<FindingKind> {
+    pub(super) fn check(&self, elements: &Elements<'_>) -> (Vec<FindingKind>, Coverage) {
+        let mut covered = Covered::new(elements);
         let mut kinds = Vec::new();
         let mut reaches_content = false;
+        let mut references = Vec::new();
         for (position, reference) in self.signature.references().iter().enumerate() {
-            let output = self.output(position, &Canonicalization::default());
-            reaches_content |= self.is_to_content(position, output.as_deref().ok());
-            kinds.extend(compare(reference, output));
+            let node = self.nodes[position];
+            let output = self.evaluate(node, reference, self.single, &Canonicalization::default());
+            let octets = output.as_ref().ok().map(|output| &output.octets[..]);
+            reaches_content |= self.is_to_content(position, octets);
+            let (kind, told) = self.tell(node, reference, output, &mut covered, elements);
+            kinds.extend(kind);
+            references.push(told);
         }
-        for (node, member) in &self.members {
-            let c14n = Canonicalization::default();
-            let output = self.evaluate(*node, member, self.single_member, &c14n);
-            kinds.extend(compare(member, output).map(|kind| match kind {
-                FindingKind::SignedDataNotFound { object } => {
-                    FindingKind::ManifestMemberNotGiven { object }
-                }
-                kind => kind,
-            }));
+        let mut manifests = Vec::new();
+        let in_one =
+            |a: &(NodeId, _), b: &(NodeId, _)| self.xml.parent(a.0) == self.xml.parent(b.0);
+        for members in self.members.chunk_by(in_one) {
+            let mut manifest = Vec::new();
+            for (node, member) in members {
+                let c14n = Canonicalization::default();
+                let output = self.evaluate(*node, member, self.single_member, &c14n);
+                let (kind, told) = self.tell(*node, member, output, &mut covered, elements);
+                kinds.extend(kind.map(|kind| match kind {
+                    FindingKind::SignedDataNotFound { object } => {
+                        FindingKind::ManifestMemberNotGiven { object }
+                    }
+                    kind => kind,
+                }));
+                manifest.push(told);
+            }
+            manifests.push(manifest);
         }
         if !reaches_content {
             let object = SignedObject::Content;
             kinds.push(FindingKind::SignedDataNotFound { object });
         }
-        kinds
+        let coverage = Coverage {
+            references,
+            manifests,
+            uncovered: covered.uncovered(self.node),
+        };
+        (kinds, coverage)
+    }
+
+    /// The finding of `reference`, which is the element `node` and yields `output`, if any, and
+    /// what it reaches, which is added to `covered`.
+    fn tell(
+        &self,
+        node: NodeId,
+        reference: &Reference,
+        output: Result<Output, Failure>,
+        covered: &mut Covered<'_>,
+        elements: &Elements<'_>,
+    ) -> (Option<FindingKind>, ReferenceCoverage) {
+        let target = match &output {
+            Ok(Output { extent, .. }) => {
+                let extent = extent.as_ref();
+                extent.inspect(|extent| covered.add(extent));
+                extent.and_then(|extent| extent.target(self.xml))
+            }
+            // Its transforms leave nothing, or it does not point at anything of its type.
+            Err(Failure::Elsewhere | Failure::Fault(Unevaluable::EnvelopedInOwnSignature)) => None,
+            Err(Failure::Fault(_)) => self.xml.reference_target(node),
+        };
+        let reached = match target {
+            _ if is_external(reference.uri()) && !matches!(output, Err(Failure::Elsewhere)) => {
+                Reached::ExternalDocument
+            }
+            Some(xml::Document::NODE) => Reached::WholeDocument,
+            Some(target) => Reached::Element(elements.located(target)),
+            None => Reached::Nothing,
+        };
+        let octets = output.map(|output| output.octets);
+        let kind = compare(reference, octets.map_err(|failure| failure.kind(reference)));
+        let digest = match kind {
+            None if hash_function(reference.digest_method()).is_ok() => DigestCheck::Matches,
+            Some(FindingKind::HashFailure { .. }) => DigestCheck::Differs,
+            Some(FindingKind::SignedDataNotFound { .. }) => DigestCheck::NotFound,
+            _ => DigestCheck::NotChecked,
+        };
+        let told = ReferenceCoverage {
+            uri: reference.uri().map(str::to_owned),
+            reached,
+            digest,
+        };
+        (kind, told)
     }
 
     /// Whether one that yields `output` is to more than the signature itself. Without any, it has a
@@ -109,9 +177,11 @@ impl<'a> References<'a> {
     ) -> Result<Vec<u8>, FindingKind> {
         let reference = &self.signature.references()[position];
         self.evaluate(self.nodes[position], reference, self.single, c14n)
+            .map(|output| output.octets)
+            .map_err(|failure| failure.kind(reference))
     }
 
-    /// The same for `reference`, which is the element `node`; `single` is whether the detached
+    /// What `reference` yields, which is the element `node`; `single` is whether the detached
     /// content stands for it.
     fn evaluate(
         &self,
@@ -119,7 +189,7 @@ impl<'a> References<'a> {
         reference: &Reference,
         single: bool,
         c14n: &Canonicalization,
-    ) -> Result<Vec<u8>, FindingKind> {
+    ) -> Result<Output, Failure> {
         let is_external = is_external(reference.uri());
         let key_info = self.xml.child(self.node, DSIG, "KeyInfo");
         let is_foreign = match self.xml.reference_target(node) {
@@ -129,8 +199,7 @@ impl<'a> References<'a> {
             None => is_external,
         };
         if is_foreign && is_typed_as_object(reference) {
-            let object = object(reference);
-            return Err(FindingKind::SignedDataNotFound { object });
+            return Err(Failure::Elsewhere);
         }
         let document = is_external
             .then(|| self.context.document(reference.uri(), single))
@@ -141,7 +210,7 @@ impl<'a> References<'a> {
                 .external_output_as(node, content, c14n, self.budget),
             None => self.xml.reference_output_as(node, c14n, self.budget),
         };
-        output.map_err(|reason| fault(reference, &reason))
+        output.map_err(Failure::Fault)
     }
 
     /// The position of each `Id` that no other element of the document has.
@@ -167,6 +236,25 @@ impl<'a> References<'a> {
             let target = self.xml.reference_target(self.nodes[position]);
             !target.is_some_and(is_signed_properties)
         })
+    }
+}
+
+/// Why a reference has no octets.
+enum Failure {
+    /// What it points at is not in its own signature, as its type says.
+    Elsewhere,
+    Fault(Unevaluable),
+}
+
+impl Failure {
+    /// The finding of `reference`, which has no octets because of this.
+    fn kind(&self, reference: &Reference) -> FindingKind {
+        match self {
+            Self::Elsewhere => FindingKind::SignedDataNotFound {
+                object: object(reference),
+            },
+            Self::Fault(reason) => fault(reference, reason),
+        }
     }
 }
 

@@ -26,6 +26,7 @@ fn evaluate(transforms: &str, octets: usize) -> Result<Vec<u8>, Unevaluable> {
         &Canonicalization::default(),
         &Budget::octets(octets),
     )
+    .map(|output| output.octets)
 }
 
 #[test]
@@ -83,6 +84,7 @@ fn a_document_outside_takes_its_size() {
             &Canonicalization::default(),
             &budget,
         )
+        .map(|output| output.octets)
     };
     assert_eq!(output(TARGET - 1), Err(Unevaluable::WorkLimit));
     assert_eq!(output(TARGET), Ok(content.clone()));

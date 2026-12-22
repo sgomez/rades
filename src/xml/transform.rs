@@ -7,6 +7,7 @@ use base64ct::{Base64, Encoding as _};
 
 use super::budget::Budget;
 use super::c14n::{Canonicalization, Method, NodeSet};
+use super::extent::{Extent, Output};
 use super::tree::{Document, Kind, NodeId};
 use super::unevaluable::Unevaluable;
 use super::{DSIG, XmlError};
@@ -25,6 +26,7 @@ impl Document {
             &Canonicalization::default(),
             &Budget::unlimited(),
         )
+        .map(|output| output.octets)
     }
 
     /// The same for no more work than `budget` has left, a node set the transforms leave being
@@ -34,7 +36,7 @@ impl Document {
         reference: NodeId,
         c14n: &Canonicalization,
         budget: &Budget,
-    ) -> Result<Vec<u8>, Unevaluable> {
+    ) -> Result<Output, Unevaluable> {
         let uri = self
             .attribute(reference, "URI")
             .ok_or_else(|| Unevaluable::External(String::new()))?;
@@ -52,7 +54,7 @@ impl Document {
         content: &[u8],
         c14n: &Canonicalization,
         budget: &Budget,
-    ) -> Result<Vec<u8>, Unevaluable> {
+    ) -> Result<Output, Unevaluable> {
         budget.spend(content.len())?;
         let data = Data::Octets(content.to_vec());
         self.transformed(reference, Self::NODE, data, c14n, budget)
@@ -66,7 +68,11 @@ impl Document {
         mut data: Data<'_>,
         c14n: &Canonicalization,
         budget: &Budget,
-    ) -> Result<Vec<u8>, Unevaluable> {
+    ) -> Result<Output, Unevaluable> {
+        let mut extent = match &data {
+            Data::Nodes(_, set) => Some(Extent::new(set.clone())),
+            Data::Octets(_) => None,
+        };
         let (transforms, errors): (Vec<_>, Vec<_>) = self
             .child(reference, DSIG, "Transforms")
             .into_iter()
@@ -90,6 +96,16 @@ impl Document {
             |(_, t)| matches!(t, Transform::Omit(omits) if omits.contains(&Omit::Signatures)),
         );
         for (i, (algorithm, transform)) in transforms.iter().enumerate() {
+            if let Some(extent) = &mut extent {
+                match transform {
+                    Transform::Canonicalize(_) => self.settle(extent, &data),
+                    Transform::Base64 => {
+                        self.settle(extent, &data);
+                        extent.decode();
+                    }
+                    Transform::Enveloped(_) | Transform::Omit(_) => {}
+                }
+            }
             // Whatever `enveloped-signature` means over reparsed octets, a later step that leaves
             // out every signature makes it moot: AutoFirma's spelling.
             let moot = matches!(transform, Transform::Enveloped(_))
@@ -101,9 +117,22 @@ impl Document {
                 data.apply(transform, algorithm, budget)?
             };
         }
+        if let Some(extent) = &mut extent {
+            self.settle(extent, &data);
+        }
+        let octets = match data {
+            Data::Octets(octets) => octets,
+            Data::Nodes(doc, set) => doc.canonicalize_within(&set, c14n, budget)?,
+        };
+        Ok(Output { octets, extent })
+    }
+
+    /// Takes from `extent` what the transforms left out of the nodes of `data`.
+    fn settle(&self, extent: &mut Extent, data: &Data<'_>) {
         match data {
-            Data::Octets(octets) => Ok(octets),
-            Data::Nodes(doc, set) => doc.canonicalize_within(&set, c14n, budget),
+            Data::Octets(_) => {}
+            Data::Nodes(Cow::Borrowed(_), set) => extent.replace(set),
+            Data::Nodes(Cow::Owned(parsed), set) => extent.narrow(self, parsed, set),
         }
     }
 
