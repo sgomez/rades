@@ -78,7 +78,7 @@ The signature and digest algorithms are those of [`SignatureAlgorithm`](https://
 
 ```toml
 [dependencies]
-rades = "0.1"
+rades = "0.5"
 ```
 
 ```rust
