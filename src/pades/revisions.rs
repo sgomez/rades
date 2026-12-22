@@ -1,5 +1,6 @@
 //! What each revision after the first signature changed (ADR-0009).
 
+mod active;
 mod annotations;
 mod change;
 mod classify;
@@ -23,7 +24,7 @@ use judge::Later;
 use reached::Reached;
 use signatures::{made, placed, signatures};
 
-pub use change::{Change, Routine};
+pub use change::{Change, Edit, Routine};
 pub(super) use judge::History;
 
 use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};

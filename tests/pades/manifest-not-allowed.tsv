@@ -108,6 +108,31 @@ not-allowed-time-stamp-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #rades-changes not-allowed-time-stamp-altered.pdf extension,undefined Signature1: DSS sees nothing in the field of a document time stamp that came later
 #rades-changes not-allowed-time-stamp-altered.pdf undefined Signature2: DSS takes a new entry in the field of a document time stamp for form filling
 #rades-verdict not-allowed-time-stamp-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a new entry in the field of an earlier signature for form filling
+not-allowed-certified-1-script.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-script.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-script.pdf form Signature1
+#rades-verdict not-allowed-certified-1-script.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-open-action.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-open-action.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-open-action.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-open-action.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-script.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-script.pdf form Signature1
+#rades-verdict not-allowed-certified-3-script.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes any change under /Names for a field filled in
+not-allowed-certified-3-attachment.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-attachment.pdf form Signature1
+#rades-verdict not-allowed-certified-3-attachment.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes any change under /Names for a field filled in
+not-allowed-certified-3-optional-content.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-3-optional-content.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-3-optional-content.pdf undefined Signature1
+#rades-verdict not-allowed-certified-3-optional-content.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-output-intent.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-output-intent.pdf form Signature1
+#rades-verdict not-allowed-certified-3-output-intent.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes new output intents for a field filled in
+not-allowed-certified-3-action.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-action.pdf annotation Signature1
+#rades-changes not-allowed-certified-3-action.pdf annotation,undefined Signature1: DSS does not tell the action of an annotation from the annotation
+#rades-verdict not-allowed-certified-3-action.pdf TOTAL_FAILED:FORMAT_FAILURE DSS does not tell the action of an annotation from the annotation
 not-allowed-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip not-allowed-locked-all.pdf its verifier takes a field filled in for a tampered form
 #dss-changes not-allowed-locked-all.pdf form Approval

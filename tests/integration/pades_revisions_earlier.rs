@@ -5,7 +5,7 @@ use crate::pades_revisions::{CATALOG, SIGNATURE, last, signed_with, update};
 
 use common::pdf::{PdfBuilder, one_page};
 use common::pades::sign;
-use rades::pades::{Change, Options, Place, Rect, Stamp};
+use rades::pades::{Change, Edit, Options, Place, Rect, Stamp};
 
 const WIDGET: &str = "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /V 5 0 R /P 3 0 R \
                       /Rect [0 0 9 9] /F 4 /AP << /N 7 0 R >> >>";
@@ -78,7 +78,6 @@ fn a_signature_with_its_dictionary_field_or_appearance_changed_is_one_change() {
         (4, entry("/AP << /N 7 0 R >>", "")),
         (4, entry("/F 4", "/F 2")),
         (4, entry("[0 0 9 9]", "[0 0 0 0]")),
-        (4, entry("/F 4", "/F 4 /AA << /U << /S /JavaScript >> >>")),
         (4, entry("/F 4", "/F 4 /Lock << /Action /All >>")),
         (4, entry("/F 4", "/F 4 /Parent 5 0 R")),
         // Its contents tell which one it was.
@@ -88,6 +87,10 @@ fn a_signature_with_its_dictionary_field_or_appearance_changed_is_one_change() {
     ] {
         assert_eq!(after(&[(number, &body)]), [altered("Approval")], "{body}");
     }
+    // An automatic action is also told apart.
+    let body = entry("/F 4", "/F 4 /AA << /U << /S /JavaScript >> >>");
+    let both = [altered("Approval"), Change::AutomaticAction(Edit::Added)];
+    assert_eq!(after(&[(4, &body)]), both);
 }
 
 #[test]

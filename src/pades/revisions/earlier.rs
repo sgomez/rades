@@ -223,7 +223,7 @@ fn explain_gone(
 
 impl Search<'_> {
     fn same(&self, one: &Object, other: &Object) -> Result<bool, PdfError> {
-        pdf::same_values(&self.older, &self.newer, one, other, &self.marks)
+        pdf::same_values(&self.older, &self.newer, (one, other), &[], &self.marks)
     }
 
     /// Whether the signature, its field or what is seen of it changed, noting what did.

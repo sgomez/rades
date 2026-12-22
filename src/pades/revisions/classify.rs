@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, annotations, earlier, fields, form, pages, routine, signatures};
+use super::{State, active, annotations, earlier, fields, form, pages, routine, signatures};
 use crate::pdf::{self, Id, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
@@ -54,8 +54,9 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     )?;
     fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
+    let apart = active::find(before, after, trees, pages.as_ref(), &mut findings)?;
     if let Some(pages) = &pages {
-        annotations::find(before, after, trees, pages, &mut findings)?;
+        annotations::find(before, after, trees, pages, &apart, &mut findings)?;
     }
     routine::find(after, &mut findings)?;
     let Findings {
@@ -119,6 +120,11 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::ValidationDataReplaced
         | Change::ValidationDataRemoved
         | Change::Routine(_)
+        | Change::Script(_)
+        | Change::AutomaticAction(_)
+        | Change::Attachment(_)
+        | Change::OptionalContent(_)
+        | Change::OutputIntent(_)
         | Change::StructureTree
         | Change::FormResources
         | Change::PageAdded { .. }

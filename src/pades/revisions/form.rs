@@ -22,7 +22,7 @@ const INHERITED: [&str; 6] = ["FT", "V", "RV", "I", "DA", "Q"];
 /// A field, terminal or not.
 pub(super) struct Node {
     /// The partial name.
-    name: String,
+    pub(super) name: String,
     /// Its own entries of those that are inherited.
     entries: [Option<Object>; INHERITED.len()],
     pub(super) id: Id,

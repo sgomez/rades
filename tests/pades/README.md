@@ -101,6 +101,8 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-<P>-unrecognized`: an entry of the catalog that rades does not know, after each certification.
 * `certified-<P>-field-filled`, `-field-redrawn` and `-field-added`: the text field of `changes-field-*`, where the certification forbids it.
 * `certified-2-xfa`: other XFA data.
+* `certified-<P>-script`, `-open-action`, `-attachment`, `-optional-content` and `-output-intent`: that added to the catalog, where the certification forbids it.
+* `certified-3-action`: an annotation, which is allowed, with an `/AA`, which is not.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
 * `certified-<P>-page-added`, `-removed` and `-altered`: another page between the two signed ones, the second one gone or with other content, after each certification. Their lines are in `manifest-pages.tsv`.
 * `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
