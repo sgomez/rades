@@ -1,8 +1,8 @@
 //! What an evaluation takes from its budget, whatever a hostile reference repeats.
 
 use super::{find, parse};
-use crate::xml::Budget;
 use crate::xml::Unevaluable;
+use crate::xml::{Budget, Canonicalization};
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const C14N: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
@@ -21,7 +21,11 @@ fn document(transforms: &str) -> String {
 
 fn evaluate(transforms: &str, octets: usize) -> Result<Vec<u8>, Unevaluable> {
     let doc = parse(&document(transforms));
-    doc.reference_output_within(find(&doc, "ref"), &Budget::octets(octets))
+    doc.reference_output_as(
+        find(&doc, "ref"),
+        &Canonicalization::default(),
+        &Budget::octets(octets),
+    )
 }
 
 #[test]
@@ -62,7 +66,7 @@ fn the_namespaces_an_element_inherits_count_as_part_of_it() {
     let doc = parse(&xml);
     let budget = Budget::octets(2 * TARGET);
     assert_eq!(
-        doc.reference_output_within(find(&doc, "ref"), &budget),
+        doc.reference_output_as(find(&doc, "ref"), &Canonicalization::default(), &budget),
         Err(Unevaluable::WorkLimit)
     );
 }
@@ -73,7 +77,12 @@ fn a_document_outside_takes_its_size() {
     let content = vec![b'x'; TARGET];
     let output = |octets| {
         let budget = Budget::octets(octets);
-        doc.external_output(find(&doc, "ref"), &content, &budget)
+        doc.external_output_as(
+            find(&doc, "ref"),
+            &content,
+            &Canonicalization::default(),
+            &budget,
+        )
     };
     assert_eq!(output(TARGET - 1), Err(Unevaluable::WorkLimit));
     assert_eq!(output(TARGET), Ok(content.clone()));

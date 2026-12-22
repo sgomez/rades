@@ -55,6 +55,23 @@ impl HashFunction {
         }
     }
 
+    /// The digest of `parts` one after the other, or the error of the first that has one.
+    pub(crate) fn digest_parts<E>(
+        self,
+        parts: impl Iterator<Item = Result<Vec<u8>, E>>,
+    ) -> Result<Vec<u8>, E> {
+        match self {
+            Self::Sha1 => digest_parts::<sha1::Sha1, E>(parts),
+            Self::Sha224 => digest_parts::<sha2::Sha224, E>(parts),
+            Self::Sha256 => digest_parts::<sha2::Sha256, E>(parts),
+            Self::Sha384 => digest_parts::<sha2::Sha384, E>(parts),
+            Self::Sha512 => digest_parts::<sha2::Sha512, E>(parts),
+            Self::Sha3_256 => digest_parts::<sha3::Sha3_256, E>(parts),
+            Self::Sha3_384 => digest_parts::<sha3::Sha3_384, E>(parts),
+            Self::Sha3_512 => digest_parts::<sha3::Sha3_512, E>(parts),
+        }
+    }
+
     pub(crate) fn from_oid(oid: ObjectIdentifier) -> Option<Self> {
         Self::ALL.into_iter().find(|hash| hash.oid() == oid)
     }
@@ -85,6 +102,15 @@ impl HashFunction {
             parameters: Some(Any::from(Null)),
         }
     }
+}
+
+fn digest_parts<D: sha2::Digest, E>(
+    mut parts: impl Iterator<Item = Result<Vec<u8>, E>>,
+) -> Result<Vec<u8>, E> {
+    let digest = parts.try_fold(D::new(), |digest, part| {
+        part.map(|p| digest.chain_update(p))
+    })?;
+    Ok(digest.finalize().to_vec())
 }
 
 impl From<DigestAlgorithm> for HashFunction {

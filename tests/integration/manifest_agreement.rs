@@ -86,20 +86,28 @@ fn time_stamps_agree(
     document: &[TimeStampReport],
 ) -> bool {
     [
-        "CONTENT_TIMESTAMP",
-        "SIGNATURE_TIMESTAMP",
-        "DOCUMENT_TIMESTAMP",
-        "CONTAINER_TIMESTAMP",
+        // Those of XAdES are of two types, which rades reports together.
+        &[
+            "CONTENT_TIMESTAMP",
+            "ALL_DATA_OBJECTS_TIMESTAMP",
+            "INDIVIDUAL_DATA_OBJECTS_TIMESTAMP",
+        ][..],
+        &["SIGNATURE_TIMESTAMP"],
+        &["DOCUMENT_TIMESTAMP"],
+        &["CONTAINER_TIMESTAMP"],
     ]
         .into_iter()
-        .all(|stamp_type| {
-            let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
-            let Some(verdicts) =
+        .all(|stamp_types| {
+            let lines = stamp_types.iter().filter_map(|stamp_type| {
+                let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
                 line("#rades-time-stamp ").or_else(|| line("#dss-time-stamp "))
-            else {
+            });
+            let verdicts: Vec<_> = lines.collect();
+            if verdicts.is_empty() {
                 return true;
-            };
-            let stamps: Vec<_> = match stamp_type {
+            }
+            let verdicts = verdicts.concat();
+            let stamps: Vec<_> = match stamp_types[0] {
                 "DOCUMENT_TIMESTAMP" | "CONTAINER_TIMESTAMP" => document.iter().collect(),
                 "CONTENT_TIMESTAMP" => nodes.iter().flat_map(|n| n.content_time_stamps()).collect(),
                 _ => nodes.iter().flat_map(|n| n.signature_time_stamps()).collect(),

@@ -5,6 +5,7 @@ mod dsig;
 mod place;
 mod properties;
 mod time;
+mod time_stamp;
 
 pub(crate) use time::signing_time;
 
@@ -16,6 +17,7 @@ pub use properties::{
 
 pub(super) use coverage::uncovered;
 pub(super) use place::{is_content, is_in_object};
+pub(super) use time_stamp::{Covered, TimeStampProperty};
 
 use base64ct::{Base64, Encoding};
 
@@ -152,6 +154,16 @@ impl Signature {
     /// How many signed properties reference the signing certificate.
     pub(super) fn signing_certificate_count(&self) -> usize {
         self.properties.signing_certificates
+    }
+
+    /// The time stamps of XAdES 1.3.2 over signed objects, in document order.
+    pub(super) fn content_time_stamps(&self) -> &[TimeStampProperty] {
+        &self.properties.content_time_stamps
+    }
+
+    /// The time stamps of XAdES 1.3.2 over the signature value, in document order.
+    pub(super) fn signature_time_stamps(&self) -> &[TimeStampProperty] {
+        &self.properties.signature_time_stamps
     }
 
     /// Every signed and unsigned property, raw, in document order.

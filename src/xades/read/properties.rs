@@ -2,6 +2,7 @@
 
 mod decode;
 
+use super::time_stamp::TimeStampProperty;
 use super::{DSIG, Generation, base64, dsig};
 use crate::xml::{self, NodeId};
 use crate::{
@@ -126,6 +127,8 @@ pub(super) struct Properties {
     pub(super) signing_certificates: usize,
     /// The certificates of the unsigned `CertificateValues`.
     pub(super) certificate_values: Vec<Certificate>,
+    pub(super) content_time_stamps: Vec<TimeStampProperty>,
+    pub(super) signature_time_stamps: Vec<TimeStampProperty>,
     pub(super) signature_policy: Option<SignaturePolicy>,
     pub(super) signature_policy_store: Option<SignaturePolicyStore>,
     pub(super) commitment_types: Vec<CommitmentTypeIndication>,
@@ -169,6 +172,14 @@ impl Properties {
                     && xml.is(node, namespace, &element.local)
                 {
                     properties.decode(xml, node, &element.local);
+                }
+                if generation == Generation::Xades132 {
+                    let time_stamps = if signed {
+                        &mut properties.content_time_stamps
+                    } else {
+                        &mut properties.signature_time_stamps
+                    };
+                    time_stamps.extend(TimeStampProperty::read(xml, node, signed));
                 }
                 if !signed && xml.is(node, namespace, "CertificateValues") {
                     properties

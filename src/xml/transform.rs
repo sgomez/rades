@@ -20,13 +20,19 @@ const EXCLUSIVE: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
 impl Document {
     /// The octets the `ds:Reference` element `reference` digests.
     pub(crate) fn reference_output(&self, reference: NodeId) -> Result<Vec<u8>, Unevaluable> {
-        self.reference_output_within(reference, &Budget::unlimited())
+        self.reference_output_as(
+            reference,
+            &Canonicalization::default(),
+            &Budget::unlimited(),
+        )
     }
 
-    /// [`reference_output`](Self::reference_output) for no more work than `budget` has left.
-    pub(crate) fn reference_output_within(
+    /// The same for no more work than `budget` has left, a node set the transforms leave being
+    /// written with `c14n`.
+    pub(crate) fn reference_output_as(
         &self,
         reference: NodeId,
+        c14n: &Canonicalization,
         budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
         let uri = self
@@ -35,19 +41,21 @@ impl Document {
         let set = self.dereference(uri)?;
         let apex = set.apex;
         let data = Data::Nodes(Cow::Borrowed(self), set);
-        self.transformed(reference, apex, data, budget)
+        self.transformed(reference, apex, data, c14n, budget)
     }
 
-    /// The octets `reference` digests, `content` being the document its URI names outside this one.
-    pub(crate) fn external_output(
+    /// The octets `reference` digests, `content` being the document its URI names outside this one;
+    /// a node set the transforms leave is written with `c14n`.
+    pub(crate) fn external_output_as(
         &self,
         reference: NodeId,
         content: &[u8],
+        c14n: &Canonicalization,
         budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
         budget.spend(content.len())?;
         let data = Data::Octets(content.to_vec());
-        self.transformed(reference, Self::NODE, data, budget)
+        self.transformed(reference, Self::NODE, data, c14n, budget)
     }
 
     /// `data` after the transforms of `reference`, whose target is `apex`.
@@ -56,6 +64,7 @@ impl Document {
         reference: NodeId,
         apex: NodeId,
         mut data: Data<'_>,
+        c14n: &Canonicalization,
         budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
         let (transforms, errors): (Vec<_>, Vec<_>) = self
@@ -94,14 +103,12 @@ impl Document {
         }
         match data {
             Data::Octets(octets) => Ok(octets),
-            Data::Nodes(doc, set) => {
-                let c14n = Canonicalization::new(Method::Inclusive10, false);
-                doc.canonicalize_within(&set, &c14n, budget)
-            }
+            Data::Nodes(doc, set) => doc.canonicalize_within(&set, c14n, budget),
         }
     }
 
-    fn canonicalize_within(
+    /// The canonical form of `set` for no more work than `budget` has left.
+    pub(crate) fn canonicalize_within(
         &self,
         set: &NodeSet,
         c14n: &Canonicalization,
@@ -143,24 +150,22 @@ impl Document {
 
     fn signed_info_method(&self, signed_info: NodeId) -> Result<Canonicalization, String> {
         let method = self.child(signed_info, DSIG, "CanonicalizationMethod");
-        let algorithm = method.and_then(|m| self.attribute(m, "Algorithm"));
-        let algorithm = algorithm.unwrap_or_default();
-        method
-            .and_then(|m| self.canonicalization(m, algorithm))
-            .ok_or_else(|| algorithm.to_owned())
+        self.canonicalization(method.ok_or_else(String::new)?)
     }
 
-    /// The canonicalization `algorithm` names, with what the element `node` says of it.
-    fn canonicalization(&self, node: NodeId, algorithm: &str) -> Option<Canonicalization> {
-        let mut c14n = Canonicalization::from_uri(algorithm)?;
+    /// What the `ds:CanonicalizationMethod` or `ds:Transform` element `method` names, or its URI
+    /// when it is not one of the six.
+    pub(crate) fn canonicalization(&self, method: NodeId) -> Result<Canonicalization, String> {
+        let algorithm = self.attribute(method, "Algorithm").unwrap_or_default();
+        let mut c14n = Canonicalization::from_uri(algorithm).ok_or_else(|| algorithm.to_owned())?;
         if c14n.method == Method::Exclusive {
             c14n.inclusive_prefixes = self
-                .child(node, EXCLUSIVE, "InclusiveNamespaces")
+                .child(method, EXCLUSIVE, "InclusiveNamespaces")
                 .and_then(|list| self.attribute(list, "PrefixList"))
                 .map(|list| list.split_ascii_whitespace().map(str::to_owned).collect())
                 .unwrap_or_default();
         }
-        Some(c14n)
+        Ok(c14n)
     }
 
     /// The node set of a same-document URI: `""`, `#id`, `#xpointer(/)` or `#xpointer(id('id'))`.
@@ -203,7 +208,7 @@ impl Document {
         budget: &Budget,
     ) -> Result<Transform, Unevaluable> {
         let algorithm = self.attribute(node, "Algorithm").unwrap_or_default();
-        if let Some(c14n) = self.canonicalization(node, algorithm) {
+        if let Ok(c14n) = self.canonicalization(node) {
             return Ok(Transform::Canonicalize(c14n));
         }
         match algorithm {

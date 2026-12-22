@@ -206,7 +206,7 @@ fn signed_properties_reached_through_the_element_that_holds_them_count() {
 }
 
 #[test]
-fn an_objectthat_is_not_in_the_signature_is_not_found() {
+fn an_object_that_is_not_in_the_signature_is_not_found() {
     let (xml, _) = enveloping();
     let uri = uri(&xml, 0);
     let start = format!("<ds:Object Id=\"{}\"", &uri[1..]);
@@ -289,4 +289,36 @@ fn a_signature_over_its_own_properties_alone_has_no_content() {
         object: SignedObject::Content,
     };
     assert_eq!(kinds(&judge("properties-alone", &xml)), [missing]);
+}
+
+/// A signature with a content time stamp, and its signed properties.
+fn stamped() -> (String, String) {
+    let xml = read("enveloping-content-time-stamp");
+    let end = "</xades:SignedProperties>";
+    let properties = element(&xml, "<xades:SignedProperties", end).to_owned();
+    (xml, properties)
+}
+
+#[test]
+fn a_content_time_stamp_in_properties_that_no_reference_reaches_is_not_of_the_signature() {
+    let (xml, properties) = stamped();
+    let context = Context::new(NOW);
+    assert_eq!(report(&xml, &context).content_time_stamps().len(), 1);
+    let wrapped = change(&xml, &properties, &fake(&properties));
+    assert_eq!(report(&wrapped, &context).content_time_stamps(), []);
+}
+
+#[test]
+fn a_content_time_stamp_over_a_transform_that_is_not_run_names_it() {
+    let (xml, _) = stamped();
+    let xslt = "http://www.w3.org/TR/1999/REC-xslt-19991116";
+    let transform = format!("<ds:Transforms><ds:Transform Algorithm=\"{xslt}\"></ds:Transform>");
+    let xml = xml.replacen("<ds:Transforms>", &transform, 1);
+    let report = report(&xml, &Context::new(NOW));
+    let unsupported = FindingKind::UnsupportedAlgorithm {
+        material: Material::Transform,
+        algorithm: xslt.to_owned(),
+    };
+    let findings = report.content_time_stamps()[0].findings();
+    assert!(findings.iter().any(|finding| *finding.kind() == unsupported));
 }
