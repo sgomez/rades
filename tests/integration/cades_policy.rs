@@ -4,7 +4,7 @@ use crate::common;
 
 use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
-use rades::cades::{self, Certificates, Content, Options};
+use rades::cades::{self, Certificates, Content, Defect, Options};
 use rades::{
     DigestAlgorithm, DisplayText, DocSpecification, ExplicitPolicy, NoticeReference,
     PolicyHashAlgorithm, PolicyIdentifier, PolicyQualifier, SignatureAlgorithm, SignaturePolicy,
@@ -344,7 +344,7 @@ fn an_autofirma_signature_with_exp_policy_firma_age_decodes_to_the_age_policy() 
 }
 
 #[test]
-fn a_malformed_policy_attribute_is_an_error_not_a_panic() {
+fn a_malformed_policy_attribute_is_a_defect_not_a_panic() {
     let signature = sign(Some(ExplicitPolicy::age_v1_9()));
     let url = signature
         .windows(AGE_URL.len())
@@ -363,12 +363,15 @@ fn a_malformed_policy_attribute_is_an_error_not_a_panic() {
         ("spuri tag", url - 2, 0x13),
         ("sha-1 algorithm id", sha1 - 2, 0x04),
         ("hash tag", hash - 2, 0x05),
-        ("hash length", hash - 1, 0x13),
     ] {
         let mut copy = signature.clone();
         copy[at] = byte;
-        assert!(cades::decode(&copy).is_err(), "{name}");
+        assert_policy_left_out(&copy, name);
     }
+    // A length that breaks the encoding around the attribute is no attribute's fault.
+    let mut copy = signature.clone();
+    copy[hash - 1] = 0x13;
+    assert!(cades::decode(&copy).is_err(), "hash length");
 }
 
 #[test]
@@ -512,7 +515,7 @@ fn a_notice_text_outside_1_to_200_characters_is_rejected_in_phase_1() {
 }
 
 #[test]
-fn decode_rejects_a_malformed_user_notice() {
+fn a_malformed_user_notice_is_a_defect() {
     let mut signature = sign(Some(age_with(&[PolicyQualifier::UserNotice(UserNotice {
         notice_ref: None,
         explicit_text: Some(DisplayText::Utf8("Notice".to_owned())),
@@ -520,7 +523,14 @@ fn decode_rejects_a_malformed_user_notice() {
     let at = signature.windows(6).position(|w| w == b"Notice").unwrap();
     // UTF8String tag turned into an IA5String tag, not a DisplayText choice
     signature[at - 2] = 0x16;
-    assert!(cades::decode(&signature).is_err());
+    assert_policy_left_out(&signature, "user notice");
+}
+
+fn assert_policy_left_out(signature: &[u8], name: &str) {
+    let decoded = cades::decode(signature).unwrap();
+    assert_eq!(decoded.signers()[0].signature_policy(), None, "{name}");
+    let oid = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.15");
+    assert_eq!(decoded.defects(), [Defect::MalformedAttribute { oid }], "{name}");
 }
 
 /// The AGE policy signature with its `SignaturePolicyId` swapped for `policy`, in BER so the

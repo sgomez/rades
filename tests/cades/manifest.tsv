@@ -174,6 +174,10 @@ bb-attached-rsapss-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdE
 bb-attached-rsapss-sha224.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 #rades-verdict bb-attached-rsa-md5.p7m UNSUPPORTED_ALGORITHM rades does not compute MD5, which DSS verifies as weak
 #rades-verdict bb-attached-rsa-sha256-reference-sha1.p7m INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE DSS only warns of a weak digest in the signing-certificate reference
+bb-attached-rsa-sha256-policy-hash.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-policy-qualifier.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-location-type.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bb-attached-rsa-sha256-trailing-bytes.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bt-detached-rsa-sha256-token-tampered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-time-stamp bt-detached-rsa-sha256-token-tampered.p7m SIGNATURE_TIMESTAMP FAILED:SIG_CRYPTO_FAILURE
 bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
