@@ -1,5 +1,5 @@
 //! rades' findings on every CMS line of the manifests, against the verdict DSS gives in
-//! `just oracles`; the other formats and the time-stamp lines are skipped.
+//! `just oracles`; the other formats are skipped.
 
 use crate::common;
 
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rades::cades;
-use rades::validation::{Context, FindingKind, SignatureReport, SubIndication};
+use rades::validation::{Context, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport};
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
@@ -23,9 +23,9 @@ fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     std::iter::once(report).chain(children).collect()
 }
 
-/// Whether the findings of a signature are what DSS says of it.
-fn agrees(verdict: &str, report: &SignatureReport) -> bool {
-    let kinds = || report.findings().iter().map(rades::validation::Finding::kind);
+/// Whether the findings of a signature or a time stamp are what DSS says of it.
+fn agrees(verdict: &str, findings: &[Finding]) -> bool {
+    let kinds = || findings.iter().map(Finding::kind);
     // DSS trusts the root of the test PKI, and rades trusts nothing.
     let mut failures = kinds()
         .filter_map(FindingKind::sub_indication)
@@ -36,18 +36,56 @@ fn agrees(verdict: &str, report: &SignatureReport) -> bool {
     }
     match verdict.split_once(':') {
         Some((_, expected)) => failures.any(|sub| sub.to_string() == expected),
-        None if verdict == "TOTAL_PASSED" => failures.next().is_none() && !unverified(),
+        None if ["TOTAL_PASSED", "PASSED"].contains(&verdict) => failures.next().is_none() && !unverified(),
         None => failures.next().is_some(),
     }
 }
 
-/// Whether each verdict takes a distinct signature, those with a sub-indication first.
-fn all_agree(mut verdicts: Vec<&str>, mut reports: Vec<&SignatureReport>) -> bool {
+/// Whether each verdict takes the findings of a distinct signature or time stamp, those with a
+/// sub-indication first.
+fn all_agree(mut verdicts: Vec<&str>, mut reports: Vec<&[Finding]>) -> bool {
     verdicts.sort_by_key(|verdict| !verdict.contains(':'));
     verdicts.len() == reports.len()
         && verdicts.into_iter().all(|verdict| {
             let found = reports.iter().position(|report| agrees(verdict, report));
             found.map(|at| reports.remove(at)).is_some()
+        })
+}
+
+/// The verdicts a `prefix` line gives of the time stamps of that type, `None` without any.
+fn stamp_verdicts<'a>(
+    manifest: &'a str,
+    prefix: &str,
+    file: &str,
+    stamp_type: &str,
+) -> Option<Vec<&'a str>> {
+    let verdicts: Vec<_> = manifest
+        .lines()
+        .filter_map(|line| line.strip_prefix(prefix))
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|entry| entry[..2] == [file, stamp_type])
+        .map(|entry| entry[2])
+        .collect();
+    (!verdicts.is_empty()).then_some(verdicts)
+}
+
+/// Whether rades agrees with the time-stamp lines of the file, if it has any; a `#rades-time-stamp`
+/// line takes the place of DSS's where rades differs on purpose: file, type, verdict, reason.
+fn time_stamps_agree(manifest: &str, file: &str, nodes: &[&SignatureReport]) -> bool {
+    ["CONTENT_TIMESTAMP", "SIGNATURE_TIMESTAMP"]
+        .into_iter()
+        .all(|stamp_type| {
+            let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
+            let Some(verdicts) =
+                line("#rades-time-stamp ").or_else(|| line("#dss-time-stamp "))
+            else {
+                return true;
+            };
+            let stamps = nodes.iter().flat_map(|node| match stamp_type {
+                "CONTENT_TIMESTAMP" => node.content_time_stamps(),
+                _ => node.signature_time_stamps(),
+            });
+            all_agree(verdicts, stamps.map(TimeStampReport::findings).collect())
         })
 }
 
@@ -132,8 +170,11 @@ fn rades_agrees_with_dss_on_every_cms_line() {
                 context = context.detached_content(detached);
             }
             let report = cades::decode(&signature).unwrap().validate(&context);
-            let nodes = report.signatures().iter().flat_map(nodes).collect();
-            if !all_agree(verdicts(&manifest, &entry), nodes) {
+            let nodes: Vec<_> = report.signatures().iter().flat_map(nodes).collect();
+            let findings = nodes.iter().map(|node| node.findings()).collect();
+            if !all_agree(verdicts(&manifest, &entry), findings)
+                || !time_stamps_agree(&manifest, entry[0], &nodes)
+            {
                 mismatches.push(format!("{}: {line}\n{report:?}", dir.display()));
             }
             directories.push(dir.file_name().unwrap().to_owned());
@@ -144,25 +185,24 @@ fn rades_agrees_with_dss_on_every_cms_line() {
     assert_eq!(directories, ["autofirma", "cades", "dss", "pki"]);
 }
 
-/// The report of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
-fn report(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> SignatureReport {
+/// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
+fn findings(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<Finding> {
     let signature = change(common::read("cades/bb-attached-rsa-sha256.p7m"));
     let report = cades::decode(&signature).unwrap().validate(&Context::new(NOW));
-    report.signatures()[0].clone()
+    report.signatures()[0].findings().to_vec()
 }
 
 #[test]
 fn an_unsupported_algorithm_agrees_with_no_verdict() {
     let sha256_with_rsa = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
     let unknown = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x7f";
-    let unsupported = report(|signature| {
+    let unsupported = findings(|signature| {
         let at = signature.windows(9).rposition(|w| w == sha256_with_rsa);
         let at = at.unwrap();
         [&signature[..at], unknown, &signature[at + 9..]].concat()
     });
     assert!(
         unsupported
-            .findings()
             .iter()
             .any(|f| matches!(f.kind(), FindingKind::UnsupportedAlgorithm { .. }))
     );
@@ -173,8 +213,8 @@ fn an_unsupported_algorithm_agrees_with_no_verdict() {
 
 #[test]
 fn a_verdict_agrees_only_with_its_own_findings() {
-    let intact = report(|signature| signature);
-    let tampered = report(|signature| {
+    let intact = findings(|signature| signature);
+    let tampered = findings(|signature| {
         let content = common::read("cades/content.txt");
         let mut other = content.clone();
         other[0] ^= 1;
@@ -193,4 +233,22 @@ fn a_verdict_agrees_only_with_its_own_findings() {
     assert!(all_agree(both.to_vec(), vec![&tampered, &intact]));
     assert!(!all_agree(both.to_vec(), vec![&tampered, &tampered]));
     assert!(!all_agree(both.to_vec(), vec![&tampered]));
+}
+
+#[test]
+fn the_time_stamp_lines_say_what_is_found_of_each_time_stamp() {
+    let foreign = common::read("cades/bt-detached-rsa-sha256-foreign.p7m");
+    let content = common::read("cades/content.txt");
+    let detached = Context::new(NOW).detached_content(&content);
+    let report = cades::decode(&foreign).unwrap().validate(&detached);
+    let agree = |manifest: &str| time_stamps_agree(manifest, "f", &[&report.signatures()[0]]);
+    let dss = "#dss-time-stamp f SIGNATURE_TIMESTAMP";
+    assert!(agree(&format!("{dss} FAILED:HASH_FAILURE")));
+    assert!(agree(&format!("{dss} FAILED")));
+    assert!(!agree(&format!("{dss} PASSED")));
+    assert!(!agree(&format!("{dss} FAILED:SIG_CRYPTO_FAILURE")));
+    assert!(!agree(&format!("{dss} FAILED\n{dss} FAILED")));
+    assert!(!agree("#dss-time-stamp f CONTENT_TIMESTAMP FAILED"));
+    let exception = "#rades-time-stamp f SIGNATURE_TIMESTAMP FAILED:HASH_FAILURE a reason";
+    assert!(agree(&format!("{dss} PASSED\n{exception}")));
 }

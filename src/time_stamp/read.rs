@@ -77,13 +77,15 @@ impl<'a> Response<'a> {
     }
 }
 
-/// `TSTInfo` without its accuracy, ordering, TSA name and extensions.
+/// `TSTInfo` without its accuracy, ordering and extensions.
 pub(super) struct TstInfo {
     pub(super) policy: ObjectIdentifier,
     pub(super) message_imprint: MessageImprint,
     pub(super) serial_number: Int,
     pub(super) time: Duration,
     pub(super) nonce: Option<Int>,
+    /// The contents of `tsa`, a `GeneralName`.
+    pub(super) tsa: Option<Vec<u8>>,
 }
 
 impl TstInfo {
@@ -97,7 +99,7 @@ impl TstInfo {
         fields.read_if(SEQUENCE)?;
         fields.read_if(BOOLEAN)?;
         let nonce = fields.read_if(INTEGER)?.map(Element::decode).transpose()?;
-        fields.read_if(TSA)?;
+        let tsa = fields.read_if(TSA)?.map(|tsa| tsa.contents().to_vec());
         fields.read_if(EXTENSIONS)?;
         fields.finish()?;
         Ok(Self {
@@ -106,6 +108,7 @@ impl TstInfo {
             serial_number,
             time,
             nonce,
+            tsa,
         })
     }
 }

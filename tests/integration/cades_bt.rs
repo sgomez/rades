@@ -343,21 +343,17 @@ fn a_time_stamp_wrapped_in_an_octet_string_is_read() {
 }
 
 #[test]
-fn a_value_that_is_not_one_time_stamp_token_is_an_error() {
+fn a_value_that_is_no_time_stamp_token_is_not_among_the_time_stamps() {
     let token = token().as_bytes().to_vec();
-    let not_token = TimeStampError::NotToken {
-        content_type: "1.2.840.113549.1.7.1".to_owned(),
-    };
     let other_content = common::substitute(&token, ID_TST_INFO_TLV, ID_DATA_TLV);
-    assert_eq!(
-        cades::decode(&with_stamp(&other_content)),
-        Err(not_token.into())
-    );
-    assert!(matches!(
-        cades::decode(&with_stamp(b"\x02\x01x")),
-        Err(Error::TimeStamp(TimeStampError::Malformed(_)))
-    ));
-    for values in [token.repeat(2), Vec::new()] {
+    for value in [&other_content[..], b"\x02\x01x"] {
+        assert_eq!(time_stamps(&with_stamp(value), "signer-rsa"), []);
+    }
+}
+
+#[test]
+fn a_time_stamp_attribute_without_exactly_one_value_is_an_error() {
+    for values in [token().as_bytes().repeat(2), Vec::new()] {
         assert_eq!(
             cades::decode(&with_stamp(&values)),
             Err(Error::MalformedSignature(
