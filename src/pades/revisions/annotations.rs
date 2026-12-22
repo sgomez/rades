@@ -1,6 +1,6 @@
 //! Annotations that are not the widget of a field, page by page.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use super::State;
@@ -19,12 +19,16 @@ pub(super) struct Annotation {
     widget: bool,
 }
 
-/// The pages of both revisions, their annotations and what each of these counts as.
-pub(super) struct Paged {
+/// The pages of both revisions and what is on them.
+pub(super) struct Pages {
+    /// The older page of each newer one.
     pairs: Vec<Option<usize>>,
     pub(super) old: Side,
     pub(super) new: Side,
     pub(super) marks: Marks,
+    /// The older pages that stay and have each annotation, of the older revision and of the newer
+    /// one, where those of a page added are after the others.
+    shown: (HashMap<Id, BTreeSet<usize>>, HashMap<Id, BTreeSet<usize>>),
 }
 
 pub(super) struct Side {
@@ -34,8 +38,19 @@ pub(super) struct Side {
     pub(super) numbers: Vec<String>,
 }
 
-/// `None` without the pages of both, so that a change in them is unrecognized.
-pub(super) fn pages(before: &State<'_>, after: &State<'_>) -> Result<Option<Paged>, PdfError> {
+impl Pages {
+    /// Whether the same pages have the older annotation `one` and the newer `other`.
+    pub(super) fn both_show(&self, one: Id, other: Id) -> bool {
+        self.shown.0.get(&one) == self.shown.1.get(&other)
+    }
+}
+
+/// `None` without the pages of both, when a change in them is unrecognized.
+pub(super) fn read(
+    before: &State<'_>,
+    after: &State<'_>,
+    paired: Option<Vec<Option<usize>>>,
+) -> Result<Option<Pages>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
     let (Ok(old_pages), Ok(new_pages)) = (
         pdf::pages(&older, &before.pdf.catalog),
@@ -43,7 +58,7 @@ pub(super) fn pages(before: &State<'_>, after: &State<'_>) -> Result<Option<Page
     ) else {
         return Ok(None);
     };
-    let pairs = pair_pages(&old_pages, &new_pages);
+    let pairs = paired.unwrap_or_else(|| pair_pages(&old_pages, &new_pages));
     let mut numbers: Vec<_> = (0..old_pages.len()).map(|i| format!("gone {i}")).collect();
     for (new, old) in pairs.iter().enumerate() {
         if let Some(old) = old {
@@ -63,12 +78,33 @@ pub(super) fn pages(before: &State<'_>, after: &State<'_>) -> Result<Option<Page
     let mut marks = Marks::default();
     mark(&mut marks.older, &old);
     mark(&mut marks.newer, &new);
-    Ok(Some(Paged {
+    let mut shown = (HashMap::new(), HashMap::new());
+    let kept: BTreeSet<usize> = pairs.iter().flatten().copied().collect();
+    for (number, items) in old.annotations.iter().enumerate() {
+        if kept.contains(&number) {
+            show(&mut shown.0, items, number);
+        }
+    }
+    for (number, (items, paired)) in new.annotations.iter().zip(&pairs).enumerate() {
+        show(
+            &mut shown.1,
+            items,
+            paired.unwrap_or(old.pages.len() + number),
+        );
+    }
+    Ok(Some(Pages {
         pairs,
         old,
         new,
         marks,
+        shown,
     }))
+}
+
+fn show(shown: &mut HashMap<Id, BTreeSet<usize>>, items: &[Annotation], page: usize) {
+    for id in items.iter().filter_map(|item| item.id) {
+        shown.entry(id).or_default().insert(page);
+    }
 }
 
 /// Compares the annotations of each page, but for the entries that `apart` says are another change.
@@ -76,7 +112,7 @@ pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
     (earlier_tree, tree): (&[Node], &[Node]),
-    paged: &Paged,
+    pages: &Pages,
     apart: &[&str],
     findings: &mut Findings,
 ) -> Result<(), PdfError> {
@@ -84,15 +120,16 @@ pub(super) fn find(
     let (mut old_widgets, mut new_widgets) = (HashSet::new(), HashSet::new());
     gather(earlier_tree, &mut old_widgets);
     gather(tree, &mut new_widgets);
-    for (number, (page, old)) in paged.new.pages.iter().zip(&paged.pairs).enumerate() {
+    for (number, (page, old)) in pages.new.pages.iter().zip(&pages.pairs).enumerate() {
         let Some(old) = *old else {
             continue;
         };
-        let (old, new) = (&paged.old.annotations[old], &paged.new.annotations[number]);
+        let (old, new) = (&pages.old.annotations[old], &pages.new.annotations[number]);
         let kept = |items: &[Annotation]| {
             let ids = items.iter().filter_map(|item| item.id);
             let mut ids: Vec<_> = ids
                 .filter(|id| old_widgets.contains(id) && new_widgets.contains(id))
+                .filter(|id| !findings.settled.contains(id))
                 .collect();
             ids.sort_unstable();
             ids
@@ -105,7 +142,7 @@ pub(super) fn find(
         let new = others(new, &new_widgets, &old_widgets);
         let same = |one: &&Annotation, other: &&Annotation| {
             let values = (&one.value, &other.value);
-            pdf::same_values(&older, &newer, values, apart, &paged.marks)
+            pdf::same_values(&older, &newer, values, apart, &pages.marks)
         };
         let handle = |item: &&Annotation, by_object| match (by_object, item.id) {
             (false, _) => Some((None, item.key.clone())),
@@ -122,7 +159,7 @@ pub(super) fn find(
     Ok(())
 }
 
-/// The older page of each newer one: that of its object or, failing that, of its number.
+/// The older page of each newer one, when a page tree has a fault: that of its object or, failing that, of its number.
 fn pair_pages(old: &[Page], new: &[Page]) -> Vec<Option<usize>> {
     let by_id: HashMap<Id, usize> = old.iter().enumerate().map(|(i, p)| (p.id, i)).collect();
     let kept: HashSet<Id> = new.iter().map(|page| page.id).collect();

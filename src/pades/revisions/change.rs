@@ -21,6 +21,27 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// An earlier signature or document time stamp with anything in its dictionary, its field or its
+    /// appearance changed, or another in its place.
+    SignatureAltered {
+        /// The full name of its field, before the change.
+        field: String,
+    },
+    /// An earlier signature or document time stamp is gone, with its field or leaving it empty.
+    SignatureRemoved {
+        /// The full name of its field.
+        field: String,
+    },
+    /// An earlier signature certifies at another level, or the `/Perms` name another one.
+    CertificationAltered {
+        /// The full name of its field.
+        field: String,
+    },
+    /// An earlier signature no longer certifies, or the `/Perms` no longer name it.
+    CertificationRemoved {
+        /// The full name of its field.
+        field: String,
+    },
     /// A field that is not a signature field, filled in or with another value, with its new appearance.
     FieldFilled {
         /// Its full name.
@@ -73,6 +94,21 @@ pub enum Change {
     StructureTree,
     /// The default resources or appearance of the form, along with another change that may need them.
     FormResources,
+    /// A page that was not there, or stood elsewhere among the others; also one made from a template.
+    PageAdded {
+        /// Its number, from 1, in this revision.
+        page: usize,
+    },
+    /// A page that is gone, or stands elsewhere among the others.
+    PageRemoved {
+        /// The number that it had, from 1, in the revision before.
+        page: usize,
+    },
+    /// A page with other content, resources, boxes or rotation, its own or inherited.
+    PageAltered {
+        /// Its number, from 1, in this revision.
+        page: usize,
+    },
     /// One that rades gives no meaning to.
     Unrecognized {
         /// The keys, and the indices from 0 of arrays, that lead to it from the catalog.

@@ -31,9 +31,11 @@ pub fn update(pdf: PdfBuilder, objects: &[(u32, &str)]) -> PdfBuilder {
     objects.iter().fold(pdf, put).table(ROOT)
 }
 
+/// Where each change is: its path, or `page` and its number for an altered page.
 pub fn paths(revision: &Revision) -> Vec<String> {
     let path = |change: &Change| match change {
         Change::Unrecognized { path } => path.join("/"),
+        Change::PageAltered { page } => format!("page {page}"),
         change => panic!("unexpected {change:?}"),
     };
     revision.changes().unwrap().iter().map(path).collect()
@@ -83,7 +85,7 @@ fn what_came_before_the_first_signature_is_not_listed() {
     let pdf = update(pdf, &[(4, SIGNED), (5, SIGNATURE)]);
     assert_eq!(listed(&pdf.clone().build()), []);
     let pdf = update(pdf, &[(3, PAGE)]);
-    assert_eq!(changed(pdf), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(changed(pdf), ["page 1"]);
 }
 
 #[test]
@@ -92,15 +94,7 @@ fn each_change_is_given_by_its_path_from_the_catalog() {
     let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 90 >>";
     let catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /Extra 7 0 R >>";
     let pdf = update(pdf, &[(1, catalog), (3, page)]);
-    assert_eq!(
-        changed(pdf),
-        [
-            "Extra",
-            "Pages/Kids/0/MediaBox/3",
-            "Pages/Kids/0/Resources",
-            "Pages/Kids/0/Rotate",
-        ]
-    );
+    assert_eq!(changed(pdf), ["page 1", "Extra"]);
 }
 
 #[test]
@@ -123,12 +117,13 @@ fn a_signature_that_only_a_skipped_revision_names_starts_the_list() {
     let twice = sign(&once, &Options::default());
     let only_second = ("/Fields [5 0 R 7 0 R]", "/Fields [7 0 R]");
     let whole = replaced_without_prev(&twice, only_second);
-    let removed = vec!["AcroForm/Fields/0".to_owned()];
     let revisions = Document::open(&whole).unwrap().revisions_after_signing();
     assert_eq!(revisions.len(), 2);
     assert_eq!(revisions[0].signature_field(), Some("Signature2"));
     assert_eq!(revisions[1].signature_field(), None);
-    assert_eq!(paths(&revisions[1]), removed);
+    let field = "Signature1".to_owned();
+    let removed = Change::SignatureRemoved { field };
+    assert_eq!(revisions[1].changes(), Ok(&[removed][..]));
 }
 
 /// `pdf` with a revision that lists all its objects and no earlier section, and the catalog
@@ -202,7 +197,7 @@ fn a_key_given_twice_is_compared_value_by_value() {
 fn a_change_undone_by_a_later_revision_is_in_both() {
     let pdf = update(signed_with(&[]), &[(3, TALLER)]);
     let pdf = update(pdf, &[(3, PAGE)]);
-    let size = || (None, vec!["Pages/Kids/0/MediaBox/3".to_owned()]);
+    let size = || (None, vec!["page 1".to_owned()]);
     assert_eq!(listed(&pdf.build()), [size(), size()]);
 }
 
@@ -210,7 +205,8 @@ fn a_change_undone_by_a_later_revision_is_in_both() {
 fn a_signature_that_a_later_revision_removed_starts_the_list() {
     let pdf = update(signed_with(&[]), &[(6, "<< /Fields [] >>")]);
     assert_eq!(Document::open(&pdf.clone().build()).unwrap().signature_fields(), []);
-    assert_eq!(changed(pdf), ["AcroForm/Fields/0"]);
+    let field = "Approval".to_owned();
+    assert_eq!(last(pdf), [Change::SignatureRemoved { field }]);
 }
 
 #[test]
@@ -223,7 +219,8 @@ fn each_revision_says_the_field_of_its_signature() {
     // An earlier signature that gets another reason, or another field, was not made there.
     let reason = SIGNATURE.replacen("<<", "<< /Reason (Other)", 1);
     let pdf = update(signed_with(&[]), &[(5, &reason)]);
-    assert_eq!(changed(pdf), ["AcroForm/Fields/0/V/Reason"]);
+    let revisions = Document::open(&pdf.build()).unwrap().revisions_after_signing();
+    assert_eq!(revisions[0].signature_field(), None);
     let other = "<< /FT /Sig /T (Other) /V 5 0 R >>";
     let pdf = update(
         signed_with(&[]),
@@ -261,7 +258,7 @@ fn a_linearized_pdf_is_one_revision() {
     let pdf = common::pdf::linearized(&objects);
     assert_eq!(listed(&pdf.clone().build()), []);
     let pdf = pdf.object(3, TALLER);
-    assert_eq!(changed(pdf.table(ROOT)), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(changed(pdf.table(ROOT)), ["page 1"]);
     let pdf = common::pdf::streams::linearized_streams(Coding::Flate, &objects);
     assert_eq!(listed(&pdf), []);
 }
@@ -301,11 +298,9 @@ fn the_same_objects_written_in_another_way_are_no_change() {
     let mut tampered = RENUMBERED;
     tampered[4].1 = "<< /Contents <3001> /SubFilter /ETSI.CAdES.detached >>";
     let pdf = signed.pack(30, Coding::Flate, &tampered);
-    let [(field, paths)] = &listed(&pdf.xref_stream(Coding::Flate, ROOT).build())[..] else {
-        panic!("one revision expected")
-    };
-    assert_eq!(field.as_deref(), Some("Approval"));
-    assert_eq!(paths[..], ["AcroForm/Fields/0/V/Contents"]);
+    let field = "Approval".to_owned();
+    let altered = Change::SignatureAltered { field };
+    assert_eq!(last(pdf.xref_stream(Coding::Flate, ROOT)), [altered]);
 }
 
 #[test]
@@ -328,9 +323,8 @@ fn an_object_shared_with_the_information_dictionary_is_given_in_both() {
     let info = |pdf: PdfBuilder| pdf.table(&format!("{ROOT} /Info 3 0 R"));
     let pdf = info(signed_with(&[]).object(3, PAGE));
     let pdf = info(pdf.object(3, TALLER));
-    let path = ["Pages", "Kids", "0", "MediaBox", "3"].map(str::to_owned);
-    let page = Change::Unrecognized { path: path.to_vec() };
-    assert_eq!(last(pdf), [Change::Routine(Routine::Information), page]);
+    let page = Change::PageAltered { page: 1 };
+    assert_eq!(last(pdf), [page, Change::Routine(Routine::Information)]);
 }
 
 #[test]
@@ -403,5 +397,5 @@ fn a_revision_that_cannot_be_read_says_why_and_the_next_one_skips_it() {
         panic!("two revisions expected")
     };
     assert!(matches!(broken.changes(), Err(PdfError::Syntax { .. })));
-    assert_eq!(paths(last), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(paths(last), ["page 1"]);
 }

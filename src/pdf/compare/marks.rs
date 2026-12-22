@@ -1,13 +1,13 @@
 //! Comparing two values where some objects count by what they are, not by what they hold.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 
-use super::{At, Comparison, Rules};
+use super::{Comparison, Rules};
 use crate::pdf::object::{Id, Object};
 use crate::pdf::{PdfError, Reader};
 
 /// What stands for some objects of each PDF: a comparison does not go into them.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct Marks {
     pub(crate) older: HashMap<Id, String>,
     pub(crate) newer: HashMap<Id, String>,
@@ -24,19 +24,8 @@ pub(crate) fn same_values(
 ) -> Result<bool, PdfError> {
     newer.budget.spend(size_of::<Comparison<'_, '_, ()>>())?;
     let rules = Rules::<()>::default();
-    let mut comparison = Comparison {
-        older,
-        newer,
-        rules: &rules,
-        marks: Some(marks),
-        seen: HashSet::new(),
-        queue: VecDeque::new(),
-        apart: std::collections::BTreeMap::new(),
-        part: None,
-        places: Vec::new(),
-        at: At::default(),
-        differences: Vec::new(),
-    };
+    let mut comparison = Comparison::new(older, newer, &rules);
+    comparison.marks = Some(marks);
     if let Object::Ref(id) = other {
         comparison.at.holder = (Some(*id), 0);
     }

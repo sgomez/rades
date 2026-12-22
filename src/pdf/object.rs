@@ -48,7 +48,7 @@ impl Dict {
         self.0.push((key.as_bytes().to_vec(), value));
     }
 
-    pub(super) fn remove(&mut self, key: &str) {
+    pub(crate) fn remove(&mut self, key: &str) {
         self.0.retain(|(k, _)| k != key.as_bytes());
     }
 

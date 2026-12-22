@@ -8,7 +8,7 @@ mod scan;
 use std::collections::BTreeSet;
 
 use super::State;
-use super::annotations::{Paged, matched};
+use super::annotations::{Pages, matched};
 use super::change::{Change, Edit};
 use super::classify::Findings;
 use super::form::Node;
@@ -42,14 +42,14 @@ pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
     (earlier_tree, tree): (&[Node], &[Node]),
-    paged: Option<&Paged>,
+    pages: Option<&Pages>,
     findings: &mut Findings,
 ) -> Result<Vec<&'static str>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
     let mut old = Scan::new(&older);
-    old.document(earlier_tree, paged.map(|paged| &paged.old))?;
+    old.document(earlier_tree, pages.map(|pages| &pages.old))?;
     let mut new = Scan::new(&newer);
-    new.document(tree, paged.map(|paged| &paged.new))?;
+    new.document(tree, pages.map(|pages| &pages.new))?;
 
     for spot in old.spots.into_iter().chain(new.spots) {
         findings.rules.explain(spot);
@@ -57,7 +57,7 @@ pub(super) fn find(
     explain_names(before, after, findings)?;
 
     let no_marks = Marks::default();
-    let marks = paged.map_or(&no_marks, |paged| &paged.marks);
+    let marks = pages.map_or(&no_marks, |pages| &pages.marks);
     let same = |one: &Item, other: &Item| {
         let values = (&one.value, &other.value);
         Ok(one.what == other.what && pdf::same_values(&older, &newer, values, &[], marks)?)

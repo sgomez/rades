@@ -1,11 +1,11 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, active, annotations, fields, form, routine, signatures};
-use crate::pdf::{self, PdfError, Rules};
+use super::{State, active, annotations, earlier, fields, form, pages, routine, signatures};
+use crate::pdf::{self, Id, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,6 +28,8 @@ pub(super) enum Part {
 pub(super) struct Findings {
     pub(super) changes: Vec<Change>,
     pub(super) rules: Rules<Part>,
+    /// The widgets of earlier signatures, whose place on the pages is judged with them.
+    pub(super) settled: HashSet<Id>,
     /// The names of the fields that may look different.
     pub(super) fields: Vec<String>,
 }
@@ -40,18 +42,28 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let trees = (&earlier_tree[..], &tree[..]);
     let mut touched = Touched::default();
     signatures::find(before, after, &mut touched, &mut findings)?;
+    let paired = pages::find(before, after, &mut findings)?;
+    let pages = annotations::read(before, after, paired)?;
+    earlier::find(
+        before,
+        after,
+        trees,
+        pages.as_ref(),
+        &mut touched,
+        &mut findings,
+    )?;
     fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
-    let paged = annotations::pages(before, after)?;
-    let apart = active::find(before, after, trees, paged.as_ref(), &mut findings)?;
-    if let Some(paged) = &paged {
-        annotations::find(before, after, trees, paged, &apart, &mut findings)?;
+    let apart = active::find(before, after, trees, pages.as_ref(), &mut findings)?;
+    if let Some(pages) = &pages {
+        annotations::find(before, after, trees, pages, &apart, &mut findings)?;
     }
     routine::find(after, &mut findings)?;
     let Findings {
         mut changes,
         rules,
         fields: names,
+        ..
     } = findings;
 
     let mut accompanied = changes.iter().any(may_bring_others);
@@ -84,7 +96,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
             Some(_) => {}
         }
     }
-    if !pdf::compare(&older, &newer, "Info", &rules)?.is_empty() {
+    if !pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?.is_empty() {
         changes.push(Change::Routine(Routine::Information));
     }
     changes.append(&mut unrecognized);
@@ -97,6 +109,7 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         Change::SignatureAdded { .. }
         | Change::SignatureFieldAdded { .. }
         | Change::DocumentTimeStampAdded { .. }
+        | Change::SignatureRemoved { .. }
         | Change::FieldFilled { .. }
         | Change::FieldAppearanceChanged { .. }
         | Change::FieldAdded { .. }
@@ -114,6 +127,12 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::OutputIntent(_)
         | Change::StructureTree
         | Change::FormResources
+        | Change::PageAdded { .. }
+        | Change::PageRemoved { .. }
+        | Change::PageAltered { .. }
+        | Change::SignatureAltered { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
         | Change::Unrecognized { .. } => false,
     }
 }
@@ -125,5 +144,6 @@ fn changes_signatures(change: &Change) -> bool {
         Change::SignatureAdded { .. }
             | Change::SignatureFieldAdded { .. }
             | Change::DocumentTimeStampAdded { .. }
+            | Change::SignatureRemoved { .. }
     )
 }

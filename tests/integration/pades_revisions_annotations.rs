@@ -101,8 +101,7 @@ fn a_link_to_a_page_does_not_change_with_that_page() {
     let pdf = signed_annotated("[7 0 R]", &[(7, link)]);
     let taller = page("[7 0 R]").replace("200 200", "200 300");
     let changes = last(update(pdf, &[(3, &taller)]));
-    let unrecognized = |change| matches!(change, &Change::Unrecognized { .. });
-    assert!(changes.iter().all(unrecognized), "{changes:?}");
+    assert_eq!(changes, [Change::PageAltered { page: 1 }]);
 }
 
 #[test]
@@ -120,8 +119,8 @@ fn a_widget_that_leaves_its_page_is_not_silent() {
     let pdf = signed_annotated("[4 0 R]", &[]);
     let pdf = update(pdf, &[(4, field), (3, &page("[4 0 R]"))]);
     let pdf = update(pdf, &[(3, &page("[]"))]);
-    let changes = last(pdf);
-    assert!(matches!(&changes[..], [Change::Unrecognized { .. }]), "{changes:?}");
+    let field = "Approval".to_owned();
+    assert_eq!(last(pdf), [Change::SignatureAltered { field }]);
 }
 
 #[test]
