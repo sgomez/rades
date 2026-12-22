@@ -121,6 +121,26 @@ fn descend<'n>(
     Ok(())
 }
 
+/// The full name of the deepest field that the `steps` of a path lead into, from the root fields.
+pub(super) fn within(mut tree: &[Node], mut steps: &[String]) -> Option<String> {
+    let mut names = Vec::new();
+    while let [index, after @ ..] = steps {
+        let index = index.parse().ok();
+        let Some(node) = tree.iter().find(|node| node.spot.index() == index) else {
+            break;
+        };
+        names.push(node.name.as_str());
+        let [kids, rest @ ..] = after else {
+            break;
+        };
+        if kids != "Kids" {
+            break;
+        }
+        (tree, steps) = (&node.kids, rest);
+    }
+    (!names.is_empty()).then(|| names.join("."))
+}
+
 /// The fields at the root of the form. Opening the revision checked their nesting and loops.
 pub(super) fn read(state: &State<'_>) -> Result<Vec<Node>, PdfError> {
     let reader = state.reader();

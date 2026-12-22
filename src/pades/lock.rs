@@ -74,6 +74,20 @@ pub(super) struct Locks {
     permission: Option<i64>,
 }
 
+impl Locks {
+    /// Whether one of them reaches the field with this full name.
+    pub(super) fn reaches(&self, field: &str) -> bool {
+        self.fields.iter().any(|lock| lock.reaches(field))
+    }
+
+    /// The `/P` of the `/Lock`, if it has one; one that the standard does not define allows as
+    /// little as 1.
+    pub(super) fn permission(&self) -> Option<i64> {
+        let defined = |p| if (1..=3).contains(&p) { p } else { 1 };
+        self.permission.map(defined)
+    }
+}
+
 /// The locks of a signed `field`: its `/Lock`, also if its `signature` does not apply it, and each
 /// `FieldMDP` of the signature.
 pub(super) fn of_signed(
@@ -132,7 +146,7 @@ impl Document<'_> {
     /// An error if a signature of the PDF locks the field with this full name, or may do so.
     pub(super) fn check_locks(&self, name: &str) -> Result<(), PdfError> {
         for field in &self.fields {
-            if field.locks()?.fields.iter().any(|lock| lock.reaches(name)) {
+            if field.locks()?.reaches(name) {
                 return Err(PdfError::FieldLocked(name.to_owned()));
             }
         }

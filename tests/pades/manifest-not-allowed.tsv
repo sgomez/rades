@@ -1,4 +1,4 @@
-# Changes that the certification of the signature before them, or the general rule, does not allow.
+# Changes that the certification or the locks of the signature before them, or the general rule, do not allow.
 not-allowed-certified-1-signature.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
 #dss-warnings not-allowed-certified-1-signature.pdf DocMDP Signature1
 #dss-changes not-allowed-certified-1-signature.pdf form Signature1
@@ -108,3 +108,18 @@ not-allowed-time-stamp-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #rades-changes not-allowed-time-stamp-altered.pdf extension,undefined Signature1: DSS sees nothing in the field of a document time stamp that came later
 #rades-changes not-allowed-time-stamp-altered.pdf undefined Signature2: DSS takes a new entry in the field of a document time stamp for form filling
 #rades-verdict not-allowed-time-stamp-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a new entry in the field of an earlier signature for form filling
+not-allowed-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-all.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-all.pdf form Approval
+#rades-verdict not-allowed-locked-all.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-include.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-include.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-include.pdf form Approval
+#rades-verdict not-allowed-locked-include.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-allowed-locked-certified.pdf its verifier takes a field filled in for a tampered form
+#dss-changes not-allowed-locked-certified.pdf form Approval
+#rades-verdict not-allowed-locked-certified.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that a lock forbids, if it sees it
+not-allowed-locked-field-signed.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-changes not-allowed-locked-field-signed.pdf form Approval
+#rades-verdict not-allowed-locked-field-signed.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that a lock forbids, if it sees it
