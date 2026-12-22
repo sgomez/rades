@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod algorithm;
+mod chronology;
 mod end_dates;
 mod finding;
 mod hash;
@@ -19,6 +20,7 @@ use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
+pub(crate) use chronology::chronology;
 pub(crate) use end_dates::{judge_certificate, judge_digest, judge_value};
 pub(crate) use time_stamp::{judge_other, judge_token};
 pub(crate) use verify::{Scheme, Verification, verify};

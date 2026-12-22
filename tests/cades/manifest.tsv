@@ -196,3 +196,13 @@ bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m	TOTAL_PASSED	CAdES-BAS
 #dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE
 bt-detached-rsa-sha256-imprint-sha1.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-time-stamp bt-detached-rsa-sha256-imprint-sha1.p7m SIGNATURE_TIMESTAMP INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE
+bt-detached-rsa-sha256-timestamp-order.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-timestamp-order.p7m CONTENT_TIMESTAMP PASSED
+#dss-time-stamp bt-detached-rsa-sha256-timestamp-order.p7m SIGNATURE_TIMESTAMP PASSED
+#rades-verdict bt-detached-rsa-sha256-timestamp-order.p7m INDETERMINATE:TIMESTAMP_ORDER_FAILURE DSS only warns of the order of the time stamps
+# Exception: rades says OUT_OF_BOUNDS_NO_POE, DSS takes the content time stamp as proof and says EXPIRED.
+bb-detached-rsa-sha256-expired-content-time-stamp.p7m	TOTAL_FAILED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bb-detached-rsa-sha256-expired-content-time-stamp.p7m CONTENT_TIMESTAMP PASSED
+# Exception: rades says OUT_OF_BOUNDS_NO_POE, DSS takes the signature time stamp and says NOT_YET_VALID.
+bt-detached-rsa-sha256-not-yet-valid.p7m	TOTAL_FAILED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-not-yet-valid.p7m SIGNATURE_TIMESTAMP PASSED
