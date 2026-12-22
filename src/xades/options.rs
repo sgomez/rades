@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 use super::Canonicalization;
 use super::signature::escape;
 use crate::{
-    CommitmentTypeIndication, Error, ExplicitPolicy, SignerAttributesV2, SignerLocation, xml,
+    CommitmentTypeIndication, DigestAlgorithm, Error, ExplicitPolicy, SignerAttributesV2,
+    SignerLocation, xml,
 };
 
 const POSTAL_LINES: [&str; 3] = ["StreetAddress", "StateOrProvince", "PostalCode"];
@@ -21,6 +22,7 @@ pub struct Options {
     sign_key_info: bool,
     signature_policy: Option<ExplicitPolicy>,
     insertion_point: Option<String>,
+    legacy_digests: Vec<DigestAlgorithm>,
     /// Set only by [`AgeOptions`](super::AgeOptions): v1 properties outside baseline.
     age: bool,
 }
@@ -36,6 +38,7 @@ impl Default for Options {
             sign_key_info: false,
             signature_policy: None,
             insertion_point: None,
+            legacy_digests: Vec::new(),
             age: false,
         }
     }
@@ -67,6 +70,18 @@ impl Options {
     pub fn signer_attributes(mut self, attributes: SignerAttributesV2) -> Self {
         self.signer_attributes = Some(attributes);
         self
+    }
+
+    /// Allows these digest algorithms although their TS 119 312 end date has passed; none by
+    /// default. SHA-1 is the only one there is.
+    #[must_use]
+    pub fn legacy_digests(mut self, digests: impl IntoIterator<Item = DigestAlgorithm>) -> Self {
+        self.legacy_digests.extend(digests);
+        self
+    }
+
+    pub(super) fn check_digest(&self, digest: DigestAlgorithm) -> Result<(), Error> {
+        digest.check_creation(&self.legacy_digests)
     }
 
     /// The `SignatureProductionPlaceV2` and `SignerRoleV2` elements, as the options ask.

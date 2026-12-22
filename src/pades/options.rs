@@ -3,7 +3,7 @@
 use super::{CertificationLevel, Stamp};
 use crate::Certificate;
 use crate::cades::{self, Certificates};
-use crate::{CommitmentTypeIndication, ExplicitPolicy, SignerAttributesV2};
+use crate::{CommitmentTypeIndication, DigestAlgorithm, ExplicitPolicy, SignerAttributesV2};
 
 /// Which field takes the signature.
 #[derive(Debug, Clone, Default)]
@@ -78,6 +78,13 @@ impl Options {
     #[must_use]
     pub fn chain(mut self, chain: Vec<Certificate>) -> Self {
         self.cades = self.cades.certificates(Certificates::Chain(chain));
+        self
+    }
+
+    /// As [`cades::Options::legacy_digests`].
+    #[must_use]
+    pub fn legacy_digests(mut self, digests: impl IntoIterator<Item = DigestAlgorithm>) -> Self {
+        self.cades = self.cades.legacy_digests(digests);
         self
     }
 

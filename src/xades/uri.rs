@@ -14,6 +14,7 @@ pub(super) const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 /// RFC 6931 and RFC 9231.
 pub(super) fn digest(algorithm: DigestAlgorithm) -> &'static str {
     match algorithm {
+        DigestAlgorithm::Sha1 => "http://www.w3.org/2000/09/xmldsig#sha1",
         DigestAlgorithm::Sha256 => "http://www.w3.org/2001/04/xmlenc#sha256",
         DigestAlgorithm::Sha384 => "http://www.w3.org/2001/04/xmldsig-more#sha384",
         DigestAlgorithm::Sha512 => "http://www.w3.org/2001/04/xmlenc#sha512",
@@ -28,6 +29,9 @@ pub(super) fn signature(algorithm: SignatureAlgorithm) -> Result<&'static str, E
     use DigestAlgorithm as D;
     use SignatureAlgorithm as S;
     Ok(match algorithm {
+        S::RsaPkcs1v15(D::Sha1) => "http://www.w3.org/2000/09/xmldsig#rsa-sha1",
+        S::RsaPss(D::Sha1) => "http://www.w3.org/2007/05/xmldsig-more#sha1-rsa-MGF1",
+        S::Ecdsa(D::Sha1) => "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha1",
         S::RsaPkcs1v15(D::Sha256) => "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
         S::RsaPkcs1v15(D::Sha384) => "http://www.w3.org/2001/04/xmldsig-more#rsa-sha384",
         S::RsaPkcs1v15(D::Sha512) => "http://www.w3.org/2001/04/xmldsig-more#rsa-sha512",

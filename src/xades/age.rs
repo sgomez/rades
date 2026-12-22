@@ -4,8 +4,8 @@ use super::{Canonicalization, CountersignatureForm, Document, EnvelopedForm, Opt
 use super::{PendingSignature, objects::check_mime_type};
 use crate::cades::SignerPath;
 use crate::{
-    Certificate, CommitmentTypeIndication, Error, SignatureAlgorithm, SignerAttributesV2,
-    SignerLocation, SigningTime,
+    Certificate, CommitmentTypeIndication, DigestAlgorithm, Error, SignatureAlgorithm,
+    SignerAttributesV2, SignerLocation, SigningTime,
 };
 
 /// What the AGE 1.9 recipe signs; enveloping and externally detached are refused, never
@@ -83,6 +83,12 @@ impl AgeOptions {
     #[must_use]
     pub fn sign_key_info(self, sign: bool) -> Self {
         Self(self.0.sign_key_info(sign))
+    }
+
+    /// As [`Options::legacy_digests`].
+    #[must_use]
+    pub fn legacy_digests(self, digests: impl IntoIterator<Item = DigestAlgorithm>) -> Self {
+        Self(self.0.legacy_digests(digests))
     }
 
     /// As [`Options::insertion_point`].

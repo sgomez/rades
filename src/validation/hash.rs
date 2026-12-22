@@ -90,6 +90,7 @@ impl HashFunction {
 impl From<DigestAlgorithm> for HashFunction {
     fn from(digest: DigestAlgorithm) -> Self {
         match digest {
+            DigestAlgorithm::Sha1 => Self::Sha1,
             DigestAlgorithm::Sha256 => Self::Sha256,
             DigestAlgorithm::Sha384 => Self::Sha384,
             DigestAlgorithm::Sha512 => Self::Sha512,

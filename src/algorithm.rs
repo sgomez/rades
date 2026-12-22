@@ -7,11 +7,14 @@ use der::asn1::{Any, Null, ObjectIdentifier};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::Error;
+use crate::validation::has_end_date;
 
 /// Digest algorithm of a signature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum DigestAlgorithm {
+    /// SHA-1 (FIPS 180-4), past its end date: creation takes it only from a legacy list.
+    Sha1,
     /// SHA-256 (FIPS 180-4).
     Sha256,
     /// SHA-384 (FIPS 180-4).
@@ -36,6 +39,15 @@ impl DigestAlgorithm {
         Self::Sha3_512,
     ];
 
+    /// Fails on a digest with an end date that `legacy` does not list. Creation does not go by
+    /// the claimed signing time, which would let a backdated one choose SHA-1.
+    pub(crate) fn check_creation(self, legacy: &[Self]) -> Result<(), Error> {
+        if has_end_date(self.into()) && !legacy.contains(&self) {
+            return Err(Error::LegacyDigestAlgorithm { algorithm: self });
+        }
+        Ok(())
+    }
+
     pub(crate) fn digest(self, data: &[u8]) -> Vec<u8> {
         self.digest_parts(&[data])
     }
@@ -47,6 +59,7 @@ impl DigestAlgorithm {
             hasher.finalize().to_vec()
         }
         match self {
+            Self::Sha1 => hash::<sha1::Sha1>(parts),
             Self::Sha256 => hash::<sha2::Sha256>(parts),
             Self::Sha384 => hash::<sha2::Sha384>(parts),
             Self::Sha512 => hash::<sha2::Sha512>(parts),
@@ -58,6 +71,7 @@ impl DigestAlgorithm {
 
     pub(crate) fn output_len(self) -> usize {
         match self {
+            Self::Sha1 => 20,
             Self::Sha256 | Self::Sha3_256 => 32,
             Self::Sha384 | Self::Sha3_384 => 48,
             Self::Sha512 | Self::Sha3_512 => 64,
@@ -79,6 +93,7 @@ impl DigestAlgorithm {
 
     pub(crate) fn oid(self) -> ObjectIdentifier {
         ObjectIdentifier::new_unwrap(match self {
+            Self::Sha1 => "1.3.14.3.2.26",
             Self::Sha256 => "2.16.840.1.101.3.4.2.1",
             Self::Sha384 => "2.16.840.1.101.3.4.2.2",
             Self::Sha512 => "2.16.840.1.101.3.4.2.3",
@@ -108,6 +123,7 @@ impl DigestAlgorithm {
 impl fmt::Display for DigestAlgorithm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Sha1 => "SHA-1",
             Self::Sha256 => "SHA-256",
             Self::Sha384 => "SHA-384",
             Self::Sha512 => "SHA-512",
@@ -154,6 +170,7 @@ impl SignatureAlgorithm {
         match self {
             Self::RsaPkcs1v15(digest) => Ok(AlgorithmIdentifierOwned {
                 oid: ObjectIdentifier::new_unwrap(match digest {
+                    DigestAlgorithm::Sha1 => "1.2.840.113549.1.1.5",
                     DigestAlgorithm::Sha256 => "1.2.840.113549.1.1.11",
                     DigestAlgorithm::Sha384 => "1.2.840.113549.1.1.12",
                     DigestAlgorithm::Sha512 => "1.2.840.113549.1.1.13",
@@ -165,18 +182,11 @@ impl SignatureAlgorithm {
             }),
             Self::RsaPss(digest) => Ok(AlgorithmIdentifierOwned {
                 oid: ID_RSASSA_PSS,
-                parameters: Some(Any::encode_from(&RsaPssParams {
-                    hash_algorithm: digest.identifier_with_null(),
-                    mask_gen_algorithm: AlgorithmIdentifierOwned {
-                        oid: ID_MGF1,
-                        parameters: Some(Any::encode_from(&digest.identifier_with_null())?),
-                    },
-                    salt_length: u32::try_from(digest.output_len())
-                        .map_err(|e| Error::Encoding(e.to_string()))?,
-                })?),
+                parameters: Some(Any::encode_from(&pss_params(digest)?)?),
             }),
             Self::Ecdsa(digest) => Ok(AlgorithmIdentifierOwned {
                 oid: ObjectIdentifier::new_unwrap(match digest {
+                    DigestAlgorithm::Sha1 => "1.2.840.10045.4.1",
                     DigestAlgorithm::Sha256 => "1.2.840.10045.4.3.2",
                     DigestAlgorithm::Sha384 => "1.2.840.10045.4.3.3",
                     DigestAlgorithm::Sha512 => "1.2.840.10045.4.3.4",
@@ -194,6 +204,28 @@ impl SignatureAlgorithm {
     }
 }
 
+/// DER leaves out the defaults, which are SHA-1, MGF1 with SHA-1 and a salt of 20 bytes.
+fn pss_params(digest: DigestAlgorithm) -> Result<RsaPssParams, Error> {
+    if digest == DigestAlgorithm::Sha1 {
+        return Ok(RsaPssParams {
+            hash_algorithm: None,
+            mask_gen_algorithm: None,
+            salt_length: None,
+        });
+    }
+    let mask_gen_algorithm = AlgorithmIdentifierOwned {
+        oid: ID_MGF1,
+        parameters: Some(Any::encode_from(&digest.identifier_with_null())?),
+    };
+    let salt_length =
+        u32::try_from(digest.output_len()).map_err(|e| Error::Encoding(e.to_string()))?;
+    Ok(RsaPssParams {
+        hash_algorithm: Some(digest.identifier_with_null()),
+        mask_gen_algorithm: Some(mask_gen_algorithm),
+        salt_length: Some(salt_length),
+    })
+}
+
 /// `id-Ed25519` (RFC 8410), of the key and of the signature.
 pub(crate) const ID_ED25519: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.101.112");
 
@@ -205,12 +237,12 @@ pub(crate) const ID_MGF1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.8
 /// trailer field its default.
 #[derive(Sequence)]
 struct RsaPssParams {
-    #[asn1(context_specific = "0", tag_mode = "EXPLICIT")]
-    hash_algorithm: AlgorithmIdentifierOwned,
-    #[asn1(context_specific = "1", tag_mode = "EXPLICIT")]
-    mask_gen_algorithm: AlgorithmIdentifierOwned,
-    #[asn1(context_specific = "2", tag_mode = "EXPLICIT")]
-    salt_length: u32,
+    #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
+    hash_algorithm: Option<AlgorithmIdentifierOwned>,
+    #[asn1(context_specific = "1", tag_mode = "EXPLICIT", optional = "true")]
+    mask_gen_algorithm: Option<AlgorithmIdentifierOwned>,
+    #[asn1(context_specific = "2", tag_mode = "EXPLICIT", optional = "true")]
+    salt_length: Option<u32>,
 }
 
 impl fmt::Display for SignatureAlgorithm {

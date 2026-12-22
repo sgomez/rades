@@ -117,6 +117,7 @@ pub struct Options {
     signer_attributes: Option<SignerAttributesV2>,
     content_time_stamp: Option<TimeStampToken>,
     certificates: Certificates,
+    legacy_digests: Vec<DigestAlgorithm>,
 }
 
 impl Options {
@@ -192,6 +193,14 @@ impl Options {
         self
     }
 
+    /// Allows these digest algorithms although their TS 119 312 end date has passed; none by
+    /// default. SHA-1 is the only one there is.
+    #[must_use]
+    pub fn legacy_digests(mut self, digests: impl IntoIterator<Item = DigestAlgorithm>) -> Self {
+        self.legacy_digests.extend(digests);
+        self
+    }
+
     /// The value of the `mime-type` signed attribute, if chosen.
     pub(crate) fn chosen_mime_type(&self) -> Option<&str> {
         self.mime_type.as_deref()
@@ -222,6 +231,7 @@ pub struct PendingSignature {
 /// # Errors
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
 /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
+/// - [`Error::LegacyDigestAlgorithm`] for SHA-1 without [`Options::legacy_digests`].
 /// - [`Error::DigestAlgorithmMismatch`] or [`Error::DigestLength`] if a digest given as content
 ///   does not fit `algorithm`.
 /// - [`Error::PolicyHashLength`] if the policy hash does not fit its algorithm, and
@@ -278,8 +288,9 @@ pub(crate) fn sign_with_profile(
 /// `message-digest` and `signing-time`.
 ///
 /// # Errors
-/// [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
-/// [`Error::AlgorithmNotInFormat`] for Ed25519.
+/// [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key,
+/// [`Error::AlgorithmNotInFormat`] for Ed25519, and [`Error::LegacyDigestAlgorithm`] for SHA-1,
+/// which it has no list to allow.
 pub fn sign_bare(
     content: Content<'_>,
     certificate: &Certificate,

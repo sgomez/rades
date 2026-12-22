@@ -17,7 +17,7 @@ use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use end_dates::{judge_certificate, judge_digest, judge_value};
+pub(crate) use end_dates::{has_end_date, judge_certificate, judge_digest, judge_value};
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;

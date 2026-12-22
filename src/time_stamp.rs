@@ -36,13 +36,15 @@ impl TimeStampRequest {
     /// Asks to stamp `digest`, under `policy` if given, with the TSA certificate in the token.
     ///
     /// # Errors
-    /// [`Error::DigestLength`] if `digest` is not as long as the output of `algorithm`.
+    /// [`Error::LegacyDigestAlgorithm`] for SHA-1, and [`Error::DigestLength`] if `digest` is not
+    /// as long as the output of `algorithm`.
     pub fn new(
         algorithm: DigestAlgorithm,
         digest: &[u8],
         policy: Option<ObjectIdentifier>,
         rng: &mut impl CryptoRng,
     ) -> Result<Self, Error> {
+        algorithm.check_creation(&[])?;
         algorithm.check_length(digest)?;
         let mut nonce = [0; NONCE_LEN];
         rng.fill_bytes(&mut nonce);

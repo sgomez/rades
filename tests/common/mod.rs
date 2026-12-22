@@ -152,6 +152,7 @@ pub fn sign_rsa_pss_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
         };
     }
     match data.algorithm().digest_algorithm().unwrap() {
+        DigestAlgorithm::Sha1 => pss!(sha1::Sha1),
         DigestAlgorithm::Sha256 => pss!(sha2::Sha256),
         DigestAlgorithm::Sha384 => pss!(sha2::Sha384),
         DigestAlgorithm::Sha512 => pss!(sha2::Sha512),

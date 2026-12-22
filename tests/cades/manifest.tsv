@@ -178,3 +178,5 @@ bb-attached-rsa-sha256-policy-hash.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-policy-qualifier.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-location-type.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-trailing-bytes.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+# A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
+bb-legacy-rsa-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B	content.txt
