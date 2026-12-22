@@ -1,19 +1,27 @@
 //! What differs between two states of a PDF, object by object (ADR-0009).
 
+mod fingerprint;
 mod marks;
+mod pages;
 mod rules;
 mod streams;
+mod tree;
+mod trial;
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use super::object::{Dict, Id, Object};
 use super::reader::{Found, Reader};
 use super::spot::Step;
 use super::{MAX_NESTING, PdfError};
 pub(crate) use marks::{Marks, same_values};
+use pages::Relation;
+pub(crate) use pages::pages;
 use rules::Rule;
 pub(crate) use rules::Rules;
 use streams::CODING;
+use trial::Trial;
 
 /// Something that differs.
 pub(crate) struct Difference<P> {
@@ -31,19 +39,7 @@ pub(crate) fn compare<P: Copy + Ord>(
     entry: &str,
     rules: &Rules<P>,
 ) -> Result<Vec<Difference<P>>, PdfError> {
-    let mut comparison = Comparison {
-        older,
-        newer,
-        rules,
-        marks: None,
-        seen: HashSet::new(),
-        queue: VecDeque::new(),
-        apart: BTreeMap::new(),
-        part: None,
-        places: Vec::new(),
-        at: At::default(),
-        differences: Vec::new(),
-    };
+    let mut comparison = Comparison::new(older, newer, rules);
     let one = older.pdf.trailer.get(entry)?;
     let other = newer.pdf.trailer.get(entry)?;
     comparison.entry(one, other)?;
@@ -86,6 +82,9 @@ impl At {
     }
 }
 
+/// Two references, of which the older one may be missing.
+type Pair = (Option<Id>, Id);
+
 /// Two values left for the end.
 struct Apart {
     one: Option<Object>,
@@ -98,21 +97,41 @@ struct Comparison<'r, 'p, P> {
     newer: &'r Reader<'p>,
     rules: &'r Rules<P>,
     marks: Option<&'r Marks>,
-    /// The pairs of references met, which are visited once; the older one may be missing.
-    seen: HashSet<(Option<Id>, Id)>,
-    queue: VecDeque<((Option<Id>, Id), usize)>,
+    /// The pairs of references met, which are visited once, and their places.
+    seen: HashMap<Pair, usize>,
+    queue: VecDeque<(Pair, usize)>,
     apart: BTreeMap<P, Vec<Apart>>,
     /// The part being compared.
     part: Option<P>,
     places: Vec<Place>,
     at: At,
     differences: Vec<Difference<P>>,
+    /// What it notes instead of the differences when it only tells which pages are the same.
+    trial: Option<Trial>,
 }
 
-impl<P: Copy + Ord> Comparison<'_, '_, P> {
+impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
+    fn new(older: &'r Reader<'p>, newer: &'r Reader<'p>, rules: &'r Rules<P>) -> Self {
+        Self {
+            older,
+            newer,
+            rules,
+            marks: None,
+            seen: HashMap::new(),
+            queue: VecDeque::new(),
+            apart: BTreeMap::new(),
+            part: None,
+            places: Vec::new(),
+            at: At::default(),
+            differences: Vec::new(),
+            trial: None,
+        }
+    }
+
     /// Compares the pairs met, in order of distance, so that each object has the shortest path.
     fn drain(&mut self) -> Result<(), PdfError> {
-        while let Some(((one, other), place)) = self.queue.pop_front() {
+        while let Some((pair, place)) = self.queue.pop_front() {
+            let (one, other) = pair;
             self.at = At {
                 place: Some(place),
                 steps: Vec::new(),
@@ -124,6 +143,14 @@ impl<P: Copy + Ord> Comparison<'_, '_, P> {
                 Some(one) => self.found(&self.older.find(&one)?, &other)?,
                 None => self.with_nothing(&other)?,
             }
+            for (pair, steps) in self.rules.under(pair) {
+                self.at = At {
+                    place: Some(place),
+                    steps: steps.clone(),
+                    holder: (None, 0),
+                };
+                self.visit(*pair)?;
+            }
         }
         Ok(())
     }
@@ -132,14 +159,37 @@ impl<P: Copy + Ord> Comparison<'_, '_, P> {
         if one.is_some_and(|one| self.rules.judged.contains(&(one, other))) {
             return Ok(());
         }
-        if self.seen.insert((one, other)) {
-            let size = self.at.steps.iter().map(Step::size).sum();
-            self.newer.budget.spend(size)?;
-            self.queue.push_back(((one, other), self.places.len()));
-            self.places.push(Place {
-                from: self.at.place,
-                steps: self.at.steps.clone(),
-            });
+        if let Some(trial) = &mut self.trial
+            && trial.leads_to_a_page(self.at.place, (one, other))
+        {
+            return Ok(());
+        }
+        match self.rules.relation(one, other) {
+            Relation::Other => self.differ(),
+            // It goes with the page.
+            Relation::Gone if *self.newer.follow(&Object::Ref(other))? == Object::Null => Ok(()),
+            Relation::Same | Relation::Gone => self.visit((one, other)),
+        }
+    }
+
+    /// Leaves a pair to be compared, if it was not met.
+    fn visit(&mut self, pair: Pair) -> Result<(), PdfError> {
+        let place = match self.seen.entry(pair) {
+            Entry::Occupied(met) => *met.get(),
+            Entry::Vacant(new) => {
+                let size = self.at.steps.iter().map(Step::size).sum();
+                self.newer.budget.spend(size)?;
+                let place = *new.insert(self.places.len());
+                self.queue.push_back((pair, place));
+                self.places.push(Place {
+                    from: self.at.place,
+                    steps: self.at.steps.clone(),
+                });
+                place
+            }
+        };
+        if let Some(trial) = &mut self.trial {
+            trial.link(self.at.place, place);
         }
         Ok(())
     }
@@ -153,6 +203,11 @@ impl<P: Copy + Ord> Comparison<'_, '_, P> {
                 }
             }
             return self.meet(Some(one), other);
+        }
+        if let Object::Ref(id) = other
+            && self.rules.in_page_tree(*id)
+        {
+            return self.differ();
         }
         let holder = self.at.holder;
         if let Object::Ref(id) = other {
@@ -327,6 +382,10 @@ impl<P: Copy + Ord> Comparison<'_, '_, P> {
 
     /// Notes that the values being compared are not the same.
     fn differ(&mut self) -> Result<(), PdfError> {
+        if let Some(trial) = &mut self.trial {
+            trial.differ(self.at.place);
+            return Ok(());
+        }
         let mut parts = vec![&self.at.steps];
         let mut next = self.at.place;
         while let Some(place) = next {

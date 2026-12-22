@@ -39,7 +39,11 @@ impl Pages {
 }
 
 /// `None` without the pages of both, when a change in them is unrecognized.
-pub(super) fn read(before: &State<'_>, after: &State<'_>) -> Result<Option<Pages>, PdfError> {
+pub(super) fn read(
+    before: &State<'_>,
+    after: &State<'_>,
+    paired: Option<Vec<Option<usize>>>,
+) -> Result<Option<Pages>, PdfError> {
     let (older, newer) = (before.reader(), after.reader());
     let (Ok(old_pages), Ok(new_pages)) = (
         pdf::pages(&older, &before.pdf.catalog),
@@ -47,7 +51,7 @@ pub(super) fn read(before: &State<'_>, after: &State<'_>) -> Result<Option<Pages
     ) else {
         return Ok(None);
     };
-    let pairs = pair_pages(&old_pages, &new_pages);
+    let pairs = paired.unwrap_or_else(|| pair_pages(&old_pages, &new_pages));
     let old_items = annotations(&older, &old_pages)?;
     let new_items = annotations(&newer, &new_pages)?;
 
@@ -127,7 +131,7 @@ pub(super) fn find(
     Ok(())
 }
 
-/// The older page of each newer one: that of its object or, failing that, of its number.
+/// The older page of each newer one, when a page tree has a fault: that of its object or, failing that, of its number.
 fn pair_pages(old: &[Page], new: &[Page]) -> Vec<Option<usize>> {
     let by_id: HashMap<Id, usize> = old.iter().enumerate().map(|(i, p)| (p.id, i)).collect();
     let kept: HashSet<Id> = new.iter().map(|page| page.id).collect();

@@ -61,7 +61,7 @@ fn only_those_of_the_catalog_and_the_pages_are_routine() {
     let with = |body: &str| page("").replace("/Resources << >>", &format!("/Resources << /XObject << {body} >> >>"));
     let pdf = signed_with(&[(3, &with("/PieceInfo 7 0 R")), (7, "<< /Width 1 >>")]);
     let changes = last(update(pdf, &[(7, "<< /Width 2 >>")]));
-    assert_eq!(changes, [unrecognized("Pages/Kids/0/Resources/XObject/PieceInfo/Width")]);
+    assert_eq!(changes, [Change::PageAltered { page: 1 }]);
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn what_the_page_uses_is_not_routine_though_routine_entries_name_it_too() {
     let page = page("/Contents 7 0 R /PieceInfo 7 0 R");
     let pdf = signed_with(&[(1, &catalog(names)), (3, &page), (7, &content("(100) Tj"))]);
     let changes = last(update(pdf, &[(7, &content("(900) Tj"))]));
-    assert_eq!(changes, [unrecognized("Pages/Kids/0/Contents")]);
+    assert_eq!(changes, [Change::PageAltered { page: 1 }, unrecognized("StructTreeRoot")]);
 }
 
 #[test]
@@ -109,10 +109,9 @@ fn the_structure_tree_and_the_form_resources_are_told_apart_with_another_change(
 fn the_structure_tree_and_the_form_resources_are_unrecognized_on_their_own() {
     let alone = ["AcroForm/DA", "AcroForm/DR", "StructTreeRoot"].map(unrecognized);
     assert_eq!(accompanied("", &[]), alone);
-    // Routine and unrecognized changes need neither.
+    // Routine changes need neither, and one in a page is never allowed.
     let info = page("/PieceInfo << >> /Rotate 90");
-    let mut expected = vec![Change::Routine(Routine::PieceInfo)];
-    expected.push(unrecognized("Pages/Kids/0/Rotate"));
+    let mut expected = vec![Change::PageAltered { page: 1 }, Change::Routine(Routine::PieceInfo)];
     expected.extend(alone);
     assert_eq!(accompanied("", &[(3, &info)]), expected);
 }

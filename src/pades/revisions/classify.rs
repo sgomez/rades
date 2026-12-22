@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, annotations, earlier, fields, form, routine, signatures};
+use super::{State, annotations, earlier, fields, form, pages, routine, signatures};
 use crate::pdf::{self, Id, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
@@ -40,9 +40,10 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let tree = form::read(after)?;
     let earlier_tree = form::read(before)?;
     let trees = (&earlier_tree[..], &tree[..]);
-    let pages = annotations::read(before, after)?;
     let mut touched = Touched::default();
     signatures::find(before, after, &mut touched, &mut findings)?;
+    let paired = pages::find(before, after, &mut findings)?;
+    let pages = annotations::read(before, after, paired)?;
     earlier::find(
         before,
         after,
@@ -94,7 +95,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
             Some(_) => {}
         }
     }
-    if !pdf::compare(&older, &newer, "Info", &rules)?.is_empty() {
+    if !pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?.is_empty() {
         changes.push(Change::Routine(Routine::Information));
     }
     changes.append(&mut unrecognized);
@@ -120,6 +121,9 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::Routine(_)
         | Change::StructureTree
         | Change::FormResources
+        | Change::PageAdded { .. }
+        | Change::PageRemoved { .. }
+        | Change::PageAltered { .. }
         | Change::SignatureAltered { .. }
         | Change::CertificationAltered { .. }
         | Change::CertificationRemoved { .. }
