@@ -18,7 +18,15 @@ impl DecodedSignature {
     /// attached content or else the detached one of `context`.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
-        let signed = self.content().or(context.content());
+        self.validate_over(self.content().or(context.content()), context)
+    }
+
+    /// Validates over `signed`, whatever content the signature or `context` carry.
+    pub(crate) fn validate_over(
+        &self,
+        signed: Option<&[u8]>,
+        context: &Context<'_>,
+    ) -> ValidationReport {
         ValidationReport::new(
             self.signers()
                 .iter()

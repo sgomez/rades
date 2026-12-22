@@ -161,6 +161,8 @@ pub enum FormatFault {
     /// The value of a time-stamp attribute that is not a `SignedData` of one signer over a
     /// `TSTInfo` (RFC 3161, section 2.4.2).
     NotTimeStampToken,
+    /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
+    MissingAsicManifest,
 }
 
 /// What a signature signs.

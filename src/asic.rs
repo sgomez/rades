@@ -19,6 +19,7 @@ mod sign;
 #[cfg(test)]
 mod tests;
 mod time_stamp;
+mod validate;
 
 pub use crate::zip::ZipError;
 pub use create::DataObject;
@@ -106,6 +107,8 @@ pub enum Deviation {
     },
     /// An ASiC-E with XAdES and no `META-INF/manifest.xml`.
     NoManifest,
+    /// An ASiC-S with no signature file.
+    NoSignatureFile,
 }
 
 /// An ASiC container, read once or made here.
