@@ -1,11 +1,11 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
-use super::{State, annotations, fields, form, routine, signatures};
-use crate::pdf::{self, PdfError, Rules};
+use super::{State, annotations, earlier, fields, form, routine, signatures};
+use crate::pdf::{self, Id, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,6 +28,8 @@ pub(super) enum Part {
 pub(super) struct Findings {
     pub(super) changes: Vec<Change>,
     pub(super) rules: Rules<Part>,
+    /// The widgets of earlier signatures, whose place on the pages is judged with them.
+    pub(super) settled: HashSet<Id>,
     /// The names of the fields that may look different.
     pub(super) fields: Vec<String>,
 }
@@ -38,16 +40,28 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let tree = form::read(after)?;
     let earlier_tree = form::read(before)?;
     let trees = (&earlier_tree[..], &tree[..]);
+    let pages = annotations::read(before, after)?;
     let mut touched = Touched::default();
     signatures::find(before, after, &mut touched, &mut findings)?;
+    earlier::find(
+        before,
+        after,
+        trees,
+        pages.as_ref(),
+        &mut touched,
+        &mut findings,
+    )?;
     fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
-    annotations::find(before, after, trees, &mut findings)?;
+    if let Some(pages) = &pages {
+        annotations::find(before, after, trees, pages, &mut findings)?;
+    }
     routine::find(after, &mut findings)?;
     let Findings {
         mut changes,
         rules,
         fields: names,
+        ..
     } = findings;
 
     let mut accompanied = changes.iter().any(may_bring_others);
@@ -93,6 +107,7 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         Change::SignatureAdded { .. }
         | Change::SignatureFieldAdded { .. }
         | Change::DocumentTimeStampAdded { .. }
+        | Change::SignatureRemoved { .. }
         | Change::FieldFilled { .. }
         | Change::FieldAppearanceChanged { .. }
         | Change::FieldAdded { .. }
@@ -105,6 +120,9 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::Routine(_)
         | Change::StructureTree
         | Change::FormResources
+        | Change::SignatureAltered { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
         | Change::Unrecognized { .. } => false,
     }
 }
@@ -116,5 +134,6 @@ fn changes_signatures(change: &Change) -> bool {
         Change::SignatureAdded { .. }
             | Change::SignatureFieldAdded { .. }
             | Change::DocumentTimeStampAdded { .. }
+            | Change::SignatureRemoved { .. }
     )
 }

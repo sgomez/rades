@@ -72,3 +72,39 @@ not-allowed-certified-2-annotation-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-warnings not-allowed-certified-2-annotation-removed.pdf DocMDP Signature1
 #dss-changes not-allowed-certified-2-annotation-removed.pdf annotation Signature1
 #rades-verdict not-allowed-certified-2-annotation-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+#autofirma-skip not-allowed-certified-1-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-1-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-1-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certified-2-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-2-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-2-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certified-3-reason.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certified-3-reason.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-reason.pdf undefined Signature1
+#autofirma-skip not-allowed-certification-altered.pdf it does not check that the /ByteRange covers the dictionary
+not-allowed-certification-altered.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certification-altered.pdf undefined Signature1
+not-allowed-certification-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certification-removed.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certification-removed.pdf undefined Signature1
+#rades-verdict not-allowed-certification-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a certification gone from the /Perms
+not-allowed-stamp-replaced.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-stamp-replaced.pdf form,undefined Signature1
+#rades-changes not-allowed-stamp-replaced.pdf undefined Signature1: the stamp of a signature is part of it, not of a form filled in
+not-allowed-field-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-signatures not-allowed-field-altered.pdf 3 0
+#dss-changes not-allowed-field-altered.pdf form Signature1
+#dss-changes not-allowed-field-altered.pdf form Signature2
+#rades-changes not-allowed-field-altered.pdf form,undefined Signature1: DSS takes a new entry in the field of an earlier signature for form filling
+#rades-changes not-allowed-field-altered.pdf form,undefined Signature2: DSS takes a new entry in the field of an earlier signature for form filling
+#rades-verdict not-allowed-field-altered.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS takes a new entry in the field of an earlier signature for form filling
+not-allowed-signature-removed.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-signature-removed.pdf UndefinedChanges Signature2
+#dss-changes not-allowed-signature-removed.pdf undefined Signature2
+#rades-verdict not-allowed-signature-removed.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of an earlier signature that is gone
+not-allowed-time-stamp-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-T
+#dss-changes not-allowed-time-stamp-altered.pdf extension Signature1
+#dss-changes not-allowed-time-stamp-altered.pdf form Signature2
+#rades-changes not-allowed-time-stamp-altered.pdf extension,undefined Signature1: DSS sees nothing in the field of a document time stamp that came later
+#rades-changes not-allowed-time-stamp-altered.pdf undefined Signature2: DSS takes a new entry in the field of a document time stamp for form filling
+#rades-verdict not-allowed-time-stamp-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS takes a new entry in the field of an earlier signature for form filling

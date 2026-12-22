@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::change::Change;
 use super::classify::may_bring_others;
-use super::signatures::signatures;
+use super::signatures::placed;
 use super::{Revision, State};
 use crate::pades::certification::permission;
 use crate::pades::fields::SignatureField;
@@ -43,10 +43,10 @@ pub(in crate::pades) struct History<'a> {
 }
 
 impl<'a> History<'a> {
-    /// `covered` are the ends of the revisions that the signatures in `fields` cover.
+    /// `covered` has where the revision ends that the signature of each of the `fields` covers.
     pub(super) fn new(
         fields: &'a [SignatureField],
-        covered: &HashMap<&'a [u8], usize>,
+        covered: &[Option<usize>],
         states: &[(usize, &Result<State<'_>, PdfError>)],
         later: Vec<Later>,
     ) -> Self {
@@ -138,49 +138,58 @@ fn size(kind: &FindingKind) -> usize {
     size_of::<FindingKind>() + held
 }
 
-/// Where each signature in `fields` is first.
+/// Where each signature in `fields` is first or, if a revision altered it, the one that it was.
 fn origins<'a>(
     fields: &'a [SignatureField],
-    covered: &HashMap<&'a [u8], usize>,
+    covered: &[Option<usize>],
     states: &[(usize, &Result<State<'_>, PdfError>)],
 ) -> HashMap<&'a [u8], Origin> {
-    let last: HashMap<_, _> = signatures(fields)
-        .map(|(_, signature)| (signature.contents(), signature))
-        .collect();
-    let mut origins = HashMap::new();
+    let index = |end: &usize| states.binary_search_by_key(end, |(end, _)| *end).ok();
+    let mut origins: HashMap<&[u8], Origin> = HashMap::new();
+    let mut before: HashMap<&str, Origin> = HashMap::new();
+    let mut last_read = None;
+    // The first of the states right before one that cannot be read, or itself.
+    let mut unread = 0;
     for (at, (_, state)) in states.iter().enumerate() {
-        let fields = state.as_ref().map_or(&[][..], |state| &state.form.fields);
-        for (_, signature) in signatures(fields) {
-            if let Some((contents, _)) = last.get_key_value(signature.contents()) {
-                origins.entry(*contents).or_insert_with(|| Origin {
-                    state: at,
-                    certification: certification(signature),
-                });
-            }
-        }
-    }
-    // Of each state, the first of those right before it that cannot be read.
-    let mut unread = Vec::with_capacity(states.len());
-    for at in 0..states.len() {
-        let follows = at > 0 && states[at - 1].1.is_err();
-        unread.push(if follows { unread[at - 1] } else { at });
-    }
-    for (contents, signature) in last {
-        let end = covered.get(contents);
-        let made = end.and_then(|end| states.binary_search_by_key(end, |(end, _)| *end).ok());
-        let origin = origins.entry(contents).or_insert_with(|| Origin {
-            // Without a place, all of them may be after it.
-            state: made.unwrap_or(0),
-            certification: certification(signature),
-        });
-        // It may be first in a state that cannot be read.
-        origin.state = match made {
-            Some(made) if states[made].1.is_err() => origin.state.min(made),
-            Some(_) => origin.state,
-            None => unread.get(origin.state).copied().unwrap_or(0),
+        let Ok(state) = state else {
+            continue;
         };
+        let mut found = HashMap::new();
+        for (field, signature, end) in placed(&state.form.fields, &state.covered) {
+            let made = end.as_ref().and_then(index);
+            let new = Origin {
+                // It may be first in a state that cannot be read.
+                state: match made {
+                    Some(made) if states[made].1.is_err() => made.min(at),
+                    Some(_) => at,
+                    None => unread,
+                },
+                certification: certification(signature),
+            };
+            // Unless it signs a revision after the last one read, it is the one that its field had,
+            // altered.
+            let made_since = made.is_some_and(|made| last_read.is_none_or(|last| made > last));
+            let earlier = before.get(field.name()).filter(|_| !made_since);
+            let first = origins.entry(signature.contents());
+            let origin = *first.or_insert_with(|| *earlier.unwrap_or(&new));
+            found.insert(field.name(), origin);
+        }
+        before = found;
+        last_read = Some(at);
+        unread = at + 1;
     }
-    origins
+    let mut kept = HashMap::new();
+    for (_, signature, end) in placed(fields, covered) {
+        let contents = signature.contents();
+        kept.entry(contents).or_insert_with(|| {
+            origins.get(contents).copied().unwrap_or_else(|| Origin {
+                // Without a place, all of them may be after it.
+                state: end.as_ref().and_then(index).unwrap_or(0),
+                certification: certification(signature),
+            })
+        });
+    }
+    kept
 }
 
 /// A document time stamp certifies nothing.
@@ -212,6 +221,10 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
             .filter(|other| may_bring_others(other))
             .filter_map(|other| lowest_permission(other, &[]))
             .min(),
-        Change::Unrecognized { .. } => None,
+        Change::SignatureAltered { .. }
+        | Change::SignatureRemoved { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
+        | Change::Unrecognized { .. } => None,
     }
 }

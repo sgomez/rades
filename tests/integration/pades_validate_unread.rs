@@ -3,11 +3,11 @@
 use crate::cades_validate::NOW;
 use crate::common;
 use crate::pades_revisions::{ROOT, update};
-use crate::pades_validate_changes::{catalog_of, signed, unrecognized};
+use crate::pades_validate_changes::{catalog_of, reference, signed, unrecognized};
 
 use common::pades::{last as find_last, sign};
 use common::pdf::{PdfBuilder, one_page};
-use rades::pades::{Change, Document, Options, PdfError};
+use rades::pades::{CertificationLevel, Change, Document, Options, PdfError};
 use rades::validation::{ChangeRule, Context, FindingKind};
 
 const DAMAGED: &str = "<< /Type /Page /Broken";
@@ -213,4 +213,25 @@ fn bytes_after_the_last_revision_that_form_none_are_not_analysed() {
     let section = PdfBuilder::after(signed.clone()).section();
     let tail = format!("90 0 obj\n(hidden)\nendobj\nstartxref\n{section}\n%%EOF\n");
     golden("trailing-bytes", &[&signed[..], tail.as_bytes()].concat());
+}
+
+#[test]
+fn a_signature_altered_after_a_damaged_revision_is_judged_by_what_it_was() {
+    let certified = signed(&reference("/P 1"));
+    let bytes = certified.clone().build();
+    let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+    let dictionary = text.split_once("\n5 0 obj\n").unwrap().1;
+    let dictionary = dictionary.split_once("\nendobj").unwrap().0;
+    let looser = dictionary.replace("/P 1", "/P 3");
+    let pdf = update(certified, &[(3, DAMAGED)]);
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
+    let pdf = update(pdf, &[(3, page), (5, &looser)]).build();
+    let altered = FindingKind::ChangeNotAllowed {
+        revision: 1,
+        change: Change::CertificationAltered {
+            field: "Foreign".to_owned(),
+        },
+        rule: ChangeRule::Certification(CertificationLevel::NoChanges),
+    };
+    assert_eq!(about_revisions(&pdf)[0].1, [unread(0), altered]);
 }

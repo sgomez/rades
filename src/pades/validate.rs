@@ -17,7 +17,7 @@ impl Document<'_> {
     /// it that its certification or, without one, the general rule does not allow (ADR-0009), and a
     /// [`RevisionNotAnalysed`](FindingKind::RevisionNotAnalysed) for every revision after it whose
     /// changes are not known. In a PDF made to have too many of both for memory, a signature may
-    /// have only the first. A signature that a later revision removed has no report: only
+    /// have only the first. A signature that a later revision removed, or replaced by another, has no report: only
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {

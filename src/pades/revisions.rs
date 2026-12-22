@@ -3,6 +3,7 @@
 mod annotations;
 mod change;
 mod classify;
+mod earlier;
 mod explain;
 mod fields;
 mod form;
@@ -10,14 +11,14 @@ mod judge;
 mod routine;
 mod signatures;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use super::Document;
 use super::fields::{Form, SignatureField, read as read_form};
 use classify::changes;
 use judge::Later;
-use signatures::{made, signatures};
+use signatures::{made, placed, signatures};
 
 pub use change::{Change, Routine};
 pub(super) use judge::History;
@@ -60,15 +61,18 @@ struct State<'a> {
     pdf: Pdf<'a>,
     memory: Memory,
     form: Form,
-    /// Where the revisions end that its signatures cover.
-    covered: BTreeSet<usize>,
-    /// Whether one of them covers none, so that where it was made is not known.
-    unplaced: bool,
+    /// Where the revision ends that the signature of each field of the form covers, if it does one.
+    covered: Vec<Option<usize>>,
 }
 
 impl State<'_> {
     fn reader(&self) -> Reader<'_> {
         self.pdf.reader_with(&self.memory)
+    }
+
+    /// Whether it has a signature that covers no revision, so that where it was made is not known.
+    fn has_unplaced(&self) -> bool {
+        placed(&self.form.fields, &self.covered).any(|(_, _, end)| end.is_none())
     }
 }
 
@@ -88,10 +92,11 @@ impl Document<'_> {
             Err(error) => {
                 let revision = Revision::not_analysed(error);
                 let later = vec![Later { revision, base: 0 }];
-                return History::new(&self.fields, &HashMap::new(), &[], later);
+                let covered = vec![None; self.fields.len()];
+                return History::new(&self.fields, &covered, &[], later);
             }
         };
-        let mut signed: BTreeSet<usize> = covered.values().copied().collect();
+        let mut signed: BTreeSet<usize> = covered.iter().flatten().copied().collect();
         let mut ends = signed.clone();
         ends.extend(&self.pdf.ends);
         ends.extend(pdf::revision_end(self.pdf.bytes).0);
@@ -104,7 +109,7 @@ impl Document<'_> {
             .iter()
             .find(|(_, state)| state.as_ref().is_ok_and(holds_one));
         let first = found.map(|(end, state)| {
-            let unplaced = state.as_ref().is_ok_and(|state| state.unplaced);
+            let unplaced = state.as_ref().is_ok_and(State::has_unplaced);
             // It may have been made in any of the revisions right before that cannot be read.
             let before = states.range(..end).rev();
             let unread = before.take_while(|(_, state)| unplaced && state.is_err());
@@ -138,9 +143,9 @@ impl Document<'_> {
         while let Some(end) = pending.pop_last() {
             let state = self.state(end, &budget);
             if let Ok(state) = &state {
-                signed.extend(&state.covered);
-                let ends = state.pdf.ends.iter().chain(&state.covered).copied();
-                pending.extend(ends.filter(|other| *other < end));
+                signed.extend(state.covered.iter().flatten());
+                let ends = state.pdf.ends.iter().chain(state.covered.iter().flatten());
+                pending.extend(ends.copied().filter(|other| *other < end));
             }
             states.insert(end, state);
         }
@@ -156,33 +161,29 @@ impl Document<'_> {
         let pdf = Pdf::open_with(&self.pdf.bytes[..end], password, &memory)?;
         let form = read_form(&pdf, pdf.reader_with(&memory))?;
         let covered = covered(&pdf, &pdf.reader_with(&memory), &form.fields)?;
-        let placed = |contents| covered.contains_key(contents);
-        let unplaced = signatures(&form.fields).any(|(_, s)| !placed(s.contents()));
         Ok(State {
-            unplaced,
-            covered: covered.into_values().collect(),
             pdf,
             memory,
             form,
+            covered,
         })
     }
 }
 
-/// Where the revision ends that each signature of these fields covers, by its `/Contents`.
-fn covered<'f>(
+/// Where the revision ends that the signature of each of these fields covers, if it covers one.
+fn covered(
     pdf: &Pdf<'_>,
     reader: &Reader<'_>,
-    fields: &'f [SignatureField],
-) -> Result<HashMap<&'f [u8], usize>, PdfError> {
-    let mut covered = HashMap::new();
-    for (field, signature) in signatures(fields) {
+    fields: &[SignatureField],
+) -> Result<Vec<Option<usize>>, PdfError> {
+    let covered = fields.iter().map(|field| {
+        let Some((_, signature)) = signatures(std::slice::from_ref(field)).next() else {
+            return Ok(None);
+        };
         let offset = field.holder().and_then(|id| reader.offset(id));
-        if let Some(end) = signature.covered_revision(pdf.bytes, offset, &reader.budget)? {
-            let first = covered.entry(signature.contents()).or_insert(end);
-            *first = end.min(*first);
-        }
-    }
-    Ok(covered)
+        signature.covered_revision(pdf.bytes, offset, &reader.budget)
+    });
+    covered.collect()
 }
 
 /// What each state but the first changed since the last one before it that could be read.

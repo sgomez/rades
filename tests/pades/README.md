@@ -101,6 +101,12 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-2-xfa`: other XFA data.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
 * `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
+* `certified-<P>-reason`: another `/Reason` in the certification itself, for each level.
+* `certification-altered` and `-removed`: a `/P` raised from 1 to 3 in the signature, and a `/Perms` gone.
+* `stamp-replaced`: another appearance in the field of an approval signature.
+* `field-altered`: another name for the reader (`/TU`) in the field of the first of two signatures, and a third one after it.
+* `signature-removed`: the first of two signatures gone from the form and the page.
+* `time-stamp-altered`: the same `/TU` in the field of a document time stamp.
 
 `not-analysed-*` have a revision after rades' signature that cannot be analysed; their lines are in `manifest-not-analysed.tsv`:
 

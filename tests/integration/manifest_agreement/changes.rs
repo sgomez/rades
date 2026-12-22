@@ -42,7 +42,11 @@ fn kind(change: &Change) -> Option<&'static str> {
         }
         // It compares only what the catalog reaches.
         Change::Routine(Routine::Information) => return None,
-        Change::Unrecognized { .. } => "undefined",
+        Change::SignatureAltered { .. }
+        | Change::SignatureRemoved { .. }
+        | Change::CertificationAltered { .. }
+        | Change::CertificationRemoved { .. }
+        | Change::Unrecognized { .. } => "undefined",
         other => panic!("{other:?} has no kind of DSS"),
     })
 }
