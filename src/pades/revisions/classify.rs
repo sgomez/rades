@@ -1,7 +1,7 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
 use super::change::{Change, Routine};
-use super::{State, form, routine, signatures};
+use super::{State, annotations, form, routine, signatures};
 use crate::pdf::{self, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
@@ -27,6 +27,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let mut findings = Findings::default();
     let tree = form::read(after)?;
     signatures::find(before, after, &tree, &mut findings)?;
+    annotations::find(before, after, &tree, &mut findings)?;
     routine::find(after, &mut findings)?;
     let Findings { mut changes, rules } = findings;
 
@@ -64,7 +65,10 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
     match change {
         Change::SignatureAdded { .. }
         | Change::SignatureFieldAdded { .. }
-        | Change::DocumentTimeStampAdded { .. } => true,
+        | Change::DocumentTimeStampAdded { .. }
+        | Change::AnnotationAdded { .. }
+        | Change::AnnotationModified { .. }
+        | Change::AnnotationRemoved { .. } => true,
         Change::ValidationDataAdded
         | Change::ValidationDataReplaced
         | Change::ValidationDataRemoved

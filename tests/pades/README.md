@@ -98,6 +98,7 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-1-empty-field-tagged`: an empty signature field, with a structure tree and form resources, after the same.
 * `certified-<P>-unrecognized`: an entry of the catalog that rades does not know, after each certification.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
+* `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
 
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 
