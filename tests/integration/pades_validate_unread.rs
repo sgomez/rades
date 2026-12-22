@@ -222,16 +222,21 @@ fn a_signature_altered_after_a_damaged_revision_is_judged_by_what_it_was() {
     let text: String = bytes.iter().map(|b| char::from(*b)).collect();
     let dictionary = text.split_once("\n5 0 obj\n").unwrap().1;
     let dictionary = dictionary.split_once("\nendobj").unwrap().0;
-    let looser = dictionary.replace("/P 1", "/P 3");
+    // With other /Contents, only its field tells which one it was.
+    let looser = dictionary.replace("/P 1", "/P 3").replace("00>", "01>");
     let pdf = update(certified, &[(3, DAMAGED)]);
     let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
     let pdf = update(pdf, &[(3, page), (5, &looser)]).build();
-    let altered = FindingKind::ChangeNotAllowed {
+    let not_allowed = |change| FindingKind::ChangeNotAllowed {
         revision: 1,
-        change: Change::CertificationAltered {
-            field: "Foreign".to_owned(),
-        },
+        change,
         rule: ChangeRule::Certification(CertificationLevel::NoChanges),
     };
-    assert_eq!(about_revisions(&pdf)[0].1, [unread(0), altered]);
+    let field = || "Foreign".to_owned();
+    let expected = [
+        unread(0),
+        not_allowed(Change::SignatureAltered { field: field() }),
+        not_allowed(Change::CertificationAltered { field: field() }),
+    ];
+    assert_eq!(about_revisions(&pdf)[0].1, expected);
 }
