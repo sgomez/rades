@@ -76,6 +76,15 @@ fn stamped(token: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
     time_stamped(&bb(), token)
 }
 
+/// A token of the TSA `signer` over `data` at `time`, naming that TSA.
+fn by(signer: &str, data: &[u8], time: u64) -> Token {
+    let mut token = Token::of("content", signer);
+    let over = Token::over(data, time);
+    token.info[IMPRINT].clone_from(&over.info[IMPRINT]);
+    token.info[GEN_TIME].clone_from(&over.info[GEN_TIME]);
+    token
+}
+
 /// The report of the only signature time stamp, under a signature nothing else is found of.
 fn report(jws: &[u8]) -> TimeStampReport {
     let report = validate(jws, &Context::new(NOW));
@@ -283,14 +292,7 @@ fn a_token_that_references_another_certificate_leaves_the_tsa_unidentified() {
 
 #[test]
 fn a_tsa_certificate_without_the_time_stamping_purpose_is_reported() {
-    let jws = stamped(|value| {
-        let mut token = sound(value);
-        let other = Token::of("content", "tsa-no-purpose");
-        token.certificate = other.certificate;
-        token.key = other.key;
-        token.info = token.info.into_iter().filter(|field| field[0] != common::token::TSA).collect();
-        token.sign()
-    });
+    let jws = stamped(|value| by("tsa-no-purpose", value, DECEMBER).sign());
     let failure = FindingKind::NotTimeStampingCertificate;
     assert_eq!(stamp_kinds(&report(&jws)), [failure]);
     assert_reproduction("sigtst-tsa-no-purpose", &jws);
@@ -298,11 +300,7 @@ fn a_tsa_certificate_without_the_time_stamping_purpose_is_reported() {
 
 #[test]
 fn an_expired_tsa_certificate_is_out_of_bounds_now() {
-    let mut token = Token::of("content", "tsa-expired");
-    let claimed = Token::over(PAYLOAD, IN_2020).info;
-    token.info[IMPRINT].clone_from(&claimed[IMPRINT]);
-    token.info[GEN_TIME].clone_from(&claimed[GEN_TIME]);
-    let jws = content_stamped(&token.sign());
+    let jws = content_stamped(&by("tsa-expired", PAYLOAD, IN_2020).sign());
     let found = stamp_kinds(&content_report(&jws));
     assert_eq!(found, [FindingKind::OutOfBoundsNoPoe]);
     assert_reproduction("content-time-stamp-tsa-expired", &jws);

@@ -104,7 +104,7 @@ pub(crate) fn judge_time_stamps(
 
 /// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave
 /// them.
-fn judge_token(
+pub(crate) fn judge_token(
     token: &TimeStampToken,
     object: &SignedObject,
     bytes: Option<&[u8]>,
@@ -131,7 +131,7 @@ fn judge_token(
 
 /// The report of the value of a time-stamp attribute that is not a time-stamp token, whose
 /// signature is still checked if it has one signer.
-fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
+pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
     let fault = FormatFault::NotTimeStampToken;
     let mut findings = vec![context.finding(FindingKind::FormatFailure { fault })];
     let decoded = cades::decode_without_time_stamps(value).ok();
