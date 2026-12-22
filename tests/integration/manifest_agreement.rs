@@ -6,16 +6,17 @@ use crate::common;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
 use rades::validation::{
-    Context, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport, ValidationReport,
+    Context, FileReport, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Formats `validate` does not read yet, by the extension of their files.
-const OTHER_FORMATS: [&str; 4] = ["pdf", "xml", "asics", "asice"];
+const OTHER_FORMATS: [&str; 2] = ["pdf", "xml"];
 
 /// The verdict of a `#rades-verdict` line for an algorithm DSS verifies and rades does not.
 const UNSUPPORTED_ALGORITHM: &str = "UNSUPPORTED_ALGORITHM";
@@ -157,7 +158,12 @@ fn contents<'a>(dir: &Path, column: Option<&&'a str>) -> Vec<(&'a str, Vec<u8>)>
         .collect()
 }
 
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> ValidationReport {
+/// The roots of the signer tree, `None` for a container with XAdES.
+fn validate(
+    extension: &str,
+    signature: &[u8],
+    contents: &[(&str, Vec<u8>)],
+) -> Option<Vec<SignatureReport>> {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -166,11 +172,26 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
     if let [(_, only)] = contents {
         context = context.detached_content(only);
     }
-    match extension {
+    let report = match extension {
         "p7m" | "p7s" => cades::decode(signature).unwrap().validate(&context),
         "json" | "jws" => Jws::open(signature).unwrap().validate(&context),
+        "asics" | "asice" => return validate_container(signature, &context),
         _ => panic!("unknown format: {extension}"),
+    };
+    Some(report.signatures().to_vec())
+}
+
+fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Vec<SignatureReport>> {
+    let report = Container::open(bytes).unwrap().validate(context).unwrap();
+    let mut signatures = Vec::new();
+    for file in report.files() {
+        match file.report() {
+            FileReport::Cades(report) => signatures.extend_from_slice(report.signatures()),
+            FileReport::Xades => return None,
+            other => panic!("unexpected in a manifest: {other:?}"),
+        }
     }
+    Some(signatures)
 }
 
 #[test]
@@ -188,8 +209,10 @@ fn rades_agrees_with_dss_on_every_cms_and_jws_line() {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let report = validate(extension, &signature, &contents(dir, entry.get(3)));
-            let nodes: Vec<_> = report.signatures().iter().flat_map(nodes).collect();
+            let Some(report) = validate(extension, &signature, &contents(dir, entry.get(3))) else {
+                continue;
+            };
+            let nodes: Vec<_> = report.iter().flat_map(nodes).collect();
             let findings = nodes.iter().map(|node| node.findings()).collect();
             if !all_agree(verdicts(&manifest, &entry), findings)
                 || !time_stamps_agree(&manifest, entry[0], &nodes)
@@ -201,7 +224,7 @@ fn rades_agrees_with_dss_on_every_cms_and_jws_line() {
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     directories.dedup();
-    assert_eq!(directories, ["autofirma", "cades", "dss", "jades", "pki"]);
+    assert_eq!(directories, ["asic", "autofirma", "cades", "dss", "jades", "pki"]);
 }
 
 /// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
