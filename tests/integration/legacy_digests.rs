@@ -74,20 +74,20 @@ fn cades_refuses_sha1_without_the_legacy_list() {
         assert_eq!(refused.unwrap_err(), REFUSED, "{algorithm}");
     }
     let signer = certificate("signer-rsa");
-    let bare = cades::sign_bare(content, &signer, RSA_SHA1, time(), &Default::default());
+    let bare = cades::sign_bare(content, &signer, RSA_SHA1, time(), &cades::Certificates::default());
     assert_eq!(bare.unwrap_err(), REFUSED);
 
     let signature = complete(
         "signer-rsa",
-        cades_sign(Content::Attached(b"hello"), RSA_SHA256, &Default::default()).unwrap(),
+        cades_sign(Content::Attached(b"hello"), RSA_SHA256, &cades::Options::default()).unwrap(),
     );
     let options = cades::Options::default();
-    let co_signed = cades::co_sign(&signature, None, &signer, RSA_SHA1, time(), &options);
-    assert_eq!(co_signed.unwrap_err(), REFUSED);
+    let second = cades::co_sign(&signature, None, &signer, RSA_SHA1, time(), &options);
+    assert_eq!(second.unwrap_err(), REFUSED);
     let targets = [SignerPath::signer(0)];
-    let countersigned =
+    let nested =
         cades::countersign(&signature, &targets, &signer, RSA_SHA1, time(), &options);
-    assert_eq!(countersigned.unwrap_err(), REFUSED);
+    assert_eq!(nested.unwrap_err(), REFUSED);
 }
 
 #[test]
@@ -99,9 +99,9 @@ fn a_sha1_cades_from_the_legacy_list_is_weak_and_nothing_else() {
         ("signer-ecdsa", ECDSA_SHA1),
     ] {
         let pending = cades_sign(Content::Detached(&content), algorithm, &legacy());
-        let signature = complete(signer, pending.unwrap());
-        let context = Context::new(Duration::from_secs(TIME)).detached_content(&content);
-        let report = cades::decode(&signature).unwrap().validate(&context);
+        let signed = complete(signer, pending.unwrap());
+        let at_signing = Context::new(Duration::from_secs(TIME)).detached_content(&content);
+        let report = cades::decode(&signed).unwrap().validate(&at_signing);
         let kinds: Vec<_> = report.signatures()[0]
             .findings()
             .iter()
@@ -291,15 +291,15 @@ fn container() -> Container {
 #[test]
 fn asic_takes_sha1_only_from_the_legacy_list() {
     let signer = certificate("signer-rsa");
-    let sign_cades = |options: &cades::Options| {
+    let with_cades = |options: &cades::Options| {
         container().sign_cades(&signer, RSA_SHA1, time(), options)
     };
-    assert_eq!(sign_cades(&Default::default()).unwrap_err(), REFUSED);
-    assert!(sign_cades(&legacy()).is_ok());
+    assert_eq!(with_cades(&cades::Options::default()).unwrap_err(), REFUSED);
+    assert!(with_cades(&legacy()).is_ok());
     let sign_xades = |options: &xades::Options| {
         container().sign_xades(&["hello.txt"], &signer, RSA_SHA1, time(), options)
     };
-    assert_eq!(sign_xades(&Default::default()).unwrap_err(), REFUSED);
+    assert_eq!(sign_xades(&xades::Options::default()).unwrap_err(), REFUSED);
     assert!(sign_xades(&xades::Options::default().legacy_digests([SHA1])).is_ok());
 }
 
