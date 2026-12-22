@@ -116,6 +116,42 @@ fn the_structure_tree_and_the_form_resources_are_unrecognized_on_their_own() {
     assert_eq!(accompanied("", &[(3, &info)]), expected);
 }
 
+#[test]
+fn what_a_page_says_of_the_structure_tree_goes_with_it() {
+    let tagged = page("/StructParents 1 /Tabs /S /Annots [7 0 R]");
+    let field = "Other".to_owned();
+    let form = (6, "<< /Fields [4 0 R 7 0 R] >>");
+    let changes = last(update(signed_with(&[]), &[(3, &tagged), form, (7, EMPTY)]));
+    assert_eq!(changes, [Change::SignatureFieldAdded { field }, Change::StructureTree]);
+
+    let alone = page("/StructParents 1 /Tabs /S");
+    let changes = last(update(signed_with(&[]), &[(3, &alone)]));
+    let paths = ["Pages/Kids/0/StructParents", "Pages/Kids/0/Tabs"];
+    assert_eq!(changes, paths.map(unrecognized));
+}
+
+#[test]
+fn the_named_appearances_go_with_an_annotation() {
+    let names = "/Names << /AP << /Names [(Note) 8 0 R] >> >>";
+    let icon = "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 3 >>\nstream\n1 g\nendstream";
+    let owned = [(1, catalog(names)), (8, icon.to_owned())];
+    let icons = owned.each_ref().map(|(number, body)| (*number, body.as_str()));
+    let changes = last(update(signed_with(&[]), &icons));
+    assert_eq!(changes, [unrecognized("Names/AP")]);
+
+    let comment = (7, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>");
+    let page = page("/Annots [7 0 R]");
+    let noted = [&icons[..], &[(3, page.as_str()), comment]].concat();
+    let changes = last(update(signed_with(&[]), &noted));
+    assert_eq!(changes, [Change::AnnotationAdded { page: 1 }, Change::FormResources]);
+
+    let more = names.replace(">> >>", ">> /Dests << >> >>");
+    let more = catalog(&more);
+    let changes = last(update(signed_with(&[]), &[&noted[..], &[(1, more.as_str())]].concat()));
+    let added = Change::AnnotationAdded { page: 1 };
+    assert_eq!(changes, [added, Change::FormResources, unrecognized("Names/Dests")]);
+}
+
 /// The catalog of a PDF that rades signed, with this form and these entries.
 fn signed_catalog(fields: &str, more: &str) -> String {
     let form = format!("<< /Fields [{fields}] /SigFlags 3 {more}");
@@ -170,15 +206,36 @@ fn what_other_programs_append_matches_its_golden_vectors() {
     let tagged = "/DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>";
     let tree = "/StructTreeRoot << /Type /StructTreeRoot /ParentTreeNextKey 1 >>";
     let catalog = signed_catalog("5 0 R 7 0 R", &format!("{tagged} {tree} {EXTENSIONS}"));
-    let page = page("/Annots [5 0 R 7 0 R]");
+    let annotated = page("/Annots [5 0 R 7 0 R]");
     let field = "Other".to_owned();
     same(
-        update(signed, &[(1, &catalog), (3, &page), (7, EMPTY)]),
+        update(signed.clone(), &[(1, &catalog), (3, &annotated), (7, EMPTY)]),
         "empty-field-tagged",
         &[
             Change::SignatureFieldAdded { field },
             Change::FormResources,
             Change::StructureTree,
         ],
+    );
+
+    let tagged = "/Annots [5 0 R 7 0 R] /StructParents 1 /Tabs /S";
+    let catalog = signed_catalog("5 0 R 7 0 R", &format!(">> {tree} {EXTENSIONS}"));
+    let field = "Other".to_owned();
+    same(
+        update(signed.clone(), &[(1, &catalog), (3, &page(tagged)), (7, EMPTY)]),
+        "empty-field-tagged-page",
+        &[Change::SignatureFieldAdded { field }, Change::StructureTree],
+    );
+
+    let comment = "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /F 28 /P 3 0 R /Contents (Note) \
+                /AP << /N 8 0 R >> >>";
+    let icon = "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 23 >>\n\
+                stream\n1 1 0 rg 0 0 20 20 re f\nendstream";
+    let names = format!(">> /Names << /AP << /Names [(Note) 8 0 R] >> >> {EXTENSIONS}");
+    let catalog = signed_catalog("5 0 R", &names);
+    same(
+        update(signed, &[(1, &catalog), (3, &annotated), (7, comment), (8, icon)]),
+        "annotation-named-appearance",
+        &[Change::AnnotationAdded { page: 1 }, Change::FormResources],
     );
 }

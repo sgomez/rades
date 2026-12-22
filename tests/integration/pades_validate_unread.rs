@@ -179,6 +179,17 @@ fn the_revision_of_the_first_signature_may_be_the_damaged_one() {
 }
 
 #[test]
+fn a_damaged_revision_before_the_first_signature_is_not_listed() {
+    let signed = sign(&one_page("", &[]).build(), &Options::default());
+    let text: String = signed.iter().map(|b| char::from(*b)).collect();
+    let mut pdf = signed.clone();
+    let catalog = text.find("/Catalog").unwrap();
+    pdf[catalog + 1] = b'X';
+    assert_eq!(listed(&pdf, |_| true), []);
+    assert_eq!(about_revisions(&pdf)[0].1, []);
+}
+
+#[test]
 fn bytes_after_the_last_revision_that_form_none_are_not_analysed() {
     let pdf = signed("");
     let section = pdf.section();

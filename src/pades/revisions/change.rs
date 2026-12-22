@@ -90,9 +90,11 @@ pub enum Change {
     ValidationDataRemoved,
     /// What programs update on saving.
     Routine(Routine),
-    /// The structure tree, along with another change that may need it.
+    /// The structure tree or what a page says of it (`/StructParents`, `/Tabs`), along with another
+    /// change that may need it.
     StructureTree,
-    /// The default resources or appearance of the form, along with another change that may need them.
+    /// The default resources or appearance of the form or the named appearances (the `/AP` of the
+    /// `/Names`), along with another change that may need them.
     FormResources,
     /// A page that was not there, or stood elsewhere among the others; also one made from a template.
     PageAdded {

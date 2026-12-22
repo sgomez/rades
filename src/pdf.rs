@@ -31,7 +31,7 @@ pub(crate) use spot::{Cursor, Spot};
 pub(crate) use text::{decode_text, encode_text};
 pub(crate) use update::{Revision, Update, reserved_space};
 pub use version::PdfVersion;
-pub(crate) use xref::revision_end;
+pub(crate) use xref::{blanks_after, revision_end};
 
 /// Levels of arrays and dictionaries, of references and of the field tree.
 pub(crate) const MAX_NESTING: usize = 64;

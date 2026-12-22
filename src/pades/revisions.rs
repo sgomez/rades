@@ -164,6 +164,8 @@ impl Document<'_> {
         budget.spend(0)?;
         let memory = Memory::new(budget);
         let password = self.password.as_ref().map(|password| password.0.as_str());
+        // Its signature may cover the blanks after it too.
+        let end = end + pdf::blanks_after(self.pdf.bytes, end);
         let pdf = Pdf::open_with(&self.pdf.bytes[..end], password, &memory)?;
         let form = read_form(&pdf, pdf.reader_with(&memory))?;
         let covered = covered(&pdf, &pdf.reader_with(&memory), &form.fields)?;
