@@ -54,6 +54,10 @@ _Avoid_: archive time stamp
 The PDF as it stood after one save: each signature or document time stamp appends one and leaves the earlier bytes as they were.
 _Avoid_: version
 
+**Change**:
+What a revision did to the PDF since the revision before it, such as filling in a field or adding a page; a fact, whether allowed or not.
+_Avoid_: modification, difference
+
 **Signature field**:
 The form field of a PDF that holds one signature or document time stamp, or waits empty for it.
 _Avoid_: signature box

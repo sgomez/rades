@@ -139,7 +139,7 @@ Basic validation at the current time, with no trust anchor and no long-term mate
 
 V-01, V-02, V-06, V-07, V-08, B-13, A-03, A-14
 
-V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else.
+V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b, but its VRI keying, in M14. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else.
 
 Done: V-01, V-02, V-06, V-07, V-08, B-13, A-03 and A-14, with `validate` for CAdES, PDF, ASiC with CAdES and JAdES. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` or `#rades-time-stamp` line or, for a missing `message-digest` and A-14's SHA-1, in the verdict column.
 
@@ -148,6 +148,8 @@ Done: V-01, V-02, V-06, V-07, V-08, B-13, A-03 and A-14, with `validate` for CAd
 What changed in a signed PDF after each signature, and whether its certification and field locks allowed it.
 
 V-28, O-24
+
+How a change is judged is in ADR-0009. The VRI keying of V-28 is in M14. Instead of point 2 of [Done means](#done-means), each case states the kinds of change DSS sees, and each difference from rades has its reason. O-24 only informs: what the certification and field locks forbid is already refused.
 
 ### M13c. XAdES verification
 
@@ -158,6 +160,8 @@ M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for
 Third wall: OCSP and CRL clients, and validation material in every format.
 
 B-14, B-15, B-16, B-25, F-05, F-15, F-22, F-35, O-12, O-15
+
+The VRI keying of V-28 is here, where rades first reads validation data.
 
 ### M15. B-LTA and archive time stamps
 
