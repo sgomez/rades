@@ -19,7 +19,7 @@ mod write;
 mod xref;
 
 pub(crate) use budget::Budget;
-pub(crate) use compare::{Rules, compare};
+pub(crate) use compare::{Rules, compare, differ};
 pub(crate) use crypt::Access;
 pub(crate) use date::unix_seconds;
 pub use error::PdfError;

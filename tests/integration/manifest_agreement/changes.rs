@@ -9,9 +9,7 @@ use rades::pades::{Change, Document, Revision, Routine, SignatureField};
 use rades::validation::Context;
 
 /// Files with kinds of change that rades does not name yet.
-pub(super) const PENDING: [&str; 10] = [
-    // A form field.
-    "field-after-lock.pdf",
+pub(super) const PENDING: [&str; 9] = [
     // Annotations.
     "bt-doc-signed-then-copies.pdf",
     "bt-doc-certified-3-then-copies.pdf",
@@ -30,11 +28,14 @@ type Kinds<'a> = BTreeMap<&'a str, BTreeSet<&'a str>>;
 /// What DSS calls a change, or `None` if it does not see it.
 fn kind(change: &Change) -> Option<&'static str> {
     Some(match change {
+        // It does not compare the value of a field that is drawn in another way.
         Change::SignatureAdded { .. }
+        | Change::FieldFilled { .. }
+        | Change::FieldAppearanceChanged { .. }
         | Change::FormResources
         | Change::Routine(Routine::PieceInfo) => "form",
         // DSS tells a new field from an annotation only by its value.
-        Change::SignatureFieldAdded { .. } => "annotation",
+        Change::SignatureFieldAdded { .. } | Change::FieldAdded { .. } => "annotation",
         Change::DocumentTimeStampAdded { .. }
         | Change::ValidationDataAdded
         | Change::ValidationDataReplaced

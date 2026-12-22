@@ -29,18 +29,7 @@ pub(crate) fn compare<P: Copy + Ord>(
     entry: &str,
     rules: &Rules<P>,
 ) -> Result<Vec<Difference<P>>, PdfError> {
-    let mut comparison = Comparison {
-        older,
-        newer,
-        rules,
-        seen: HashSet::new(),
-        queue: VecDeque::new(),
-        apart: BTreeMap::new(),
-        part: None,
-        places: Vec::new(),
-        at: At::default(),
-        differences: Vec::new(),
-    };
+    let mut comparison = Comparison::new(older, newer, rules);
     let one = older.pdf.trailer.get(entry)?;
     let other = newer.pdf.trailer.get(entry)?;
     comparison.entry(one, other)?;
@@ -55,6 +44,21 @@ pub(crate) fn compare<P: Copy + Ord>(
         comparison.drain()?;
     }
     Ok(comparison.differences)
+}
+
+/// Whether a value of each PDF, of which one may be missing, are not the same.
+pub(crate) fn differ(
+    (older, one): (&Reader<'_>, Option<&Object>),
+    (newer, other): (&Reader<'_>, Option<&Object>),
+) -> Result<bool, PdfError> {
+    // Many may share one of these.
+    let size = [one, other].into_iter().flatten().map(Object::size).sum();
+    newer.budget.spend(size)?;
+    let rules = Rules::<()>::default();
+    let mut comparison = Comparison::new(older, newer, &rules);
+    comparison.entry(one, other)?;
+    comparison.drain()?;
+    Ok(!comparison.differences.is_empty())
 }
 
 /// Where a pair of objects was first met.
@@ -105,7 +109,22 @@ struct Comparison<'r, 'p, P> {
     differences: Vec<Difference<P>>,
 }
 
-impl<P: Copy + Ord> Comparison<'_, '_, P> {
+impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
+    fn new(older: &'r Reader<'p>, newer: &'r Reader<'p>, rules: &'r Rules<P>) -> Self {
+        Self {
+            older,
+            newer,
+            rules,
+            seen: HashSet::new(),
+            queue: VecDeque::new(),
+            apart: BTreeMap::new(),
+            part: None,
+            places: Vec::new(),
+            at: At::default(),
+            differences: Vec::new(),
+        }
+    }
+
     /// Compares the pairs met, in order of distance, so that each object has the shortest path.
     fn drain(&mut self) -> Result<(), PdfError> {
         while let Some(((one, other), place)) = self.queue.pop_front() {

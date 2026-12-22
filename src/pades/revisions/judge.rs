@@ -80,7 +80,10 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
         | Change::ValidationDataRemoved
         | Change::DocumentTimeStampAdded { .. }
         | Change::Routine(_) => Some(1),
-        Change::SignatureAdded { .. } | Change::SignatureFieldAdded { .. } => Some(2),
+        Change::SignatureAdded { .. }
+        | Change::SignatureFieldAdded { .. }
+        | Change::FieldFilled { .. } => Some(2),
+        Change::FieldAppearanceChanged { .. } | Change::FieldAdded { .. } => Some(3),
         Change::StructureTree | Change::FormResources => revision
             .iter()
             .filter(|other| may_bring_others(other))

@@ -21,6 +21,21 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// A field that is not a signature field, filled in or with another value, with its new appearance.
+    FieldFilled {
+        /// Its full name.
+        field: String,
+    },
+    /// The appearance of a field with no signature, whose value is the same.
+    FieldAppearanceChanged {
+        /// Its full name.
+        field: String,
+    },
+    /// A field that is not a signature field, with its widgets and any value it came with.
+    FieldAdded {
+        /// Its full name.
+        field: String,
+    },
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,
     /// Other validation data, which may have what there was and more.

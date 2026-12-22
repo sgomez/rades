@@ -90,13 +90,15 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 
 `bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.
 
-`changes-*` have a revision after rades' signature like those other programs append: an empty signature field, alone or with a structure tree and form resources, validation data added, replaced or removed, and what a save updates. Their lines are in `manifest-changes.tsv`.
+`changes-*` have a revision after rades' signature like those other programs append: an empty signature field, alone or with a structure tree and form resources, validation data added, replaced or removed, what a save updates, and a text field filled in, redrawn with the same value or added. Their lines are in `manifest-changes.tsv`.
 
 `not-allowed-*` have a change that `pades::Document::validate` finds not allowed; their lines are in `manifest-not-allowed.tsv`:
 
 * `certified-1-signature` and `-existing-field`: a signature laid out by hand, since rades refuses it, after a certification with `/P` 1.
 * `certified-1-empty-field-tagged`: an empty signature field, with a structure tree and form resources, after the same.
 * `certified-<P>-unrecognized`: an entry of the catalog that rades does not know, after each certification.
+* `certified-<P>-field-filled`, `-field-redrawn` and `-field-added`: the text field of `changes-field-*`, where the certification forbids it.
+* `certified-2-xfa`: other XFA data.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
 
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
