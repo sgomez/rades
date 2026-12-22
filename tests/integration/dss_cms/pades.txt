@@ -1,5 +1,5 @@
 doc.pdf
-!validation/AD-RB.pdf
+validation/AD-RB.pdf
 !validation/BadEncodedCMS.pdf
 validation/DSS-1683.pdf
 validation/DSS-1983.pdf

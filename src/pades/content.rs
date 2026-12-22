@@ -8,13 +8,14 @@ use crate::time_stamp::TimeStampToken;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SignatureContent {
-    /// The CMS of an `ETSI.CAdES.detached`, `adbe.pkcs7.detached` or `adbe.pkcs7.sha1` signature.
+    /// The CMS of an `ETSI.CAdES.detached`, `adbe.pkcs7.detached` or `adbe.pkcs7.sha1` signature,
+    /// or of one with another `/SubFilter` or none, which [`cades::Defect::UnknownSubFilter`] tells.
     Cms(DecodedSignature),
     /// The token of an `ETSI.RFC3161` document time stamp.
     TimeStamp(Box<TimeStampToken>),
     /// The space is reserved but holds only zeros.
     Unfilled,
-    /// Left as written: the `/SubFilter` is unknown or the bytes cannot be decoded.
+    /// Left as written: the bytes cannot be decoded.
     Raw {
         /// What stopped it.
         reason: String,
@@ -36,8 +37,15 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
                 .map(|token| SignatureContent::TimeStamp(Box::new(token)))
                 .map_err(|error| error.to_string())
         }),
-        Some(other) => Err(format!("the /SubFilter /{other} is not one rades reads")),
-        None => Err("no /SubFilter".to_owned()),
+        other => cades::decode_padded(contents)
+            .map(|mut cms| {
+                cms.tolerate(cades::Defect::UnknownSubFilter);
+                SignatureContent::Cms(cms)
+            })
+            .map_err(|error| match other {
+                Some(other) => format!("the /SubFilter /{other} is not one rades reads: {error}"),
+                None => format!("no /SubFilter: {error}"),
+            }),
     };
     decoded.unwrap_or_else(|reason| SignatureContent::Raw { reason })
 }

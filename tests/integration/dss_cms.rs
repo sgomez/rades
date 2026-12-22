@@ -21,7 +21,7 @@ const LISTS: [(&str, &str); 4] = [
 /// The files of the corpus at the oracles' version.
 const FILES: usize = 297;
 /// The files read; a ticket that reads a new oddity raises it, never lowers it.
-const READ_FLOOR: usize = 283;
+const READ_FLOOR: usize = 284;
 /// Those that open the encrypted PDFs of DSS's own tests, besides the empty one.
 const PASSWORDS: [&str; 2] = [" ", "AAAA"];
 

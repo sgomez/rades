@@ -126,10 +126,10 @@ fn what_cannot_be_decoded_comes_back_raw_with_the_reason() {
     let cases = [
         (
             "/SubFilter /PBAD.PAdES",
-            der.clone(),
+            vec![0xde, 0xad],
             "/SubFilter /PBAD.PAdES",
         ),
-        ("", der.clone(), "no /SubFilter"),
+        ("", vec![0xde, 0xad], "no /SubFilter"),
         (
             "/SubFilter /ETSI.CAdES.detached",
             vec![0x30, 3, 2, 1, 1],
@@ -155,6 +155,15 @@ fn what_cannot_be_decoded_comes_back_raw_with_the_reason() {
             .contents();
         assert_eq!(raw, contents);
     }
+}
+
+#[test]
+fn a_cms_without_a_sub_filter_is_decoded_with_a_defect() {
+    let bytes = signed("", &common::read("pki/cades-bb.p7m"));
+    let SignatureContent::Cms(cms) = content_of(&bytes) else {
+        panic!("not decoded");
+    };
+    assert_eq!(cms.defects(), [rades::cades::Defect::UnknownSubFilter]);
 }
 
 #[test]
