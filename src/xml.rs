@@ -2,6 +2,7 @@
 //! readers could see differently (ADR-0004).
 
 mod base;
+mod budget;
 mod c14n;
 mod declaration;
 mod encoding;
@@ -12,9 +13,11 @@ mod reader;
 mod transform;
 mod tree;
 
+pub(crate) use budget::Budget;
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use insert::Splice;
+pub(crate) use transform::Unevaluable;
 pub(crate) use tree::{Document, Element, NodeId};
 
 /// The namespace of XMLDSig.

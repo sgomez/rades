@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::tree::{Document, Kind, NodeId};
+use super::tree::{Document, Element, Kind, NodeId};
 
 impl NodeId {
     /// The position of the node in its document, below [`Document::node_count`].
@@ -92,23 +92,23 @@ impl Document {
     }
 
     /// Each identifier value with the one element that has it; `None` when several have it.
-    pub(crate) fn identifiers(&self) -> HashMap<&str, Option<NodeId>> {
-        let mut index: HashMap<&str, Option<NodeId>> = HashMap::new();
-        for id in self.elements() {
-            let Some(element) = self.element(id) else {
-                continue;
-            };
-            for value in element.identifiers() {
-                index
-                    .entry(value)
-                    .and_modify(|found| {
-                        if *found != Some(id) {
-                            *found = None;
-                        }
-                    })
-                    .or_insert(Some(id));
+    pub(crate) fn identifiers(&self) -> &HashMap<String, Option<NodeId>> {
+        self.identifiers.get_or_init(|| {
+            let mut index: HashMap<String, Option<NodeId>> = HashMap::new();
+            for id in self.elements() {
+                let values = self.element(id).into_iter().flat_map(Element::identifiers);
+                for value in values {
+                    index
+                        .entry(value.to_owned())
+                        .and_modify(|found| {
+                            if *found != Some(id) {
+                                *found = None;
+                            }
+                        })
+                        .or_insert(Some(id));
+                }
             }
-        }
-        index
+            index
+        })
     }
 }

@@ -65,6 +65,7 @@ pub enum FindingKind {
     /// More than one signed attribute references the signing certificate.
     SeveralSigningCertificateReferences,
     /// The signed object is not in the signature nor in the context, so its digest was not checked.
+    /// With [`Content`](SignedObject::Content), also an XML signature with no reference to any.
     SignedDataNotFound {
         /// The missing object.
         object: SignedObject,
@@ -72,6 +73,12 @@ pub enum FindingKind {
     /// The signature does not carry the digest of the signed object.
     HashFailure {
         /// The object whose digest differs.
+        object: SignedObject,
+    },
+    /// What was signed takes more work than what came before it in the XML left of the limit for a
+    /// whole document, so it was not checked.
+    WorkLimitReached {
+        /// The object that was not checked.
         object: SignedObject,
     },
     /// The signature value does not verify with the signing certificate's key.
@@ -178,6 +185,7 @@ impl FindingKind {
             | Self::TsaNameMismatch
             | Self::WeakKey
             | Self::LockUnreadable { .. }
+            | Self::WorkLimitReached { .. }
             | Self::RevisionNotAnalysed { .. }
             | Self::UnsupportedAlgorithm { .. } => None,
         }
@@ -200,7 +208,7 @@ pub enum ChangeRule {
 }
 
 /// What a [`FindingKind::FormatFailure`] is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FormatFault {
     /// Signed attributes without `message-digest`.
@@ -218,6 +226,12 @@ pub enum FormatFault {
     InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
+    /// A `ds:Reference` to an identifier that several elements have, so which one was signed is not
+    /// known.
+    RepeatedIdentifier {
+        /// The URI of the reference, as written.
+        uri: String,
+    },
 }
 
 /// What a signature signs.
@@ -233,6 +247,8 @@ pub enum SignedObject {
         /// Its URI, as written.
         uri: String,
     },
+    /// The `ds:SignedInfo` of an XML signature, which its value is over.
+    SignedInfo,
     /// The protected header and the payload of a JWS. No digest of them is carried apart from the
     /// signature value, so its [`HashFailure`](FindingKind::HashFailure) comes with a
     /// [`SigCryptoFailure`](FindingKind::SigCryptoFailure): either may be what changed.
@@ -251,6 +267,9 @@ pub enum Material {
     SignatureValue,
     /// The digest of the signed object.
     MessageDigest,
+    /// A transform between the signed object and its digest, which was not checked. For an `XPath`
+    /// rades does not evaluate, the algorithm is that of the filter.
+    Transform,
     /// The digest that references the signing certificate.
     SigningCertificateReference,
     /// The digest a time stamp is over, judged at its `genTime`.

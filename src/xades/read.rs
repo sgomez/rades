@@ -2,6 +2,7 @@
 
 mod coverage;
 mod dsig;
+mod place;
 mod properties;
 mod time;
 
@@ -14,6 +15,7 @@ pub use properties::{
 };
 
 pub(super) use coverage::uncovered;
+pub(super) use place::{is_content, is_in_object};
 
 use base64ct::{Base64, Encoding};
 
@@ -69,6 +71,9 @@ pub struct Signature {
     value_id: Option<String>,
     certificates: Vec<Certificate>,
     properties: Properties,
+    /// Whether a reference of the signature reaches its signed properties; if not, its signer may
+    /// not have written them.
+    are_properties_signed: bool,
     countersignatures: Vec<Signature>,
 }
 
@@ -149,6 +154,11 @@ impl Signature {
     #[must_use]
     pub fn signing_time(&self) -> Option<SigningTime> {
         self.properties.signing_time
+    }
+
+    /// The properties the signer vouches for, `None` if no reference reaches them.
+    pub(super) fn claims(&self) -> Option<&Self> {
+        self.are_properties_signed.then_some(self)
     }
 
     /// The `SigningCertificateV2` or `SigningCertificate` property under XAdES 1.3.2.
@@ -449,6 +459,8 @@ fn signature(xml: &xml::Document, node: NodeId) -> Signature {
         properties: qualifying
             .map(|qp| Properties::read(xml, qp, generation))
             .unwrap_or_default(),
+        are_properties_signed: qualifying
+            .is_some_and(|qp| place::are_properties_signed(xml, node, qp)),
         countersignatures: Vec::new(),
     }
 }

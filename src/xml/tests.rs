@@ -1,5 +1,6 @@
 //! Tests of the XML engine.
 
+mod budget;
 mod c14n;
 mod corpus;
 mod insert;

@@ -167,7 +167,7 @@ fn any_other_xpath_cannot_be_evaluated() {
         assert!(
             matches!(
                 evaluate(&document("URI=\"\"", &transforms)),
-                Err(Unevaluable::UnknownXPath(_))
+                Err(Unevaluable::UnknownXPath { .. })
             ),
             "{transforms}"
         );

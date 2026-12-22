@@ -1,7 +1,6 @@
 //! The six canonicalizations: C14N 1.0, C14N 1.1 and exclusive C14N, with and without comments.
 
-use std::collections::{BTreeMap, HashSet};
-use std::rc::Rc;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::tree::{Document, Kind, NodeId};
 use super::{XML, base};
@@ -82,7 +81,7 @@ impl Canonicalization {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NodeSet {
     pub(crate) apex: NodeId,
-    pub(crate) excluded: Vec<NodeId>,
+    pub(crate) excluded: HashSet<NodeId>,
     /// Whether comments are in the set; `URI=""` and `#id` leave them out.
     pub(crate) comments: bool,
 }
@@ -95,7 +94,7 @@ impl NodeSet {
     pub(crate) fn subtree(apex: NodeId) -> Self {
         Self {
             apex,
-            excluded: Vec::new(),
+            excluded: HashSet::new(),
             comments: true,
         }
     }
@@ -112,7 +111,12 @@ impl Document {
         let mut writer = Writer {
             doc: self,
             c14n,
-            excluded: set.excluded.iter().copied().collect(),
+            listed: c14n
+                .inclusive_prefixes
+                .iter()
+                .map(|p| if p == "#default" { "" } else { p })
+                .collect(),
+            excluded: &set.excluded,
             comments: set.comments && c14n.comments,
             out: String::new(),
         };
@@ -137,12 +141,53 @@ type Attributes = Vec<(String, String, String, String)>;
 struct Writer<'a> {
     doc: &'a Document,
     c14n: &'a Canonicalization,
-    excluded: HashSet<NodeId>,
+    /// The prefixes of the `InclusiveNamespaces`, `""` for the default.
+    listed: HashSet<&'a str>,
+    excluded: &'a HashSet<NodeId>,
     comments: bool,
     out: String,
 }
 
-impl Writer<'_> {
+/// The namespaces in scope where the writer is and those its output has in force, `""` for the
+/// default. They change in place, since a copy for each element would multiply their number.
+#[derive(Default)]
+struct Namespaces<'a> {
+    scope: HashMap<&'a str, &'a str>,
+    rendered: HashMap<&'a str, &'a str>,
+}
+
+/// The bindings an element replaced, `""` for none, in the order it did.
+#[derive(Default)]
+struct Changes<'a> {
+    scope: Vec<(&'a str, &'a str)>,
+    rendered: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> Namespaces<'a> {
+    fn declare(&mut self, prefix: &'a str, uri: &'a str, changes: &mut Changes<'a>) {
+        let outer = self.scope.insert(prefix, uri).unwrap_or_default();
+        changes.scope.push((prefix, outer));
+    }
+
+    /// The namespace of `prefix`, if the output does not have it in force yet.
+    fn render(&mut self, prefix: &'a str, changes: &mut Changes<'a>) -> Option<&'a str> {
+        let uri = self.scope.get(prefix).copied().unwrap_or_default();
+        let outer = self.rendered.get(prefix).copied().unwrap_or_default();
+        if uri == outer {
+            return None;
+        }
+        self.rendered.insert(prefix, uri);
+        changes.rendered.push((prefix, outer));
+        Some(uri)
+    }
+
+    fn undo(&mut self, changes: Changes<'a>) {
+        self.scope.extend(changes.scope.into_iter().rev());
+        self.rendered.extend(changes.rendered.into_iter().rev());
+    }
+}
+
+impl<'a> Writer<'a> {
     /// Nodes around the root element are separated from it by a line feed.
     fn document(&mut self) {
         let root = self.doc.root();
@@ -167,32 +212,32 @@ impl Writer<'_> {
 
     fn subtree(&mut self, apex: NodeId) {
         let doc = self.doc;
-        // Node, whether its end tag is next, and the namespaces its output parent left in force.
-        let mut stack = vec![(apex, false, Rc::new(BTreeMap::new()))];
-        while let Some((id, leaving, rendered)) = stack.pop() {
+        let mut namespaces = Namespaces::default();
+        // Node and, when its end tag is next, what its start tag changed in the namespaces.
+        let mut stack: Vec<(NodeId, Option<Changes>)> = vec![(apex, None)];
+        while let Some((id, leaving)) = stack.pop() {
             if !self.wanted(id) {
                 continue;
             }
-            match &doc.node(id).kind {
-                Kind::Element(e) if leaving => {
+            match (&doc.node(id).kind, leaving) {
+                (Kind::Element(e), Some(changes)) => {
                     self.out.push_str("</");
                     self.out.push_str(&e.qname());
                     self.out.push('>');
+                    namespaces.undo(changes);
                 }
-                Kind::Element(_) => {
-                    let inner = Rc::new(self.start_tag(id, id == apex, &rendered));
-                    stack.push((id, true, Rc::clone(&inner)));
-                    for &child in doc.children(id).iter().rev() {
-                        stack.push((child, false, Rc::clone(&inner)));
-                    }
+                (Kind::Element(_), None) => {
+                    let changes = self.start_tag(id, id == apex, &mut namespaces);
+                    stack.push((id, Some(changes)));
+                    stack.extend(doc.children(id).iter().rev().map(|&child| (child, None)));
                 }
-                Kind::Text(t) => self.escape(t, false),
-                Kind::Comment(c) => {
+                (Kind::Text(t), _) => self.escape(t, false),
+                (Kind::Comment(c), _) => {
                     self.out.push_str("<!--");
                     self.out.push_str(c);
                     self.out.push_str("-->");
                 }
-                Kind::Pi { target, data } => {
+                (Kind::Pi { target, data }, _) => {
                     self.out.push_str("<?");
                     self.out.push_str(target);
                     if !data.is_empty() {
@@ -201,60 +246,54 @@ impl Writer<'_> {
                     }
                     self.out.push_str("?>");
                 }
-                Kind::Document => {}
+                (Kind::Document, _) => {}
             }
         }
     }
 
-    /// Writes a start tag and returns the namespaces in force for its children.
+    /// Writes a start tag and returns what it changed in `namespaces`.
     fn start_tag(
         &mut self,
         id: NodeId,
         apex: bool,
-        rendered: &BTreeMap<String, String>,
-    ) -> BTreeMap<String, String> {
+        namespaces: &mut Namespaces<'a>,
+    ) -> Changes<'a> {
         let doc = self.doc;
         let e = doc.element(id).expect("an element");
-        let scope = doc.namespaces(id);
-        let mut prefixes: Vec<String> = if self.c14n.method == Method::Exclusive {
-            let mut used = vec![e.prefix.clone()];
-            used.extend(
-                e.attributes
-                    .iter()
-                    .filter(|a| !a.prefix.is_empty() && a.prefix != "xml")
-                    .map(|a| a.prefix.clone()),
-            );
-            for p in &self.c14n.inclusive_prefixes {
-                let p = if p == "#default" { "" } else { p.as_str() };
-                if p.is_empty() || scope.contains_key(p) {
-                    used.push(p.to_owned());
-                }
+        let mut changes = Changes::default();
+        // Under the apex only a declaration can leave a prefix that is always written out of date.
+        let mut declared = vec![""];
+        let outer = doc.ancestors(id).filter(|_| apex).collect::<Vec<_>>();
+        let elements = outer.into_iter().rev().filter_map(|a| doc.element(a));
+        for (prefix, uri) in elements.chain([e]).flat_map(|e| &e.declarations) {
+            if prefix != "xml" {
+                declared.push(prefix);
+                namespaces.declare(prefix, uri, &mut changes);
             }
-            used
-        } else {
-            std::iter::once(String::new())
-                .chain(scope.keys().cloned())
-                .collect()
-        };
-        prefixes.sort();
+        }
+        let mut prefixes = declared;
+        if self.c14n.method == Method::Exclusive {
+            prefixes.retain(|p| self.listed.contains(p));
+            prefixes.push(&e.prefix);
+            let attributes = e.attributes.iter().map(|a| a.prefix.as_str());
+            prefixes.extend(attributes.filter(|p| !p.is_empty() && *p != "xml"));
+        }
+        prefixes.sort_unstable();
         prefixes.dedup();
-        let mut inner = rendered.clone();
         self.out.push('<');
         self.out.push_str(&e.qname());
         for prefix in prefixes {
-            let uri = scope.get(&prefix).map_or("", String::as_str);
-            if rendered.get(&prefix).map_or("", String::as_str) == uri {
+            let Some(uri) = namespaces.render(prefix, &mut changes) else {
                 continue;
-            }
+            };
             self.out.push_str(" xmlns");
             if !prefix.is_empty() {
                 self.out.push(':');
-                self.out.push_str(&prefix);
+                self.out.push_str(prefix);
             }
             self.out.push_str("=\"");
             self.escape(uri, true);
             self.out.push('"');
-            inner.insert(prefix, uri.to_owned());
         }
         let mut attributes: Attributes = e
             .attributes
@@ -281,7 +320,7 @@ impl Writer<'_> {
             self.out.push('"');
         }
         self.out.push('>');
-        inner
+        changes
     }
 
     /// Adds the `xml:` attributes that an apex takes from its omitted ancestors.
@@ -292,13 +331,16 @@ impl Writer<'_> {
             Method::Inclusive11 => matches!(local, "lang" | "space"),
             Method::Exclusive => false,
         };
+        let own: HashSet<&str> = attributes
+            .iter()
+            .filter(|(namespace, ..)| namespace == XML)
+            .map(|(_, local, ..)| local.as_str())
+            .collect();
         let mut inherited: BTreeMap<&str, &str> = BTreeMap::new();
         for e in doc.ancestors(id).filter_map(|a| doc.element(a)) {
             for a in &e.attributes {
-                let own = attributes
-                    .iter()
-                    .any(|(ns, local, _, _)| ns == XML && *local == a.local);
-                if a.namespace.as_deref() == Some(XML) && inheritable(&a.local) && !own {
+                let is_own = own.contains(a.local.as_str());
+                if a.namespace.as_deref() == Some(XML) && inheritable(&a.local) && !is_own {
                     inherited.entry(&a.local).or_insert(&a.value);
                 }
             }

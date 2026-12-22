@@ -2,7 +2,7 @@
 
 use super::algorithm::scheme;
 use crate::certificate::PublicKey;
-use crate::validation::{FindingKind, Material, Scheme, Verification, verify};
+use crate::validation::{FindingKind, Material, Scheme, SignedObject, Verification, verify};
 use crate::xades::Signature;
 use crate::xml::{self, DSIG, NodeId};
 use crate::{Certificate, ecdsa};
@@ -14,6 +14,7 @@ pub(super) fn check(
     signature: &Signature,
     node: NodeId,
     certificate: &Certificate,
+    budget: &xml::Budget,
 ) -> Option<FindingKind> {
     let unsupported = |algorithm| FindingKind::UnsupportedAlgorithm {
         material: Material::SignatureValue,
@@ -21,9 +22,17 @@ pub(super) fn check(
     };
     let scheme = scheme(signature).ok()?;
     let signed_info = xml.child(node, DSIG, "SignedInfo")?;
-    let signed_info = match xml.canonical_signed_info(signed_info) {
+    let signed_info = match xml.canonical_signed_info_within(signed_info, budget) {
         Ok(octets) => octets,
-        Err(method) => return Some(unsupported(method)),
+        Err(reason) => {
+            let method = reason.unsupported_transform();
+            return Some(match method {
+                Some(method) => unsupported(method.to_owned()),
+                None => FindingKind::WorkLimitReached {
+                    object: SignedObject::SignedInfo,
+                },
+            });
+        }
     };
     let value = signature.signature_value().unwrap_or_default();
     let value = match (scheme, certificate.public_key()) {

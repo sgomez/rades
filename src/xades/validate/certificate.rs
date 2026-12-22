@@ -35,9 +35,14 @@ pub(super) fn check(signature: &Signature, certificate: Option<&Certificate>) ->
     kinds
 }
 
-/// The signed digest of the signing certificate: of several, the first.
+/// The signed digest of the signing certificate: of several, the first. One that no reference
+/// reaches is not signed.
 pub(super) fn reference(signature: &Signature) -> Option<&CertificateReference> {
-    signature.signing_certificate()?.certificates().first()
+    signature
+        .claims()?
+        .signing_certificate()?
+        .certificates()
+        .first()
 }
 
 /// `None` if rades does not compute the digest.

@@ -36,3 +36,7 @@
 #autofirma-skip internally-detached-insertion-tampered.xml AutoFirma 1.8.2 does not resolve an xml:id target
 #autofirma-skip internally-detached-cosign.xml AutoFirma 1.8.2 does not resolve an xml:id target
 #autofirma-skip internally-detached-cosign-tampered-second.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip wrapped-content-elsewhere.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip wrapped-content-in-signature.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip wrapped-repeated-id.xml AutoFirma 1.8.2 does not resolve an xml:id target
+#autofirma-skip wrapped-repeated-id-after.xml AutoFirma 1.8.2 does not resolve an xml:id target

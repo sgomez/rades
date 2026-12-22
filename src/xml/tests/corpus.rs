@@ -261,7 +261,7 @@ fn canonicalization(doc: &Document, method: Option<NodeId>) -> Option<Canonicali
 fn reason(error: &Unevaluable) -> String {
     match error {
         Unevaluable::UnknownTransform(uri) => format!("unknown transform {uri}"),
-        Unevaluable::UnknownXPath(_) => "unknown xpath".into(),
+        Unevaluable::UnknownXPath { .. } => "unknown xpath".into(),
         Unevaluable::UnsupportedUri(_) => "unsupported reference uri".into(),
         Unevaluable::MissingId(_) => "no element has the identifier".into(),
         Unevaluable::RepeatedId(_) => "several elements have the identifier".into(),
