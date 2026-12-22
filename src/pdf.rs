@@ -21,10 +21,12 @@ pub(crate) use date::unix_seconds;
 pub use error::PdfError;
 pub(crate) use object::{Dict, Id, Object, round};
 pub(crate) use pages::{Bounds, Page, all as pages, bounds};
+pub(crate) use parser::hex_string;
 pub(crate) use reader::{Pdf, Reader};
 pub(crate) use text::{decode_text, encode_text};
 pub(crate) use update::{Revision, Update, reserved_space};
 pub use version::PdfVersion;
+pub(crate) use xref::ends_revision;
 
 /// Levels of arrays and dictionaries, of references and of the field tree.
 pub(crate) const MAX_NESTING: usize = 64;

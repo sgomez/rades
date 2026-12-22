@@ -105,6 +105,11 @@ pub(super) fn start(bytes: &[u8]) -> Result<u64, PdfError> {
     offset.map_err(|_| PdfError::NoStartXref)
 }
 
+/// Whether `bytes`, the start of a file, end where one of its revisions does.
+pub(crate) fn ends_revision(bytes: &[u8]) -> bool {
+    start(bytes).is_ok()
+}
+
 fn trim(bytes: &[u8]) -> &[u8] {
     let blanks = bytes.iter().rev().take_while(|b| is_blank(**b)).count();
     &bytes[..bytes.len() - blanks]

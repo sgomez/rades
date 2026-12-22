@@ -30,7 +30,9 @@ impl DecodedSignature {
         ValidationReport::new(
             self.signers()
                 .iter()
-                .map(|signer| report(signer, &SignedObject::Content, signed, context))
+                .map(|signer| {
+                    signer.report(signer.summary(), &SignedObject::Content, signed, context)
+                })
                 .collect(),
         )
     }
@@ -66,56 +68,50 @@ impl Signer {
             .collect()
     }
 
+    /// Its report as a signer of `object`, whose bytes are `None` if nobody gave them.
+    pub(crate) fn report(
+        &self,
+        summary: SignatureSummary,
+        object: &SignedObject,
+        bytes: Option<&[u8]>,
+        context: &Context<'_>,
+    ) -> SignatureReport {
+        let mut kinds = self.check(object, bytes, context.now());
+        kinds.push(FindingKind::NoCertificateChainFound);
+        let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
+        findings.extend(acceptance(&summary, context));
+        let value = Some(self.signature_value());
+        let countersigned = SignedObject::CountersignedValue;
+        let content_time_stamps =
+            judge_time_stamps(&self.content_time_stamps, object, bytes, context);
+        let signature_time_stamps = judge_time_stamps(
+            &self.signature_time_stamps,
+            &SignedObject::SignatureValue,
+            value,
+            context,
+        );
+        findings.extend(chronology(
+            summary.signing_certificate(),
+            &content_time_stamps,
+            &signature_time_stamps,
+        ));
+        SignatureReport {
+            summary,
+            findings,
+            content_time_stamps,
+            signature_time_stamps,
+            countersignatures: self
+                .countersignatures()
+                .iter()
+                .map(|signer| signer.report(signer.summary(), &countersigned, value, context))
+                .collect(),
+        }
+    }
+
     fn scheme(&self) -> Result<Scheme, ObjectIdentifier> {
         let signature = self.signature_algorithm();
         let digest = self.digest_algorithm().oid();
         signature_scheme(signature.oid(), signature.parameters(), Some(digest))
-    }
-}
-
-/// The report of a signer of `object`, whose bytes are `None` if nobody gave them.
-fn report(
-    signer: &Signer,
-    object: &SignedObject,
-    bytes: Option<&[u8]>,
-    context: &Context<'_>,
-) -> SignatureReport {
-    let mut kinds = signer.check(object, bytes, context.now());
-    kinds.push(FindingKind::NoCertificateChainFound);
-    let summary = signer.summary();
-    let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
-    findings.extend(acceptance(&summary, context));
-    let content_time_stamps =
-        judge_time_stamps(&signer.content_time_stamps, object, bytes, context);
-    let signature_time_stamps = judge_time_stamps(
-        &signer.signature_time_stamps,
-        &SignedObject::SignatureValue,
-        Some(signer.signature_value()),
-        context,
-    );
-    findings.extend(chronology(
-        summary.signing_certificate(),
-        &content_time_stamps,
-        &signature_time_stamps,
-    ));
-    SignatureReport {
-        summary,
-        findings,
-        content_time_stamps,
-        signature_time_stamps,
-        countersignatures: signer
-            .countersignatures()
-            .iter()
-            .map(|countersigner| {
-                let covered = Some(signer.signature_value());
-                report(
-                    countersigner,
-                    &SignedObject::CountersignedValue,
-                    covered,
-                    context,
-                )
-            })
-            .collect(),
     }
 }
 

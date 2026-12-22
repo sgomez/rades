@@ -27,7 +27,7 @@ pub struct TimeStampReport {
     tsa_name: Option<String>,
     accuracy: Duration,
     ordering: bool,
-    findings: Vec<Finding>,
+    pub(crate) findings: Vec<Finding>,
 }
 
 impl TimeStampReport {
