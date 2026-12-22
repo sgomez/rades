@@ -90,13 +90,14 @@ pub struct HandMade {
     pub unsigned: String,
 }
 
+fn property_ds(name: &str, content: &str) -> String {
+    ["<ds:", name, ">", content, "</ds:", name, ">"].concat()
+}
+
 pub fn x509_data(signers: &[&str]) -> String {
     let certificates: String = signers
         .iter()
-        .map(|signer| {
-            let der = base64_certificate(signer);
-            format!("<ds:X509Certificate>{der}</ds:X509Certificate>")
-        })
+        .map(|signer| property_ds("X509Certificate", &base64_certificate(signer)))
         .collect();
     format!("<ds:X509Data>{certificates}</ds:X509Data>")
 }

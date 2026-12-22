@@ -5,7 +5,7 @@ use crate::common;
 use std::time::Duration;
 
 use common::xades::*;
-use rades::validation::{Context, FindingKind};
+use rades::validation::{Context, Finding, FindingKind};
 use rades::xades::{Document, Generation, IssuerSerial, SigningCertificate};
 
 const NOW: Duration = Duration::from_secs(SIGNING_TIME);
@@ -54,7 +54,7 @@ fn the_signing_time_and_certificate_of_an_older_generation_are_decoded() {
         let kinds: Vec<_> = report.signatures()[0]
             .findings()
             .iter()
-            .map(|finding| finding.kind())
+            .map(Finding::kind)
             .collect();
         assert_eq!(kinds, [&FindingKind::NoCertificateChainFound], "{name}");
     }

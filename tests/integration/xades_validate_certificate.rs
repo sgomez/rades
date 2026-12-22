@@ -30,9 +30,9 @@ fn signer(signature: &HandMade) -> Option<rades::Certificate> {
     report(&signature.build()).summary().signing_certificate().cloned()
 }
 
-fn with(signed: String) -> HandMade {
+fn with(signed: &str) -> HandMade {
     HandMade {
-        signed: signing_time() + &signed,
+        signed: signing_time() + signed,
         ..HandMade::new(XADES_132)
     }
 }
@@ -70,13 +70,13 @@ fn without_a_signed_digest_the_signer_is_the_first_of_the_key_info() {
     let signature = HandMade {
         key_info: x509_data(&["signer-ecdsa", "signer-rsa"]),
         unsigned: certificate_values(&["signer-rsa"]),
-        ..with(String::new())
+        ..with("")
     };
     assert_eq!(signer(&signature), Some(common::certificate("signer-ecdsa")));
     let signature = HandMade {
         key_info: KEY_VALUE.to_owned(),
         unsigned: certificate_values(&["signer-rsa"]),
-        ..with(String::new())
+        ..with("")
     };
     assert_eq!(signer(&signature), None);
 }
@@ -95,7 +95,7 @@ fn a_bare_key_value_identifies_nobody() {
 fn a_signed_key_info_does_not_replace_the_signing_certificate_property() {
     let signature = HandMade {
         signs_key_info: true,
-        ..with(String::new())
+        ..with("")
     };
     assert_eq!(
         findings(&signature),
@@ -109,7 +109,7 @@ fn two_signing_certificate_properties_are_several_references() {
         "SigningCertificateV2",
         &cert(XADES_132, "signer-rsa", ""),
     );
-    let signature = with(signing_certificate(XADES_132) + &v2);
+    let signature = with(&(signing_certificate(XADES_132) + &v2));
     assert_eq!(
         findings(&signature),
         [FindingKind::SeveralSigningCertificateReferences]
@@ -125,7 +125,7 @@ fn a_v1_issuer_serial_that_names_another_certificate_is_a_mismatch() {
         (RSA_ISSUER, DN_SERIAL),
         (RSA_ISSUER, "not a number"),
     ] {
-        let signature = with(v1("signer-rsa", issuer, serial));
+        let signature = with(&v1("signer-rsa", issuer, serial));
         assert_eq!(
             findings(&signature),
             [FindingKind::IssuerSerialMismatch],
@@ -136,7 +136,7 @@ fn a_v1_issuer_serial_that_names_another_certificate_is_a_mismatch() {
 
 #[test]
 fn a_reference_to_another_certificate_is_not_found_and_not_a_mismatch() {
-    let signature = with(v1("signer-ecdsa", RSA_ISSUER, DN_SERIAL));
+    let signature = with(&v1("signer-ecdsa", RSA_ISSUER, DN_SERIAL));
     assert_eq!(findings(&signature), [FindingKind::NoSigningCertificateFound]);
 }
 
@@ -153,7 +153,7 @@ fn the_same_v1_issuer_name_written_another_way_is_no_mismatch() {
         let signature = HandMade {
             signer: "dn",
             key_info: x509_data(&["dn"]),
-            ..with(v1("dn", issuer, DN_SERIAL))
+            ..with(&v1("dn", issuer, DN_SERIAL))
         };
         assert_eq!(findings(&signature), [], "{issuer}");
     }
@@ -176,10 +176,10 @@ fn v2(issuer: &str, serial: &[u8]) -> String {
 fn a_v2_issuer_serial_is_compared_with_the_certificate() {
     let certificate = common::certificate("signer-rsa");
     let serial = certificate.serial_number();
-    assert_eq!(findings(&with(v2(RSA_ISSUER, serial))), []);
+    assert_eq!(findings(&with(&v2(RSA_ISSUER, serial))), []);
     for other in [v2("O=rades test", serial), v2(RSA_ISSUER, &[1])] {
         assert_eq!(
-            findings(&with(other)),
+            findings(&with(&other)),
             [FindingKind::IssuerSerialMismatch]
         );
     }
