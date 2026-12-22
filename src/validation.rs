@@ -3,6 +3,7 @@
 mod acceptance;
 mod algorithm;
 mod chronology;
+mod container;
 mod end_dates;
 mod finding;
 mod hash;
@@ -10,6 +11,7 @@ mod time_stamp;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
+pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use finding::{
     Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
@@ -92,6 +94,13 @@ pub struct ValidationReport {
 impl ValidationReport {
     pub(crate) fn new(signatures: Vec<SignatureReport>) -> Self {
         Self { signatures }
+    }
+
+    /// Adds `finding` to every root of the signer tree.
+    pub(crate) fn add_to_signatures(&mut self, finding: &Finding) {
+        for signature in &mut self.signatures {
+            signature.findings.push(finding.clone());
+        }
     }
 
     /// The roots of the signer tree, in encoding order; empty if nothing is signed.

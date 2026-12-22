@@ -227,3 +227,17 @@ fn deviations_come_in_the_order_found() {
         ]
     );
 }
+
+#[test]
+fn an_asic_s_with_no_signature_file_is_a_deviation() {
+    let mut zip = asic_s(Vec::new());
+    zip.items.remove(2);
+    assert_eq!(deviations(&zip), [Deviation::NoSignatureFile]);
+}
+
+#[test]
+fn a_time_stamp_is_the_signature_file_of_an_asic_s() {
+    let mut zip = asic_s(Vec::new());
+    zip.items[2] = Item::deflated("META-INF/timestamp.tst", b"tst");
+    assert!(!deviations(&zip).contains(&Deviation::NoSignatureFile));
+}
