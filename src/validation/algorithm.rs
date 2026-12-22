@@ -64,7 +64,7 @@ pub enum ReadAlgorithm {
     /// Ed25519 (RFC 8032), which signs the bytes themselves; verified in a JWS only.
     Ed25519,
     /// An algorithm, hash or curve rades does not verify, as its object identifier or, in a
-    /// JWS, its `alg`, empty if it has none.
+    /// JWS, its `alg` or, in XML, its URI, empty if it has none.
     Unsupported(String),
 }
 

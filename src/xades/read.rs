@@ -409,7 +409,10 @@ fn enveloping_signature(xml: &xml::Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
-fn references(xml: &xml::Document, signature: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+pub(super) fn references(
+    xml: &xml::Document,
+    signature: NodeId,
+) -> impl Iterator<Item = NodeId> + '_ {
     xml.child(signature, DSIG, "SignedInfo")
         .into_iter()
         .flat_map(move |info| xml.children_named(info, DSIG, "Reference"))

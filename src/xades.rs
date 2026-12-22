@@ -23,6 +23,7 @@ mod signature_time_stamp;
 mod tests;
 mod unsigned;
 mod uri;
+mod validate;
 
 pub use crate::xml::XmlError;
 pub use age::{AgeOptions, AgePackaging};
