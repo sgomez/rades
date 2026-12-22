@@ -1,0 +1,30 @@
+# Signatures written by hand for tests/integration/xades_validate_time_stamps.rs: file, indication, level.
+time-stamp-signature-default-c14n.xml	TOTAL_PASSED	XAdES-BASELINE-T
+#dss-time-stamp time-stamp-signature-default-c14n.xml SIGNATURE_TIMESTAMP PASSED
+time-stamp-all-default-c14n.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-all-default-c14n.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+time-stamp-all-exclusive.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-all-exclusive.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+time-stamp-content-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-content-tampered.xml ALL_DATA_OBJECTS_TIMESTAMP FAILED:HASH_FAILURE
+#dss-time-stamp time-stamp-content-tampered.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp time-stamp-content-tampered.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP FAILED:HASH_FAILURE
+time-stamp-include-order.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-include-order.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP FAILED:HASH_FAILURE
+time-stamp-include-not-found.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-include-not-found.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP PASSED
+time-stamp-include-not-referenced-data.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-refuses time-stamp-include-not-referenced-data.xml
+time-stamp-not-token.xml	TOTAL_PASSED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-not-token.xml SIGNATURE_TIMESTAMP absent
+time-stamp-order.xml	TOTAL_PASSED	XAdES-BASELINE-T
+#dss-time-stamp time-stamp-order.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp time-stamp-order.xml SIGNATURE_TIMESTAMP PASSED
+time-stamp-content-expired.xml	TOTAL_FAILED	XAdES-BASELINE-B
+#dss-time-stamp time-stamp-content-expired.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+time-stamp-signature-not-yet-valid.xml	TOTAL_FAILED	XAdES-BASELINE-T
+#dss-time-stamp time-stamp-signature-not-yet-valid.xml SIGNATURE_TIMESTAMP PASSED
+#rades-time-stamp time-stamp-include-not-found.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP INDETERMINATE:SIGNED_DATA_NOT_FOUND DSS leaves out an Include that names no reference
+#rades-time-stamp time-stamp-include-not-referenced-data.xml INDIVIDUAL_DATA_OBJECTS_TIMESTAMP INDETERMINATE:SIGNED_DATA_NOT_FOUND DSS throws instead of judging the signature
+#rades-time-stamp time-stamp-not-token.xml SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE DSS leaves out what is not a time-stamp token
+#rades-verdict time-stamp-order.xml INDETERMINATE:TIMESTAMP_ORDER_FAILURE DSS only warns of the order of the time stamps

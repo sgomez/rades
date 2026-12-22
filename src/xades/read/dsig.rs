@@ -196,7 +196,7 @@ pub(super) fn signature_algorithm(uri: &str) -> Option<SignatureAlgorithm> {
     }
 }
 
-pub(super) fn reference(xml: &xml::Document, node: NodeId) -> Reference {
+pub(in crate::xades) fn reference(xml: &xml::Document, node: NodeId) -> Reference {
     let transforms = xml
         .child(node, DSIG, "Transforms")
         .map(|list| {

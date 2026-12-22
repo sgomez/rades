@@ -1,4 +1,4 @@
-# Signatures made by AutoFirma with the test PKI: file, indication, level. The detached and countersigned ones are judged co-signed, in `../cades`.
+# Signatures made by AutoFirma with the test PKI: file, indication, level[, content]. The detached and countersigned CAdES ones are judged co-signed, in `../cades`.
 attached-rsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-ecdsa.p7s	TOTAL_PASSED	CAdES-BASELINE-B
 attached-rsa-age.p7s	TOTAL_PASSED	CAdES-BASELINE-B
@@ -9,3 +9,15 @@ pdf-rsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 pdf-rsa-ecdsa.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #dss-signatures pdf-rsa-ecdsa.pdf 2 0
 #dss-changes pdf-rsa-ecdsa.pdf form Signature1
+xades-enveloped-rsa-sha512.xml	TOTAL_PASSED	XAdES-BASELINE-B
+xades-enveloped-rsa-age.xml	TOTAL_PASSED	XAdES-BASELINE-B
+xades-enveloping-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B
+xades-detached-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B
+xades-externally-detached-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B	../pki/content.txt
+#dss-signatures xades-countersigned-rsa.xml 2 0
+xades-countersigned-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B
+xades-facturae-rsa.xml	TOTAL_PASSED	XAdES-BASELINE-B
+# AutoFirma writes the data object itself, in base64, as the digest of its manifest member.
+asic-s-xades-rsa.asics	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+#autofirma-skip xades-externally-detached-rsa.xml AutoFirma 1.8.2 takes no content for a detached XAdES
+#autofirma-skip asic-s-xades-rsa.asics AutoFirma.java does not open containers

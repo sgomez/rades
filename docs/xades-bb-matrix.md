@@ -58,7 +58,7 @@ Every row and every case of TS 119 134-2 is covered or excluded with its reason:
 | Content canonicalization, one of the three without comments, C14N 1.1 by default | `xades_enveloped::the_content_canonicalization_is_one_of_the_three_without_comments`, `xades_enveloped::the_content_is_canonicalized_after_leaving_the_signature_out` |
 | An ancestor of what is signed with `xml:base`, `xml:lang` or `xml:space`, which an inclusive canonicalization inherits | Refused by name (`xades_enveloped::an_inherited_xml_attribute_is_refused_by_name_unless_the_canonicalization_is_exclusive`); exclusive still signs it (`dss_xades_bb`, `enveloped-xml-lang`) |
 | Insert only: the rest of the bytes kept, an empty root `<r/>` becomes `<r></r>` | `xades_enveloped::the_alone_form_goes_last_in_the_root_and_digests_the_document_without_it`, `xades_enveloped::an_empty_root_gets_a_start_and_an_end_tag` |
-| What rades inserts in the document's encoding, character references where it cannot hold a character | `xades_enveloped::what_rades_inserts_is_in_the_documents_encoding` (UTF-16), `xades_enveloped::what_an_eight_bit_encoding_cannot_hold_is_written_as_a_character_reference` (ISO-8859-1, US-ASCII) |
+| Insertions in the document's encoding, else as character references | `xades_enveloped::what_rades_inserts_is_in_the_documents_encoding` (UTF-16), `xades_enveloped::what_an_eight_bit_encoding_cannot_hold_is_written_as_a_character_reference` (ISO-8859-1, US-ASCII), `xades_encodings` |
 | Signature wrapping: a document that already holds a `ds:Signature` | Refused by `sign_enveloped` (`xades_enveloped::a_document_that_already_holds_a_signature_is_refused`); `co_sign_enveloped` checks every earlier reference instead (below) |
 | Detached over bytes | `xades_detached::a_detached_reference_names_its_uri_and_digests_the_bytes_as_they_are`, `dss_xades_bb::detached_over_bytes_matches_its_golden_vector` |
 | Detached over a digest alone | `xades_detached::a_digest_alone_stands_for_the_content`, `xades_detached::a_digest_of_the_wrong_length_is_refused_before_any_data_to_sign`, `dss_xades_bb::detached_over_a_digest_matches_its_golden_vector` |
@@ -67,10 +67,10 @@ Every row and every case of TS 119 134-2 is covered or excluded with its reason:
 | A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
 | Internally detached, the insertion point and the co-signature of an internally detached signature | The rows of [`xades-internally-detached-matrix.md`](xades-internally-detached-matrix.md) |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
-| `ds:Manifest` one level deep, with a `DataObjectFormat` for its reference only | `xades_manifest`, `dss_xades_bb::a_manifest_matches_its_golden_vector`, `dss_xades_bb::tampered_manifest_copies_match_their_golden_vectors`; EN 319 132-1 ties `ObjectReference` to the references of the signature, and the ETSI conformance checker rejects one for a reference inside the manifest; DSS writes none either |
+| `ds:Manifest` one level deep, with a `DataObjectFormat` for its reference only | `xades_manifest`, `xades_validate_manifest`, `dss_xades_bb` (`a_manifest_matches_its_golden_vector`, `tampered_manifest_copies_match_their_golden_vectors`); EN 319 132-1 ties `ObjectReference` to the references of the signature, and the ETSI conformance checker rejects one for a member; DSS writes none either |
 | A `ds:Manifest` deeper than one level | Excluded: a manifest lists `Detached` references only, so no type holds a second one (`xades::sign_manifest`) |
 | Fetching external URIs or style sheets | Excluded for good (#255) |
-| DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII and ISO-8859-1 | Excluded: refused on opening (#255) |
+| DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII, ISO-8859-1, -2, -15 and windows-1252 | Excluded: refused on opening (#255) |
 | XAdES 1.1.1 and 1.2.2, plain XMLDSig | Excluded: read, never created (#255) |
 
 ## The AGE 1.9 recipe
@@ -115,4 +115,4 @@ Co-signatures, countersignatures and time stamps on signatures already in a docu
 | `XAdES/BT/3` | `xades_bt::a_second_time_stamp_goes_after_the_first`, `dss_xades_bt::a_second_time_stamp_matches_its_golden_vector` |
 | `XAdES/BT/4` | `dss_xades_individual_time_stamp` (`bt-enveloping-individual-all-time-stamps.xml`); a certified role is excluded above |
 | `XAdES/AUG/*` | Excluded: they end at B-LTA (M14, M15) |
-| Negative cases | About validating a foreign signature: M13c (`docs/roadmap.md`) |
+| Negative cases | `xades_validate*`; the tampered golden vectors, in `manifest_agreement` |

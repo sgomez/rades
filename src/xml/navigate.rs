@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::tree::{Document, Kind, NodeId};
+use super::tree::{Document, Element, Kind, NodeId};
 
 impl NodeId {
     /// The position of the node in its document, below [`Document::node_count`].
@@ -91,24 +91,50 @@ impl Document {
             .offset(&self.text[..self.nodes[id.0].span.start], self.mark)
     }
 
+    /// The byte of the file where each node starts, by its [`index`](NodeId::index).
+    pub(crate) fn byte_offsets(&self) -> Vec<usize> {
+        let (mut read, mut offset) = (0, self.mark);
+        let starts = self.nodes.iter().map(|node| node.span.start);
+        starts
+            .map(|start| {
+                offset = self.encoding.offset(&self.text[read..start], offset);
+                read = start;
+                offset
+            })
+            .collect()
+    }
+
+    /// Whether each node has text of its own that is not white space, by its
+    /// [`index`](NodeId::index).
+    pub(crate) fn own_text(&self) -> Vec<bool> {
+        let has_text = |node: &NodeId| match &self.nodes[node.0].kind {
+            Kind::Text(chars) => !chars.trim_ascii().is_empty(),
+            _ => false,
+        };
+        let nodes = self.nodes.iter();
+        nodes
+            .map(|node| node.children.iter().any(has_text))
+            .collect()
+    }
+
     /// Each identifier value with the one element that has it; `None` when several have it.
-    pub(crate) fn identifiers(&self) -> HashMap<&str, Option<NodeId>> {
-        let mut index: HashMap<&str, Option<NodeId>> = HashMap::new();
-        for id in self.elements() {
-            let Some(element) = self.element(id) else {
-                continue;
-            };
-            for value in element.identifiers() {
-                index
-                    .entry(value)
-                    .and_modify(|found| {
-                        if *found != Some(id) {
-                            *found = None;
-                        }
-                    })
-                    .or_insert(Some(id));
+    pub(crate) fn identifiers(&self) -> &HashMap<String, Option<NodeId>> {
+        self.identifiers.get_or_init(|| {
+            let mut index: HashMap<String, Option<NodeId>> = HashMap::new();
+            for id in self.elements() {
+                let values = self.element(id).into_iter().flat_map(Element::identifiers);
+                for value in values {
+                    index
+                        .entry(value.to_owned())
+                        .and_modify(|found| {
+                            if *found != Some(id) {
+                                *found = None;
+                            }
+                        })
+                        .or_insert(Some(id));
+                }
             }
-        }
-        index
+            index
+        })
     }
 }

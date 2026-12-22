@@ -4,6 +4,7 @@ mod acceptance;
 mod algorithm;
 mod chronology;
 mod container;
+mod coverage;
 mod document;
 mod end_dates;
 mod finding;
@@ -13,6 +14,7 @@ mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
+pub use coverage::{Coverage, DigestCheck, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
@@ -28,7 +30,7 @@ pub(crate) use chronology::chronology;
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };
-pub(crate) use time_stamp::{judge_other, judge_time_stamps, judge_token};
+pub(crate) use time_stamp::{judge_other, judge_time_stamps, judge_token, judge_token_by};
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
@@ -61,12 +63,23 @@ impl<'a> Context<'a> {
         self
     }
 
-    /// Gives the documents the `sigD` of a JWS names, each by its URI as written there. For a
-    /// `sigD` that names a single one, [`detached_content`](Self::detached_content) is enough.
+    /// Gives the documents the `sigD` of a JWS or the references of an XML signature name, each by
+    /// its URI as written there; no URI is ever fetched, `http` ones included. For a signature that
+    /// names a single one, [`detached_content`](Self::detached_content) is enough, which also serves
+    /// an XML reference with no `URI` attribute.
     #[must_use]
     pub fn detached_references(mut self, references: &'a [Reference<'a>]) -> Self {
         self.references = references;
         self
+    }
+
+    /// The document named `uri` or, if the signature names no other (`single`), the detached content.
+    pub(crate) fn document(&self, uri: Option<&str>, single: bool) -> Option<&'a [u8]> {
+        self.references
+            .iter()
+            .find(|reference| Some(reference.uri()) == uri)
+            .map(Reference::content)
+            .or_else(|| self.detached_content.filter(|_| single))
     }
 
     pub(crate) fn references(&self) -> &'a [Reference<'a>] {
@@ -120,6 +133,7 @@ pub struct SignatureReport {
     pub(crate) content_time_stamps: Vec<TimeStampReport>,
     pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
+    pub(crate) coverage: Option<Coverage>,
 }
 
 impl SignatureReport {
@@ -151,6 +165,15 @@ impl SignatureReport {
     #[must_use]
     pub fn countersignatures(&self) -> &[SignatureReport] {
         &self.countersignatures
+    }
+
+    /// What an XML signature protects and what it leaves out, `None` for the other formats.
+    ///
+    /// It is a fact and never a finding: a signature may cover only a part, or a part that is not
+    /// the one you show, and still have no finding for it. Compare it with what you show.
+    #[must_use]
+    pub fn coverage(&self) -> Option<&Coverage> {
+        self.coverage.as_ref()
     }
 }
 

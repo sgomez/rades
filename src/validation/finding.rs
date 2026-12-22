@@ -65,6 +65,7 @@ pub enum FindingKind {
     /// More than one signed attribute references the signing certificate.
     SeveralSigningCertificateReferences,
     /// The signed object is not in the signature nor in the context, so its digest was not checked.
+    /// With [`Content`](SignedObject::Content), also an XML signature with no reference to any.
     SignedDataNotFound {
         /// The missing object.
         object: SignedObject,
@@ -72,6 +73,18 @@ pub enum FindingKind {
     /// The signature does not carry the digest of the signed object.
     HashFailure {
         /// The object whose digest differs.
+        object: SignedObject,
+    },
+    /// What was signed takes more work than what came before it left of the limit for a whole
+    /// document, or for all the XML files of a container, so it was not checked.
+    WorkLimitReached {
+        /// The object that was not checked.
+        object: SignedObject,
+    },
+    /// A member of a signed `ds:Manifest` whose content was not given, so it was not checked.
+    /// The members of a manifest inside a manifest are not checked, and have no finding.
+    ManifestMemberNotGiven {
+        /// The member.
         object: SignedObject,
     },
     /// The signature value does not verify with the signing certificate's key.
@@ -120,7 +133,7 @@ pub enum FindingKind {
         /// What the algorithm protects.
         material: Material,
         /// The object identifier of the algorithm, or of the key or curve; in a JWS, the name it is
-        /// written with, empty without `alg`.
+        /// written with, empty without `alg`; in XML, its URI, empty without one.
         algorithm: String,
     },
     /// A change after a signature or document time stamp of a PDF that its limits do not allow
@@ -178,6 +191,8 @@ impl FindingKind {
             | Self::TsaNameMismatch
             | Self::WeakKey
             | Self::LockUnreadable { .. }
+            | Self::WorkLimitReached { .. }
+            | Self::ManifestMemberNotGiven { .. }
             | Self::RevisionNotAnalysed { .. }
             | Self::UnsupportedAlgorithm { .. } => None,
         }
@@ -200,7 +215,7 @@ pub enum ChangeRule {
 }
 
 /// What a [`FindingKind::FormatFailure`] is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FormatFault {
     /// Signed attributes without `message-digest`.
@@ -218,6 +233,14 @@ pub enum FormatFault {
     InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
+    /// A `ds:Reference` to an identifier that several elements have, so which one was signed is not
+    /// known.
+    RepeatedIdentifier {
+        /// The URI of the reference, as written.
+        uri: String,
+    },
+    /// A XAdES signature file of an ASiC-E without `META-INF/manifest.xml` (EN 319 162-1).
+    MissingManifest,
 }
 
 /// What a signature signs.
@@ -228,11 +251,13 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
-    /// A document the `sigD` of a JWS names.
+    /// A document the `sigD` of a JWS names, or what a `ds:Reference` of an XML signature points at.
     Reference {
         /// Its URI, as written.
         uri: String,
     },
+    /// The `ds:SignedInfo` of an XML signature, which its value is over.
+    SignedInfo,
     /// The protected header and the payload of a JWS. No digest of them is carried apart from the
     /// signature value, so its [`HashFailure`](FindingKind::HashFailure) comes with a
     /// [`SigCryptoFailure`](FindingKind::SigCryptoFailure): either may be what changed.
@@ -251,6 +276,9 @@ pub enum Material {
     SignatureValue,
     /// The digest of the signed object.
     MessageDigest,
+    /// A transform between the signed object and its digest, which was not checked. For an `XPath`
+    /// rades does not evaluate, the algorithm is that of the filter.
+    Transform,
     /// The digest that references the signing certificate.
     SigningCertificateReference,
     /// The digest a time stamp is over, judged at its `genTime`.

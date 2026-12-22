@@ -127,6 +127,15 @@ public class Dss {
                         content.add(detachedContent(dir, column));
                     }
                 }
+                if (lines.contains("#dss-refuses " + entry[0])) {
+                    try {
+                        verdict(signature.toFile(), null, content, policy, verifier);
+                        mismatches.add(signature.toString());
+                    } catch (IllegalArgumentException e) {
+                        System.out.println("ok       " + signature + ": refused, " + e.getMessage());
+                    }
+                    continue;
+                }
                 Verdict verdict = verdict(signature.toFile(), passwords.get(entry[0]), content, policy, verifier);
                 int[] counts = signers.get(entry[0]);
                 if (counts != null && entry[1].contains(":")) {

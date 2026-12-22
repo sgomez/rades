@@ -1,7 +1,7 @@
-//! rades' findings on every CMS, PDF and JWS line of the manifests, against the verdict DSS gives in
-//! `just oracles`; the other formats are skipped.
+//! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`.
 
 mod changes;
+mod clean;
 
 use crate::common;
 
@@ -12,14 +12,13 @@ use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
 use rades::pades::Document;
+use rades::xades;
 use rades::validation::{
     Context, FileReport, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
-/// Formats `validate` does not read yet, by the extension of their files.
-const OTHER_FORMATS: [&str; 1] = ["xml"];
 /// Its manifest has veraPDF's verdicts.
 const NOT_SIGNATURES: &str = "pdfa";
 
@@ -87,20 +86,28 @@ fn time_stamps_agree(
     document: &[TimeStampReport],
 ) -> bool {
     [
-        "CONTENT_TIMESTAMP",
-        "SIGNATURE_TIMESTAMP",
-        "DOCUMENT_TIMESTAMP",
-        "CONTAINER_TIMESTAMP",
+        // Those of XAdES are of two types, which rades reports together.
+        &[
+            "CONTENT_TIMESTAMP",
+            "ALL_DATA_OBJECTS_TIMESTAMP",
+            "INDIVIDUAL_DATA_OBJECTS_TIMESTAMP",
+        ][..],
+        &["SIGNATURE_TIMESTAMP"],
+        &["DOCUMENT_TIMESTAMP"],
+        &["CONTAINER_TIMESTAMP"],
     ]
         .into_iter()
-        .all(|stamp_type| {
-            let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
-            let Some(verdicts) =
+        .all(|stamp_types| {
+            let lines = stamp_types.iter().filter_map(|stamp_type| {
+                let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
                 line("#rades-time-stamp ").or_else(|| line("#dss-time-stamp "))
-            else {
+            });
+            let verdicts: Vec<_> = lines.collect();
+            if verdicts.is_empty() {
                 return true;
-            };
-            let stamps: Vec<_> = match stamp_type {
+            }
+            let verdicts = verdicts.concat();
+            let stamps: Vec<_> = match stamp_types[0] {
                 "DOCUMENT_TIMESTAMP" | "CONTAINER_TIMESTAMP" => document.iter().collect(),
                 "CONTENT_TIMESTAMP" => nodes.iter().flat_map(|n| n.content_time_stamps()).collect(),
                 _ => nodes.iter().flat_map(|n| n.signature_time_stamps()).collect(),
@@ -203,8 +210,8 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
     (signatures.collect(), stamps.collect())
 }
 
-/// The reports of a CMS, PDF, JWS or container file, `None` for a container with XAdES.
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Option<Reports> {
+/// The reports of a CMS, JWS, XML or container file.
+fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -216,28 +223,30 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
     let report = match extension {
         "p7m" | "p7s" => cades::decode(signature).unwrap().validate(&context),
         "json" | "jws" => Jws::open(signature).unwrap().validate(&context),
+        "xml" => xades::Document::open(signature).unwrap().validate(&context),
         "asics" | "asice" => return validate_container(signature, &context),
         _ => panic!("unknown format: {extension}"),
     };
-    Some((report.signatures().to_vec(), Vec::new()))
+    (report.signatures().to_vec(), Vec::new())
 }
 
-fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Reports> {
+fn validate_container(bytes: &[u8], context: &Context<'_>) -> Reports {
     let report = Container::open(bytes).unwrap().validate(context).unwrap();
     let (mut signatures, mut stamps) = (Vec::new(), Vec::new());
     for file in report.files() {
         match file.report() {
-            FileReport::Cades(report) => signatures.extend_from_slice(report.signatures()),
+            FileReport::Cades(report) | FileReport::Xades(report) => {
+                signatures.extend_from_slice(report.signatures());
+            }
             FileReport::TimeStamp(report) => stamps.push(report.clone()),
-            FileReport::Xades => return None,
             other => panic!("unexpected in a manifest: {other:?}"),
         }
     }
-    Some((signatures, stamps))
+    (signatures, stamps)
 }
 
 #[test]
-fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
+fn rades_agrees_with_dss_on_every_line() {
     let mut mismatches = Vec::new();
     let mut directories = Vec::new();
     for path in manifests() {
@@ -247,16 +256,10 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
         for line in lines {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
-            if OTHER_FORMATS.contains(&extension) {
-                continue;
-            }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let report = match extension {
-                "pdf" => Some(validate_pdf(&signature, password(&manifest, entry[0]))),
+            let (signatures, document) = match extension {
+                "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),
                 _ => validate(extension, &signature, &contents(dir, entry.get(3))),
-            };
-            let Some((signatures, document)) = report else {
-                continue;
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
             let findings = nodes.iter().map(|node| node.findings()).collect();
@@ -279,6 +282,7 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
         "pades",
         "pades-copies",
         "pki",
+        "xades",
     ];
     assert_eq!(directories, expected);
 }

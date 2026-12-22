@@ -57,6 +57,6 @@ pub enum FileReport {
     Cades(ValidationReport),
     /// A time-stamp token.
     TimeStamp(TimeStampReport),
-    /// XAdES signatures, which are not validated yet.
-    Xades,
+    /// The signatures and countersignatures of a XAdES signature file.
+    Xades(ValidationReport),
 }

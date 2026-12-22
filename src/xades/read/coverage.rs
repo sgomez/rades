@@ -1,17 +1,32 @@
 //! The content of a document that no reference of any signature points at.
 
+use std::sync::Arc;
+
 use super::{DSIG, is_xades};
 use crate::xml::{self, NodeId};
 
-/// An element no signature's reference points at, nor any of its ancestors.
+/// An element of a document, and where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UncoveredElement {
-    name: String,
-    namespace: Option<String>,
+pub struct LocatedElement {
+    name: Arc<str>,
+    namespace: Option<Arc<str>>,
     offset: usize,
 }
 
-impl UncoveredElement {
+/// An element that no reference covers.
+pub type UncoveredElement = LocatedElement;
+
+impl LocatedElement {
+    /// The element `id`, which starts at the byte `offset`.
+    pub(in crate::xades) fn new(xml: &xml::Document, id: NodeId, offset: usize) -> Self {
+        let element = xml.element(id).expect("an element");
+        Self {
+            name: element.qname().into(),
+            namespace: element.namespace.as_deref().map(Arc::from),
+            offset,
+        }
+    }
+
     /// The qualified name, as written.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -83,12 +98,7 @@ pub(in crate::xades) fn uncovered(xml: &xml::Document) -> Vec<UncoveredElement> 
         } else if below[id.index()] {
             pending.extend(xml.child_elements(id).collect::<Vec<_>>().into_iter().rev());
         } else {
-            let element = xml.element(id).expect("an element");
-            uncovered.push(UncoveredElement {
-                name: element.qname(),
-                namespace: element.namespace.clone(),
-                offset: xml.byte_offset(id),
-            });
+            uncovered.push(LocatedElement::new(xml, id, xml.byte_offset(id)));
         }
     }
     uncovered

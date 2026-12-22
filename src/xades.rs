@@ -23,6 +23,7 @@ mod signature_time_stamp;
 mod tests;
 mod unsigned;
 mod uri;
+mod validate;
 
 pub use crate::xml::XmlError;
 pub use age::{AgeOptions, AgePackaging};
@@ -34,8 +35,9 @@ pub use objects::{
 };
 pub use options::Options;
 pub use read::{
-    Canonicalization, CertificateReference, CommitmentScope, Generation, IssuerSerial, Property,
-    Reference, Signature, SigningCertificate, Transform, UncoveredElement, XPathFilter,
+    Canonicalization, CertificateReference, CommitmentScope, Generation, IssuerSerial,
+    LocatedElement, Property, Reference, Signature, SigningCertificate, Transform,
+    UncoveredElement, XPathFilter,
 };
 pub use signature::PendingSignature;
 
@@ -45,6 +47,7 @@ pub(crate) use self::objects::sign_detached_in_root;
 pub(crate) use self::signature::escape;
 pub(crate) use co_sign::ids_of;
 pub(crate) use read::signing_time;
+pub(crate) use validate::Work;
 
 use self::objects::check_mime_type;
 use self::signature::{Draft, Signer, derive_id};
@@ -73,7 +76,8 @@ pub struct Document {
 }
 
 impl Document {
-    /// Reads a whole XML 1.0 document in UTF-8, UTF-16, US-ASCII or ISO-8859-1.
+    /// Reads a whole XML 1.0 document in UTF-8, UTF-16, US-ASCII, ISO-8859-1, ISO-8859-2,
+    /// ISO-8859-15 or windows-1252.
     ///
     /// A document that conforming readers could read differently is refused, never repaired.
     ///

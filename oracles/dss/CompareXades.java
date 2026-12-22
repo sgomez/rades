@@ -10,6 +10,7 @@
 //SOURCES XadesContentStamps.java
 //SOURCES XadesCountersigns.java
 //SOURCES XadesDifferences.java
+//SOURCES XadesEnveloped.java
 //SOURCES XadesExtension.java
 //SOURCES XadesFacturae.java
 //SOURCES XadesFields.java
@@ -156,26 +157,7 @@ public class CompareXades {
                 new Case("enveloped-individual-time-stamp", SignaturePackaging.ENVELOPED, List.of(new Doc("document.xml",
                         Files.readAllBytes(dir.resolve("document.xml")), MimeTypeEnum.XML, false)), rsa, EXCLUSIVE, "alone",
                         C14N11)));
-        String[][] enveloped = {
-            {"enveloped-alone", "document.xml", "alone", C14N11},
-            {"enveloped-open", "document.xml", "open", C14N11},
-            {"enveloped-content-c14n10", "document.xml", "open", C14N10},
-            {"enveloped-content-exclusive", "document.xml", "open", EXCLUSIVE},
-            {"enveloped-utf16", "document-utf16.xml", "open", C14N11},
-            {"enveloped-latin1", "document-latin1.xml", "alone", C14N11},
-            {"enveloped-empty-root", "empty-root.xml", "alone", C14N11},
-            {"enveloped-xml-lang", "xml-lang.xml", "open", C14N11},
-        };
-        for (String[] e : enveloped) {
-            byte[] input = Files.readAllBytes(dir.resolve(e[1]));
-            if (e[1].contains("utf16")) {
-                // DSS does not take UTF-16 as XML; the same document in UTF-8 has the same canonical form.
-                input = new String(input, StandardCharsets.UTF_16).replace("encoding=\"UTF-16\"", "encoding=\"UTF-8\"")
-                        .getBytes(StandardCharsets.UTF_8);
-            }
-            cases.add(new Case(e[0], SignaturePackaging.ENVELOPED, List.of(new Doc(e[1], input, MimeTypeEnum.XML, false)),
-                    rsa, EXCLUSIVE, e[2], e[3]));
-        }
+        cases.addAll(XadesEnveloped.cases(dir));
         // DSS co-signs the same first signature, an hour later, as the second signer of tests/integration/dss_xades_co_sign.rs.
         // It refuses to co-sign AutoFirma's, whose enveloped-signature transform it takes for the alone form.
         Object[][] coSigned = {

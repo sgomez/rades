@@ -9,8 +9,11 @@ pub mod legacy;
 pub mod mutation;
 pub mod pades;
 pub mod pdf;
+pub mod plain_xmldsig;
 pub mod token;
 pub mod tsa;
+pub mod xades;
+pub mod xmldsig;
 pub mod zip;
 
 use std::path::PathBuf;

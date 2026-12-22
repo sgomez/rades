@@ -2,18 +2,23 @@
 
 mod coverage;
 mod dsig;
+mod place;
 mod properties;
 mod time;
+mod time_stamp;
 
 pub(crate) use time::signing_time;
 
-pub use coverage::UncoveredElement;
+pub use coverage::{LocatedElement, UncoveredElement};
 pub use dsig::{Canonicalization, Reference, Transform, XPathFilter};
 pub use properties::{
     CertificateReference, CommitmentScope, IssuerSerial, Property, SigningCertificate,
 };
 
 pub(super) use coverage::uncovered;
+pub(super) use dsig::reference;
+pub(super) use place::{is_content, is_in_object, manifest_members};
+pub(super) use time_stamp::{Covered, Include, TimeStampProperty};
 
 use base64ct::{Base64, Encoding};
 
@@ -38,9 +43,9 @@ const MAX_NESTING: usize = 100;
 pub enum Generation {
     /// Plain XMLDSig: no `QualifyingProperties`.
     XmlDsig,
-    /// XAdES 1.1.1, whose properties are listed raw.
+    /// XAdES 1.1.1, of which the signing time and certificate are decoded.
     Xades111,
-    /// XAdES 1.2.2, whose properties are listed raw.
+    /// XAdES 1.2.2, of which the signing time and certificate are decoded.
     Xades122,
     /// XAdES 1.3.2, the namespace of EN 319 132-1, whose properties are decoded.
     Xades132,
@@ -69,6 +74,9 @@ pub struct Signature {
     value_id: Option<String>,
     certificates: Vec<Certificate>,
     properties: Properties,
+    /// Whether a reference of the signature reaches its signed properties; if not, its signer may
+    /// not have written them.
+    are_properties_signed: bool,
     countersignatures: Vec<Signature>,
 }
 
@@ -139,19 +147,44 @@ impl Signature {
         self.certificates.first()
     }
 
+    /// The certificates of the unsigned `CertificateValues`.
+    pub(super) fn certificate_values(&self) -> &[Certificate] {
+        &self.properties.certificate_values
+    }
+
+    /// How many signed properties reference the signing certificate.
+    pub(super) fn signing_certificate_count(&self) -> usize {
+        self.properties.signing_certificates
+    }
+
+    /// The time stamps of XAdES 1.3.2 over signed objects, in document order.
+    pub(super) fn content_time_stamps(&self) -> &[TimeStampProperty] {
+        &self.properties.content_time_stamps
+    }
+
+    /// The time stamps of XAdES 1.3.2 over the signature value, in document order.
+    pub(super) fn signature_time_stamps(&self) -> &[TimeStampProperty] {
+        &self.properties.signature_time_stamps
+    }
+
     /// Every signed and unsigned property, raw, in document order.
     #[must_use]
     pub fn properties(&self) -> &[Property] {
         &self.properties.raw
     }
 
-    /// The `SigningTime` property under XAdES 1.3.2, to the second.
+    /// The `SigningTime` property, to the second.
     #[must_use]
     pub fn signing_time(&self) -> Option<SigningTime> {
         self.properties.signing_time
     }
 
-    /// The `SigningCertificateV2` or `SigningCertificate` property under XAdES 1.3.2.
+    /// The properties the signer vouches for, `None` if no reference reaches them.
+    pub(super) fn claims(&self) -> Option<&Self> {
+        self.are_properties_signed.then_some(self)
+    }
+
+    /// The `SigningCertificateV2` or `SigningCertificate` property.
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&SigningCertificate> {
         self.properties.signing_certificate.as_ref()
@@ -384,7 +417,7 @@ fn root(roots: &mut [usize], node: usize) -> usize {
 }
 
 /// Whether `id` is an element named `local` in the namespace of a XAdES generation.
-fn is_xades(xml: &xml::Document, id: NodeId, local: &str) -> bool {
+pub(super) fn is_xades(xml: &xml::Document, id: NodeId, local: &str) -> bool {
     xml.element(id).is_some_and(|e| {
         e.local == local
             && e.namespace
@@ -409,7 +442,10 @@ fn enveloping_signature(xml: &xml::Document, node: NodeId) -> Option<NodeId> {
     None
 }
 
-fn references(xml: &xml::Document, signature: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+pub(super) fn references(
+    xml: &xml::Document,
+    signature: NodeId,
+) -> impl Iterator<Item = NodeId> + '_ {
     xml.child(signature, DSIG, "SignedInfo")
         .into_iter()
         .flat_map(move |info| xml.children_named(info, DSIG, "Reference"))
@@ -446,6 +482,8 @@ fn signature(xml: &xml::Document, node: NodeId) -> Signature {
         properties: qualifying
             .map(|qp| Properties::read(xml, qp, generation))
             .unwrap_or_default(),
+        are_properties_signed: qualifying
+            .is_some_and(|qp| place::are_properties_signed(xml, node, qp)),
         countersignatures: Vec::new(),
     }
 }

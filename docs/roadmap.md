@@ -159,6 +159,8 @@ M13a's findings for XAdES, FacturaE and ASiC with XAdES: V-01, V-06 and V-07 for
 
 General XPath and general Filter 2.0, the rest of B-21, are left out (ADR-0004): a reference that needs them is reported as unsupported. XSLT is never run. **With M13c, rFirma no longer needs the Java bridge for signing or reading signatures.**
 
+Done: V-01, V-06 and V-07 for XAdES, with `validate` for XAdES, FacturaE and ASiC with XAdES, and the coverage of each signature. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` or `#rades-time-stamp` line.
+
 ### M14. Revocation and B-LT
 
 Third wall: OCSP and CRL clients, and validation material in every format.

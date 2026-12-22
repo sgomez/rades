@@ -77,9 +77,10 @@ dss-pdfs checkout out:
     RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test integration -- dss_pdfs:: --ignored --nocapture
     jbang oracles/dss/Corpus.java oracles/dss/policy.xml tests/pki/root.crt tests/pki/intermediate.crt {{ out }}
 
-# Opens every XML file of a DSS checkout and matches its signatures, never committing them; prints the totals and the reason of each failure.
+# Opens, matches and validates the XML signatures of a DSS checkout, never committing them; prints the totals and each failure. Needs JBang and Java 17+.
 dss-xades checkout:
-    RADES_DSS_XADES={{ checkout }} cargo test --release --test integration -- dss_xades:: --ignored --nocapture
+    jbang oracles/dss/CorpusXades.java {{ checkout }} target/dss-xades.tsv
+    RADES_DSS_XADES={{ checkout }} RADES_DSS_VERDICTS={{ justfile_directory() }}/target/dss-xades.tsv cargo test --release --test integration -- dss_xades:: --ignored --nocapture
     RADES_DSS_XADES={{ checkout }} cargo test --release --lib xml::tests::corpus -- --ignored --nocapture
 
 # Opens every ZIP of a DSS checkout as ASiC, decodes its signature files and rewrites it, never committing them; prints the totals and the reason of each file left out.

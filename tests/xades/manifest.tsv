@@ -14,6 +14,12 @@ enveloped-open.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-utf16-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-latin2-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-latin2.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-latin9-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-latin9.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-windows1252-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-windows1252.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-xml-lang-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-xml-lang.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-binary.xml	TOTAL_PASSED	XAdES-BASELINE-B
@@ -57,9 +63,14 @@ enveloping-content-time-stamp-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASEL
 #dss-content-time-stamp enveloping-content-time-stamp-tampered.xml broken
 enveloping-keyinfo-content-time-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
 #dss-content-time-stamp enveloping-keyinfo-content-time-stamp.xml intact
+#dss-time-stamp enveloping-content-time-stamp.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
+#dss-time-stamp enveloping-content-time-stamp-tampered.xml ALL_DATA_OBJECTS_TIMESTAMP FAILED:HASH_FAILURE
+#dss-time-stamp enveloping-keyinfo-content-time-stamp.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
 manifest-two.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
 manifest-tampered-member.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt,data.bin
 manifest-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt,data.bin
+manifest-altered-member.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B	hello.txt
+manifest-member-not-given.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
 enveloping-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-keyinfo-c14n10.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-keyinfo.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt
@@ -77,3 +88,4 @@ enveloped-alone-commitment-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
 # A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
 legacy-enveloping-rsa-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B
+#rades-verdict manifest-member-not-given.xml TOTAL_PASSED DSS only warns of a manifest member it is not given; rades reports it, with no sub-indication
