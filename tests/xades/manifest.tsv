@@ -75,3 +75,5 @@ enveloping-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-commitment-objects-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-alone-commitment-object.xml	TOTAL_PASSED	XAdES-BASELINE-B
 detached-commitment-objects.xml	TOTAL_PASSED	XAdES-BASELINE-B	hello.txt,data.bin
+# A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
+legacy-enveloping-rsa-sha1.xml	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	XAdES-BASELINE-B

@@ -378,11 +378,15 @@ fn a_weak_imprint_hash_is_judged_at_the_time_of_the_token() {
     assert_eq!(judged(&weak, kind), [JudgedAt::TimeStamp(weak.gen_time().unwrap())]);
     assert_reproduction("imprint-sha1", &signature);
 
-    // The last second of the last day of SHA-1.
-    token.info[GEN_TIME] = tlv(0x18, b"20120731235959Z");
-    assert_eq!(token_findings(&token.sign()), []);
-    token.info[GEN_TIME] = tlv(0x18, b"20120801000000Z");
-    assert_eq!(stamp_kinds(&report(&stamped(&token.sign()))).len(), 1);
+    // The last second of the last day of SHA-1; signer-rsa was not yet valid then.
+    let mut found_at = |time: &[u8]| {
+        token.info[GEN_TIME] = tlv(0x18, time);
+        let content = content();
+        let report = validate(&stamped(&token.sign()), &context(&content));
+        stamp_kinds(&report.signature_time_stamps()[0]).len()
+    };
+    assert_eq!(found_at(b"20120731235959Z"), 0);
+    assert_eq!(found_at(b"20120801000000Z"), 1);
 }
 
 #[test]

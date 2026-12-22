@@ -6,6 +6,7 @@ use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::{ExtendedKeyUsage, SubjectAltName};
 
 use super::acceptance::out_of_bounds;
+use super::chronology::Claim;
 use super::{
     Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
     judge_digest,
@@ -24,6 +25,8 @@ pub struct TimeStampReport {
     gen_time: Option<Duration>,
     tsa_certificate: Option<Certificate>,
     tsa_name: Option<String>,
+    accuracy: Duration,
+    ordering: bool,
     pub(crate) findings: Vec<Finding>,
 }
 
@@ -52,6 +55,32 @@ impl TimeStampReport {
     pub fn findings(&self) -> &[Finding] {
         &self.findings
     }
+
+    /// The time this claims, `None` if it was not checked to hold over what it should.
+    pub(super) fn claim(&self) -> Option<Claim<'_>> {
+        let unproven = self.findings.iter().any(|finding| {
+            matches!(
+                finding.kind(),
+                FindingKind::FormatFailure { .. }
+                    | FindingKind::NoSigningCertificateFound
+                    | FindingKind::SignedDataNotFound { .. }
+                    | FindingKind::HashFailure { .. }
+                    | FindingKind::SigCryptoFailure
+                    | FindingKind::UnsupportedAlgorithm {
+                        material: Material::TimeStampImprint
+                            | Material::SignatureValue
+                            | Material::MessageDigest,
+                        ..
+                    }
+            )
+        });
+        Some(Claim {
+            time: self.gen_time.filter(|_| !unproven)?,
+            accuracy: self.accuracy,
+            ordering: self.ordering,
+            tsa: self.tsa_certificate.as_ref(),
+        })
+    }
 }
 
 /// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave
@@ -75,6 +104,8 @@ pub(crate) fn judge_token(
         gen_time: Some(token.time()),
         tsa_certificate: certificate.cloned(),
         tsa_name: token.tsa_name(),
+        accuracy: token.accuracy(),
+        ordering: token.ordering(),
         findings,
     }
 }
@@ -98,6 +129,8 @@ pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampRepor
         gen_time: None,
         tsa_certificate: signer.and_then(Signer::certificate).cloned(),
         tsa_name: None,
+        accuracy: Duration::ZERO,
+        ordering: false,
         findings,
     }
 }

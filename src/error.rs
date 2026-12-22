@@ -50,6 +50,13 @@ pub enum Error {
     },
     /// An ECDSA signature value is not an `ECDSA-Sig-Value` within the curve's order size.
     InvalidEcdsaSignature(String),
+    /// A digest algorithm past its TS 119 312 end date is not in the legacy list of the options.
+    LegacyDigestAlgorithm {
+        /// The algorithm the caller named.
+        algorithm: DigestAlgorithm,
+    },
+    /// `x5t#o` was asked for with SHA-1, which `JAdES` does not sign with.
+    JwsCertificateDigestIsSha1,
     /// A precomputed digest is not as long as its algorithm's output.
     DigestLength {
         /// The algorithm the caller named.

@@ -9,8 +9,8 @@ use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
     SignatureReport, SignatureSummary, SignedObject, TimeStampReport, ValidationReport,
-    Verification, acceptance, judge_certificate, judge_digest, judge_other, judge_token,
-    judge_value, signature_scheme, verify,
+    Verification, acceptance, chronology, judge_certificate, judge_digest, judge_other,
+    judge_token, judge_value, signature_scheme, verify,
 };
 use crate::{Certificate, ObjectIdentifier};
 
@@ -75,16 +75,23 @@ impl Signer {
         findings.extend(acceptance(&summary, context));
         let value = Some(self.signature_value());
         let countersigned = SignedObject::CountersignedValue;
+        let content_time_stamps = time_stamps(&self.content_time_stamps, object, bytes, context);
+        let signature_time_stamps = time_stamps(
+            &self.signature_time_stamps,
+            &SignedObject::SignatureValue,
+            value,
+            context,
+        );
+        findings.extend(chronology(
+            summary.signing_certificate(),
+            &content_time_stamps,
+            &signature_time_stamps,
+        ));
         SignatureReport {
             summary,
             findings,
-            content_time_stamps: time_stamps(&self.content_time_stamps, object, bytes, context),
-            signature_time_stamps: time_stamps(
-                &self.signature_time_stamps,
-                &SignedObject::SignatureValue,
-                value,
-                context,
-            ),
+            content_time_stamps,
+            signature_time_stamps,
             countersignatures: self
                 .countersignatures()
                 .iter()

@@ -37,13 +37,15 @@ impl TimeStampRequest {
     /// Asks to stamp `digest`, under `policy` if given, with the TSA certificate in the token.
     ///
     /// # Errors
-    /// [`Error::DigestLength`] if `digest` is not as long as the output of `algorithm`.
+    /// [`Error::LegacyDigestAlgorithm`] for SHA-1, and [`Error::DigestLength`] if `digest` is not
+    /// as long as the output of `algorithm`.
     pub fn new(
         algorithm: DigestAlgorithm,
         digest: &[u8],
         policy: Option<ObjectIdentifier>,
         rng: &mut impl CryptoRng,
     ) -> Result<Self, Error> {
+        algorithm.check_creation(&[])?;
         algorithm.check_length(digest)?;
         let mut nonce = [0; NONCE_LEN];
         rng.fill_bytes(&mut nonce);
@@ -146,6 +148,8 @@ impl TimeStampRequest {
 pub struct TimeStampToken {
     bytes: Vec<u8>,
     time: Duration,
+    accuracy: Duration,
+    ordering: bool,
     policy: ObjectIdentifier,
     serial_number: Vec<u8>,
     imprint: Imprint,
@@ -188,6 +192,8 @@ impl TimeStampToken {
         let token = Self {
             bytes: element.raw().to_vec(),
             time: info.time,
+            accuracy: info.accuracy,
+            ordering: info.ordering,
             policy: info.policy,
             serial_number: info.serial_number.as_bytes().to_vec(),
             imprint: Imprint {
@@ -261,6 +267,14 @@ impl TimeStampToken {
     #[must_use]
     pub fn time(&self) -> Duration {
         self.time
+    }
+
+    pub(crate) fn accuracy(&self) -> Duration {
+        self.accuracy
+    }
+
+    pub(crate) fn ordering(&self) -> bool {
+        self.ordering
     }
 
     /// The policy the TSA stamped under.

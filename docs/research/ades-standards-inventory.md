@@ -490,7 +490,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-10 Machine-readable policies (XML, ASN.1) — TS 119 172-2, -3; TR 102 038, TR 102 272
 - [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
-- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES and PAdES, are done; accuracy, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
+- [ ] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES and PAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
 - [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
 - [ ] B-15 CRL fetch and parse — RFC 5280 §5
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
@@ -530,7 +530,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] A-11 LMS / XMSS verification (TSTs) — TS 119 312 §6.2.2.7, A.9
 - [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) — TS 119 312 §8.4, Tables 1, 3 and 6
 - [x] A-13 Reject MD5 as a digest — EN 319 122-1 §6.2.1 (and the same clause in the other ENs)
-- [ ] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
+- [x] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
 
 ### Validation
 
