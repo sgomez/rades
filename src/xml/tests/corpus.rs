@@ -13,8 +13,8 @@ use rsa::{BoxedUint, Pkcs1v15Sign, Pss, PublicKey};
 use sha2::Digest as _;
 
 use crate::xml::DSIG;
+use crate::xml::Unevaluable;
 use crate::xml::c14n::{Canonicalization, Method, NodeSet};
-use crate::xml::transform::Unevaluable;
 use crate::xml::{Document, NodeId};
 
 /// DSS's XAdES test files, in a checkout.
@@ -261,7 +261,7 @@ fn canonicalization(doc: &Document, method: Option<NodeId>) -> Option<Canonicali
 fn reason(error: &Unevaluable) -> String {
     match error {
         Unevaluable::UnknownTransform(uri) => format!("unknown transform {uri}"),
-        Unevaluable::UnknownXPath(_) => "unknown xpath".into(),
+        Unevaluable::UnknownXPath { .. } => "unknown xpath".into(),
         Unevaluable::UnsupportedUri(_) => "unsupported reference uri".into(),
         Unevaluable::MissingId(_) => "no element has the identifier".into(),
         Unevaluable::RepeatedId(_) => "several elements have the identifier".into(),

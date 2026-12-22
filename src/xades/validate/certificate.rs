@@ -31,7 +31,8 @@ pub(super) fn check(signature: &Signature, certificate: Option<&Certificate>) ->
     if reference.is_none() {
         kinds.push(FindingKind::NoSigningCertificateReference);
     }
-    if signature.signing_certificate_count() > 1 {
+    let claims = signature.claims();
+    if claims.is_some_and(|signature| signature.signing_certificate_count() > 1) {
         kinds.push(FindingKind::SeveralSigningCertificateReferences);
     }
     let bound = certificate.and_then(|certificate| {
@@ -51,9 +52,14 @@ pub(super) fn check(signature: &Signature, certificate: Option<&Certificate>) ->
     kinds
 }
 
-/// The signed digest of the signing certificate: of several, the first.
+/// The signed digest of the signing certificate: of several, the first. One that no reference
+/// reaches is not signed.
 pub(super) fn reference(signature: &Signature) -> Option<&CertificateReference> {
-    signature.signing_certificate()?.certificates().first()
+    signature
+        .claims()?
+        .signing_certificate()?
+        .certificates()
+        .first()
 }
 
 /// `None` if rades does not compute the digest.

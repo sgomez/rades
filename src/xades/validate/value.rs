@@ -1,9 +1,11 @@
 //! The signature value over the canonical `ds:SignedInfo`.
 
 use super::algorithm::scheme;
-use crate::validation::{EllipticCurve, FindingKind, Material, Scheme, Verification, verify};
+use crate::validation::{
+    EllipticCurve, FindingKind, Material, Scheme, SignedObject, Verification, verify,
+};
 use crate::xades::Signature;
-use crate::xml::{self, DSIG, NodeId};
+use crate::xml::{self, DSIG, NodeId, Unevaluable};
 use crate::{Certificate, ecdsa};
 
 /// The value of `signature`, which is the element `node`, with the key of `certificate`. Without a
@@ -14,10 +16,18 @@ pub(super) fn check(
     signature: &Signature,
     node: NodeId,
     certificate: &Certificate,
+    budget: &xml::Budget,
 ) -> Option<FindingKind> {
     let scheme = scheme(signature).ok()?;
     let signed_info = xml.child(node, DSIG, "SignedInfo")?;
-    let signed_info = xml.canonical_signed_info(signed_info).ok()?;
+    let signed_info = match xml.canonical_signed_info_within(signed_info, budget) {
+        Ok(octets) => octets,
+        Err(Unevaluable::WorkLimit) => {
+            let object = SignedObject::SignedInfo;
+            return Some(FindingKind::WorkLimitReached { object });
+        }
+        Err(_) => return None,
+    };
     let value = signature.signature_value().unwrap_or_default();
     let curve = certificate.public_key().ok().and_then(EllipticCurve::of);
     let value = match (scheme, curve) {

@@ -187,7 +187,7 @@ fn plain() -> [FindingKind; 2] {
 }
 
 /// The findings of a plain XMLDSig signature besides those every one has.
-fn plain_findings(xml: &str) -> Vec<FindingKind> {
+pub(crate) fn plain_findings(xml: &str) -> Vec<FindingKind> {
     let mut found = findings(xml);
     for lacked in plain() {
         let at = found.iter().position(|kind| *kind == lacked).unwrap();

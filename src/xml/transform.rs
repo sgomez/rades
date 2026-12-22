@@ -2,83 +2,46 @@
 //! `XPath` engine, no style sheet and no fetching.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
-use std::fmt;
 
 use base64ct::{Base64, Encoding as _};
 
-use super::DSIG;
+use super::budget::Budget;
 use super::c14n::{Canonicalization, Method, NodeSet};
 use super::tree::{Document, Kind, NodeId};
+use super::unevaluable::Unevaluable;
+use super::{DSIG, XmlError};
 
 const BASE64: &str = "http://www.w3.org/2000/09/xmldsig#base64";
-const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
+pub(super) const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
 const XPATH: &str = "http://www.w3.org/TR/1999/REC-xpath-19991116";
 const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 const EXCLUSIVE: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
 
-/// Why rades cannot tell what a reference covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Unevaluable {
-    /// A URI outside the document, or none.
-    External(String),
-    /// A same-document URI of a form rades does not resolve.
-    UnsupportedUri(String),
-    /// No element has the identifier.
-    MissingId(String),
-    /// More than one element has the identifier.
-    RepeatedId(String),
-    /// A transform rades does not run, by its algorithm URI.
-    UnknownTransform(String),
-    /// An `XPath` that is not a known spelling of "leave out the signatures".
-    UnknownXPath(String),
-    /// `enveloped-signature` on a target inside the signature that holds it.
-    EnvelopedInOwnSignature,
-    /// `enveloped-signature` on octets, where no signature encloses the data.
-    EnvelopedAfterOctets,
-    /// Text that the base64 transform cannot decode.
-    Base64,
-    /// Octets that a later transform cannot read as XML.
-    Malformed,
-}
-
-impl fmt::Display for Unevaluable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::External(uri) => write!(f, "external reference {uri:?}"),
-            Self::UnsupportedUri(uri) => write!(f, "unsupported reference uri {uri:?}"),
-            Self::MissingId(id) => write!(f, "no element has the identifier {id:?}"),
-            Self::RepeatedId(id) => write!(f, "several elements have the identifier {id:?}"),
-            Self::UnknownTransform(uri) => write!(f, "unknown transform {uri}"),
-            Self::UnknownXPath(expression) => write!(f, "unknown xpath {expression:?}"),
-            Self::EnvelopedInOwnSignature => {
-                f.write_str("enveloped-signature inside its own signature")
-            }
-            Self::EnvelopedAfterOctets => f.write_str("enveloped-signature after octets"),
-            Self::Base64 => f.write_str("base64 transform over text that is not base64"),
-            Self::Malformed => f.write_str("transform output is not xml"),
-        }
-    }
-}
-
 impl Document {
     /// The octets the `ds:Reference` element `reference` digests.
     pub(crate) fn reference_output(&self, reference: NodeId) -> Result<Vec<u8>, Unevaluable> {
-        self.reference_output_as(reference, &Canonicalization::default())
+        self.reference_output_as(
+            reference,
+            &Canonicalization::default(),
+            &Budget::unlimited(),
+        )
     }
 
-    /// The same, a node set the transforms leave being written with `c14n`.
+    /// The same for no more work than `budget` has left, a node set the transforms leave being
+    /// written with `c14n`.
     pub(crate) fn reference_output_as(
         &self,
         reference: NodeId,
         c14n: &Canonicalization,
+        budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
         let uri = self
             .attribute(reference, "URI")
             .ok_or_else(|| Unevaluable::External(String::new()))?;
         let set = self.dereference(uri)?;
         let apex = set.apex;
-        self.transformed(reference, apex, Data::Nodes(Cow::Borrowed(self), set), c14n)
+        let data = Data::Nodes(Cow::Borrowed(self), set);
+        self.transformed(reference, apex, data, c14n, budget)
     }
 
     /// The octets `reference` digests, `content` being the document its URI names outside this one;
@@ -88,9 +51,11 @@ impl Document {
         reference: NodeId,
         content: &[u8],
         c14n: &Canonicalization,
+        budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
+        budget.spend(content.len())?;
         let data = Data::Octets(content.to_vec());
-        self.transformed(reference, Self::NODE, data, c14n)
+        self.transformed(reference, Self::NODE, data, c14n, budget)
     }
 
     /// `data` after the transforms of `reference`, whose target is `apex`.
@@ -100,31 +65,61 @@ impl Document {
         apex: NodeId,
         mut data: Data<'_>,
         c14n: &Canonicalization,
+        budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
-        let transforms = self
+        let (transforms, errors): (Vec<_>, Vec<_>) = self
             .child(reference, DSIG, "Transforms")
             .into_iter()
             .flat_map(|list| self.children_named(list, DSIG, "Transform"))
-            .map(|t| self.transform(t, apex))
-            .collect::<Result<Vec<_>, _>>()?;
-        for (i, transform) in transforms.iter().enumerate() {
+            .map(|t| {
+                let algorithm = self.attribute(t, "Algorithm").unwrap_or_default();
+                Ok((algorithm, self.transform(t, apex, budget)?))
+            })
+            .partition(Result::is_ok);
+        // An unknown transform might make something even of the nothing that one inside its own
+        // signature leaves.
+        if let Some(error) = errors
+            .into_iter()
+            .filter_map(Result::err)
+            .min_by_key(|e| *e == Unevaluable::EnvelopedInOwnSignature)
+        {
+            return Err(error);
+        }
+        let transforms: Vec<_> = transforms.into_iter().flatten().collect();
+        let last_omission = transforms.iter().rposition(
+            |(_, t)| matches!(t, Transform::Omit(omits) if omits.contains(&Omit::Signatures)),
+        );
+        for (i, (algorithm, transform)) in transforms.iter().enumerate() {
             // Whatever `enveloped-signature` means over reparsed octets, a later step that leaves
             // out every signature makes it moot: AutoFirma's spelling.
             let moot = matches!(transform, Transform::Enveloped(_))
                 && matches!(data, Data::Octets(_))
-                && transforms[i + 1..].iter().any(
-                    |t| matches!(t, Transform::Omit(omits) if omits.contains(&Omit::Signatures)),
-                );
+                && last_omission.is_some_and(|last| last > i);
             data = if moot {
-                data.apply(&Transform::Omit(Vec::new()))?
+                data.apply(&Transform::Omit(Vec::new()), algorithm, budget)?
             } else {
-                data.apply(transform)?
+                data.apply(transform, algorithm, budget)?
             };
         }
-        Ok(match data {
-            Data::Octets(octets) => octets,
-            Data::Nodes(doc, set) => doc.canonicalize(&set, c14n),
-        })
+        match data {
+            Data::Octets(octets) => Ok(octets),
+            Data::Nodes(doc, set) => doc.canonicalize_within(&set, c14n, budget),
+        }
+    }
+
+    /// The canonical form of `set` for no more work than `budget` has left.
+    pub(crate) fn canonicalize_within(
+        &self,
+        set: &NodeSet,
+        c14n: &Canonicalization,
+        budget: &Budget,
+    ) -> Result<Vec<u8>, Unevaluable> {
+        // An apex also takes the namespaces and `xml:` attributes of its ancestors.
+        let inherited = self.ancestors(set.apex).filter_map(|a| self.element(a));
+        let inherited: usize = inherited.map(|e| e.start_tag.len()).sum();
+        let prefixes: usize = c14n.inclusive_prefixes.iter().map(String::len).sum();
+        budget.spend(self.node(set.apex).span.len() + inherited + prefixes)?;
+        Ok(self.canonicalize(set, c14n))
     }
 
     /// The element the same-document URI of the `ds:Reference` element `reference` names.
@@ -136,21 +131,41 @@ impl Document {
     /// The `ds:SignedInfo` element `signed_info` canonicalized as its `CanonicalizationMethod`
     /// says, or the method's URI when it is not one of the six.
     pub(crate) fn canonical_signed_info(&self, signed_info: NodeId) -> Result<Vec<u8>, String> {
-        let method = self.child(signed_info, DSIG, "CanonicalizationMethod");
-        let c14n = self.canonicalization(method.ok_or_else(String::new)?)?;
-        Ok(self.canonicalize(&NodeSet::subtree(signed_info), &c14n))
+        let method = self.signed_info_method(signed_info)?;
+        Ok(self.canonicalize(&NodeSet::subtree(signed_info), &method))
     }
 
-    /// What the `ds:CanonicalizationMethod` element `method` names, or its URI when it is not one
-    /// of the six.
+    /// [`canonical_signed_info`](Self::canonical_signed_info) for no more work than `budget` has
+    /// left.
+    pub(crate) fn canonical_signed_info_within(
+        &self,
+        signed_info: NodeId,
+        budget: &Budget,
+    ) -> Result<Vec<u8>, Unevaluable> {
+        let method = self
+            .signed_info_method(signed_info)
+            .map_err(Unevaluable::UnknownTransform)?;
+        self.canonicalize_within(&NodeSet::subtree(signed_info), &method, budget)
+    }
+
+    fn signed_info_method(&self, signed_info: NodeId) -> Result<Canonicalization, String> {
+        let method = self.child(signed_info, DSIG, "CanonicalizationMethod");
+        self.canonicalization(method.ok_or_else(String::new)?)
+    }
+
+    /// What the `ds:CanonicalizationMethod` or `ds:Transform` element `method` names, or its URI
+    /// when it is not one of the six.
     pub(crate) fn canonicalization(&self, method: NodeId) -> Result<Canonicalization, String> {
-        match self.transform(method, method) {
-            Ok(Transform::Canonicalize(c14n)) => Ok(c14n),
-            _ => Err(self
-                .attribute(method, "Algorithm")
-                .unwrap_or_default()
-                .to_owned()),
+        let algorithm = self.attribute(method, "Algorithm").unwrap_or_default();
+        let mut c14n = Canonicalization::from_uri(algorithm).ok_or_else(|| algorithm.to_owned())?;
+        if c14n.method == Method::Exclusive {
+            c14n.inclusive_prefixes = self
+                .child(method, EXCLUSIVE, "InclusiveNamespaces")
+                .and_then(|list| self.attribute(list, "PrefixList"))
+                .map(|list| list.split_ascii_whitespace().map(str::to_owned).collect())
+                .unwrap_or_default();
         }
+        Ok(c14n)
     }
 
     /// The node set of a same-document URI: `""`, `#id`, `#xpointer(/)` or `#xpointer(id('id'))`.
@@ -186,16 +201,14 @@ impl Document {
     }
 
     /// Reads the `ds:Transform` element `node` of a reference whose target is `apex`.
-    fn transform(&self, node: NodeId, apex: NodeId) -> Result<Transform, Unevaluable> {
+    fn transform(
+        &self,
+        node: NodeId,
+        apex: NodeId,
+        budget: &Budget,
+    ) -> Result<Transform, Unevaluable> {
         let algorithm = self.attribute(node, "Algorithm").unwrap_or_default();
-        if let Some(mut c14n) = Canonicalization::from_uri(algorithm) {
-            if c14n.method == Method::Exclusive {
-                c14n.inclusive_prefixes = self
-                    .child(node, EXCLUSIVE, "InclusiveNamespaces")
-                    .and_then(|list| self.attribute(list, "PrefixList"))
-                    .map(|list| list.split_ascii_whitespace().map(str::to_owned).collect())
-                    .unwrap_or_default();
-            }
+        if let Ok(c14n) = self.canonicalization(node) {
             return Ok(Transform::Canonicalize(c14n));
         }
         match algorithm {
@@ -216,11 +229,14 @@ impl Document {
             XPATH => {
                 let mut paths = self.children_named(node, DSIG, "XPath");
                 match (paths.next(), paths.next()) {
-                    (Some(path), None) => self.xpath(path),
-                    _ => Err(Unevaluable::UnknownXPath(String::new())),
+                    (Some(path), None) => {
+                        budget.spend(self.text.len())?;
+                        self.xpath(path)
+                    }
+                    _ => Err(unknown_xpath(XPATH, String::new())),
                 }
             }
-            FILTER2 => self.filter2(node),
+            FILTER2 => self.filter2(node, budget),
             _ => Err(Unevaluable::UnknownTransform(algorithm.to_owned())),
         }
     }
@@ -233,22 +249,23 @@ impl Document {
             .and_then(|rest| rest.strip_suffix(')'))
             .filter(|name| self.names_signature(path, name))
             .map(|_| Transform::Omit(vec![Omit::Signatures]))
-            .ok_or(Unevaluable::UnknownXPath(expression))
+            .ok_or_else(|| unknown_xpath(XPATH, expression.clone()))
     }
 
     /// DSS's spellings, each step a `subtract` of `/descendant::ds:Signature`, `/*/ds:Signature`
     /// or `/descendant::*[name()='ds:Signature']`.
-    fn filter2(&self, node: NodeId) -> Result<Transform, Unevaluable> {
+    fn filter2(&self, node: NodeId, budget: &Budget) -> Result<Transform, Unevaluable> {
         let mut omitted = Vec::new();
         for path in self.children_named(node, FILTER2, "XPath") {
+            budget.spend(self.text.len())?;
             let expression = compact(&self.text_content(path));
             let omit = (self.attribute(path, "Filter") == Some("subtract"))
                 .then(|| self.subtraction(path, &expression))
                 .flatten();
-            omitted.push(omit.ok_or(Unevaluable::UnknownXPath(expression))?);
+            omitted.push(omit.ok_or_else(|| unknown_xpath(FILTER2, expression))?);
         }
         if omitted.is_empty() {
-            return Err(Unevaluable::UnknownXPath(String::new()));
+            return Err(unknown_xpath(FILTER2, String::new()));
         }
         Ok(Transform::Omit(omitted))
     }
@@ -298,11 +315,10 @@ impl Document {
 
     /// The character data in `set`, in document order.
     fn text_in(&self, set: &NodeSet) -> String {
-        let excluded: HashSet<NodeId> = set.excluded.iter().copied().collect();
         let mut text = String::new();
         let mut pending = vec![set.apex];
         while let Some(node) = pending.pop() {
-            if excluded.contains(&node) {
+            if set.excluded.contains(&node) {
                 continue;
             }
             if let Kind::Text(chars) = &self.node(node).kind {
@@ -341,12 +357,19 @@ enum Data<'a> {
 }
 
 impl Data<'_> {
-    fn apply(self, transform: &Transform) -> Result<Self, Unevaluable> {
+    /// The outcome of `transform`, whose URI is `algorithm`.
+    fn apply(
+        self,
+        transform: &Transform,
+        algorithm: &str,
+        budget: &Budget,
+    ) -> Result<Self, Unevaluable> {
         let (doc, set) = match (self, transform) {
             (Self::Nodes(doc, set), Transform::Canonicalize(c14n)) => {
-                return Ok(Self::Octets(doc.canonicalize(&set, c14n)));
+                return Ok(Self::Octets(doc.canonicalize_within(&set, c14n, budget)?));
             }
             (Self::Nodes(doc, set), Transform::Base64) => {
+                budget.spend(doc.node(set.apex).span.len())?;
                 return decode(&doc.text_in(&set)).map(Self::Octets);
             }
             (Self::Octets(octets), Transform::Base64) => {
@@ -356,21 +379,37 @@ impl Data<'_> {
                 return Err(Unevaluable::EnvelopedAfterOctets);
             }
             (Self::Octets(octets), _) => {
-                let doc = Document::parse(&octets).map_err(|_| Unevaluable::Malformed)?;
+                budget.spend(octets.len())?;
+                let doc = Document::parse(&octets).map_err(|error| match error {
+                    XmlError::Malformed { .. } => Unevaluable::Malformed,
+                    _ => Unevaluable::Refused(algorithm.to_owned()),
+                })?;
                 (Cow::Owned(doc), NodeSet::document())
             }
             (Self::Nodes(doc, set), _) => (doc, set),
         };
-        let omitted = match transform {
+        let mut set = set;
+        match transform {
             Transform::Canonicalize(c14n) => {
-                return Ok(Self::Octets(doc.canonicalize(&set, c14n)));
+                return Ok(Self::Octets(doc.canonicalize_within(&set, c14n, budget)?));
             }
             Transform::Base64 => unreachable!("base64 takes nodes and octets alike"),
-            Transform::Enveloped(signature) => vec![*signature],
-            Transform::Omit(omits) => omits.iter().flat_map(|o| doc.omitted(o)).collect(),
-        };
-        let set = set.without(omitted);
+            Transform::Enveloped(signature) => set = set.without([*signature]),
+            Transform::Omit(omits) => {
+                for omit in omits {
+                    budget.spend(doc.text.len())?;
+                    set = set.without(doc.omitted(omit));
+                }
+            }
+        }
         Ok(Self::Nodes(doc, set))
+    }
+}
+
+fn unknown_xpath(algorithm: &'static str, expression: String) -> Unevaluable {
+    Unevaluable::UnknownXPath {
+        algorithm,
+        expression,
     }
 }
 

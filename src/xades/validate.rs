@@ -17,24 +17,29 @@ impl Document {
     /// Validates each signature, and its countersignatures, at the time of `context`.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
+        let budget = xml::Budget::of(&self.xml);
         ValidationReport::new(
             self.signatures
                 .iter()
                 .zip(&self.located)
-                .map(|(signature, located)| report(&self.xml, signature, located, None, context))
+                .map(|(signature, located)| {
+                    report(&self.xml, signature, located, None, context, &budget)
+                })
                 .collect(),
         )
     }
 }
 
 impl Signature {
-    /// What the signature says of itself, without verifying it.
+    /// What the signature says of itself, without verifying it; signed properties that none of
+    /// its references reaches are not a claim of the signer.
     #[must_use]
     pub fn summary(&self) -> SignatureSummary {
         let certificate = certificate::signer(self);
         SignatureSummary {
             claimed_signing_time: self
-                .signing_time()
+                .claims()
+                .and_then(Signature::signing_time)
                 .map(|time| time.date_time().unix_duration()),
             algorithm: ReadAlgorithm::new(algorithm::scheme(self), certificate),
             signing_certificate: certificate.cloned(),
@@ -55,11 +60,12 @@ fn report(
     located: &read::Located,
     parent: Option<NodeId>,
     context: &Context<'_>,
+    budget: &xml::Budget,
 ) -> SignatureReport {
     let node = located.node;
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
-    let references = reference::References::new(xml, signature, node, context);
+    let references = reference::References::new(xml, signature, node, context, budget);
     let mut kinds = references.check();
     if parent.is_some_and(|parent| !countersigns(xml, node, parent)) {
         let object = SignedObject::CountersignedValue;
@@ -67,7 +73,7 @@ fn report(
     }
     kinds.extend(certificate::check(signature, certificate));
     if let Some(certificate) = certificate {
-        kinds.extend(value::check(xml, signature, node, certificate));
+        kinds.extend(value::check(xml, signature, node, certificate, budget));
     }
     kinds.extend(algorithm::judge(signature, certificate, context.now()));
     kinds.push(FindingKind::NoCertificateChainFound);
@@ -77,7 +83,7 @@ fn report(
         .collect();
     findings.extend(acceptance(&summary, context));
     let content_time_stamps = time_stamp::content(signature, &references, context);
-    let signature_time_stamps = time_stamp::signature(xml, signature, node, context);
+    let signature_time_stamps = time_stamp::signature(xml, signature, node, context, budget);
     findings.extend(chronology(
         certificate,
         &content_time_stamps,
@@ -88,7 +94,7 @@ fn report(
         .iter()
         .zip(located.countersignatures())
         .map(|(countersignature, located)| {
-            report(xml, countersignature, located, Some(node), context)
+            report(xml, countersignature, located, Some(node), context, budget)
         })
         .collect();
     SignatureReport {

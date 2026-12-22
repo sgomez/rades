@@ -12,8 +12,8 @@ use crate::xades::Signature;
 use crate::xades::read::{Covered, TimeStampProperty};
 use crate::xml::{self, Canonicalization, DSIG, NodeId, NodeSet};
 
-/// The digest of what a property covers with a hash rades computes, or what of it is missing.
-type Digest = Result<Option<Vec<u8>>, SignedObject>;
+/// The digest of what a property covers with a hash rades computes, or why it is not known.
+type Digest = Result<Option<Vec<u8>>, FindingKind>;
 
 /// The reports of the signature time stamps of `signature`, which is the element `node`.
 pub(super) fn signature(
@@ -21,23 +21,34 @@ pub(super) fn signature(
     signature: &Signature,
     node: NodeId,
     context: &Context<'_>,
+    budget: &xml::Budget,
 ) -> Vec<TimeStampReport> {
     let object = SignedObject::SignatureValue;
     let value = xml.child(node, DSIG, "SignatureValue");
     let stamps = signature.signature_time_stamps();
     judge(stamps, &object, context, |_, c14n, hash| {
-        let value = value.map(|value| xml.canonicalize(&NodeSet::subtree(value), c14n));
-        digest(std::iter::once(value.ok_or_else(|| object.clone())), hash)
+        let object = object.clone();
+        let value = match value {
+            Some(value) => xml
+                .canonicalize_within(&NodeSet::subtree(value), c14n, budget)
+                .map_err(|_| FindingKind::WorkLimitReached { object }),
+            None => Err(FindingKind::SignedDataNotFound { object }),
+        };
+        digest(std::iter::once(value), hash)
     })
 }
 
-/// The reports of the content time stamps over what `references` yield.
+/// The reports of the content time stamps over what `references` yield, none if the signer did not
+/// sign the properties they are in.
 pub(super) fn content(
     signature: &Signature,
     references: &References<'_>,
     context: &Context<'_>,
 ) -> Vec<TimeStampReport> {
-    let stamps = signature.content_time_stamps();
+    let stamps = signature
+        .claims()
+        .map(Signature::content_time_stamps)
+        .unwrap_or_default();
     if stamps.is_empty() {
         return Vec::new();
     }
@@ -62,11 +73,9 @@ pub(super) fn content(
             if covered.is_empty() {
                 covered.push(Err(SignedObject::Content));
             }
-            let parts = covered.into_iter().map(|position| {
-                let position = position?;
-                references
-                    .output(position, c14n)
-                    .ok_or_else(|| references.object(position))
+            let parts = covered.into_iter().map(|position| match position {
+                Ok(position) => references.output(position, c14n),
+                Err(object) => Err(FindingKind::SignedDataNotFound { object }),
             });
             digest(parts, hash)
         },
@@ -75,7 +84,7 @@ pub(super) fn content(
 
 /// The digest of `parts` one after the other, which are evaluated even without a `hash`.
 fn digest(
-    mut parts: impl Iterator<Item = Result<Vec<u8>, SignedObject>>,
+    mut parts: impl Iterator<Item = Result<Vec<u8>, FindingKind>>,
     hash: Option<HashFunction>,
 ) -> Digest {
     match hash {
@@ -97,8 +106,7 @@ fn judge(
         Ok(c14n) => digests
             .entry((stamp.covered.clone(), c14n.clone(), hash))
             .or_insert_with(|| digest(&stamp.covered, c14n, hash))
-            .clone()
-            .map_err(|object| FindingKind::SignedDataNotFound { object }),
+            .clone(),
         Err(uri) => Err(FindingKind::UnsupportedAlgorithm {
             material: Material::TimeStampImprint,
             algorithm: uri.clone(),

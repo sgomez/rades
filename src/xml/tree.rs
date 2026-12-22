@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use super::declaration;
 use super::encoding::{Encoding, Start};
@@ -25,6 +26,8 @@ pub(crate) struct Document {
     pub(super) mark: usize,
     pub(super) text: String,
     pub(super) nodes: Vec<Node>,
+    /// Read once, on first use.
+    pub(super) identifiers: OnceLock<HashMap<String, Option<NodeId>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -198,6 +201,7 @@ impl Document {
             mark,
             text,
             nodes,
+            identifiers: OnceLock::new(),
         })
     }
 

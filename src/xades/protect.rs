@@ -31,7 +31,7 @@ pub(super) fn check(
     let identifiers = after.identifiers();
     let added: Vec<NodeId> = added
         .iter()
-        .map(|id| identifiers[id].expect("rades writes each identifier once"))
+        .map(|id| identifiers[*id].expect("rades writes each identifier once"))
         .collect();
     let earlier = signatures(before, &[]);
     let later = signatures(after, &added);
