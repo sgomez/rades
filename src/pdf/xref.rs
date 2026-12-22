@@ -130,21 +130,31 @@ fn check_size(trailer: &Dict) -> Result<(), PdfError> {
 
 /// The offset after the last `startxref`.
 pub(super) fn start(bytes: &[u8]) -> Result<u64, PdfError> {
-    let end = trim(bytes);
-    let end = end.strip_suffix(b"%%EOF").ok_or(PdfError::NoEndOfFile)?;
-    let end = trim(end);
-    let digits = end.iter().rev().take_while(|b| b.is_ascii_digit()).count();
-    let (before, offset) = end.split_at(end.len() - digits);
-    if !trim(before).ends_with(b"startxref") {
+    start_before(&mut { bytes })
+}
+
+/// Reads back from the end of `rest`, which is left as what was not read.
+fn start_before(rest: &mut &[u8]) -> Result<u64, PdfError> {
+    *rest = trim(rest);
+    *rest = rest.strip_suffix(b"%%EOF").ok_or(PdfError::NoEndOfFile)?;
+    *rest = trim(rest);
+    let digits = rest.iter().rev().take_while(|b| b.is_ascii_digit()).count();
+    let (before, offset) = rest.split_at(rest.len() - digits);
+    *rest = trim(before);
+    if !rest.ends_with(b"startxref") {
         return Err(PdfError::NoStartXref);
     }
     let offset = Parser::new(offset, 0).unsigned();
     offset.map_err(|_| PdfError::NoStartXref)
 }
 
-/// Where the last revision of `bytes`, the start of a file, ends if only blanks follow it.
-pub(crate) fn revision_end(bytes: &[u8]) -> Option<usize> {
-    start(bytes).ok().map(|_| trim(bytes).len())
+/// Where the last revision of `bytes`, the start of a file, ends if only blanks follow it, and how
+/// many bytes were read to tell.
+pub(crate) fn revision_end(bytes: &[u8]) -> (Option<usize>, usize) {
+    let mut rest = bytes;
+    let start = start_before(&mut rest);
+    let end = start.ok().map(|_| trim(bytes).len());
+    (end, bytes.len() - rest.len())
 }
 
 fn trim(bytes: &[u8]) -> &[u8] {

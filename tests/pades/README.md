@@ -102,6 +102,12 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
 * `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
 
+`not-analysed-*` have a revision after rades' signature that cannot be analysed; their lines are in `manifest-not-analysed.tsv`:
+
+* `middle` and `two`: one or two revisions with a page cut short, and another that restores it and adds an entry to the catalog that rades does not know.
+* `end`: only the page cut short.
+* `trailing-bytes`: an object after the last revision and a `startxref` to the section of that one, so they form none.
+
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 
 * `byte-range-*`: a `/ByteRange` that is malformed or covers more or less than all but the `/Contents`.

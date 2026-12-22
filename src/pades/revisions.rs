@@ -13,16 +13,16 @@ mod signatures;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use super::Document;
 use super::fields::{Form, SignatureField, read as read_form};
-use super::{Document, FieldSignature};
 use classify::changes;
-use judge::Origin;
+use judge::Later;
 use signatures::{made, signatures};
 
 pub use change::{Change, Routine};
+pub(super) use judge::History;
 
 use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};
-use crate::validation::FindingKind;
 
 /// One revision of a PDF and what it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +32,13 @@ pub struct Revision {
 }
 
 impl Revision {
+    fn not_analysed(error: PdfError) -> Self {
+        Self {
+            signature_field: None,
+            changes: Err(error),
+        }
+    }
+
     /// The full name of the field with the signature or document time stamp made in this revision;
     /// `None` if it holds none.
     #[must_use]
@@ -48,27 +55,15 @@ impl Revision {
     }
 }
 
-/// The revisions after the first signature, and what is needed to judge their changes.
-#[derive(Default)]
-pub(super) struct History<'a> {
-    revisions: Vec<Revision>,
-    /// Of each signature that the PDF still has, by its `/Contents`.
-    origins: HashMap<&'a [u8], Origin>,
-}
-
-impl History<'_> {
-    /// The changes after `signature` that its limits do not allow.
-    pub(super) fn not_allowed(&self, signature: &FieldSignature) -> Vec<FindingKind> {
-        let origin = self.origins.get(signature.contents());
-        origin.map_or_else(Vec::new, |origin| origin.not_allowed(&self.revisions))
-    }
-}
-
 /// The PDF as it stood at the end of a revision.
 struct State<'a> {
     pdf: Pdf<'a>,
     memory: Memory,
     form: Form,
+    /// Where the revisions end that its signatures cover.
+    covered: BTreeSet<usize>,
+    /// Whether one of them covers none, so that where it was made is not known.
+    unplaced: bool,
 }
 
 impl State<'_> {
@@ -82,25 +77,41 @@ impl Document<'_> {
     /// each with its changes: it reports them and never judges whether they are allowed.
     #[must_use]
     pub fn revisions_after_signing(&self) -> Vec<Revision> {
-        self.history().revisions
+        let later = self.history().later.into_iter();
+        later.map(|later| later.revision).collect()
     }
 
     pub(super) fn history(&self) -> History<'_> {
-        let mut covered = signed_ends(&self.pdf, &self.pdf.reader(), &self.fields);
-        let mut ends = covered.clone();
+        let covered = match covered(&self.pdf, &self.pdf.reader(), &self.fields) {
+            Ok(covered) => covered,
+            // Not even which revisions there are is known.
+            Err(error) => {
+                let revision = Revision::not_analysed(error);
+                let later = vec![Later { revision, base: 0 }];
+                return History::new(&self.fields, &HashMap::new(), &[], later);
+            }
+        };
+        let mut signed: BTreeSet<usize> = covered.values().copied().collect();
+        let mut ends = signed.clone();
         ends.extend(&self.pdf.ends);
-        ends.extend(pdf::revision_end(self.pdf.bytes));
+        ends.extend(pdf::revision_end(self.pdf.bytes).0);
         if ends.len() < 2 {
             return History::default();
         }
-        let states = self.states(ends, &mut covered);
+        let states = self.states(ends, &mut signed);
         let holds_one = |state: &State<'_>| signatures(&state.form.fields).next().is_some();
         let found = states
             .iter()
             .find(|(_, state)| state.as_ref().is_ok_and(holds_one));
-        let first = found.map(|(end, _)| *end);
+        let first = found.map(|(end, state)| {
+            let unplaced = state.as_ref().is_ok_and(|state| state.unplaced);
+            // It may have been made in any of the revisions right before that cannot be read.
+            let before = states.range(..end).rev();
+            let unread = before.take_while(|(_, state)| unplaced && state.is_err());
+            unread.last().map_or(*end, |(end, _)| *end)
+        });
         // A signature may be in a revision that cannot be read, or in none that can.
-        let first = first.into_iter().chain(covered.first().copied()).min();
+        let first = first.into_iter().chain(signed.first().copied()).min();
         let first = first.or_else(|| {
             let signed = signatures(&self.fields).next().is_some();
             states.keys().next().copied().filter(|_| signed)
@@ -108,50 +119,27 @@ impl Document<'_> {
         let Some(first) = first else {
             return History::default();
         };
-        let states: Vec<_> = states.range(first..).map(|(_, state)| state).collect();
-        let Some((oldest, later)) = states.split_first() else {
-            return History::default();
-        };
-        let mut before = oldest.as_ref();
-        let mut revisions = Vec::new();
-        for state in later {
-            revisions.push(match (before, state) {
-                (Ok(before), Ok(state)) => revision(before, state),
-                (Err(error), Ok(_)) | (_, Err(error)) => Revision {
-                    signature_field: None,
-                    changes: Err(error.clone()),
-                },
-            });
-            let compared = revisions.last().is_some_and(|last| last.changes.is_ok());
-            let unread = |before: &State<'_>| changes(before, before).is_err();
-            if compared || before.map_or(true, unread) {
-                before = state.as_ref();
-            }
-        }
-        let contents = signatures(&self.fields).map(|(_, signature)| signature.contents());
-        History {
-            origins: judge::origins(&contents.collect(), &states),
-            revisions,
-        }
+        let states: Vec<_> = states.range(first..).map(|(end, s)| (*end, s)).collect();
+        let later = later(&states);
+        History::new(&self.fields, &covered, &states, later)
     }
 
     /// The revisions with these `ends` and any other that they name, by where they end. The ends of
-    /// those that a signature covers are added to `covered`.
+    /// those that a signature covers are added to `signed`.
     ///
     /// The chain of sections of the last one may skip the others, so they are looked for in all.
     fn states(
         &self,
         mut pending: BTreeSet<usize>,
-        covered: &mut BTreeSet<usize>,
+        signed: &mut BTreeSet<usize>,
     ) -> BTreeMap<usize, Result<State<'_>, PdfError>> {
         let budget = Rc::new(Budget::for_many_openings());
         let mut states = BTreeMap::new();
         while let Some(end) = pending.pop_last() {
             let state = self.state(end, &budget);
             if let Ok(state) = &state {
-                let signed = signed_ends(&state.pdf, &state.reader(), &state.form.fields);
-                covered.extend(&signed);
-                let ends = state.pdf.ends.iter().copied().chain(signed);
+                signed.extend(&state.covered);
+                let ends = state.pdf.ends.iter().chain(&state.covered).copied();
                 pending.extend(ends.filter(|other| *other < end));
             }
             states.insert(end, state);
@@ -167,23 +155,71 @@ impl Document<'_> {
         let password = self.password.as_ref().map(|password| password.0.as_str());
         let pdf = Pdf::open_with(&self.pdf.bytes[..end], password, &memory)?;
         let form = read_form(&pdf, pdf.reader_with(&memory))?;
-        Ok(State { pdf, memory, form })
+        let covered = covered(&pdf, &pdf.reader_with(&memory), &form.fields)?;
+        let placed = |contents| covered.contains_key(contents);
+        let unplaced = signatures(&form.fields).any(|(_, s)| !placed(s.contents()));
+        Ok(State {
+            unplaced,
+            covered: covered.into_values().collect(),
+            pdf,
+            memory,
+            form,
+        })
     }
 }
 
-/// Where the revisions end that the signatures of these fields cover.
-fn signed_ends(pdf: &Pdf<'_>, reader: &Reader<'_>, fields: &[SignatureField]) -> BTreeSet<usize> {
-    let covered = fields.iter().filter_map(|field| {
+/// Where the revision ends that each signature of these fields covers, by its `/Contents`.
+fn covered<'f>(
+    pdf: &Pdf<'_>,
+    reader: &Reader<'_>,
+    fields: &'f [SignatureField],
+) -> Result<HashMap<&'f [u8], usize>, PdfError> {
+    let mut covered = HashMap::new();
+    for (field, signature) in signatures(fields) {
         let offset = field.holder().and_then(|id| reader.offset(id));
-        field.signature()?.covered_revision(pdf.bytes, offset)
-    });
-    covered.collect()
+        if let Some(end) = signature.covered_revision(pdf.bytes, offset, &reader.budget)? {
+            let first = covered.entry(signature.contents()).or_insert(end);
+            *first = end.min(*first);
+        }
+    }
+    Ok(covered)
 }
 
-fn revision(before: &State<'_>, after: &State<'_>) -> Revision {
+/// What each state but the first changed since the last one before it that could be read.
+fn later(states: &[(usize, &Result<State<'_>, PdfError>)]) -> Vec<Later> {
+    let mut later = Vec::new();
+    let mut base = 0;
+    for (at, (_, state)) in states.iter().enumerate().skip(1) {
+        let before = states[base].1;
+        let revision = match (before, state) {
+            (Ok(before), Ok(after)) => revision(before, after, states[at - 1].0),
+            (Err(error), Ok(_)) | (_, Err(error)) => Revision::not_analysed(error.clone()),
+        };
+        let compared = revision.changes.is_ok();
+        later.push(Later { revision, base });
+        let unusable = match (before, state) {
+            (Err(_), _) => true,
+            // Which of both could not be read.
+            (Ok(before), Ok(_)) if !compared => changes(before, before).is_err(),
+            _ => false,
+        };
+        if compared || unusable {
+            base = at;
+        }
+    }
+    later
+}
+
+/// What `after` changed, `end` being where the revision before it ends.
+fn revision(before: &State<'_>, after: &State<'_>, end: usize) -> Revision {
+    let changes = changes(before, after);
+    // Its section is one of an earlier revision.
+    if changes.as_deref() == Ok(&[]) && after.pdf.section_start() < end {
+        return Revision::not_analysed(PdfError::NoRevision);
+    }
     let made = made(before, after).next();
     Revision {
         signature_field: made.map(|field| field.name().to_owned()),
-        changes: changes(before, after),
+        changes,
     }
 }

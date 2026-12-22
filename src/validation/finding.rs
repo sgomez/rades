@@ -134,6 +134,14 @@ pub enum FindingKind {
         /// The rule it breaks.
         rule: ChangeRule,
     },
+    /// A later revision of the PDF could not be analysed, so what it changed is not known. That of a
+    /// signature itself counts if what came after it cannot be told from what it signed.
+    RevisionNotAnalysed {
+        /// The revision, as an index into
+        /// [`Document::revisions_after_signing`](crate::pades::Document::revisions_after_signing),
+        /// which says why.
+        revision: usize,
+    },
 }
 
 impl FindingKind {
@@ -164,7 +172,8 @@ impl FindingKind {
             | Self::SeveralSigningCertificateReferences
             | Self::TsaNameMismatch
             | Self::WeakKey
-            | Self::UnsupportedAlgorithm { .. } => None,
+            | Self::UnsupportedAlgorithm { .. }
+            | Self::RevisionNotAnalysed { .. } => None,
         }
     }
 }

@@ -1,0 +1,18 @@
+# Revisions after a signature of rades that cannot be analysed.
+not-analysed-middle.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-analysed-middle.pdf UndefinedChanges Signature1
+#dss-changes not-analysed-middle.pdf undefined Signature1
+#rades-changes not-analysed-middle.pdf not-analysed,undefined Signature1: DSS compares with the last revision only, where the damaged page is whole again
+#rades-verdict not-analysed-middle.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that it does not recognize
+not-analysed-two.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-analysed-two.pdf UndefinedChanges Signature1
+#dss-changes not-analysed-two.pdf undefined Signature1
+#rades-changes not-analysed-two.pdf not-analysed,undefined Signature1: DSS compares with the last revision only, where the damaged page is whole again
+#rades-verdict not-analysed-two.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that it does not recognize
+not-analysed-end.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip not-analysed-end.pdf it does not open a PDF with a damaged page
+#dss-warnings not-analysed-end.pdf PdfVisualDifference,UndefinedChanges Signature1
+#dss-changes not-analysed-end.pdf annotation,undefined Signature1
+#rades-changes not-analysed-end.pdf not-analysed Signature1: DSS repairs the damaged page into one without its entries
+not-analysed-trailing-bytes.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes not-analysed-trailing-bytes.pdf not-analysed Signature1: DSS says nothing of bytes that form no revision

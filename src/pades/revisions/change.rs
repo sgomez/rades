@@ -70,6 +70,25 @@ pub enum Change {
     },
 }
 
+impl Change {
+    /// About how many bytes it holds apart from itself.
+    pub(super) fn size(&self) -> usize {
+        match self {
+            Self::SignatureAdded { field, .. }
+            | Self::SignatureFieldAdded { field }
+            | Self::DocumentTimeStampAdded { field }
+            | Self::FieldFilled { field }
+            | Self::FieldAppearanceChanged { field }
+            | Self::FieldAdded { field } => field.len(),
+            Self::Unrecognized { path } => {
+                let steps = path.iter().map(|step| size_of::<String>() + step.len());
+                steps.sum()
+            }
+            _ => 0,
+        }
+    }
+}
+
 /// What a save updates without a change to what the PDF shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]

@@ -1,51 +1,92 @@
 //! Which changes the limits of a signature allow: the closed list of ADR-0009.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::change::Change;
 use super::classify::may_bring_others;
 use super::signatures::signatures;
 use super::{Revision, State};
 use crate::pades::certification::permission;
-use crate::pades::{CertificationLevel, SignatureContent};
-use crate::pdf::PdfError;
+use crate::pades::fields::SignatureField;
+use crate::pades::{CertificationLevel, FieldSignature, SignatureContent};
+use crate::pdf::{Budget, PdfError};
 use crate::validation::{ChangeRule, FindingKind};
 
-/// Where a signature is among the revisions, and the limits that it had there.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Origin {
-    /// How many of the revisions after the first signature are not after this one.
-    pub(super) revisions: usize,
-    pub(super) certification: Option<CertificationLevel>,
+/// A revision after the first signature. The states are those from the first signature on, so that
+/// the one a revision makes has the next index.
+pub(super) struct Later {
+    pub(super) revision: Revision,
+    /// The index of the state it was compared with.
+    pub(super) base: usize,
 }
 
-/// Where each of these `/Contents` is first, `states` being those from the first signature on.
-pub(super) fn origins<'c>(
-    contents: &HashSet<&'c [u8]>,
-    states: &[&Result<State<'_>, PdfError>],
-) -> HashMap<&'c [u8], Origin> {
-    let mut origins = HashMap::new();
-    for (revisions, state) in states.iter().enumerate() {
-        let fields = state.as_ref().map_or(&[][..], |state| &state.form.fields);
-        for (_, signature) in signatures(fields) {
-            let Some(contents) = contents.get(signature.contents()) else {
+/// Where a signature is among the states, and the limits that it had there.
+#[derive(Debug, Clone, Copy)]
+struct Origin {
+    state: usize,
+    certification: Option<CertificationLevel>,
+}
+
+/// What each signature has against the revisions after it.
+#[derive(Default)]
+pub(in crate::pades) struct History<'a> {
+    pub(super) later: Vec<Later>,
+    /// Of each signature that the PDF still has, by its `/Contents`.
+    origins: HashMap<&'a [u8], Origin>,
+    /// What each `/P` does not allow: the revision and the index of its change, or none if it was
+    /// not analysed.
+    broken: [Vec<(usize, Option<usize>)>; 3],
+    /// Of each revision, the first one from it on that was analysed.
+    analysed: Vec<Option<usize>>,
+    /// For the findings, since many signatures may have many changes after them.
+    budget: Budget,
+}
+
+impl<'a> History<'a> {
+    /// `covered` are the ends of the revisions that the signatures in `fields` cover.
+    pub(super) fn new(
+        fields: &'a [SignatureField],
+        covered: &HashMap<&'a [u8], usize>,
+        states: &[(usize, &Result<State<'_>, PdfError>)],
+        later: Vec<Later>,
+    ) -> Self {
+        let mut broken = [const { Vec::new() }; 3];
+        for (at, Later { revision, .. }) in later.iter().enumerate() {
+            let Ok(changes) = revision.changes() else {
+                for broken in &mut broken {
+                    broken.push((at, None));
+                }
                 continue;
             };
-            // A document time stamp certifies nothing.
-            let certifies = matches!(signature.content(), SignatureContent::Cms(_));
-            origins.entry(*contents).or_insert_with(|| Origin {
-                revisions,
-                certification: signature.certification().filter(|_| certifies),
-            });
+            for (index, change) in changes.iter().enumerate() {
+                let lowest = lowest_permission(change, changes).unwrap_or(4);
+                for (_, broken) in (1..).zip(&mut broken).filter(|(p, _)| *p < lowest) {
+                    broken.push((at, Some(index)));
+                }
+            }
+        }
+        let mut analysed = vec![None; later.len()];
+        let mut next = None;
+        for (at, Later { revision, .. }) in later.iter().enumerate().rev() {
+            next = revision.changes.is_ok().then_some(at).or(next);
+            analysed[at] = next;
+        }
+        Self {
+            later,
+            origins: origins(fields, covered, states),
+            broken,
+            analysed,
+            budget: Budget::default(),
         }
     }
-    origins
-}
 
-impl Origin {
-    /// The changes after the signature that its limits do not allow.
-    pub(super) fn not_allowed(self, revisions: &[Revision]) -> Vec<FindingKind> {
-        let (permission, rule) = match self.certification {
+    /// The changes after `signature` that its limits do not allow, and the revisions that could not
+    /// be analysed. Once all the findings take too much memory, a signature gets only its first.
+    pub(in crate::pades) fn findings(&self, signature: &FieldSignature) -> Vec<FindingKind> {
+        let Some(origin) = self.origins.get(signature.contents()) else {
+            return Vec::new();
+        };
+        let (permission, rule) = match origin.certification {
             // A /P that the standard does not define allows as little as 1.
             Some(level) => (
                 permission(level).unwrap_or(1),
@@ -53,21 +94,99 @@ impl Origin {
             ),
             None => (3, ChangeRule::General),
         };
-        let mut kinds = Vec::new();
-        for (at, revision) in revisions.iter().enumerate().skip(self.revisions) {
-            let changes = revision.changes().unwrap_or_default();
-            for change in changes {
-                if lowest_permission(change, changes).is_none_or(|lowest| lowest > permission) {
-                    kinds.push(FindingKind::ChangeNotAllowed {
-                        revision: at,
-                        change: change.clone(),
-                        rule,
-                    });
-                }
+        // The first one analysed after the signature may be compared with a state before it: its
+        // changes and those the signature covers cannot be told apart.
+        let first = self.analysed.get(origin.state).copied().flatten();
+        let mixed = first.filter(|first| self.later[*first].base < origin.state);
+        let own = mixed.map(|_| FindingKind::RevisionNotAnalysed {
+            revision: origin.state - 1,
+        });
+
+        let column = usize::try_from(permission - 1).unwrap_or_default();
+        let broken = &self.broken[column.min(2)];
+        let after = broken.partition_point(|(at, _)| *at < origin.state);
+        let after = broken[after..].iter();
+        let after = after.filter(|(at, change)| change.is_none() || Some(*at) != mixed);
+        let after = after.map(|(at, change)| match change {
+            None => FindingKind::RevisionNotAnalysed { revision: *at },
+            Some(change) => FindingKind::ChangeNotAllowed {
+                revision: *at,
+                change: self.later[*at].revision.changes().unwrap_or_default()[*change].clone(),
+                rule,
+            },
+        });
+        let mut kinds: Vec<FindingKind> = Vec::new();
+        for kind in own.into_iter().chain(after) {
+            let room = self.budget.spend(size(&kind)).is_ok();
+            if room || kinds.is_empty() {
+                kinds.push(kind);
+            }
+            if !room {
+                break;
             }
         }
         kinds
     }
+}
+
+/// About how many bytes a finding takes in memory.
+fn size(kind: &FindingKind) -> usize {
+    let held = match kind {
+        FindingKind::ChangeNotAllowed { change, .. } => change.size(),
+        _ => 0,
+    };
+    size_of::<FindingKind>() + held
+}
+
+/// Where each signature in `fields` is first.
+fn origins<'a>(
+    fields: &'a [SignatureField],
+    covered: &HashMap<&'a [u8], usize>,
+    states: &[(usize, &Result<State<'_>, PdfError>)],
+) -> HashMap<&'a [u8], Origin> {
+    let last: HashMap<_, _> = signatures(fields)
+        .map(|(_, signature)| (signature.contents(), signature))
+        .collect();
+    let mut origins = HashMap::new();
+    for (at, (_, state)) in states.iter().enumerate() {
+        let fields = state.as_ref().map_or(&[][..], |state| &state.form.fields);
+        for (_, signature) in signatures(fields) {
+            if let Some((contents, _)) = last.get_key_value(signature.contents()) {
+                origins.entry(*contents).or_insert_with(|| Origin {
+                    state: at,
+                    certification: certification(signature),
+                });
+            }
+        }
+    }
+    // Of each state, the first of those right before it that cannot be read.
+    let mut unread = Vec::with_capacity(states.len());
+    for at in 0..states.len() {
+        let follows = at > 0 && states[at - 1].1.is_err();
+        unread.push(if follows { unread[at - 1] } else { at });
+    }
+    for (contents, signature) in last {
+        let end = covered.get(contents);
+        let made = end.and_then(|end| states.binary_search_by_key(end, |(end, _)| *end).ok());
+        let origin = origins.entry(contents).or_insert_with(|| Origin {
+            // Without a place, all of them may be after it.
+            state: made.unwrap_or(0),
+            certification: certification(signature),
+        });
+        // It may be first in a state that cannot be read.
+        origin.state = match made {
+            Some(made) if states[made].1.is_err() => origin.state.min(made),
+            Some(_) => origin.state,
+            None => unread.get(origin.state).copied().unwrap_or(0),
+        };
+    }
+    origins
+}
+
+/// A document time stamp certifies nothing.
+fn certification(signature: &FieldSignature) -> Option<CertificationLevel> {
+    let certifies = matches!(signature.content(), SignatureContent::Cms(_));
+    signature.certification().filter(|_| certifies)
 }
 
 /// The lowest `/P` that allows a change among the others of its revision, 3 being also the limit
