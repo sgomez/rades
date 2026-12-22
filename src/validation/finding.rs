@@ -120,7 +120,7 @@ pub enum FindingKind {
         /// What the algorithm protects.
         material: Material,
         /// The object identifier of the algorithm, or of the key or curve; in a JWS, the name it is
-        /// written with, empty without `alg`.
+        /// written with, empty without `alg`; in XML, its URI, empty without one.
         algorithm: String,
     },
     /// A change after a signature or document time stamp of a PDF that its limits do not allow
@@ -228,7 +228,7 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
-    /// A document the `sigD` of a JWS names.
+    /// A document the `sigD` of a JWS names, or what a `ds:Reference` of an XML signature points at.
     Reference {
         /// Its URI, as written.
         uri: String,

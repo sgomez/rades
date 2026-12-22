@@ -1,7 +1,8 @@
-//! rades' findings on every CMS, PDF and JWS line of the manifests, against the verdict DSS gives in
-//! `just oracles`; the other formats are skipped.
+//! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`;
+//! containers with XAdES and the lines of `pending` are skipped.
 
 mod changes;
+mod pending;
 
 use crate::common;
 
@@ -12,14 +13,13 @@ use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
 use rades::pades::Document;
+use rades::xades;
 use rades::validation::{
     Context, FileReport, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
-/// Formats `validate` does not read yet, by the extension of their files.
-const OTHER_FORMATS: [&str; 1] = ["xml"];
 /// Its manifest has veraPDF's verdicts.
 const NOT_SIGNATURES: &str = "pdfa";
 
@@ -203,7 +203,7 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
     (signatures.collect(), stamps.collect())
 }
 
-/// The reports of a CMS, PDF, JWS or container file, `None` for a container with XAdES.
+/// The reports of a CMS, JWS, XML or container file, `None` for a container with XAdES.
 fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Option<Reports> {
     let references: Vec<_> = contents
         .iter()
@@ -216,6 +216,7 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
     let report = match extension {
         "p7m" | "p7s" => cades::decode(signature).unwrap().validate(&context),
         "json" | "jws" => Jws::open(signature).unwrap().validate(&context),
+        "xml" => xades::Document::open(signature).unwrap().validate(&context),
         "asics" | "asice" => return validate_container(signature, &context),
         _ => panic!("unknown format: {extension}"),
     };
@@ -237,7 +238,7 @@ fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Reports> {
 }
 
 #[test]
-fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
+fn rades_agrees_with_dss_on_every_line_but_those_pending() {
     let mut mismatches = Vec::new();
     let mut directories = Vec::new();
     for path in manifests() {
@@ -247,7 +248,7 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
         for line in lines {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
-            if OTHER_FORMATS.contains(&extension) {
+            if pending::is_pending(entry[0]) {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
@@ -279,6 +280,7 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
         "pades",
         "pades-copies",
         "pki",
+        "xades",
     ];
     assert_eq!(directories, expected);
 }
