@@ -29,3 +29,9 @@ flattened-x5t-o-sha512-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 flattened-x5t-o-sha512-rs256-tampered-protected.json	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	JAdES-BASELINE-B
 general-x5t-o-sha512-rs256.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-x5t-o-sha512-rs256-tampered-protected.json	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	JAdES-BASELINE-B
+#rades-verdict compact-x5t-o-sha384-rs256-tampered-protected.jws TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer
+#rades-verdict compact-x5t-o-sha512-rs256-tampered-protected.jws TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer
+#rades-verdict flattened-x5t-o-sha384-rs256-tampered-protected.json TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer
+#rades-verdict flattened-x5t-o-sha512-rs256-tampered-protected.json TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer
+#rades-verdict general-x5t-o-sha384-rs256-tampered-protected.json TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer
+#rades-verdict general-x5t-o-sha512-rs256-tampered-protected.json TOTAL_FAILED:HASH_FAILURE DSS does not know the IANA name of the x5t#o digest, and without it only a value that verifies identifies the signer

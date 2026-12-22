@@ -56,6 +56,8 @@ pub enum FindingKind {
     /// The `IssuerSerial` of the signing-certificate reference does not name the certificate
     /// whose digest it carries.
     IssuerSerialMismatch,
+    /// The issuer and serial number in the `kid` of a JWS are not those of the signing certificate.
+    KeyIdentifierMismatch,
     /// No signed attribute references the signing certificate.
     NoSigningCertificateReference,
     /// More than one signed attribute references the signing certificate.
@@ -78,6 +80,11 @@ pub enum FindingKind {
     ClaimedSigningTimeOutsideCertificate,
     /// The current time is outside the validity of the certificate of the signer or the TSA.
     OutOfBoundsNoPoe,
+    /// The certificate of the TSA is not one for time stamping only: it needs exactly one extended
+    /// key usage, critical, `id-kp-timeStamping` (RFC 3161, section 2.3).
+    NotTimeStampingCertificate,
+    /// The `tsa` name of the time stamp is not one of its certificate's.
+    TsaNameMismatch,
     /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
     WeakAlgorithm {
         /// What the algorithm protects.
@@ -95,7 +102,8 @@ pub enum FindingKind {
     UnsupportedAlgorithm {
         /// What the algorithm protects.
         material: Material,
-        /// The object identifier of the algorithm, or of the key or curve.
+        /// The object identifier of the algorithm, or of the key or curve; in a JWS, the name it is
+        /// written with, empty without `alg`.
         algorithm: String,
     },
 }
@@ -115,10 +123,13 @@ impl FindingKind {
                 Some(SubIndication::SigConstraintsFailure)
             }
             Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
+            Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::IssuerSerialMismatch
+            | Self::KeyIdentifierMismatch
             | Self::NoSigningCertificateReference
             | Self::SeveralSigningCertificateReferences
+            | Self::TsaNameMismatch
             | Self::UnsupportedAlgorithm { .. } => None,
         }
     }
@@ -132,6 +143,9 @@ pub enum FormatFault {
     MissingMessageDigest,
     /// A signer's signed attributes without `content-type`.
     MissingContentType,
+    /// The value of a time-stamp attribute that is not a `SignedData` of one signer over a
+    /// `TSTInfo` (RFC 3161, section 2.4.2).
+    NotTimeStampToken,
 }
 
 /// What a signature signs.
@@ -142,6 +156,19 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
+    /// A document the `sigD` of a JWS names.
+    Reference {
+        /// Its URI, as written.
+        uri: String,
+    },
+    /// The protected header and the payload of a JWS. No digest of them is carried apart from the
+    /// signature value, so its [`HashFailure`](FindingKind::HashFailure) comes with a
+    /// [`SigCryptoFailure`](FindingKind::SigCryptoFailure): either may be what changed.
+    SigningInput,
+    /// The signature value a signature time stamp covers.
+    SignatureValue,
+    /// The `TSTInfo` of a time stamp, which its TSA signs.
+    TimeStampInfo,
 }
 
 /// What an algorithm protects.
@@ -154,6 +181,8 @@ pub enum Material {
     MessageDigest,
     /// The digest that references the signing certificate.
     SigningCertificateReference,
+    /// The digest a time stamp is over, judged at its `genTime`.
+    TimeStampImprint,
     /// The signature of its issuer on the signing certificate, which rades does not verify.
     SigningCertificateSignature,
 }
@@ -176,6 +205,8 @@ pub enum SubIndication {
     SigCryptoFailure,
     /// `SIG_CONSTRAINTS_FAILURE`.
     SigConstraintsFailure,
+    /// `CHAIN_CONSTRAINTS_FAILURE`.
+    ChainConstraintsFailure,
     /// `OUT_OF_BOUNDS_NO_POE`.
     OutOfBoundsNoPoe,
     /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
@@ -192,6 +223,7 @@ impl fmt::Display for SubIndication {
             Self::HashFailure => "HASH_FAILURE",
             Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
             Self::SigConstraintsFailure => "SIG_CONSTRAINTS_FAILURE",
+            Self::ChainConstraintsFailure => "CHAIN_CONSTRAINTS_FAILURE",
             Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
             Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
         })

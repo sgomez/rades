@@ -22,6 +22,11 @@ pub enum Hash {
     Sha1,
     Sha224,
     Sha256,
+    Sha384,
+    Sha512,
+    Sha3_256,
+    Sha3_384,
+    Sha3_512,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +43,11 @@ impl Hash {
             Self::Sha1 => "1.3.14.3.2.26",
             Self::Sha224 => "2.16.840.1.101.3.4.2.4",
             Self::Sha256 => "2.16.840.1.101.3.4.2.1",
+            Self::Sha384 => "2.16.840.1.101.3.4.2.2",
+            Self::Sha512 => "2.16.840.1.101.3.4.2.3",
+            Self::Sha3_256 => "2.16.840.1.101.3.4.2.8",
+            Self::Sha3_384 => "2.16.840.1.101.3.4.2.9",
+            Self::Sha3_512 => "2.16.840.1.101.3.4.2.10",
         }
     }
 
@@ -47,6 +57,11 @@ impl Hash {
             Self::Sha1 => sha1::Sha1::digest(bytes).to_vec(),
             Self::Sha224 => sha2::Sha224::digest(bytes).to_vec(),
             Self::Sha256 => sha2::Sha256::digest(bytes).to_vec(),
+            Self::Sha384 => sha2::Sha384::digest(bytes).to_vec(),
+            Self::Sha512 => sha2::Sha512::digest(bytes).to_vec(),
+            Self::Sha3_256 => sha3::Sha3_256::digest(bytes).to_vec(),
+            Self::Sha3_384 => sha3::Sha3_384::digest(bytes).to_vec(),
+            Self::Sha3_512 => sha3::Sha3_512::digest(bytes).to_vec(),
         }
     }
 
@@ -56,6 +71,7 @@ impl Hash {
             Self::Sha1 => "1.2.840.113549.1.1.5",
             Self::Sha224 => "1.2.840.113549.1.1.14",
             Self::Sha256 => "1.2.840.113549.1.1.11",
+            _ => panic!("no RSA with {self:?} here"),
         }
     }
 
@@ -65,6 +81,11 @@ impl Hash {
             Self::Sha1 => "1.2.840.10045.4.1",
             Self::Sha224 => "1.2.840.10045.4.3.1",
             Self::Sha256 => "1.2.840.10045.4.3.2",
+            Self::Sha384 => "1.2.840.10045.4.3.3",
+            Self::Sha512 => "1.2.840.10045.4.3.4",
+            Self::Sha3_256 => "2.16.840.1.101.3.4.3.10",
+            Self::Sha3_384 => "2.16.840.1.101.3.4.3.11",
+            Self::Sha3_512 => "2.16.840.1.101.3.4.3.12",
         }
     }
 }

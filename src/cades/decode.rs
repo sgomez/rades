@@ -2,6 +2,9 @@
 
 mod attributes;
 mod signing_certificate;
+mod time_stamps;
+
+pub(super) use time_stamps::TimeStamps;
 
 pub use signing_certificate::{CertId, IssuerAndSerial, SigningCertificate};
 
@@ -18,8 +21,8 @@ use self::attributes::{
 use crate::ber::{self, Element};
 use crate::cms::read::{self, ID_COUNTERSIGNATURE};
 use crate::cms::{
-    ID_COMMITMENT_TYPE_INDICATION, ID_CONTENT_TIME_STAMP, ID_MESSAGE_DIGEST,
-    ID_SIGNATURE_TIME_STAMP, ID_SIGNED_DATA, ID_SIGNING_TIME, IssuerAndSerialNumber,
+    ID_COMMITMENT_TYPE_INDICATION, ID_MESSAGE_DIGEST, ID_SIGNED_DATA, ID_SIGNING_TIME,
+    IssuerAndSerialNumber,
 };
 use crate::signature_policy::{ID_SIGNATURE_POLICY, ID_SIGNATURE_POLICY_STORE};
 use crate::signer_attributes::{ID_SIGNER_ATTRIBUTES_V2, ID_SIGNER_LOCATION};
@@ -104,10 +107,10 @@ pub struct Signer {
     signature_policy: Option<SignaturePolicy>,
     commitment_types: Vec<CommitmentTypeIndication>,
     policy_store: Option<SignaturePolicyStore>,
-    signature_time_stamps: Vec<TimeStampToken>,
+    pub(super) signature_time_stamps: TimeStamps,
     location: Option<SignerLocation>,
     attributes: Option<SignerAttributesV2>,
-    content_time_stamps: Vec<TimeStampToken>,
+    pub(super) content_time_stamps: TimeStamps,
     countersignatures: Vec<Signer>,
 }
 
@@ -185,10 +188,10 @@ impl Signer {
     }
 
     /// The `signature-time-stamp` unsigned attributes, in encoding order, not compared with the
-    /// signature value.
+    /// signature value; one that is no time-stamp token is only among the unsigned attributes.
     #[must_use]
     pub fn signature_time_stamps(&self) -> &[TimeStampToken] {
-        &self.signature_time_stamps
+        &self.signature_time_stamps.tokens
     }
 
     /// The values of the `commitment-type-indication` signed attribute, in encoding order.
@@ -209,10 +212,11 @@ impl Signer {
         self.attributes.as_ref()
     }
 
-    /// The `content-time-stamp` signed attributes, in encoding order, unverified.
+    /// The `content-time-stamp` signed attributes, in encoding order, unverified; one that
+    /// is no time-stamp token is only among the signed attributes.
     #[must_use]
     pub fn content_time_stamps(&self) -> &[TimeStampToken] {
-        &self.content_time_stamps
+        &self.content_time_stamps.tokens
     }
 
     /// The `signing-certificate-v2` signed attribute, or else the `signing-certificate`.
@@ -292,8 +296,7 @@ impl Attribute {
 /// after the CMS are a [`Defect`] instead.
 ///
 /// # Errors
-/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`,
-/// [`Error::TimeStamp`] if a content or signature time stamp is not a time-stamp token.
+/// [`Error::MalformedSignature`] if the bytes are not a CMS `SignedData`.
 pub fn decode(ber: &[u8]) -> Result<DecodedSignature, Error> {
     decode_with_algorithms(ber).map(|(decoded, _)| decoded)
 }
@@ -323,7 +326,7 @@ fn decode_first(
     let element = Element::first(input).map_err(|e| malformed(&e))?;
     let (ber, trailing) = input.split_at(element.raw().len());
     let (mut decoded, algorithms) = decode_without_time_stamps(ber)?;
-    read_time_stamps(&mut decoded.signers)?;
+    time_stamps::read(&mut decoded.signers)?;
     if !tolerated(trailing) {
         decoded.defects.push(Defect::TrailingBytes);
     }
@@ -333,15 +336,6 @@ fn decode_first(
 pub(crate) fn reject_md5(algorithms: &[ObjectIdentifier]) -> Result<(), Error> {
     if algorithms.iter().any(|oid| MD5.contains(oid)) {
         return Err(Error::RejectedDigestAlgorithm("MD5".to_owned()));
-    }
-    Ok(())
-}
-
-fn read_time_stamps(signers: &mut [Signer]) -> Result<(), Error> {
-    for signer in signers {
-        signer.content_time_stamps = content_time_stamps(signer)?;
-        signer.signature_time_stamps = signature_time_stamps(signer)?;
-        read_time_stamps(&mut signer.countersignatures)?;
     }
     Ok(())
 }
@@ -395,41 +389,6 @@ fn certificates(choices: &[Element<'_>]) -> ber::Result<Vec<x509_cert::Certifica
         .iter()
         .filter(|choice| choice.tag() == X509_CERTIFICATE)
         .map(|choice| Ok(x509_cert::Certificate::from_der(choice.raw())?))
-        .collect()
-}
-
-fn content_time_stamps(signer: &Signer) -> Result<Vec<TimeStampToken>, Error> {
-    signer
-        .signed_attributes
-        .iter()
-        .filter(|a| a.oid == ID_CONTENT_TIME_STAMP)
-        .map(|attribute| match attribute.values() {
-            [value] => TimeStampToken::read_attribute(value),
-            _ => Err(Error::MalformedSignature(
-                "content-time-stamp does not have exactly one value".to_owned(),
-            )),
-        })
-        .collect()
-}
-
-fn signature_time_stamps(signer: &Signer) -> Result<Vec<TimeStampToken>, Error> {
-    signer
-        .unsigned_attributes
-        .iter()
-        .filter(|a| a.oid == ID_SIGNATURE_TIME_STAMP)
-        .map(|attribute| match attribute.values() {
-            [value] => {
-                let element = Element::from_ber(value).map_err(|e| malformed(&e))?;
-                // Some programs wrap the token in an `OCTET STRING`.
-                match element.octets() {
-                    Ok(token) => TimeStampToken::read_attribute(&token),
-                    Err(_) => TimeStampToken::read_attribute(value),
-                }
-            }
-            _ => Err(Error::MalformedSignature(
-                "signature-time-stamp does not have exactly one value".to_owned(),
-            )),
-        })
         .collect()
 }
 
@@ -515,8 +474,8 @@ fn signer(
                 }),
             defects,
         ),
-        content_time_stamps: Vec::new(),
-        signature_time_stamps: Vec::new(),
+        content_time_stamps: TimeStamps::default(),
+        signature_time_stamps: TimeStamps::default(),
         signed_attributes_der: signed_attributes_der(&signed_attrs)?,
         signed_attributes: signed_attributes(signed_attrs)?,
         unsigned_attributes: unsigned_attributes(&info.unsigned_attrs),

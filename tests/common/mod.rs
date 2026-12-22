@@ -9,6 +9,7 @@ pub mod legacy;
 pub mod mutation;
 pub mod pades;
 pub mod pdf;
+pub mod token;
 pub mod tsa;
 pub mod zip;
 
@@ -78,8 +79,13 @@ pub fn sign_rsa_pkcs1_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
 
 /// The RSA PKCS#1 v1.5 signature value of `signer-rsa` over the SHA-256 of any bytes.
 pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
+    sign_rsa_sha256_with("signer-rsa", bytes)
+}
+
+/// The same with the key `pki/<key>.key`.
+pub fn sign_rsa_sha256_with(key: &str, bytes: &[u8]) -> Vec<u8> {
     use sha2::Digest as _;
-    let pem = std::fs::read_to_string(path("pki/signer-rsa.key")).unwrap();
+    let pem = std::fs::read_to_string(path(&format!("pki/{key}.key"))).unwrap();
     let key = PrivateKey::from_pkcs8_pem(&pem).unwrap();
     let digest_info = [SHA256_DIGEST_INFO, &sha2::Sha256::digest(bytes)].concat();
     key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info)
@@ -99,9 +105,10 @@ pub fn sign_ecdsa_der(signer: &str, data: &DataToSign) -> Vec<u8> {
 /// A DER `ECDSA-Sig-Value` over a digest of any length.
 pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
     macro_rules! rfc6979 {
-        ($curve:ident, $curve_type:ty, $hash:ty, $pem:expr) => {{
-            use $curve::pkcs8::DecodePrivateKey;
-            let secret = $curve::SecretKey::from_pkcs8_pem($pem).unwrap();
+        ($curve:path, $curve_type:ty, $hash:ty, $pem:expr) => {{
+            use p256::pkcs8::DecodePrivateKey;
+            use $curve as curve;
+            let secret = curve::SecretKey::from_pkcs8_pem($pem).unwrap();
             let (signature, _) = ecdsa::hazmat::sign_prehashed_rfc6979::<$curve_type, $hash>(
                 &secret.to_nonzero_scalar(),
                 digest,
@@ -111,7 +118,11 @@ pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
         }};
     }
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.key"))).unwrap();
-    if signer.ends_with("p384") {
+    if signer.ends_with("brainpool") {
+        rfc6979!(bp256::r1, bp256::BrainpoolP256r1, sha2::Sha256, &pem)
+    } else if signer.ends_with("brainpool384") {
+        rfc6979!(bp384::r1, bp384::BrainpoolP384r1, sha2::Sha384, &pem)
+    } else if signer.ends_with("p384") {
         rfc6979!(p384, p384::NistP384, sha2::Sha384, &pem)
     } else if signer.ends_with("p521") {
         rfc6979!(p521, p521::NistP521, sha2::Sha512, &pem)

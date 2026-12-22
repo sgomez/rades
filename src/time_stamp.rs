@@ -10,6 +10,7 @@ use std::time::Duration;
 use der::asn1::{Int, OctetString, Uint};
 use der::{Encode, Sequence};
 use rand_core::CryptoRng;
+use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::ber::{self, Element};
@@ -113,12 +114,11 @@ impl TimeStampRequest {
         let Read {
             token,
             nonce,
-            signer,
             mut algorithms,
         } = TimeStampToken::read(received)?;
         algorithms.push(token.imprint.algorithm);
         cades::reject_md5(&algorithms)?;
-        check_signing_certificate(&signer, received)?;
+        check_signing_certificate(&token.signer, received)?;
         if token.imprint.algorithm != self.algorithm.oid() {
             return Err(TimeStampError::DigestAlgorithmMismatch {
                 expected: self.algorithm,
@@ -151,14 +151,17 @@ pub struct TimeStampToken {
     policy: ObjectIdentifier,
     serial_number: Vec<u8>,
     imprint: Imprint,
-    certificate: Option<Certificate>,
+    /// The contents of `TSTInfo.tsa`, a `GeneralName` in BER.
+    tsa: Option<Vec<u8>>,
+    /// The `TSTInfo` as the TSA signed it.
+    info: Vec<u8>,
+    signer: Box<Signer>,
 }
 
 /// A token with what only the check of a response needs.
 struct Read {
     token: TimeStampToken,
     nonce: Option<Int>,
-    signer: Signer,
     /// Every algorithm its CMS names.
     algorithms: Vec<ObjectIdentifier>,
 }
@@ -193,12 +196,13 @@ impl TimeStampToken {
                 algorithm: info.message_imprint.hash_algorithm.oid,
                 digest: info.message_imprint.hashed_message.into_bytes().into_vec(),
             },
-            certificate: signer.certificate().cloned(),
+            tsa: info.tsa,
+            info: content.to_vec(),
+            signer: Box::new(signer.clone()),
         };
         Ok(Read {
             token,
             nonce: info.nonce,
-            signer: signer.clone(),
             algorithms,
         })
     }
@@ -222,6 +226,30 @@ impl TimeStampToken {
             .into_iter()
             .find(|algorithm| algorithm.oid() == self.imprint.algorithm)
             .is_some_and(|algorithm| algorithm.digest(data) == self.imprint.digest)
+    }
+
+    /// The directory name the TSA gives itself (`TSTInfo.tsa`), as an RFC 4514 string.
+    #[must_use]
+    pub fn tsa_name(&self) -> Option<String> {
+        match self.tsa()? {
+            Ok(GeneralName::DirectoryName(name)) => Some(name.to_string()),
+            _ => None,
+        }
+    }
+
+    /// The name the TSA gives itself, which may not be readable.
+    pub(crate) fn tsa(&self) -> Option<ber::Result<GeneralName>> {
+        let name = Element::from_ber(self.tsa.as_deref()?);
+        Some(name.and_then(Element::decode))
+    }
+
+    /// The `TSTInfo` as the TSA signed it.
+    pub(crate) fn info(&self) -> &[u8] {
+        &self.info
+    }
+
+    pub(crate) fn signer(&self) -> &Signer {
+        &self.signer
     }
 
     /// The `ContentInfo` in DER, with every value the TSA signed unchanged.
@@ -259,7 +287,7 @@ impl TimeStampToken {
     /// embed it, which [`TimeStampRequest::check`] rejects.
     #[must_use]
     pub fn certificate(&self) -> Option<&Certificate> {
-        self.certificate.as_ref()
+        self.signer.certificate()
     }
 }
 

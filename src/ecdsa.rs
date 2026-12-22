@@ -42,6 +42,20 @@ pub(crate) fn longest(order_len: usize) -> Result<Vec<u8>, Error> {
     .to_der()?)
 }
 
+/// The DER `ECDSA-Sig-Value` of `r ‖ s`, `None` unless each has `order_len` bytes.
+pub(crate) fn from_raw(raw: &[u8], order_len: usize) -> Option<Vec<u8>> {
+    if raw.len() != 2 * order_len {
+        return None;
+    }
+    let (r, s) = raw.split_at(order_len);
+    EcdsaSigValue {
+        r: UintRef::new(r).ok()?,
+        s: UintRef::new(s).ok()?,
+    }
+    .to_der()
+    .ok()
+}
+
 /// `r ‖ s`, each left-padded to `order_len` bytes, as XML Signature writes an ECDSA value.
 pub(crate) fn to_raw(value: &[u8], order_len: usize) -> Result<Vec<u8>, Error> {
     check(value, order_len)?;

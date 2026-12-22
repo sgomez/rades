@@ -8,9 +8,9 @@ use rsa::pkcs8::DecodePublicKey;
 use rsa::{BoxedUint, Pkcs1v15Sign, Pss};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
-use super::HashFunction;
+use super::{EllipticCurve, HashFunction};
 use crate::Certificate;
-use crate::certificate::{Curve, PublicKey, RSA_ENCRYPTION};
+use crate::certificate::{PublicKey, RSA_ENCRYPTION};
 use crate::cms::DigestInfo;
 
 /// The RSA moduli verified, in bits.
@@ -75,16 +75,19 @@ pub(crate) fn verify(
             .map_or(unreadable, |key| {
                 pss(&key, digest, salt_len, &digest.digest(message), value).into()
             }),
-        (Scheme::Ecdsa(digest), PublicKey::Ec { curve }) => {
-            let hash = digest.digest(message);
-            spki.to_der()
-                .ok()
-                .and_then(|spki| ecdsa(curve, &spki, &hash, value))
-                .map_or(unreadable, Verification::from)
-        }
-        (Scheme::Ecdsa(_), PublicKey::UnsupportedCurve(curve)) => {
-            ObjectIdentifier::new(&curve).map_or(unreadable, Verification::Unsupported)
-        }
+        (Scheme::Ecdsa(digest), key) => match EllipticCurve::of(key) {
+            Some(Ok(curve)) => {
+                let hash = digest.digest(message);
+                spki.to_der()
+                    .ok()
+                    .and_then(|spki| ecdsa(curve, &spki, &hash, value))
+                    .map_or(unreadable, Verification::from)
+            }
+            Some(Err(curve)) => {
+                ObjectIdentifier::new(&curve).map_or(unreadable, Verification::Unsupported)
+            }
+            None => Verification::Failed,
+        },
         // The value cannot come from a key of another type.
         _ => Verification::Failed,
     }
@@ -166,17 +169,19 @@ fn pss(
 }
 
 /// `None` if the key cannot be read.
-fn ecdsa(curve: Curve, spki: &[u8], hash: &[u8], value: &[u8]) -> Option<bool> {
+fn ecdsa(curve: EllipticCurve, spki: &[u8], hash: &[u8], value: &[u8]) -> Option<bool> {
     macro_rules! on {
-        ($curve:ident) => {{
-            let key = $curve::ecdsa::VerifyingKey::from_public_key_der(spki).ok()?;
-            $curve::ecdsa::Signature::from_der(value)
+        ($curve:ty) => {{
+            let key = ecdsa::VerifyingKey::<$curve>::from_public_key_der(spki).ok()?;
+            ecdsa::Signature::<$curve>::from_der(value)
                 .is_ok_and(|signature| key.verify_prehash(hash, &signature).is_ok())
         }};
     }
     Some(match curve {
-        Curve::P256 => on!(p256),
-        Curve::P384 => on!(p384),
-        Curve::P521 => on!(p521),
+        EllipticCurve::P256 => on!(p256::NistP256),
+        EllipticCurve::P384 => on!(p384::NistP384),
+        EllipticCurve::P521 => on!(p521::NistP521),
+        EllipticCurve::BrainpoolP256r1 => on!(bp256::BrainpoolP256r1),
+        EllipticCurve::BrainpoolP384r1 => on!(bp384::BrainpoolP384r1),
     })
 }

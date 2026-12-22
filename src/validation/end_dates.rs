@@ -2,6 +2,7 @@
 //!
 //! The dates are those of its main tables. Annex D gives one only where they are silent.
 
+use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -90,16 +91,25 @@ pub(crate) fn judge_digest(
     material: Material,
     at: Duration,
 ) -> Option<FindingKind> {
-    match HashFunction::from_oid(oid) {
-        Some(hash) => weak_hash(hash, material, at),
-        None => Some(unsupported(oid, material)),
+    judge_hash(HashFunction::from_oid(oid).ok_or(oid), material, at)
+}
+
+/// What is weak at `at` in a digest made with `hash`, or that rades does not compute it.
+pub(crate) fn judge_hash(
+    hash: Result<HashFunction, impl Display>,
+    material: Material,
+    at: Duration,
+) -> Option<FindingKind> {
+    match hash {
+        Ok(hash) => weak_hash(hash, material, at),
+        Err(name) => Some(unsupported(name, material)),
     }
 }
 
 /// What is weak at `at` in the algorithm of a signature value and in the key of `certificate`, or
 /// that rades does not compute the scheme.
 pub(crate) fn judge_value(
-    scheme: Result<Scheme, ObjectIdentifier>,
+    scheme: Result<Scheme, impl Display>,
     certificate: Option<&Certificate>,
     at: Duration,
 ) -> Vec<FindingKind> {
@@ -128,7 +138,7 @@ pub(crate) fn judge_certificate(certificate: &Certificate, at: Duration) -> Vec<
 }
 
 fn judge_scheme(
-    scheme: Result<Scheme, ObjectIdentifier>,
+    scheme: Result<Scheme, impl Display>,
     key_size: Option<usize>,
     material: Material,
     at: Duration,
@@ -145,9 +155,9 @@ fn judge_scheme(
         .collect()
 }
 
-fn unsupported(oid: ObjectIdentifier, material: Material) -> FindingKind {
+fn unsupported(name: impl Display, material: Material) -> FindingKind {
     FindingKind::UnsupportedAlgorithm {
         material,
-        algorithm: oid.to_string(),
+        algorithm: name.to_string(),
     }
 }

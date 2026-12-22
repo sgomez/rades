@@ -178,5 +178,23 @@ bb-attached-rsa-sha256-policy-hash.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-policy-qualifier.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-location-type.p7m	TOTAL_PASSED	CAdES-BASELINE-B
 bb-attached-rsa-sha256-trailing-bytes.p7m	TOTAL_PASSED	CAdES-BASELINE-B
+bt-detached-rsa-sha256-token-tampered.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-token-tampered.p7m SIGNATURE_TIMESTAMP FAILED:SIG_CRYPTO_FAILURE
+bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m SIGNATURE_TIMESTAMP PASSED
+#rades-time-stamp bt-detached-rsa-sha256-tsa-other-certificate-digest.p7m SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND DSS only warns when the reference is of another certificate
+bt-detached-rsa-sha256-tsa-nocert.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-nocert.p7m SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND
+bt-detached-rsa-sha256-tsa-no-purpose.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-no-purpose.p7m SIGNATURE_TIMESTAMP INDETERMINATE:CHAIN_CONSTRAINTS_FAILURE
+bt-detached-rsa-sha256-tsa-other-name.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-tsa-other-name.p7m SIGNATURE_TIMESTAMP PASSED
+bt-detached-rsa-sha256-not-token.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP absent
+#rades-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE DSS leaves out what is not a time-stamp token
+bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE
+bt-detached-rsa-sha256-imprint-sha1.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-imprint-sha1.p7m SIGNATURE_TIMESTAMP INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE
 # A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
 bb-legacy-rsa-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B	content.txt

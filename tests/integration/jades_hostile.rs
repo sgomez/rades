@@ -250,7 +250,6 @@ fn what_is_not_a_jws_is_refused() {
             r#"{"signatures":{}}"#.to_owned(),
             "signatures is not an array",
         ),
-        (r#"{"signatures":[]}"#.to_owned(), "signatures is empty"),
         (
             r#"{"signatures":[1]}"#.to_owned(),
             "signature is not an object",

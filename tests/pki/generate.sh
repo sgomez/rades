@@ -77,6 +77,11 @@ issue signer-ecdsa-p521 "rades test signer ECDSA P-521" "$(signer_ext)" intermed
 key signer-ecdsa-brainpool -algorithm EC -pkeyopt ec_paramgen_curve:brainpoolP256r1
 issue signer-ecdsa-brainpool "rades test signer ECDSA brainpoolP256r1" "$(signer_ext)" intermediate
 
+for bits in 384 512; do
+  key "signer-ecdsa-brainpool$bits" -algorithm EC -pkeyopt "ec_paramgen_curve:brainpoolP${bits}r1"
+  issue "signer-ecdsa-brainpool$bits" "rades test signer ECDSA brainpoolP${bits}r1" "$(signer_ext)" intermediate
+done
+
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
@@ -99,6 +104,13 @@ issue signer-sha1-issued "rades test signer issued with SHA-1" "$(signer_ext)" i
 key tsa -algorithm RSA -pkeyopt rsa_keygen_bits:3072
 issue tsa "rades test TSA" "$(tsa_ext)" intermediate
 
+# TSAs `openssl ts` refuses to stamp with: the tests sign their tokens.
+key tsa-expired -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-expired "rades test TSA expired" "$(tsa_ext)" intermediate 20200101000000Z 20210101000000Z
+
+key tsa-no-purpose -algorithm RSA -pkeyopt rsa_keygen_bits:3072
+issue tsa-no-purpose "rades test TSA with no purpose" "$(signer_ext)" intermediate
+
 # A multi-valued RDN and every character RFC 4514 escapes, for the certificate accessors.
 [[ -e dn.crt ]] || openssl req -new -x509 -key signer-ecdsa.key -sha256 -days "$DAYS" -utf8 \
   -subj '/C=ES/O= #rades, "test"; <ñ> \\ \+ /OU=#unit+serialNumber=TINES-00000000T/organizationIdentifier=VATES-00000000/CN=rades test DN' \
@@ -114,12 +126,12 @@ for signer in "${signers[@]}"; do
     -passout "pass:$P12_PASSWORD" -out "$signer.p12"
 done
 
-for signer in "${signers[@]}" signer-rsa-{512,1024,2048} signer-sha1-issued tsa; do
+for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,1024,2048} signer-sha1-issued tsa tsa-no-purpose; do
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
 
-for signer in signer-expired signer-not-yet-valid; do
+for signer in signer-expired signer-not-yet-valid tsa-expired; do
   openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
@@ -137,7 +149,12 @@ if [[ ! -e cades-bb-ber.p7m ]]; then
     -certfile "$work/chain.pem" -out cades-bb-ber.p7m
 fi
 
-for fixture in cades-bb.p7m cades-bb-ber.p7m; do
+# A curve rades does not verify on, signed by OpenSSL since rades does not create on it.
+[[ -e cades-bb-brainpool512.p7m ]] || openssl cms -sign -binary -cades -md sha512 -nodetach -outform DER \
+  -in content.txt -signer signer-ecdsa-brainpool512.crt -inkey signer-ecdsa-brainpool512.key \
+  -certfile "$work/chain.pem" -out cades-bb-brainpool512.p7m
+
+for fixture in cades-bb.p7m cades-bb-ber.p7m cades-bb-brainpool512.p7m; do
   openssl cms -verify -binary -inform DER -in "$fixture" -CAfile root.crt -out /dev/null 2>/dev/null ||
     { echo "$fixture does not verify" >&2; exit 1; }
 done

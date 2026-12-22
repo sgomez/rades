@@ -5,6 +5,7 @@ mod algorithm;
 mod end_dates;
 mod finding;
 mod hash;
+mod time_stamp;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
@@ -12,21 +13,28 @@ pub use finding::{
     Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
 pub use hash::HashFunction;
+pub use time_stamp::TimeStampReport;
 
 use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use end_dates::{has_end_date, judge_certificate, judge_digest, judge_value};
+pub(crate) use end_dates::{
+    has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
+};
+pub(crate) use time_stamp::{judge_other, judge_token};
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
+use crate::jades::Reference;
+use crate::time_stamp::TimeStampToken;
 
 /// What validation needs from outside the signature.
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     now: Duration,
     detached_content: Option<&'a [u8]>,
+    references: &'a [Reference<'a>],
 }
 
 impl<'a> Context<'a> {
@@ -36,6 +44,7 @@ impl<'a> Context<'a> {
         Self {
             now,
             detached_content: None,
+            references: &[],
         }
     }
 
@@ -44,6 +53,18 @@ impl<'a> Context<'a> {
     pub fn detached_content(mut self, content: &'a [u8]) -> Self {
         self.detached_content = Some(content);
         self
+    }
+
+    /// Gives the documents the `sigD` of a JWS names, each by its URI as written there. For a
+    /// `sigD` that names a single one, [`detached_content`](Self::detached_content) is enough.
+    #[must_use]
+    pub fn detached_references(mut self, references: &'a [Reference<'a>]) -> Self {
+        self.references = references;
+        self
+    }
+
+    pub(crate) fn references(&self) -> &'a [Reference<'a>] {
+        self.references
     }
 
     pub(crate) fn content(&self) -> Option<&'a [u8]> {
@@ -83,6 +104,8 @@ impl ValidationReport {
 pub struct SignatureReport {
     pub(crate) summary: SignatureSummary,
     pub(crate) findings: Vec<Finding>,
+    pub(crate) content_time_stamps: Vec<TimeStampReport>,
+    pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
 }
 
@@ -93,10 +116,22 @@ impl SignatureReport {
         &self.summary
     }
 
-    /// The findings about this signature alone, not about its countersignatures.
+    /// The findings about this signature alone, not about its time stamps nor countersignatures.
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
+    }
+
+    /// The time stamps of the signed content: the tokens in encoding order, then what is not one.
+    #[must_use]
+    pub fn content_time_stamps(&self) -> &[TimeStampReport] {
+        &self.content_time_stamps
+    }
+
+    /// The time stamps of the signature value: the tokens in encoding order, then what is not one.
+    #[must_use]
+    pub fn signature_time_stamps(&self) -> &[TimeStampReport] {
+        &self.signature_time_stamps
     }
 
     /// The countersignatures over its signature value, in encoding order.
@@ -112,6 +147,7 @@ pub struct SignatureSummary {
     pub(crate) signing_certificate: Option<Certificate>,
     pub(crate) claimed_signing_time: Option<Duration>,
     pub(crate) algorithm: ReadAlgorithm,
+    pub(crate) signature_time_stamp: Option<TimeStampToken>,
 }
 
 impl SignatureSummary {
@@ -131,5 +167,11 @@ impl SignatureSummary {
     #[must_use]
     pub fn algorithm(&self) -> &ReadAlgorithm {
         &self.algorithm
+    }
+
+    /// The first time stamp of the signature value: a time and a TSA nobody verified.
+    #[must_use]
+    pub fn signature_time_stamp(&self) -> Option<&TimeStampToken> {
+        self.signature_time_stamp.as_ref()
     }
 }
