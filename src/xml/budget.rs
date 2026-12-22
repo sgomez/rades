@@ -2,8 +2,8 @@
 
 use std::cell::Cell;
 
-use super::transform::Unevaluable;
 use super::tree::Document;
+use super::unevaluable::Unevaluable;
 
 /// Octets read whatever the size of the document, enough for a hundred co-signatures of a large one.
 const BASE: usize = 1 << 30;

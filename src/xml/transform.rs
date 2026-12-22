@@ -2,86 +2,20 @@
 //! `XPath` engine, no style sheet and no fetching.
 
 use std::borrow::Cow;
-use std::fmt;
 
 use base64ct::{Base64, Encoding as _};
 
 use super::budget::Budget;
 use super::c14n::{Canonicalization, Method, NodeSet};
 use super::tree::{Document, Kind, NodeId};
+use super::unevaluable::Unevaluable;
 use super::{DSIG, XmlError};
 
 const BASE64: &str = "http://www.w3.org/2000/09/xmldsig#base64";
-const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
+pub(super) const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
 const XPATH: &str = "http://www.w3.org/TR/1999/REC-xpath-19991116";
 const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 const EXCLUSIVE: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
-
-/// Why rades cannot tell what a reference covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Unevaluable {
-    /// A URI outside the document, or none.
-    External(String),
-    /// A same-document URI of a form rades does not resolve.
-    UnsupportedUri(String),
-    /// No element has the identifier.
-    MissingId(String),
-    /// More than one element has the identifier.
-    RepeatedId(String),
-    /// A transform rades does not run, by its algorithm URI.
-    UnknownTransform(String),
-    /// An `XPath` that is not a known spelling of "leave out the signatures".
-    UnknownXPath {
-        /// The transform it is of: `XPath` 1.0 or Filter 2.0.
-        algorithm: &'static str,
-        expression: String,
-    },
-    /// `enveloped-signature` on a target inside the signature that holds it.
-    EnvelopedInOwnSignature,
-    /// `enveloped-signature` on octets, where no signature encloses the data.
-    EnvelopedAfterOctets,
-    /// Text that the base64 transform cannot decode.
-    Base64,
-    /// Octets that a later transform cannot read as XML.
-    Malformed,
-    /// XML that rades refuses to read, by the algorithm URI of the transform that would.
-    Refused(String),
-    /// More work than the [`Budget`] has left.
-    WorkLimit,
-}
-
-impl fmt::Display for Unevaluable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::External(uri) => write!(f, "external reference {uri:?}"),
-            Self::UnsupportedUri(uri) => write!(f, "unsupported reference uri {uri:?}"),
-            Self::MissingId(id) => write!(f, "no element has the identifier {id:?}"),
-            Self::RepeatedId(id) => write!(f, "several elements have the identifier {id:?}"),
-            Self::UnknownTransform(uri) => write!(f, "unknown transform {uri}"),
-            Self::UnknownXPath { expression, .. } => write!(f, "unknown xpath {expression:?}"),
-            Self::EnvelopedInOwnSignature => {
-                f.write_str("enveloped-signature inside its own signature")
-            }
-            Self::EnvelopedAfterOctets => f.write_str("enveloped-signature after octets"),
-            Self::Base64 => f.write_str("base64 transform over text that is not base64"),
-            Self::Malformed => f.write_str("transform output is not xml"),
-            Self::WorkLimit => f.write_str("too much work for one document"),
-            Self::Refused(_) => f.write_str("transform output is xml that rades does not read"),
-        }
-    }
-}
-
-impl Unevaluable {
-    /// The algorithm URI of the transform rades does not run, if that is why.
-    pub(crate) fn unsupported_transform(&self) -> Option<&str> {
-        match self {
-            Self::UnknownTransform(algorithm) | Self::Refused(algorithm) => Some(algorithm),
-            Self::UnknownXPath { algorithm, .. } => Some(algorithm),
-            Self::EnvelopedAfterOctets => Some(ENVELOPED),
-            _ => None,
-        }
-    }
-}
 
 impl Document {
     /// The node a same-document `ds:Reference` element points at, before its transforms.
@@ -108,13 +42,38 @@ impl Document {
         budget: &Budget,
     ) -> Result<Vec<u8>, Unevaluable> {
         let set = self.target_set(reference)?;
+        let apex = set.apex;
+        let data = Data::Nodes(Cow::Borrowed(self), set);
+        self.transformed(reference, apex, data, budget)
+    }
+
+    /// The octets `reference` digests, `content` being the document its URI names outside this one.
+    pub(crate) fn external_output(
+        &self,
+        reference: NodeId,
+        content: &[u8],
+        budget: &Budget,
+    ) -> Result<Vec<u8>, Unevaluable> {
+        budget.spend(content.len())?;
+        let data = Data::Octets(content.to_vec());
+        self.transformed(reference, Self::NODE, data, budget)
+    }
+
+    /// `data` after the transforms of `reference`, whose target is `apex`.
+    fn transformed(
+        &self,
+        reference: NodeId,
+        apex: NodeId,
+        mut data: Data<'_>,
+        budget: &Budget,
+    ) -> Result<Vec<u8>, Unevaluable> {
         let (transforms, errors): (Vec<_>, Vec<_>) = self
             .child(reference, DSIG, "Transforms")
             .into_iter()
             .flat_map(|list| self.children_named(list, DSIG, "Transform"))
             .map(|t| {
                 let algorithm = self.attribute(t, "Algorithm").unwrap_or_default();
-                Ok((algorithm, self.transform(t, set.apex, budget)?))
+                Ok((algorithm, self.transform(t, apex, budget)?))
             })
             .partition(Result::is_ok);
         // An unknown transform might make something even of the nothing that one inside its own
@@ -127,7 +86,6 @@ impl Document {
             return Err(error);
         }
         let transforms: Vec<_> = transforms.into_iter().flatten().collect();
-        let mut data = Data::Nodes(Cow::Borrowed(self), set);
         let last_omission = transforms.iter().rposition(
             |(_, t)| matches!(t, Transform::Omit(omits) if omits.contains(&Omit::Signatures)),
         );

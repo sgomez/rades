@@ -14,7 +14,7 @@ pub(super) fn attributes(name: &Name) -> Vec<(ObjectIdentifier, String)> {
 }
 
 /// The text of a string value, or else `#` and the hex of its DER, as in RFC 4514.
-fn string(value: &Any) -> String {
+pub(crate) fn string(value: &Any) -> String {
     let bytes = value.value();
     let text = match value.tag() {
         Tag::Utf8String

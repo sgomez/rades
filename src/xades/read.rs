@@ -40,9 +40,9 @@ const MAX_NESTING: usize = 100;
 pub enum Generation {
     /// Plain XMLDSig: no `QualifyingProperties`.
     XmlDsig,
-    /// XAdES 1.1.1, whose properties are listed raw.
+    /// XAdES 1.1.1, of which the signing time and certificate are decoded.
     Xades111,
-    /// XAdES 1.2.2, whose properties are listed raw.
+    /// XAdES 1.2.2, of which the signing time and certificate are decoded.
     Xades122,
     /// XAdES 1.3.2, the namespace of EN 319 132-1, whose properties are decoded.
     Xades132,
@@ -144,13 +144,23 @@ impl Signature {
         self.certificates.first()
     }
 
+    /// The certificates of the unsigned `CertificateValues`.
+    pub(super) fn certificate_values(&self) -> &[Certificate] {
+        &self.properties.certificate_values
+    }
+
+    /// How many signed properties reference the signing certificate.
+    pub(super) fn signing_certificate_count(&self) -> usize {
+        self.properties.signing_certificates
+    }
+
     /// Every signed and unsigned property, raw, in document order.
     #[must_use]
     pub fn properties(&self) -> &[Property] {
         &self.properties.raw
     }
 
-    /// The `SigningTime` property under XAdES 1.3.2, to the second.
+    /// The `SigningTime` property, to the second.
     #[must_use]
     pub fn signing_time(&self) -> Option<SigningTime> {
         self.properties.signing_time
@@ -161,7 +171,7 @@ impl Signature {
         self.are_properties_signed.then_some(self)
     }
 
-    /// The `SigningCertificateV2` or `SigningCertificate` property under XAdES 1.3.2.
+    /// The `SigningCertificateV2` or `SigningCertificate` property.
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&SigningCertificate> {
         self.properties.signing_certificate.as_ref()

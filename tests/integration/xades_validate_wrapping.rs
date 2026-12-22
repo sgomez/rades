@@ -2,18 +2,15 @@
 //! `oracles/dss` judges each one too.
 
 use crate::common;
+use crate::xades_validate::{NOW, altered, change, kinds, reference, sha256, time};
 
-use std::time::Duration;
-
-use common::xmldsig::{ENVELOPED, kinds, report, sha256, sign_again};
+use common::plain_xmldsig::{DSIG, ENVELOPED, report, sign_again};
 use rades::validation::{
     Context, FindingKind, FormatFault, Material, SignatureReport, SignedObject,
 };
 use rades::xades::{Canonicalization, Document, EnvelopedForm, Options, PendingSignature};
-use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
+use rades::{DigestAlgorithm, SignatureAlgorithm};
 
-/// 2026-10-21T12:00:00Z, the signing time of every signature.
-const NOW: Duration = Duration::from_secs(1_792_584_000);
 const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
 
 fn complete(pending: PendingSignature) -> String {
@@ -39,16 +36,6 @@ fn element<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
     &text[from..to]
 }
 
-fn change(text: &str, from: &str, to: &str) -> String {
-    assert_eq!(text.matches(from).count(), 1, "{from}");
-    text.replace(from, to)
-}
-
-fn object(uri: &str) -> SignedObject {
-    let uri = uri.to_owned();
-    SignedObject::Reference { uri }
-}
-
 fn claims_nothing(report: &SignatureReport) {
     let lacked = [
         FindingKind::NoSigningCertificateReference,
@@ -61,8 +48,8 @@ fn claims_nothing(report: &SignatureReport) {
 /// The URI of the reference at `position` of the signature of `xml`.
 fn uri(xml: &str, position: usize) -> String {
     let document = Document::open(xml.as_bytes()).unwrap();
-    let reference = &document.signatures()[0].references()[position];
-    reference.uri().unwrap().to_owned()
+    let signed = &document.signatures()[0].references()[position];
+    signed.uri().unwrap().to_owned()
 }
 
 fn uncovered(xml: &str) -> Vec<String> {
@@ -87,7 +74,7 @@ fn internally_detached() -> (String, String) {
             "text/xml",
             &common::certificate("signer-rsa"),
             RSA_SHA256,
-            SigningTime::from_unix_seconds(NOW.as_secs()).unwrap(),
+            time(),
             &exclusive(),
         )
         .unwrap();
@@ -149,7 +136,7 @@ const XADES: &str = "xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\"";
 /// `signature` in a new root, before `foreign`.
 fn beside(signature: &str, foreign: &str) -> String {
     let (declaration, signature) = signature.split_at(signature.find("<ds:Signature").unwrap());
-    let dsig = format!("xmlns:ds=\"{}\"", common::xmldsig::DSIG);
+    let dsig = format!("xmlns:ds=\"{DSIG}\"");
     format!("{declaration}<root {dsig}>{signature}{foreign}</root>")
 }
 
@@ -203,7 +190,7 @@ fn signed_properties_reached_through_the_element_that_holds_them_count() {
     let named = holder.replacen(start, &format!("{start} Id=\"q\""), 1);
     let canonical = named.replacen("Id=\"q\" ", "", 1).replacen(" Target", " Id=\"q\" Target", 1);
     // The method of the certificate digest declares `ds` in the exclusive canonical form.
-    let dsig = format!(" xmlns:ds=\"{}\"", common::xmldsig::DSIG);
+    let dsig = format!(" xmlns:ds=\"{DSIG}\"");
     let canonical = canonical
         .replace("<ds:DigestMethod", &format!("<ds:DigestMethod{dsig}"))
         .replace("<ds:DigestValue", &format!("<ds:DigestValue{dsig}"));
@@ -219,27 +206,27 @@ fn signed_properties_reached_through_the_element_that_holds_them_count() {
 }
 
 #[test]
-fn an_object_that_is_not_in_the_signature_is_not_found() {
+fn an_objectthat_is_not_in_the_signature_is_not_found() {
     let (xml, _) = enveloping();
     let uri = uri(&xml, 0);
     let start = format!("<ds:Object Id=\"{}\"", &uri[1..]);
-    let object_ = element(&xml, &start, "</ds:Object>").to_owned();
-    let fake = change(&object_, &format!("Id=\"{}\"", &uri[1..]), "Id=\"fake\"");
-    let wrapped = change(&xml, &object_, &fake);
+    let object = element(&xml, &start, "</ds:Object>").to_owned();
+    let fake = change(&object, &format!("Id=\"{}\"", &uri[1..]), "Id=\"fake\"");
+    let wrapped = change(&xml, &object, &fake);
     let missing = FindingKind::SignedDataNotFound {
-        object: object(&uri),
+        object: reference(&uri),
     };
-    let elsewhere = judge("wrapped-foreign-object", &beside(&wrapped, &object_));
+    let elsewhere = judge("wrapped-foreign-object", &beside(&wrapped, &object));
     assert_eq!(kinds(&elsewhere), std::slice::from_ref(&missing));
 
     // In the signature, but in a place that is not its own objects.
     let unsigned = format!(
-        "<xades:UnsignedProperties><xades:UnsignedSignatureProperties>{object_}\
+        "<xades:UnsignedProperties><xades:UnsignedSignatureProperties>{object}\
          </xades:UnsignedSignatureProperties></xades:UnsignedProperties>"
     );
     let end = "</xades:QualifyingProperties>";
     let in_properties = change(&wrapped, end, &format!("{unsigned}{end}"));
-    let nested = format!("<ds:Object>{object_}</ds:Object></ds:Signature>");
+    let nested = format!("<ds:Object>{object}</ds:Object></ds:Signature>");
     let nested = change(&wrapped, "</ds:Signature>", &nested);
     for wrapped in [in_properties, nested] {
         let report = report(&wrapped, &Context::new(NOW));
@@ -257,7 +244,7 @@ fn enveloped_by_identifier() -> String {
             "text/xml",
             &common::certificate("signer-rsa"),
             RSA_SHA256,
-            SigningTime::from_unix_seconds(NOW.as_secs()).unwrap(),
+            time(),
             &exclusive(),
         )
         .unwrap();
@@ -273,10 +260,7 @@ fn content_moved_into_the_signature_it_enveloped_is_a_hash_failure() {
     let inside = format!("<ds:Object>{content}</ds:Object></ds:Signature>");
     let signature = change(signature, "</ds:Signature>", &inside);
     let wrapped = format!("<invoice Id=\"fake\"><line>Bye, world</line>{signature}</invoice>");
-    let altered = FindingKind::HashFailure {
-        object: object("#root"),
-    };
-    assert_eq!(kinds(&judge("wrapped-enveloped-content", &wrapped)), [altered]);
+    assert_eq!(kinds(&judge("wrapped-enveloped-content", &wrapped)), [altered("#root")]);
 }
 
 #[test]

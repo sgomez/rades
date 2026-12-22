@@ -1,7 +1,7 @@
 //! The references of a signature against the digests it carries.
 
 use super::algorithm::hash_function;
-use crate::validation::{FindingKind, FormatFault, Material, SignedObject};
+use crate::validation::{Context, FindingKind, FormatFault, Material, SignedObject};
 use crate::xades::{Reference, Signature, Transform, read, uri};
 use crate::xml::{self, NodeId, Unevaluable};
 
@@ -11,27 +11,33 @@ pub(super) fn check(
     xml: &xml::Document,
     signature: &Signature,
     node: NodeId,
+    context: &Context<'_>,
     budget: &xml::Budget,
 ) -> Vec<FindingKind> {
+    let references = signature.references();
+    let single = references.iter().filter(|r| is_external(r.uri())).count() == 1;
     let mut kinds = Vec::new();
     let mut reaches_content = false;
-    for (reference, element) in signature
-        .references()
-        .iter()
-        .zip(read::references(xml, node))
-    {
+    for (reference, element) in references.iter().zip(read::references(xml, node)) {
         let target = xml.reference_target(element);
         let is_foreign = is_typed_as_object(reference)
-            && target
-                .as_ref()
-                .is_ok_and(|&target| !read::is_in_object(xml, node, target));
+            && match target {
+                Ok(target) => !read::is_in_object(xml, node, target),
+                Err(_) => is_external(reference.uri()),
+            };
         if is_foreign {
             reaches_content = true;
             let object = object(reference);
             kinds.push(FindingKind::SignedDataNotFound { object });
             continue;
         }
-        let output = xml.reference_output_within(element, budget);
+        let document = is_external(reference.uri())
+            .then(|| context.document(reference.uri(), single))
+            .flatten();
+        let output = match document {
+            Some(document) => xml.external_output(element, document, budget),
+            None => xml.reference_output_within(element, budget),
+        };
         // An empty file is content; what a filter leaves empty is not.
         let is_filtered_out = target.is_ok()
             && output.as_ref().is_ok_and(Vec::is_empty)
@@ -103,4 +109,10 @@ fn is_typed_as_properties(reference: &Reference) -> bool {
         .reference_type()
         .and_then(|kind| kind.strip_prefix("http://uri.etsi.org/01903"))
         .is_some_and(|rest| rest.ends_with("#SignedProperties"))
+}
+
+/// Whether `uri` names something outside the document; without one, the signer and the verifier
+/// agree on what it is.
+fn is_external(uri: Option<&str>) -> bool {
+    uri.is_none_or(|uri| !uri.is_empty() && !uri.starts_with('#'))
 }

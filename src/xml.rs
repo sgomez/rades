@@ -12,13 +12,14 @@ mod navigate;
 mod reader;
 mod transform;
 mod tree;
+mod unevaluable;
 
 pub(crate) use budget::Budget;
 pub(crate) use c14n::{Canonicalization, Method, NodeSet};
 pub use error::XmlError;
 pub(crate) use insert::Splice;
-pub(crate) use transform::Unevaluable;
 pub(crate) use tree::{Document, Element, NodeId};
+pub(crate) use unevaluable::Unevaluable;
 
 /// The namespace of XMLDSig.
 pub(crate) const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";

@@ -1,7 +1,7 @@
 //! What a same-document reference covers, through the transforms rades evaluates.
 
 use super::{find, parse};
-use crate::xml::transform::Unevaluable;
+use crate::xml::Unevaluable;
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const ENVELOPED: &str = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";

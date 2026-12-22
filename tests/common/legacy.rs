@@ -121,7 +121,7 @@ fn signature_identifier(scheme: Scheme, hash: Hash) -> Vec<u8> {
     }
 }
 
-fn signature_value(signer: &str, scheme: Scheme, hash: Hash, bytes: &[u8]) -> Vec<u8> {
+pub fn signature_value(signer: &str, scheme: Scheme, hash: Hash, bytes: &[u8]) -> Vec<u8> {
     use rand_chacha::rand_core::SeedableRng;
     let digest = hash.digest(bytes);
     if scheme == Scheme::Ecdsa {
@@ -135,7 +135,13 @@ fn signature_value(signer: &str, scheme: Scheme, hash: Hash, bytes: &[u8]) -> Ve
         (Scheme::Pkcs1, _) => key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info),
         (_, Hash::Sha1) => key.sign_with_rng(&mut rng, Pss::<sha1::Sha1>::new(), &digest),
         (_, Hash::Sha224) => key.sign_with_rng(&mut rng, Pss::<sha2::Sha224>::new(), &digest),
-        (_, hash) => panic!("no RSA-PSS with {hash:?} here"),
+        (_, Hash::Sha256) => key.sign_with_rng(&mut rng, Pss::<sha2::Sha256>::new(), &digest),
+        (_, Hash::Sha384) => key.sign_with_rng(&mut rng, Pss::<sha2::Sha384>::new(), &digest),
+        (_, Hash::Sha512) => key.sign_with_rng(&mut rng, Pss::<sha2::Sha512>::new(), &digest),
+        (_, Hash::Sha3_256) => key.sign_with_rng(&mut rng, Pss::<sha3::Sha3_256>::new(), &digest),
+        (_, Hash::Sha3_384) => key.sign_with_rng(&mut rng, Pss::<sha3::Sha3_384>::new(), &digest),
+        (_, Hash::Sha3_512) => key.sign_with_rng(&mut rng, Pss::<sha3::Sha3_512>::new(), &digest),
+        (_, Hash::Md5) => panic!("no RSA-PSS with MD5"),
     }
     .unwrap()
 }

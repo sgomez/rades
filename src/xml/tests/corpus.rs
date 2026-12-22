@@ -13,14 +13,14 @@ use rsa::{BoxedUint, Pkcs1v15Sign, Pss, PublicKey};
 use sha2::Digest as _;
 
 use crate::xml::DSIG;
+use crate::xml::Unevaluable;
 use crate::xml::c14n::{Canonicalization, Method, NodeSet};
-use crate::xml::transform::Unevaluable;
 use crate::xml::{Document, NodeId};
 
 /// DSS's XAdES test files, in a checkout.
 const CORPUS: &str = "dss-xades/src/test/resources";
 /// The signatures that match at the oracles' version; the build may raise it, never lower it.
-const MATCHED_FLOOR: usize = 180;
+const MATCHED_FLOOR: usize = 182;
 
 #[derive(Clone, Copy)]
 enum Hash {

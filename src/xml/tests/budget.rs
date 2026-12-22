@@ -2,7 +2,7 @@
 
 use super::{find, parse};
 use crate::xml::Budget;
-use crate::xml::transform::Unevaluable;
+use crate::xml::Unevaluable;
 
 const DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
 const C14N: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
@@ -65,4 +65,16 @@ fn the_namespaces_an_element_inherits_count_as_part_of_it() {
         doc.reference_output_within(find(&doc, "ref"), &budget),
         Err(Unevaluable::WorkLimit)
     );
+}
+
+#[test]
+fn a_document_outside_takes_its_size() {
+    let doc = parse(&document(""));
+    let content = vec![b'x'; TARGET];
+    let output = |octets| {
+        let budget = Budget::octets(octets);
+        doc.external_output(find(&doc, "ref"), &content, &budget)
+    };
+    assert_eq!(output(TARGET - 1), Err(Unevaluable::WorkLimit));
+    assert_eq!(output(TARGET), Ok(content.clone()));
 }

@@ -1,14 +1,16 @@
 //! The signature value over the canonical `ds:SignedInfo`.
 
 use super::algorithm::scheme;
-use crate::certificate::PublicKey;
-use crate::validation::{FindingKind, Material, Scheme, SignedObject, Verification, verify};
+use crate::validation::{
+    EllipticCurve, FindingKind, Material, Scheme, SignedObject, Verification, verify,
+};
 use crate::xades::Signature;
-use crate::xml::{self, DSIG, NodeId};
+use crate::xml::{self, DSIG, NodeId, Unevaluable};
 use crate::{Certificate, ecdsa};
 
 /// The value of `signature`, which is the element `node`, with the key of `certificate`. Without a
-/// scheme rades computes there is nothing to verify with: [`judge`](super::algorithm::judge) says so.
+/// scheme and a canonicalization rades computes there is nothing to verify:
+/// [`judge`](super::algorithm::judge) says so.
 pub(super) fn check(
     xml: &xml::Document,
     signature: &Signature,
@@ -16,29 +18,22 @@ pub(super) fn check(
     certificate: &Certificate,
     budget: &xml::Budget,
 ) -> Option<FindingKind> {
-    let unsupported = |algorithm| FindingKind::UnsupportedAlgorithm {
-        material: Material::SignatureValue,
-        algorithm,
-    };
     let scheme = scheme(signature).ok()?;
     let signed_info = xml.child(node, DSIG, "SignedInfo")?;
     let signed_info = match xml.canonical_signed_info_within(signed_info, budget) {
         Ok(octets) => octets,
-        Err(reason) => {
-            let method = reason.unsupported_transform();
-            return Some(match method {
-                Some(method) => unsupported(method.to_owned()),
-                None => FindingKind::WorkLimitReached {
-                    object: SignedObject::SignedInfo,
-                },
-            });
+        Err(Unevaluable::WorkLimit) => {
+            let object = SignedObject::SignedInfo;
+            return Some(FindingKind::WorkLimitReached { object });
         }
+        Err(_) => return None,
     };
     let value = signature.signature_value().unwrap_or_default();
-    let value = match (scheme, certificate.public_key()) {
+    let curve = certificate.public_key().ok().and_then(EllipticCurve::of);
+    let value = match (scheme, curve) {
         // A value that is not `R ‖ S` at the width of the curve becomes an empty one, which never
         // verifies.
-        (Scheme::Ecdsa(_), Ok(PublicKey::Ec { curve })) => {
+        (Scheme::Ecdsa(_), Some(Ok(curve))) => {
             ecdsa::from_raw(value, curve.order_len()).unwrap_or_default()
         }
         _ => value.to_vec(),
@@ -46,6 +41,9 @@ pub(super) fn check(
     match verify(certificate, scheme, &signed_info, &value) {
         Verification::Verified => None,
         Verification::Failed => Some(FindingKind::SigCryptoFailure),
-        Verification::Unsupported(oid) => Some(unsupported(oid.to_string())),
+        Verification::Unsupported(oid) => Some(FindingKind::UnsupportedAlgorithm {
+            material: Material::SignatureValue,
+            algorithm: oid.to_string(),
+        }),
     }
 }

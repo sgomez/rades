@@ -61,16 +61,23 @@ impl<'a> Context<'a> {
         self
     }
 
-    /// Gives the documents the `sigD` of a JWS names, each by its URI as written there. For a
-    /// `sigD` that names a single one, [`detached_content`](Self::detached_content) is enough.
+    /// Gives the documents the `sigD` of a JWS or the references of an XML signature name, each by
+    /// its URI as written there; no URI is ever fetched, `http` ones included. For a signature that
+    /// names a single one, [`detached_content`](Self::detached_content) is enough, which also serves
+    /// an XML reference with no `URI` attribute.
     #[must_use]
     pub fn detached_references(mut self, references: &'a [Reference<'a>]) -> Self {
         self.references = references;
         self
     }
 
-    pub(crate) fn references(&self) -> &'a [Reference<'a>] {
+    /// The document named `uri` or, if the signature names no other (`single`), the detached content.
+    pub(crate) fn document(&self, uri: Option<&str>, single: bool) -> Option<&'a [u8]> {
         self.references
+            .iter()
+            .find(|reference| Some(reference.uri()) == uri)
+            .map(Reference::content)
+            .or_else(|| self.detached_content.filter(|_| single))
     }
 
     pub(crate) fn content(&self) -> Option<&'a [u8]> {

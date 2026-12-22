@@ -1,14 +1,12 @@
 //! XML signatures made to exhaust `xades::Document::validate`.
 
 use crate::common;
+use crate::xades_validate::{NOW, altered, reference as object};
 
-use std::time::Duration;
-
-use common::xmldsig::{DSIG, ENVELOPED, EXCLUSIVE, reference, report, signature, transform};
+use common::plain_xmldsig::{DSIG, ENVELOPED, EXCLUSIVE, reference, report, signature, transform};
 use rades::validation::{Context, Finding, FindingKind, SignatureReport, SignedObject};
 use rades::xades::Document;
 
-const NOW: Duration = Duration::from_secs(1_792_584_000);
 
 fn found(xml: &str) -> Vec<FindingKind> {
     let report = report(xml, &Context::new(NOW));
@@ -20,15 +18,8 @@ fn count(found: &[FindingKind], kind: &FindingKind) -> usize {
 }
 
 fn not_evaluated(uri: &str) -> FindingKind {
-    let uri = uri.to_owned();
-    let object = SignedObject::Reference { uri };
+    let object = object(uri);
     FindingKind::WorkLimitReached { object }
-}
-
-fn altered(uri: &str) -> FindingKind {
-    let uri = uri.to_owned();
-    let object = SignedObject::Reference { uri };
-    FindingKind::HashFailure { object }
 }
 
 /// How many of `references`, all to `target` and with another digest, were evaluated and how many

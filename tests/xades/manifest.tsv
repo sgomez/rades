@@ -14,6 +14,12 @@ enveloped-open.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-tampered-properties.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-utf16-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-utf16.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-latin2-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-latin2.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-latin9-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-latin9.xml	TOTAL_PASSED	XAdES-BASELINE-B
+enveloped-windows1252-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
+enveloped-windows1252.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloped-xml-lang-tampered.xml	TOTAL_FAILED:HASH_FAILURE	XAdES-BASELINE-B
 enveloped-xml-lang.xml	TOTAL_PASSED	XAdES-BASELINE-B
 enveloping-binary.xml	TOTAL_PASSED	XAdES-BASELINE-B
