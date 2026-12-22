@@ -43,24 +43,24 @@ fn a_page_added_removed_or_altered_is_never_allowed() {
         let three = tree("3 0 R 20 0 R 7 0 R", 3);
         let added = update(signed.clone(), &[(2, &three), (20, &page(""))]).build();
         golden(&format!("certified-{p}-page-added"), &added);
-        check(&added, Change::PageAdded { page: 1 }, rule);
+        check(&added, Change::PageAdded { page: 2 }, rule);
 
         let removed = update(signed.clone(), &[(2, &tree("3 0 R", 1))]).build();
         golden(&format!("certified-{p}-page-removed"), &removed);
-        check(&removed, Change::PageRemoved { page: 1 }, rule);
+        check(&removed, Change::PageRemoved { page: 2 }, rule);
 
         let altered = signed.clone().stream(8, "", b"0 0 100 200 re f");
         let altered = altered.table(ROOT).build();
         golden(&format!("certified-{p}-page-altered"), &altered);
-        check(&altered, Change::PageAltered { page: 1 }, rule);
+        check(&altered, Change::PageAltered { page: 2 }, rule);
 
         let from_template = page("/TemplateInstantiated /Annex");
         let spawned = tree("3 0 R 7 0 R 20 0 R", 3);
         let spawned = update(signed, &[(2, &spawned), (20, &from_template)]).build();
-        check(&spawned, Change::PageAdded { page: 2 }, rule);
+        check(&spawned, Change::PageAdded { page: 3 }, rule);
     }
     let signed = two_pages(&Options::default());
     let removed = update(signed, &[(2, &tree("7 0 R", 1))]).build();
     let revisions = judged(&removed);
-    assert_eq!(revisions[0].1[0], (0, Change::PageRemoved { page: 0 }, ChangeRule::General));
+    assert_eq!(revisions[0].1[0], (0, Change::PageRemoved { page: 1 }, ChangeRule::General));
 }

@@ -1,6 +1,7 @@
 //! What differs between two states of a PDF, object by object (ADR-0009).
 
 mod fingerprint;
+mod marks;
 mod pages;
 mod rules;
 mod streams;
@@ -14,6 +15,7 @@ use super::object::{Dict, Id, Object};
 use super::reader::{Found, Reader};
 use super::spot::Step;
 use super::{MAX_NESTING, PdfError};
+pub(crate) use marks::{Marks, same_values};
 use pages::Relation;
 pub(crate) use pages::pages;
 use rules::Rule;
@@ -94,6 +96,7 @@ struct Comparison<'r, 'p, P> {
     older: &'r Reader<'p>,
     newer: &'r Reader<'p>,
     rules: &'r Rules<P>,
+    marks: Option<&'r Marks>,
     /// The pairs of references met, which are visited once, and their places.
     seen: HashMap<Pair, usize>,
     queue: VecDeque<(Pair, usize)>,
@@ -113,6 +116,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             older,
             newer,
             rules,
+            marks: None,
             seen: HashMap::new(),
             queue: VecDeque::new(),
             apart: BTreeMap::new(),
@@ -189,6 +193,12 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
 
     fn values(&mut self, one: &Object, other: &Object) -> Result<(), PdfError> {
         if let (&Object::Ref(one), &Object::Ref(other)) = (one, other) {
+            if let Some(marks) = self.marks {
+                let (one, other) = (marks.older.get(&one), marks.newer.get(&other));
+                if one.is_some() || other.is_some() {
+                    return if one == other { Ok(()) } else { self.differ() };
+                }
+            }
             return self.meet(Some(one), other);
         }
         if let Object::Ref(id) = other

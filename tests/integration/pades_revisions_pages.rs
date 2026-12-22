@@ -11,16 +11,17 @@ const FONT: &str = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
 
 type Objects = Vec<(u32, String)>;
 
+/// The page at this index was added.
 fn added(page: usize) -> Change {
-    Change::PageAdded { page }
+    Change::PageAdded { page: page + 1 }
 }
 
 fn removed(page: usize) -> Change {
-    Change::PageRemoved { page }
+    Change::PageRemoved { page: page + 1 }
 }
 
 fn altered(page: usize) -> Change {
-    Change::PageAltered { page }
+    Change::PageAltered { page: page + 1 }
 }
 
 fn unrecognized(path: &str) -> Change {
@@ -244,10 +245,10 @@ fn pages_in_another_order_are_removed_and_added() {
 fn a_change_in_the_annotations_alone_alters_no_page() {
     let note = "/Annots [<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] >>]";
     let media = "/MediaBox [0 0 200 200]";
-    let path = "Pages/Kids/1/Annots";
-    assert_eq!(second_page(&format!("{media} {note}")), [unrecognized(path)]);
+    let note_added = || Change::AnnotationAdded { page: 2 };
+    assert_eq!(second_page(&format!("{media} {note}")), [note_added()]);
     let changed = second_page(&format!("/MediaBox [0 0 200 300] {note}"));
-    assert_eq!(changed, [altered(1), unrecognized(path)]);
+    assert_eq!(changed, [altered(1), note_added()]);
 }
 
 #[test]
@@ -262,8 +263,16 @@ fn the_annotations_of_the_pages_after_a_new_one_are_compared_with_their_own() {
     objects.push(tree(&[103, 100, 101, 102]));
     assert_eq!(after(pdf.clone(), &objects), [added(0)]);
     objects.push(noted("after"));
-    let path = unrecognized("Pages/Kids/3/Annots/0/Contents");
-    assert_eq!(after(pdf, &objects), [added(0), path]);
+    let modified = |page| Change::AnnotationModified { page };
+    assert_eq!(after(pdf.clone(), &objects), [added(0), modified(4)]);
+
+    // On a page that moved or has another number too.
+    let moved = [tree(&[102, 100, 101]), noted("after")];
+    assert_eq!(after(pdf.clone(), &moved), [removed(2), added(0), modified(1)]);
+    let mut renumbered = numbered(302, "three");
+    renumbered[0].1 = noted("before").1.replace("112 0 R", "312 0 R").replace("122 0 R", "322 0 R");
+    renumbered.push(tree(&[100, 302, 101]));
+    assert_eq!(after(pdf, &renumbered), [removed(2), added(1)]);
 }
 
 #[test]

@@ -19,6 +19,8 @@ pub(crate) struct Pages {
     pub(crate) removed: Vec<usize>,
     /// In the newer PDF.
     pub(crate) altered: Vec<usize>,
+    /// The index in the older PDF of each page of the newer that was there.
+    pub(crate) paired: Vec<Option<usize>>,
     pub(crate) partners: Partners,
 }
 
@@ -87,6 +89,7 @@ pub(crate) fn pages(older: &Reader<'_>, newer: &Reader<'_>) -> Result<Option<Pag
         added,
         removed,
         altered,
+        paired: pairing.partners,
         partners,
     }))
 }

@@ -21,6 +21,21 @@ pub enum Change {
         /// The full name of its field.
         field: String,
     },
+    /// An annotation that is not the widget of a field, such as a copy of a stamp.
+    AnnotationAdded {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, with anything in it changed.
+    AnnotationModified {
+        /// The number of its page, from 1.
+        page: usize,
+    },
+    /// An annotation that is not the widget of a field, gone from a page that stays.
+    AnnotationRemoved {
+        /// The number of its page, from 1.
+        page: usize,
+    },
     /// Validation data (`/DSS`) in a PDF that had none.
     ValidationDataAdded,
     /// Other validation data, which may have what there was and more.
@@ -35,17 +50,17 @@ pub enum Change {
     FormResources,
     /// A page that was not there, or stood elsewhere among the others; also one made from a template.
     PageAdded {
-        /// Its index in [`Document::pages`](crate::pades::Document::pages), from 0, in this revision.
+        /// Its number, from 1, in this revision.
         page: usize,
     },
     /// A page that is gone, or stands elsewhere among the others.
     PageRemoved {
-        /// The index that it had, from 0, in the revision before.
+        /// The number that it had, from 1, in the revision before.
         page: usize,
     },
     /// A page with other content, resources, boxes or rotation, its own or inherited.
     PageAltered {
-        /// Its index in [`Document::pages`](crate::pades::Document::pages), from 0, in this revision.
+        /// Its number, from 1, in this revision.
         page: usize,
     },
     /// One that rades gives no meaning to.

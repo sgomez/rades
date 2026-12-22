@@ -20,7 +20,7 @@ const OTHER_SIGNATURE: &str = "<< /SubFilter /ETSI.CAdES.detached /Contents <300
 
 /// The index of the revision, the change and the rule of a finding.
 pub type NotAllowed = (usize, Change, ChangeRule);
-type Objects = Vec<(u32, String)>;
+pub type Objects = Vec<(u32, String)>;
 
 fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
     let found = findings.iter().filter_map(|finding| match finding.kind() {
@@ -138,11 +138,11 @@ fn cases() -> Vec<Case> {
             vec![field_added, Change::FormResources, Change::StructureTree],
             Some(2),
         ),
-        Case(vec![vec![(3, page("/Rotate 90"))]], vec![Change::PageAltered { page: 0 }], None),
-        Case(vec![two_pages()], vec![Change::PageAdded { page: 1 }], None),
+        Case(vec![vec![(3, page("/Rotate 90"))]], vec![Change::PageAltered { page: 1 }], None),
+        Case(vec![two_pages()], vec![Change::PageAdded { page: 2 }], None),
         Case(
             vec![two_pages(), vec![(2, tree("3 0 R", 1))]],
-            vec![Change::PageRemoved { page: 1 }],
+            vec![Change::PageRemoved { page: 2 }],
             None,
         ),
         Case(vec![vec![catalog("/Extra 1")]], vec![unrecognized("Extra")], None),
@@ -160,7 +160,7 @@ fn cases() -> Vec<Case> {
 }
 
 /// The changes of the last of these revisions after `pdf`, and the findings about them.
-fn last(pdf: PdfBuilder, revisions: &[Objects]) -> (Vec<Change>, Vec<(Change, ChangeRule)>) {
+pub fn last(pdf: PdfBuilder, revisions: &[Objects]) -> (Vec<Change>, Vec<(Change, ChangeRule)>) {
     let pdf = revisions.iter().fold(pdf, with).build();
     let last = revisions.len() - 1;
     let listed = Document::open(&pdf).unwrap().revisions_after_signing();

@@ -99,7 +99,7 @@ fn a_stream_that_stays_where_it_is_is_not_decompressed() {
     let pdf = pdf.raw("\nendstream\nendobj\n");
     let pdf = update(pdf, &[(1, &CATALOG.replace(">>", "/Extra 7 0 R >>"))]);
     let paths = listed(&update(pdf, &[(3, TALLER)]).build()).pop().unwrap().1;
-    assert_eq!(paths, ["page 0"]);
+    assert_eq!(paths, ["page 1"]);
 }
 
 #[test]
