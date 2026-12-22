@@ -28,6 +28,17 @@ pub(super) const BOTH: [Signs<'_>; 2] = [("r1", "#a1", HELLO), ("r2", "#b1", WOR
 /// A XAdES signature by `signer`, claiming to sign at `claimed`, over what `objects` digest and
 /// with more `SignedDataObjectProperties`.
 pub(super) fn signed_by(signer: &str, claimed: &str, objects: &[Signs<'_>], stamps: &str) -> String {
+    transformed_by(signer, claimed, objects, stamps, "")
+}
+
+/// [`signed_by`] with this `ds:Transform` in the first reference, which must leave its octets.
+pub(super) fn transformed_by(
+    signer: &str,
+    claimed: &str,
+    objects: &[Signs<'_>],
+    stamps: &str,
+    transform: &str,
+) -> String {
     let certificate = property("SigningCertificateV2", &cert(XADES_132, signer, ""));
     let formats = objects.iter().fold(String::new(), |mut out, (id, ..)| {
         let _ = write!(
@@ -45,18 +56,25 @@ pub(super) fn signed_by(signer: &str, claimed: &str, objects: &[Signs<'_>], stam
         "<xades:SignedProperties xmlns:ds=\"{DSIG}\" xmlns:x=\"urn:x\" xmlns:xades=\"{XADES_132}\" \
          Id=\"p\">{body}</xades:SignedProperties>"
     );
-    let entry = |attributes: &str, digest: &str| {
+    let entry = |attributes: &str, transforms: &str, digest: &str| {
         format!(
-            "<ds:Reference {attributes}><ds:DigestMethod Algorithm=\"{SHA256}\"></ds:DigestMethod>\
+            "<ds:Reference {attributes}>{transforms}<ds:DigestMethod Algorithm=\"{SHA256}\"></ds:DigestMethod>\
              <ds:DigestValue>{digest}</ds:DigestValue></ds:Reference>"
         )
     };
     let mut references = String::new();
+    let mut transforms = match transform {
+        "" => String::new(),
+        _ => format!("<ds:Transforms>{transform}</ds:Transforms>"),
+    };
     for (id, uri, octets) in objects {
-        references += &entry(&format!("Id=\"{id}\" URI=\"{uri}\""), &sha256(octets.as_bytes()));
+        let attributes = format!("Id=\"{id}\" URI=\"{uri}\"");
+        let transforms = std::mem::take(&mut transforms);
+        references += &entry(&attributes, &transforms, &sha256(octets.as_bytes()));
     }
     references += &entry(
         "Type=\"http://uri.etsi.org/01903#SignedProperties\" URI=\"#p\"",
+        "",
         &sha256(properties.as_bytes()),
     );
     let info = format!(
