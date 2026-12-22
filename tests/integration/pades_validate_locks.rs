@@ -265,3 +265,15 @@ fn the_vectors_with_locks_from_before_give_a_finding_only_for_the_field_added() 
     let stamped = judged(&common::read("pades/bt-doc-locked-all.pdf"));
     assert!(stamped.iter().all(|(_, found)| found.is_empty()), "{stamped:?}");
 }
+
+#[test]
+fn a_page_change_breaks_the_p_of_a_lock_as_it_does_a_certification() {
+    let taller = PAGE.replace("200 200", "200 300");
+    let altered = Change::PageAltered { page: 1 };
+    let general = (0, altered.clone(), ChangeRule::General);
+    let found = of_approval(signed(&lock(&format!("{ALL} /P 3")), ""), &[(3, &taller)]);
+    assert_eq!(found, [general.clone(), locked(altered)]);
+    // A page is no field, so the lock alone does not reach it.
+    let found = of_approval(signed(&lock(ALL), ""), &[(3, &taller)]);
+    assert_eq!(found, [general]);
+}

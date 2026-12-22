@@ -227,9 +227,8 @@ fn a_signature_hides_no_other_change_of_its_revision() {
     let signed = |objects: &[(u32, &str)]| {
         after(&[&[(6, form), (7, NEW), (8, OTHER_SIGNATURE)], objects].concat())
     };
-    let with = |path: &str| [signature("Other", true), unrecognized(path)];
     let turned = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Rotate 90 /Annots [7 0 R] >>";
-    assert_eq!(signed(&[(3, turned)]), with("Pages/Kids/0/Rotate"));
+    assert_eq!(signed(&[(3, turned)]), [signature("Other", true), Change::PageAltered { page: 1 }]);
     let page = format!("{PAGE_WITH} [9 0 R 7 0 R] >>");
     let note = "<< /Subtype /FreeText >>";
     let noted = [signature("Other", true), Change::AnnotationAdded { page: 1 }];

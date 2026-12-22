@@ -84,6 +84,21 @@ pub enum Change {
     StructureTree,
     /// The default resources or appearance of the form, along with another change that may need them.
     FormResources,
+    /// A page that was not there, or stood elsewhere among the others; also one made from a template.
+    PageAdded {
+        /// Its number, from 1, in this revision.
+        page: usize,
+    },
+    /// A page that is gone, or stands elsewhere among the others.
+    PageRemoved {
+        /// The number that it had, from 1, in the revision before.
+        page: usize,
+    },
+    /// A page with other content, resources, boxes or rotation, its own or inherited.
+    PageAltered {
+        /// Its number, from 1, in this revision.
+        page: usize,
+    },
     /// One that rades gives no meaning to.
     Unrecognized {
         /// The keys, and the indices from 0 of arrays, that lead to it from the catalog.
@@ -114,6 +129,9 @@ impl Change {
             | Self::Routine(_)
             | Self::StructureTree
             | Self::FormResources
+            | Self::PageAdded { .. }
+            | Self::PageRemoved { .. }
+            | Self::PageAltered { .. }
             | Self::Unrecognized { .. } => None,
         }
     }

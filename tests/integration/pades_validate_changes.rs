@@ -80,6 +80,20 @@ fn unrecognized(path: &str) -> Change {
 /// Revisions, the changes of the last one and the lowest `/P` that allows them.
 struct Case(Vec<Objects>, Vec<Change>, Option<u8>);
 
+fn tree(kids: &str, count: usize) -> String {
+    format!("<< /Type /Pages /Kids [{kids}] /Count {count} >>")
+}
+
+fn page(more: &str) -> String {
+    let page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >>";
+    format!("<< {page} {more} >>")
+}
+
+/// A second page, with what the first one has.
+fn two_pages() -> Objects {
+    vec![(2, tree("3 0 R 9 0 R", 2)), (9, page(""))]
+}
+
 /// A revision of each kind of change.
 fn cases() -> Vec<Case> {
     let other = || "Other".to_owned();
@@ -124,6 +138,13 @@ fn cases() -> Vec<Case> {
             vec![vec![catalog(TREE), form(RESOURCES), empty()]],
             vec![field_added, Change::FormResources, Change::StructureTree],
             Some(2),
+        ),
+        Case(vec![vec![(3, page("/Rotate 90"))]], vec![Change::PageAltered { page: 1 }], None),
+        Case(vec![two_pages()], vec![Change::PageAdded { page: 2 }], None),
+        Case(
+            vec![two_pages(), vec![(2, tree("3 0 R", 1))]],
+            vec![Change::PageRemoved { page: 2 }],
+            None,
         ),
         Case(vec![vec![catalog("/Extra 1")]], vec![unrecognized("Extra")], None),
         Case(vec![vec![catalog(TREE)]], vec![unrecognized("StructTreeRoot")], None),

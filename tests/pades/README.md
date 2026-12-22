@@ -102,6 +102,7 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `certified-<P>-field-filled`, `-field-redrawn` and `-field-added`: the text field of `changes-field-*`, where the certification forbids it.
 * `certified-2-xfa`: other XFA data.
 * `between-signatures`: the same entry between two signatures, of which only the first is affected.
+* `certified-<P>-page-added`, `-removed` and `-altered`: another page between the two signed ones, the second one gone or with other content, after each certification. Their lines are in `manifest-pages.tsv`.
 * `certified-2-annotation-<what>`: an annotation added after an approval signature that follows the certification, or one of the PDF hidden with its `/F` or removed after the certification.
 * `certified-<P>-reason`: another `/Reason` in the certification itself, for each level.
 * `certification-altered` and `-removed`: a `/P` raised from 1 to 3 in the signature, and a `/Perms` gone.
