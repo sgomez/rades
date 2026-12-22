@@ -81,6 +81,12 @@ pub enum FindingKind {
         /// The object that was not checked.
         object: SignedObject,
     },
+    /// A member of a signed `ds:Manifest` whose content was not given, so it was not checked.
+    /// The members of a manifest inside a manifest are not checked, and have no finding.
+    ManifestMemberNotGiven {
+        /// The member.
+        object: SignedObject,
+    },
     /// The signature value does not verify with the signing certificate's key.
     SigCryptoFailure,
     /// The signature does not say when it was made.
@@ -186,6 +192,7 @@ impl FindingKind {
             | Self::WeakKey
             | Self::LockUnreadable { .. }
             | Self::WorkLimitReached { .. }
+            | Self::ManifestMemberNotGiven { .. }
             | Self::RevisionNotAnalysed { .. }
             | Self::UnsupportedAlgorithm { .. } => None,
         }

@@ -1,8 +1,6 @@
-//! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`;
-//! the lines of `pending` are skipped.
+//! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`.
 
 mod changes;
-mod pending;
 
 use crate::common;
 
@@ -247,7 +245,7 @@ fn validate_container(bytes: &[u8], context: &Context<'_>) -> Reports {
 }
 
 #[test]
-fn rades_agrees_with_dss_on_every_line_but_those_pending() {
+fn rades_agrees_with_dss_on_every_line() {
     let mut mismatches = Vec::new();
     let mut directories = Vec::new();
     for path in manifests() {
@@ -257,9 +255,6 @@ fn rades_agrees_with_dss_on_every_line_but_those_pending() {
         for line in lines {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
-            if pending::is_pending(entry[0]) {
-                continue;
-            }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
             let (signatures, document) = match extension {
                 "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),

@@ -75,7 +75,13 @@ fn report(
     if let Some(certificate) = certificate {
         kinds.extend(value::check(xml, signature, node, certificate, budget));
     }
-    kinds.extend(algorithm::judge(signature, certificate, context.now()));
+    let members = references.members();
+    kinds.extend(algorithm::judge(
+        signature,
+        members,
+        certificate,
+        context.now(),
+    ));
     kinds.push(FindingKind::NoCertificateChainFound);
     let mut findings: Vec<_> = kinds
         .into_iter()

@@ -5,6 +5,7 @@ properties-alone.xml	INDETERMINATE:SIGNED_DATA_NOT_FOUND	XML-NOT-ETSI
 wrapped-content-elsewhere.xml	TOTAL_PASSED	XAdES-BASELINE-B
 wrapped-content-in-signature.xml	TOTAL_PASSED	XAdES-BASELINE-B
 wrapped-enveloped-content.xml	TOTAL_PASSED	XAdES-BASELINE-B
+wrapped-foreign-manifest.xml	INDETERMINATE:SIGNED_DATA_NOT_FOUND	XAdES-BASELINE-B
 wrapped-foreign-object.xml	INDETERMINATE:SIGNED_DATA_NOT_FOUND	XAdES-BASELINE-B
 wrapped-foreign-properties.xml	INDETERMINATE	XAdES-BASELINE-B
 wrapped-properties-elsewhere.xml	INDETERMINATE	XML-NOT-ETSI

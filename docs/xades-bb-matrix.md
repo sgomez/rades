@@ -67,7 +67,7 @@ Every row and every case of TS 119 134-2 is covered or excluded with its reason:
 | A detached reference to nothing outside, or none at all | Refused (`xades_detached::a_detached_uri_that_names_nothing_outside_is_refused`, `xades_detached::no_reference_is_refused`) |
 | Internally detached, the insertion point and the co-signature of an internally detached signature | The rows of [`xades-internally-detached-matrix.md`](xades-internally-detached-matrix.md) |
 | Naming an element with no identifier | Excluded: no XPath (#255) |
-| `ds:Manifest` one level deep, with a `DataObjectFormat` for its reference only | `xades_manifest`, `dss_xades_bb::a_manifest_matches_its_golden_vector`, `dss_xades_bb::tampered_manifest_copies_match_their_golden_vectors`; EN 319 132-1 ties `ObjectReference` to the references of the signature, and the ETSI conformance checker rejects one for a reference inside the manifest; DSS writes none either |
+| `ds:Manifest` one level deep, with a `DataObjectFormat` for its reference only | `xades_manifest`, `xades_validate_manifest`, `dss_xades_bb` (`a_manifest_matches_its_golden_vector`, `tampered_manifest_copies_match_their_golden_vectors`); EN 319 132-1 ties `ObjectReference` to the references of the signature, and the ETSI conformance checker rejects one for a member; DSS writes none either |
 | A `ds:Manifest` deeper than one level | Excluded: a manifest lists `Detached` references only, so no type holds a second one (`xades::sign_manifest`) |
 | Fetching external URIs or style sheets | Excluded for good (#255) |
 | DOCTYPE, XML 1.1, encodings other than UTF-8, UTF-16, US-ASCII, ISO-8859-1, -2, -15 and windows-1252 | Excluded: refused on opening (#255) |

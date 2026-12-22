@@ -465,11 +465,18 @@ fn content_time_stamped(
 
 fn manifest(name: &str) -> Vec<u8> {
     let (text, bytes) = (hello(), binary());
-    let pending = xades::sign_manifest(
+    manifest_of(
+        name,
         &[
             xades::Detached::from_bytes("hello.txt", "text/plain", &text),
             xades::Detached::from_bytes("data.bin", "application/octet-stream", &bytes),
         ],
+    )
+}
+
+fn manifest_of(name: &str, members: &[xades::Detached]) -> Vec<u8> {
+    let pending = xades::sign_manifest(
+        members,
         &common::certificate("signer-rsa"),
         RSA_SHA256,
         SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
@@ -534,6 +541,26 @@ fn tampered_manifest_copies_match_their_golden_vectors() {
     common::assert_golden("xades/manifest-tampered-member.xml", &digest);
     let properties = common::replace(&signature, b"T12:00:00Z<", b"T13:00:00Z<");
     common::assert_golden("xades/manifest-tampered-properties.xml", &properties);
+}
+
+#[test]
+fn manifests_with_an_altered_or_absent_member_match_their_golden_vectors() {
+    let (text, bytes) = (hello(), binary());
+    manifest_of(
+        "manifest-altered-member",
+        &[xades::Detached::from_bytes(
+            "hello.txt",
+            "text/plain",
+            &bytes,
+        )],
+    );
+    manifest_of(
+        "manifest-member-not-given",
+        &[
+            xades::Detached::from_bytes("hello.txt", "text/plain", &text),
+            xades::Detached::from_bytes("absent.txt", "text/plain", b"absent"),
+        ],
+    );
 }
 
 fn signed_key_info(c14n: Canonicalization) -> Options {

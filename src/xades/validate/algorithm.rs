@@ -6,7 +6,7 @@ use super::certificate;
 use crate::validation::{
     FindingKind, HashFunction, Material, Scheme, judge_certificate, judge_hash, judge_value,
 };
-use crate::xades::{Signature, uri};
+use crate::xades::{Reference, Signature, uri};
 use crate::{Certificate, DigestAlgorithm, SignatureAlgorithm};
 
 /// SHA-224, which rades only verifies (RFC 9231).
@@ -73,8 +73,9 @@ pub(super) fn scheme(signature: &Signature) -> Result<Scheme, String> {
 }
 
 /// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
-pub(super) fn judge(
-    signature: &Signature,
+pub(super) fn judge<'a>(
+    signature: &'a Signature,
+    members: impl Iterator<Item = &'a Reference>,
     certificate: Option<&Certificate>,
     now: Duration,
 ) -> Vec<FindingKind> {
@@ -90,6 +91,7 @@ pub(super) fn judge(
         signature
             .references()
             .iter()
+            .chain(members)
             .filter_map(|reference| digest(reference.digest_method(), Material::MessageDigest)),
     );
     kinds.extend(certificate::reference(signature).and_then(|reference| {

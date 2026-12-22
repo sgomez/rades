@@ -37,30 +37,57 @@ pub(in crate::xades) fn is_content(xml: &xml::Document, signature: NodeId, targe
 }
 
 /// Whether references of `signature` reach all the `SignedProperties` of its `qualifying`
-/// properties. One with a transform that is not a canonicalization may leave them out.
+/// properties.
 pub(super) fn are_properties_signed(
     xml: &xml::Document,
     signature: NodeId,
     qualifying: NodeId,
 ) -> bool {
-    let reached: HashSet<NodeId> = references(xml, signature)
+    let reached = reached(xml, signature);
+    let mut properties = xml
+        .child_elements(qualifying)
+        .filter(|&node| is_xades(xml, node, "SignedProperties"))
+        .peekable();
+    properties.peek().is_some() && properties.all(|node| is_reached(xml, &reached, node))
+}
+
+/// The `ds:Reference`s of each `ds:Manifest` in `signature` that its references reach; those of a
+/// manifest that only a manifest reaches are left out.
+pub(in crate::xades) fn manifest_members(xml: &xml::Document, signature: NodeId) -> Vec<NodeId> {
+    let reached = reached(xml, signature);
+    let in_objects = xml
+        .children_named(signature, DSIG, "Object")
+        .flat_map(|object| xml.children_named(object, DSIG, "Manifest"));
+    // One further inside an object is found when a reference names it.
+    let named = references(xml, signature)
+        .filter_map(|reference| xml.reference_target(reference))
+        .filter(|&target| xml.is(target, DSIG, "Manifest") && is_in_object(xml, signature, target));
+    let mut seen = HashSet::new();
+    in_objects
+        .chain(named)
+        .filter(|&manifest| is_reached(xml, &reached, manifest) && seen.insert(manifest))
+        .flat_map(|manifest| xml.children_named(manifest, DSIG, "Reference"))
+        .collect()
+}
+
+/// What the references of `signature` point at whole. One with a transform that is not a
+/// canonicalization may leave parts out.
+fn reached(xml: &xml::Document, signature: NodeId) -> HashSet<NodeId> {
+    references(xml, signature)
         .filter(|&reference| {
             let transforms = dsig::reference(xml, reference);
             let mut transforms = transforms.transforms().iter();
             transforms.all(|t| matches!(t, dsig::Transform::Canonicalization { .. }))
         })
         .filter_map(|reference| xml.reference_target(reference))
-        .collect();
-    let mut properties = xml
-        .child_elements(qualifying)
-        .filter(|&node| is_xades(xml, node, "SignedProperties"))
-        .peekable();
-    properties.peek().is_some()
-        && properties.all(|node| {
-            std::iter::once(node)
-                .chain(xml.ancestors(node))
-                .any(|node| reached.contains(&node))
-        })
+        .collect()
+}
+
+/// Whether `node` or an ancestor of it is in `reached`.
+fn is_reached(xml: &xml::Document, reached: &HashSet<NodeId>, node: NodeId) -> bool {
+    std::iter::once(node)
+        .chain(xml.ancestors(node))
+        .any(|node| reached.contains(&node))
 }
 
 /// The nodes from the child of `signature` that holds `target` down to `target`, `None` if it is
