@@ -25,3 +25,9 @@ bt-dss-countersigned.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
 bt-enveloping-tampered-stamp.xml	TOTAL_PASSED	XAdES-BASELINE-B
 bt-enveloping-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T
 bt-detached-bytes-cosign.xml	TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-T	hello.txt
+#dss-time-stamp bt-enveloping.xml SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp bt-enveloping-c14n10.xml SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp bt-enveloping-tampered.xml SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp bt-enveloping-tampered-stamp.xml SIGNATURE_TIMESTAMP FAILED:HASH_FAILURE
+#dss-time-stamp bt-enveloping-twice.xml SIGNATURE_TIMESTAMP PASSED
+#dss-time-stamp bt-enveloping-twice.xml SIGNATURE_TIMESTAMP PASSED

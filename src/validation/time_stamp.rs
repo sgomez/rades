@@ -111,7 +111,23 @@ pub(crate) fn judge_token(
     bytes: Option<&[u8]>,
     context: &Context<'_>,
 ) -> TimeStampReport {
-    let mut findings: Vec<_> = check_imprint(token, object, bytes, context).collect();
+    judge_token_by(token, object, context, |hash| match bytes {
+        Some(bytes) => Ok(hash.map(|hash| hash.digest(bytes))),
+        None => Err(FindingKind::SignedDataNotFound {
+            object: object.clone(),
+        }),
+    })
+}
+
+/// The report of `token`, which should be over `object`. `digest` gives its digest, nothing for a
+/// hash rades does not compute, or why it cannot be known.
+pub(crate) fn judge_token_by(
+    token: &TimeStampToken,
+    object: &SignedObject,
+    context: &Context<'_>,
+    digest: impl FnOnce(Option<HashFunction>) -> Result<Option<Vec<u8>>, FindingKind>,
+) -> TimeStampReport {
+    let mut findings: Vec<_> = check_imprint(token, object, context, digest).collect();
     let info = Some(token.info());
     findings.extend(check_signer(token.signer(), info, context));
     let certificate = token.certificate();
@@ -161,17 +177,16 @@ pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampRepor
 fn check_imprint(
     token: &TimeStampToken,
     object: &SignedObject,
-    bytes: Option<&[u8]>,
     context: &Context<'_>,
+    digest: impl FnOnce(Option<HashFunction>) -> Result<Option<Vec<u8>>, FindingKind>,
 ) -> impl Iterator<Item = Finding> {
-    let object = object.clone();
     let imprint = token.imprint();
-    let digest = match (bytes, HashFunction::from_oid(imprint.algorithm())) {
-        (None, _) => Some(FindingKind::SignedDataNotFound { object }),
-        (Some(bytes), Some(hash)) if hash.digest(bytes) != imprint.digest() => {
-            Some(FindingKind::HashFailure { object })
-        }
-        _ => None,
+    let digest = match digest(HashFunction::from_oid(imprint.algorithm())) {
+        Err(kind) => Some(kind),
+        Ok(Some(digest)) if digest != imprint.digest() => Some(FindingKind::HashFailure {
+            object: object.clone(),
+        }),
+        Ok(_) => None,
     };
     let time = token.time();
     let algorithm = judge_digest(imprint.algorithm(), Material::TimeStampImprint, time)

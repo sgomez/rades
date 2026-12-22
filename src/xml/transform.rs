@@ -64,21 +64,39 @@ impl fmt::Display for Unevaluable {
 impl Document {
     /// The octets the `ds:Reference` element `reference` digests.
     pub(crate) fn reference_output(&self, reference: NodeId) -> Result<Vec<u8>, Unevaluable> {
+        self.reference_output_as(reference, &Canonicalization::default())
+    }
+
+    /// The same, a node set the transforms leave being written with `c14n`.
+    pub(crate) fn reference_output_as(
+        &self,
+        reference: NodeId,
+        c14n: &Canonicalization,
+    ) -> Result<Vec<u8>, Unevaluable> {
         let uri = self
             .attribute(reference, "URI")
             .ok_or_else(|| Unevaluable::External(String::new()))?;
         let set = self.dereference(uri)?;
         let apex = set.apex;
-        self.transformed(reference, apex, Data::Nodes(Cow::Borrowed(self), set))
+        self.transformed(reference, apex, Data::Nodes(Cow::Borrowed(self), set), c14n)
     }
 
-    /// The octets `reference` digests, `content` being the document its URI names outside this one.
-    pub(crate) fn external_output(
+    /// The octets `reference` digests, `content` being the document its URI names outside this one;
+    /// a node set the transforms leave is written with `c14n`.
+    pub(crate) fn external_output_as(
         &self,
         reference: NodeId,
         content: &[u8],
+        c14n: &Canonicalization,
     ) -> Result<Vec<u8>, Unevaluable> {
-        self.transformed(reference, Self::NODE, Data::Octets(content.to_vec()))
+        let data = Data::Octets(content.to_vec());
+        self.transformed(reference, Self::NODE, data, c14n)
+    }
+
+    /// The element the same-document `reference` points at.
+    pub(crate) fn target(&self, reference: NodeId) -> Option<NodeId> {
+        let set = self.dereference(self.attribute(reference, "URI")?).ok()?;
+        Some(set.apex)
     }
 
     /// `data` after the transforms of `reference`, whose target is `apex`.
@@ -87,6 +105,7 @@ impl Document {
         reference: NodeId,
         apex: NodeId,
         mut data: Data<'_>,
+        c14n: &Canonicalization,
     ) -> Result<Vec<u8>, Unevaluable> {
         let transforms = self
             .child(reference, DSIG, "Transforms")
@@ -110,9 +129,7 @@ impl Document {
         }
         Ok(match data {
             Data::Octets(octets) => octets,
-            Data::Nodes(doc, set) => {
-                doc.canonicalize(&set, &Canonicalization::new(Method::Inclusive10, false))
-            }
+            Data::Nodes(doc, set) => doc.canonicalize(&set, c14n),
         })
     }
 
@@ -120,12 +137,17 @@ impl Document {
     /// says, or the method's URI when it is not one of the six.
     pub(crate) fn canonical_signed_info(&self, signed_info: NodeId) -> Result<Vec<u8>, String> {
         let method = self.child(signed_info, DSIG, "CanonicalizationMethod");
-        match method.map(|m| self.transform(m, signed_info)) {
-            Some(Ok(Transform::Canonicalize(c14n))) => {
-                Ok(self.canonicalize(&NodeSet::subtree(signed_info), &c14n))
-            }
-            _ => Err(method
-                .and_then(|m| self.attribute(m, "Algorithm"))
+        let c14n = self.canonicalization(method.ok_or_else(String::new)?)?;
+        Ok(self.canonicalize(&NodeSet::subtree(signed_info), &c14n))
+    }
+
+    /// What the `ds:CanonicalizationMethod` element `method` names, or its URI when it is not one
+    /// of the six.
+    pub(crate) fn canonicalization(&self, method: NodeId) -> Result<Canonicalization, String> {
+        match self.transform(method, method) {
+            Ok(Transform::Canonicalize(c14n)) => Ok(c14n),
+            _ => Err(self
+                .attribute(method, "Algorithm")
                 .unwrap_or_default()
                 .to_owned()),
         }

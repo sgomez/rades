@@ -3,12 +3,13 @@
 mod algorithm;
 mod certificate;
 mod reference;
+mod time_stamp;
 mod value;
 
 use super::{Document, Signature};
 use crate::validation::{
     Context, FindingKind, ReadAlgorithm, SignatureReport, SignatureSummary, ValidationReport,
-    acceptance,
+    acceptance, chronology,
 };
 use crate::xml::{self, NodeId};
 
@@ -37,7 +38,11 @@ impl Signature {
                 .map(|time| time.date_time().unix_duration()),
             algorithm: ReadAlgorithm::new(algorithm::scheme(self), certificate),
             signing_certificate: certificate.cloned(),
-            signature_time_stamp: None,
+            signature_time_stamp: self
+                .signature_time_stamps()
+                .iter()
+                .find_map(|property| property.stamps.tokens.first())
+                .cloned(),
         }
     }
 }
@@ -51,7 +56,8 @@ fn report(
 ) -> SignatureReport {
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
-    let mut kinds = reference::check(xml, signature, node, context);
+    let references = reference::References::new(xml, signature, node, context);
+    let mut kinds = references.check();
     kinds.extend(certificate::check(signature, certificate));
     if let Some(certificate) = certificate {
         kinds.extend(value::check(xml, signature, node, certificate));
@@ -63,11 +69,18 @@ fn report(
         .map(|kind| context.finding(kind))
         .collect();
     findings.extend(acceptance(&summary, context));
+    let content_time_stamps = time_stamp::content(signature, &references, context);
+    let signature_time_stamps = time_stamp::signature(xml, signature, node, context);
+    findings.extend(chronology(
+        certificate,
+        &content_time_stamps,
+        &signature_time_stamps,
+    ));
     SignatureReport {
         summary,
         findings,
-        content_time_stamps: Vec::new(),
-        signature_time_stamps: Vec::new(),
+        content_time_stamps,
+        signature_time_stamps,
         countersignatures: Vec::new(),
     }
 }
