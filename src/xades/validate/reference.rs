@@ -1,4 +1,4 @@
-//! The references of a signature against the digests it carries.
+//! The references of a signature, and the members of its manifests, against their digests.
 
 use std::collections::HashMap;
 
@@ -13,10 +13,13 @@ pub(super) struct References<'a> {
     signature: &'a Signature,
     node: NodeId,
     nodes: Vec<NodeId>,
+    members: Vec<(NodeId, Reference)>,
     context: &'a Context<'a>,
     budget: &'a xml::Budget,
     /// Whether only one is to something outside the document.
     single: bool,
+    /// Whether only one, members included, is to something outside the document.
+    single_member: bool,
 }
 
 impl<'a> References<'a> {
@@ -28,39 +31,51 @@ impl<'a> References<'a> {
         context: &'a Context<'a>,
         budget: &'a xml::Budget,
     ) -> Self {
-        let external = signature
-            .references()
-            .iter()
-            .filter(|r| is_external(r.uri()));
+        let members: Vec<_> = read::manifest_members(xml, node)
+            .into_iter()
+            .map(|member| (member, read::reference(xml, member)))
+            .collect();
+        let external = |r: &&Reference| is_external(r.uri());
+        let references = signature.references().iter().filter(external).count();
+        let listed = members.iter().map(|(_, member)| member).filter(external);
         Self {
             xml,
             signature,
             node,
             nodes: read::references(xml, node).collect(),
+            single: references == 1,
+            single_member: references + listed.count() == 1,
+            members,
             context,
             budget,
-            single: external.count() == 1,
         }
     }
 
-    /// What each reaches, against its digest, and whether any of them reaches content. Of a digest
-    /// rades does not compute, [`judge`](super::algorithm::judge) says so.
+    /// The members of the manifests the signature signs.
+    pub(super) fn members(&self) -> impl Iterator<Item = &Reference> {
+        self.members.iter().map(|(_, member)| member)
+    }
+
+    /// What each reference and member reaches, against its digest, and whether any reference
+    /// reaches content. Of a digest rades does not compute,
+    /// [`judge`](super::algorithm::judge) says so.
     pub(super) fn check(&self) -> Vec<FindingKind> {
         let mut kinds = Vec::new();
         let mut reaches_content = false;
         for (position, reference) in self.signature.references().iter().enumerate() {
-            let hash = hash_function(reference.digest_method()).ok();
             let output = self.output(position, &Canonicalization::default());
             reaches_content |= self.is_to_content(position, output.as_deref().ok());
-            kinds.extend(match output {
-                Ok(octets) => hash.and_then(|hash| {
-                    let is_intact = reference.digest_value() == Some(&hash.digest(&octets)[..]);
-                    let object = self.object(position);
-                    (!is_intact).then_some(FindingKind::HashFailure { object })
-                }),
-                Err(FindingKind::HashFailure { .. }) if hash.is_none() => None,
-                Err(kind) => Some(kind),
-            });
+            kinds.extend(compare(reference, output));
+        }
+        for (node, member) in &self.members {
+            let c14n = Canonicalization::default();
+            let output = self.evaluate(*node, member, self.single_member, &c14n);
+            kinds.extend(compare(member, output).map(|kind| match kind {
+                FindingKind::SignedDataNotFound { object } => {
+                    FindingKind::ManifestMemberNotGiven { object }
+                }
+                kind => kind,
+            }));
         }
         if !reaches_content {
             let object = SignedObject::Content;
@@ -93,18 +108,29 @@ impl<'a> References<'a> {
         c14n: &Canonicalization,
     ) -> Result<Vec<u8>, FindingKind> {
         let reference = &self.signature.references()[position];
-        let node = self.nodes[position];
+        self.evaluate(self.nodes[position], reference, self.single, c14n)
+    }
+
+    /// The same for `reference`, which is the element `node`; `single` is whether the detached
+    /// content stands for it.
+    fn evaluate(
+        &self,
+        node: NodeId,
+        reference: &Reference,
+        single: bool,
+        c14n: &Canonicalization,
+    ) -> Result<Vec<u8>, FindingKind> {
         let is_external = is_external(reference.uri());
         let is_foreign = match self.xml.reference_target(node) {
             Some(target) => !read::is_in_object(self.xml, self.node, target),
             None => is_external,
         };
         if is_foreign && is_typed_as_object(reference) {
-            let object = self.object(position);
+            let object = object(reference);
             return Err(FindingKind::SignedDataNotFound { object });
         }
         let document = is_external
-            .then(|| self.context.document(reference.uri(), self.single))
+            .then(|| self.context.document(reference.uri(), single))
             .flatten();
         let output = match document {
             Some(content) => self
@@ -112,42 +138,7 @@ impl<'a> References<'a> {
                 .external_output_as(node, content, c14n, self.budget),
             None => self.xml.reference_output_as(node, c14n, self.budget),
         };
-        output.map_err(|reason| self.fault(position, &reason))
-    }
-
-    /// The finding of a reference that has no octets because of `reason`.
-    fn fault(&self, position: usize, reason: &Unevaluable) -> FindingKind {
-        let object = self.object(position);
-        if let Some(algorithm) = reason.unsupported_transform() {
-            return FindingKind::UnsupportedAlgorithm {
-                material: Material::Transform,
-                algorithm: algorithm.to_owned(),
-            };
-        }
-        match reason {
-            // Octets that no longer decode are not those that were signed.
-            Unevaluable::EnvelopedInOwnSignature | Unevaluable::Base64 | Unevaluable::Malformed => {
-                FindingKind::HashFailure { object }
-            }
-            Unevaluable::RepeatedId(_) => {
-                let uri = self.signature.references()[position].uri();
-                let uri = uri.unwrap_or_default().to_owned();
-                let fault = FormatFault::RepeatedIdentifier { uri };
-                FindingKind::FormatFailure { fault }
-            }
-            Unevaluable::WorkLimit => FindingKind::WorkLimitReached { object },
-            _ => FindingKind::SignedDataNotFound { object },
-        }
-    }
-
-    /// What one points at.
-    pub(super) fn object(&self, position: usize) -> SignedObject {
-        match self.signature.references()[position].uri() {
-            Some(uri) => SignedObject::Reference {
-                uri: uri.to_owned(),
-            },
-            None => SignedObject::Content,
-        }
+        output.map_err(|reason| fault(reference, &reason))
     }
 
     /// The position of each `Id` that no other element of the document has.
@@ -173,6 +164,54 @@ impl<'a> References<'a> {
             let target = self.xml.reference_target(self.nodes[position]);
             !target.is_some_and(is_signed_properties)
         })
+    }
+}
+
+/// The finding of `reference`, whose transforms yield `output`, if any.
+fn compare(reference: &Reference, output: Result<Vec<u8>, FindingKind>) -> Option<FindingKind> {
+    let hash = hash_function(reference.digest_method()).ok();
+    match output {
+        Ok(octets) => hash.and_then(|hash| {
+            let is_intact = reference.digest_value() == Some(&hash.digest(&octets)[..]);
+            let object = object(reference);
+            (!is_intact).then_some(FindingKind::HashFailure { object })
+        }),
+        Err(FindingKind::HashFailure { .. }) if hash.is_none() => None,
+        Err(kind) => Some(kind),
+    }
+}
+
+/// The finding of `reference`, which has no octets because of `reason`.
+fn fault(reference: &Reference, reason: &Unevaluable) -> FindingKind {
+    let object = object(reference);
+    if let Some(algorithm) = reason.unsupported_transform() {
+        return FindingKind::UnsupportedAlgorithm {
+            material: Material::Transform,
+            algorithm: algorithm.to_owned(),
+        };
+    }
+    match reason {
+        // Octets that no longer decode are not those that were signed.
+        Unevaluable::EnvelopedInOwnSignature | Unevaluable::Base64 | Unevaluable::Malformed => {
+            FindingKind::HashFailure { object }
+        }
+        Unevaluable::RepeatedId(_) => {
+            let uri = reference.uri().unwrap_or_default().to_owned();
+            let fault = FormatFault::RepeatedIdentifier { uri };
+            FindingKind::FormatFailure { fault }
+        }
+        Unevaluable::WorkLimit => FindingKind::WorkLimitReached { object },
+        _ => FindingKind::SignedDataNotFound { object },
+    }
+}
+
+/// What `reference` points at.
+fn object(reference: &Reference) -> SignedObject {
+    match reference.uri() {
+        Some(uri) => SignedObject::Reference {
+            uri: uri.to_owned(),
+        },
+        None => SignedObject::Content,
     }
 }
 

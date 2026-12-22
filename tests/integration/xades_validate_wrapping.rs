@@ -141,6 +141,19 @@ fn beside(signature: &str, foreign: &str) -> String {
 }
 
 #[test]
+fn a_manifest_moved_outside_the_signature_is_not_found_nor_checked() {
+    let xml = read("manifest-two");
+    let holder = element(&xml, "<ds:Object><ds:Manifest", "</ds:Manifest></ds:Object>");
+    let wrapped = beside(&change(&xml, holder, ""), holder);
+    let report = judge("wrapped-foreign-manifest", &wrapped);
+    let missing = reference(&uri(&wrapped, 0));
+    assert_eq!(
+        kinds(&report),
+        [FindingKind::SignedDataNotFound { object: missing }]
+    );
+}
+
+#[test]
 fn signed_properties_that_no_reference_reaches_claim_nothing() {
     let (xml, properties) = enveloping();
     let wrapped = change(&xml, &properties, &fake(&properties));
