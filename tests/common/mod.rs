@@ -9,6 +9,7 @@ pub mod legacy;
 pub mod mutation;
 pub mod pades;
 pub mod pdf;
+pub mod token;
 pub mod tsa;
 pub mod zip;
 
@@ -78,8 +79,13 @@ pub fn sign_rsa_pkcs1_bytes(signer: &str, data: &DataToSign) -> Vec<u8> {
 
 /// The RSA PKCS#1 v1.5 signature value of `signer-rsa` over the SHA-256 of any bytes.
 pub fn sign_rsa_sha256(bytes: &[u8]) -> Vec<u8> {
+    sign_rsa_sha256_with("signer-rsa", bytes)
+}
+
+/// The same with the key `pki/<key>.key`.
+pub fn sign_rsa_sha256_with(key: &str, bytes: &[u8]) -> Vec<u8> {
     use sha2::Digest as _;
-    let pem = std::fs::read_to_string(path("pki/signer-rsa.key")).unwrap();
+    let pem = std::fs::read_to_string(path(&format!("pki/{key}.key"))).unwrap();
     let key = PrivateKey::from_pkcs8_pem(&pem).unwrap();
     let digest_info = [SHA256_DIGEST_INFO, &sha2::Sha256::digest(bytes)].concat();
     key.sign(Pkcs1v15Sign::new_unprefixed(), &digest_info)

@@ -88,8 +88,11 @@ public class Dss {
             for (String line : lines) {
                 if (line.startsWith("#dss-time-stamp ")) {
                     String[] entry = line.trim().split("\\s+");
-                    timeStamps.computeIfAbsent(entry[1], file -> new TreeMap<>())
-                            .computeIfAbsent(entry[2], type -> new ArrayList<>()).add(entry[3]);
+                    List<String> verdicts = timeStamps.computeIfAbsent(entry[1], file -> new TreeMap<>())
+                            .computeIfAbsent(entry[2], type -> new ArrayList<>());
+                    if (!entry[3].equals("absent")) {
+                        verdicts.add(entry[3]);
+                    }
                 } else if (line.startsWith("#dss-warnings ")) {
                     String[] entry = line.trim().split("\\s+", 4);
                     warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], sorted(Stream.of(entry[2].split(","))));
