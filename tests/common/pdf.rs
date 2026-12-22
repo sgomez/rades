@@ -29,6 +29,23 @@ impl PdfBuilder {
         }
     }
 
+    /// `bytes`, whose last section is a table, ready for another revision.
+    pub fn after(bytes: Vec<u8>) -> Self {
+        let text: String = bytes.iter().map(|b| char::from(*b)).collect();
+        let last = |key: &str| {
+            let after = text.rsplit_once(key).unwrap().1.trim_start();
+            let end = after.find(|c: char| !c.is_ascii_digit()).unwrap();
+            after[..end].to_owned()
+        };
+        Self {
+            size: last("/Size ").parse().unwrap(),
+            section: last("startxref").parse().ok(),
+            written: BTreeMap::new(),
+            packed: BTreeMap::new(),
+            bytes,
+        }
+    }
+
     pub fn object(mut self, number: u32, body: &str) -> Self {
         self.written.insert(number, self.bytes.len());
         self.size = self.size.max(number + 1);

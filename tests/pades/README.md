@@ -90,6 +90,8 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 
 `bt-encrypted-<cipher>` and `bt-doc-encrypted-<cipher>` reach B-T on the encrypted PDFs of `../encrypted`, signed by the owner, with a signature time stamp in the reserved space or a document time stamp in a revision of its own. Their lines, like those of every encrypted PDF, are in `manifest-encrypted.tsv`, which the oracles read next to `manifest.tsv`.
 
+`changes-*` have a revision after rades' signature like those other programs append: an empty signature field, alone or with a structure tree and form resources, validation data added, replaced or removed, and what a save updates. Their lines are in `manifest-changes.tsv`.
+
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 
 * `byte-range-*`: a `/ByteRange` that is malformed or covers more or less than all but the `/Contents`.

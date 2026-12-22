@@ -1,6 +1,8 @@
 //! rades' findings on every CMS, PDF and JWS line of the manifests, against the verdict DSS gives in
 //! `just oracles`; the other formats are skipped.
 
+mod changes;
+
 use crate::common;
 
 use std::path::{Path, PathBuf};

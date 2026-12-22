@@ -74,9 +74,12 @@ foreign-adbe-pkcs7-detached.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PKCS7-B
 foreign-adbe-pkcs7-sha1.pdf	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	PDF-NOT-ETSI,PAdES-BASELINE-B
 #dss-changes foreign-adbe-pkcs7-sha1.pdf extension,form Foreign
 foreign-unknown.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes foreign-unknown.pdf extension,form Foreign: DSS leaves out a signature it cannot decode, so it sees nothing after it
 foreign-undecodable.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#rades-changes foreign-undecodable.pdf extension,form Foreign: DSS leaves out a signature it cannot decode, so it sees nothing after it
 foreign-adbe-pkcs7-detached-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B,PKCS7-B
 foreign-unknown-tampered-content.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+#rades-changes foreign-unknown-tampered-content.pdf extension,form,undefined Foreign: DSS leaves out a signature it cannot decode, so it sees nothing after it
 #dss-signatures multi-two.pdf 2 0
 #dss-changes multi-two.pdf form Signature1
 #dss-signatures multi-three.pdf 3 0
@@ -135,12 +138,16 @@ bt-doc-certified.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 bt-doc-locked-all.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-warnings bt-doc-locked-all.pdf FieldMDP,SigFieldLock Approval
 #dss-changes bt-doc-locked-all.pdf extension,form Approval
+#rades-changes bt-doc-locked-all.pdf extension Approval: the /SigFlags that DSS sees apart come with the document time stamp
 bt-doc-locked-include.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-changes bt-doc-locked-include.pdf extension,form Approval
+#rades-changes bt-doc-locked-include.pdf extension Approval: the /SigFlags that DSS sees apart come with the document time stamp
 bt-doc-locked-exclude.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-changes bt-doc-locked-exclude.pdf extension,form Approval
+#rades-changes bt-doc-locked-exclude.pdf extension Approval: the /SigFlags that DSS sees apart come with the document time stamp
 bt-doc-locked-first-name.pdf	TOTAL_PASSED	PAdES-BASELINE-T
 #dss-changes bt-doc-locked-first-name.pdf extension,form Approval
+#rades-changes bt-doc-locked-first-name.pdf extension Approval: the /SigFlags that DSS sees apart come with the document time stamp
 bt-doc-between.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BASELINE-T
 #dss-changes bt-doc-between.pdf extension,form Signature1
 #dss-changes bt-doc-between.pdf form Signature2

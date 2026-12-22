@@ -27,7 +27,7 @@ struct Filter {
     parms: Object,
 }
 
-impl Comparison<'_, '_> {
+impl<P: Copy + Ord> Comparison<'_, '_, P> {
     /// Compares the data of two streams and the parameters of the filters left in it.
     pub(super) fn streams(&mut self, one: &Found<'_>, other: &Found<'_>) -> Result<(), PdfError> {
         let one = Written::new(self.older, one)?;
@@ -47,11 +47,11 @@ impl Comparison<'_, '_> {
     }
 
     fn parameters(&mut self, one: &[Filter], other: &[Filter]) -> Result<(), PdfError> {
-        self.steps.push(Step::Key(b"DecodeParms".to_vec()));
+        self.at.steps.push(Step::Key(b"DecodeParms".to_vec()));
         for (one, other) in one.iter().zip(other) {
             self.values(&one.parms, &other.parms)?;
         }
-        self.steps.pop();
+        self.at.steps.pop();
         Ok(())
     }
 }

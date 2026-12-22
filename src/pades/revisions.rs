@@ -1,23 +1,22 @@
 //! What each revision after the first signature changed (ADR-0009).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+mod change;
+mod classify;
+mod form;
+mod routine;
+mod signatures;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use super::fields::{self, SignatureField};
-use super::{Document, FieldSignature, SignatureContent};
-use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};
+use super::Document;
+use super::fields::{self, Form, SignatureField};
+use classify::changes;
+use signatures::{made, signatures};
 
-/// What a revision did to the PDF since the one before; a fact, whether allowed or not.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Change {
-    /// One that rades gives no meaning to.
-    Unrecognized {
-        /// The keys, and the indices from 0 of arrays, that lead to it from the catalog, or from
-        /// the trailer if the first one is `Info`.
-        path: Vec<String>,
-    },
-}
+pub use change::{Change, Routine};
+
+use crate::pdf::{self, Budget, Memory, Pdf, PdfError, Reader};
 
 /// One revision of a PDF and what it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +46,7 @@ impl Revision {
 struct State<'a> {
     pdf: Pdf<'a>,
     memory: Memory,
-    fields: Vec<SignatureField>,
+    form: Form,
 }
 
 impl State<'_> {
@@ -69,7 +68,7 @@ impl Document<'_> {
             return Vec::new();
         }
         let states = self.states(ends, &mut covered);
-        let holds_one = |state: &State<'_>| signatures(&state.fields).next().is_some();
+        let holds_one = |state: &State<'_>| signatures(&state.form.fields).next().is_some();
         let found = states
             .iter()
             .find(|(_, state)| state.as_ref().is_ok_and(holds_one));
@@ -97,7 +96,7 @@ impl Document<'_> {
                 },
             });
             let compared = revisions.last().is_some_and(|last| last.changes.is_ok());
-            let unread = |before: &State<'_>| changes(&before.reader(), &before.reader()).is_err();
+            let unread = |before: &State<'_>| changes(before, before).is_err();
             if compared || before.map_or(true, unread) {
                 before = state.as_ref();
             }
@@ -119,7 +118,7 @@ impl Document<'_> {
         while let Some(end) = pending.pop_last() {
             let state = self.state(end, &budget);
             if let Ok(state) = &state {
-                let signed = signed_ends(&state.pdf, &state.reader(), &state.fields);
+                let signed = signed_ends(&state.pdf, &state.reader(), &state.form.fields);
                 covered.extend(&signed);
                 let ends = state.pdf.ends.iter().copied().chain(signed);
                 pending.extend(ends.filter(|other| *other < end));
@@ -136,21 +135,9 @@ impl Document<'_> {
         let memory = Memory::new(budget);
         let password = self.password.as_ref().map(|password| password.0.as_str());
         let pdf = Pdf::open_with(&self.pdf.bytes[..end], password, &memory)?;
-        let fields = fields::read(&pdf, pdf.reader_with(&memory))?.fields;
-        Ok(State {
-            pdf,
-            memory,
-            fields,
-        })
+        let form = fields::read(&pdf, pdf.reader_with(&memory))?;
+        Ok(State { pdf, memory, form })
     }
-}
-
-/// The names of the fields that hold a signature or a document time stamp, and what they hold.
-fn signatures(fields: &[SignatureField]) -> impl Iterator<Item = (&str, &FieldSignature)> {
-    let signed = fields
-        .iter()
-        .filter_map(|field| Some((field.name(), field.signature()?)));
-    signed.filter(|(_, signature)| *signature.content() != SignatureContent::Unfilled)
 }
 
 /// Where the revisions end that the signatures of these fields cover.
@@ -163,23 +150,9 @@ fn signed_ends(pdf: &Pdf<'_>, reader: &Reader<'_>, fields: &[SignatureField]) ->
 }
 
 fn revision(before: &State<'_>, after: &State<'_>) -> Revision {
-    let earlier: HashSet<_> = signatures(&before.fields)
-        .map(|(_, signature)| signature.contents())
-        .collect();
-    let mut made =
-        signatures(&after.fields).filter(|(_, signature)| !earlier.contains(signature.contents()));
+    let made = made(before, after).next();
     Revision {
-        signature_field: made.next().map(|(name, _)| name.to_owned()),
-        changes: changes(&before.reader(), &after.reader()),
+        signature_field: made.map(|field| field.name().to_owned()),
+        changes: changes(before, after),
     }
-}
-
-fn changes(before: &Reader<'_>, after: &Reader<'_>) -> Result<Vec<Change>, PdfError> {
-    let mut paths = pdf::compare(before, after, "Root")?;
-    for mut path in pdf::compare(before, after, "Info")? {
-        path.insert(0, "Info".to_owned());
-        paths.push(path);
-    }
-    let changes = paths.into_iter();
-    Ok(changes.map(|path| Change::Unrecognized { path }).collect())
 }

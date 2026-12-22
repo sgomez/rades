@@ -92,7 +92,7 @@ impl Object {
         Self::Name(name.as_bytes().to_vec())
     }
 
-    fn size(&self) -> usize {
+    pub(super) fn size(&self) -> usize {
         let held = match self {
             Self::Null | Self::Bool(_) | Self::Int(_) | Self::Ref(_) => 0,
             Self::Real(bytes) | Self::Str(bytes) | Self::Name(bytes) => bytes.len(),
