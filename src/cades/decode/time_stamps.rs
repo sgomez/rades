@@ -1,6 +1,6 @@
 //! The `content-time-stamp` and `signature-time-stamp` attributes.
 
-use super::{Attribute, Signer, malformed};
+use super::{Attribute, Defect, Signer, malformed};
 use crate::ber::Element;
 use crate::cms::{ID_CONTENT_TIME_STAMP, ID_SIGNATURE_TIME_STAMP};
 use crate::time_stamp::TimeStampToken;
@@ -25,37 +25,38 @@ impl TimeStamps {
     }
 }
 
-pub(super) fn read(signers: &mut [Signer]) -> Result<(), Error> {
+pub(super) fn read(signers: &mut [Signer], defects: &mut Vec<Defect>) -> Result<(), Error> {
     for signer in signers {
-        for value in values(&signer.signed_attributes, ID_CONTENT_TIME_STAMP)? {
+        for value in values(&signer.signed_attributes, ID_CONTENT_TIME_STAMP, defects) {
             signer.content_time_stamps.push(value)?;
         }
-        for value in values(&signer.unsigned_attributes, ID_SIGNATURE_TIME_STAMP)? {
+        for value in values(
+            &signer.unsigned_attributes,
+            ID_SIGNATURE_TIME_STAMP,
+            defects,
+        ) {
             let element = Element::from_ber(&value).map_err(|e| malformed(&e))?;
             // Some programs wrap the token in an `OCTET STRING`.
             let token = element.octets().unwrap_or(value);
             signer.signature_time_stamps.push(token)?;
         }
-        read(&mut signer.countersignatures)?;
+        read(&mut signer.countersignatures, defects)?;
     }
     Ok(())
 }
 
-/// The value of each attribute of type `oid`.
-fn values(attributes: &[Attribute], oid: ObjectIdentifier) -> Result<Vec<Vec<u8>>, Error> {
-    let name = if oid == ID_CONTENT_TIME_STAMP {
-        "content-time-stamp"
-    } else {
-        "signature-time-stamp"
-    };
-    attributes
-        .iter()
-        .filter(|a| a.oid == oid)
-        .map(|attribute| match attribute.values() {
-            [value] => Ok(value.clone()),
-            _ => Err(Error::MalformedSignature(format!(
-                "{name} does not have exactly one value"
-            ))),
-        })
-        .collect()
+/// The value of each attribute of type `oid`; one without exactly one value is a defect.
+fn values(
+    attributes: &[Attribute],
+    oid: ObjectIdentifier,
+    defects: &mut Vec<Defect>,
+) -> Vec<Vec<u8>> {
+    let mut values = Vec::new();
+    for attribute in attributes.iter().filter(|a| a.oid == oid) {
+        match attribute.values() {
+            [value] => values.push(value.clone()),
+            _ => defects.push(Defect::MalformedAttribute { oid }),
+        }
+    }
+    values
 }

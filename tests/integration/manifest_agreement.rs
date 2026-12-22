@@ -84,7 +84,12 @@ fn time_stamps_agree(
     nodes: &[&SignatureReport],
     document: &[TimeStampReport],
 ) -> bool {
-    ["CONTENT_TIMESTAMP", "SIGNATURE_TIMESTAMP", "DOCUMENT_TIMESTAMP"]
+    [
+        "CONTENT_TIMESTAMP",
+        "SIGNATURE_TIMESTAMP",
+        "DOCUMENT_TIMESTAMP",
+        "CONTAINER_TIMESTAMP",
+    ]
         .into_iter()
         .all(|stamp_type| {
             let line = |prefix| stamp_verdicts(manifest, prefix, file, stamp_type);
@@ -94,7 +99,7 @@ fn time_stamps_agree(
                 return true;
             };
             let stamps: Vec<_> = match stamp_type {
-                "DOCUMENT_TIMESTAMP" => document.iter().collect(),
+                "DOCUMENT_TIMESTAMP" | "CONTAINER_TIMESTAMP" => document.iter().collect(),
                 "CONTENT_TIMESTAMP" => nodes.iter().flat_map(|n| n.content_time_stamps()).collect(),
                 _ => nodes.iter().flat_map(|n| n.signature_time_stamps()).collect(),
             };
@@ -168,7 +173,7 @@ fn contents<'a>(dir: &Path, column: Option<&&'a str>) -> Vec<(&'a str, Vec<u8>)>
         .collect()
 }
 
-/// The roots of the signer trees of a file and its document time stamps.
+/// The roots of the signer trees of a file and its document or container time stamps.
 type Reports = (Vec<SignatureReport>, Vec<TimeStampReport>);
 
 /// The password of the `#password` line of `file`.
@@ -212,15 +217,16 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
 
 fn validate_container(bytes: &[u8], context: &Context<'_>) -> Option<Reports> {
     let report = Container::open(bytes).unwrap().validate(context).unwrap();
-    let mut signatures = Vec::new();
+    let (mut signatures, mut stamps) = (Vec::new(), Vec::new());
     for file in report.files() {
         match file.report() {
             FileReport::Cades(report) => signatures.extend_from_slice(report.signatures()),
+            FileReport::TimeStamp(report) => stamps.push(report.clone()),
             FileReport::Xades => return None,
             other => panic!("unexpected in a manifest: {other:?}"),
         }
     }
-    Some((signatures, Vec::new()))
+    Some((signatures, stamps))
 }
 
 #[test]

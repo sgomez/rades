@@ -11,7 +11,7 @@ use rades::pades::{Document, SignatureContent, SignatureKind};
 use rades::validation::{Context, FindingKind, SignedObject};
 
 /// The CMS of [`cms`] without `signing-time`, as EN 319 142-1 asks.
-fn pades_cms(covered: &[u8]) -> Vec<u8> {
+pub(crate) fn pades_cms(covered: &[u8]) -> Vec<u8> {
     let signing_time = crate::cades_validate::oid("1.2.840.113549.1.9.5");
     resigned(&cms(covered), |attributes| {
         attributes.retain(|a| children(a)[0] != signing_time);

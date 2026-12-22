@@ -82,3 +82,6 @@ foreign-e-xades-add-data.asice	TOTAL_PASSED	XAdES-BASELINE-B
 e-xades-add-data-tampered-data-object.asice	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B
 # A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
 s-cades-legacy-rsa-sha1.asics	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B
+s-time-stamp-trailing-bytes.asics	TOTAL_FAILED	CAdES-BASELINE-B
+#dss-signatures s-time-stamp-trailing-bytes.asics 0 0
+#dss-time-stamp s-time-stamp-trailing-bytes.asics CONTAINER_TIMESTAMP PASSED

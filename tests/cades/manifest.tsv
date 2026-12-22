@@ -192,6 +192,10 @@ bt-detached-rsa-sha256-tsa-other-name.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.
 bt-detached-rsa-sha256-not-token.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP absent
 #rades-time-stamp bt-detached-rsa-sha256-not-token.p7m SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE DSS leaves out what is not a time-stamp token
+bt-detached-rsa-sha256-token-trailing-bytes.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
+#dss-time-stamp bt-detached-rsa-sha256-token-trailing-bytes.p7m SIGNATURE_TIMESTAMP absent
+#rades-time-stamp bt-detached-rsa-sha256-token-trailing-bytes.p7m SIGNATURE_TIMESTAMP PASSED DSS reads no token wrapped in an OCTET STRING
+bt-detached-rsa-sha256-two-values.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE
 bt-detached-rsa-sha256-imprint-sha1.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt

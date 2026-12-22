@@ -8,9 +8,10 @@ use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime
 /// Phase 1 of a co-signature: a CAdES B-B over the content of `signature`, added to it as one
 /// more independent signer.
 ///
-/// The signature may come from another program and be in BER. [`PendingSignature::complete`]
-/// returns all of it in DER, so its signers may come in another order. What the earlier signers
-/// signed, their signature values and their unsigned attributes do not change.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped.
+/// [`PendingSignature::complete`] returns all of it in DER, so its signers may come in another
+/// order. What the earlier signers signed, their signature values and their unsigned attributes do
+/// not change.
 ///
 /// An attached signature already has the content, so `content` may be `None`; if given, it must
 /// be the same. A detached one needs it, and stays detached whichever [`Content`] is given.

@@ -99,4 +99,5 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 * `adbe-pkcs7-sha1`: sound but for the SHA-1 that its `/SubFilter` asks for.
 * `unknown-sub-filter`: sound, under a `/SubFilter` rades does not know.
 * `trailing-bytes`: sound, with a byte that is no padding after its CMS.
-* `stamp`: a sound document time stamp in a PDF without signatures; `stamp-byte-range` leaves a byte out and `stamp-not-token` has a CMS that is no token.
+* `time-stamp-two-values`: sound, with two tokens in one `signature-time-stamp`.
+* `stamp`: a sound document time stamp in a PDF without signatures; `stamp-byte-range` leaves a byte out, `stamp-trailing-bytes` has a byte that is no padding after its token and `stamp-not-token` has a CMS that is no token.

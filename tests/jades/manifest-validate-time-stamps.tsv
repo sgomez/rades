@@ -35,3 +35,6 @@ flattened-rs256-sigtst-not-yet-valid.json	TOTAL_FAILED	JAdES-BASELINE-T
 #rades-time-stamp flattened-rs256-sigtst-tsa-other-certificate-digest.json SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND DSS only warns when the reference is of another certificate
 #rades-time-stamp flattened-rs256-sigtst-not-token.json SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE DSS leaves out what is not a time-stamp token
 #rades-verdict flattened-rs256-timestamp-order.json INDETERMINATE:TIMESTAMP_ORDER_FAILURE DSS only warns of the order of the time stamps
+flattened-rs256-time-stamps-trailing-bytes.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-time-stamps-trailing-bytes.json CONTENT_TIMESTAMP PASSED
+#dss-time-stamp flattened-rs256-time-stamps-trailing-bytes.json SIGNATURE_TIMESTAMP PASSED

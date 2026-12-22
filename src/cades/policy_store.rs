@@ -11,10 +11,10 @@ use crate::{Error, SignaturePolicy, SignaturePolicyStore};
 /// Adds the `signature-policy-store` unsigned attribute to `signer`, a path in the signer tree
 /// [`decode`](super::decode()) returns for `signature`.
 ///
-/// The signature may come from another program and be in BER. The result is DER, so its signers
-/// may come in another order: decode it again before naming another. What was signed, the
-/// certificates and the unsigned attributes already there do not change, except that a
-/// countersignature given a policy store carries the new one.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped. The
+/// result is DER, so its signers may come in another order: decode it again before naming another.
+/// What was signed, the certificates and the unsigned attributes already there do not change,
+/// except that a countersignature given a policy store carries the new one.
 ///
 /// # What is not checked
 /// An embedded document must have the digest the signer's policy carries, but rades cannot tell

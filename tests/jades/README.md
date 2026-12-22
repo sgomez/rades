@@ -17,9 +17,9 @@ Each `cases*.tsv` has a header line, then one line per case, tab-separated: `nam
 
 `dss-*.jws` and `dss-*.json` are JWS DSS made, for rades to co-sign, countersign or read: `compact-rsa`, `flattened-uri-hash`, `general-rsa-countersign` (a compact `cSig`) and `flattened-pss-countersign` (a flattened one) as `CompareJades.java selftest tests/pki oracles/dss/policy.xml <dir>` writes them, with the test keys, and `dss-hello.txt` and `data.bin` the content they sign.
 
-`manifest-validate.tsv` has the reproductions of `Jws::validate`'s findings: `-other-certificate-digest` references another certificate than its `x5c`, `-no-certificate` has a digest and no certificate, `-other-kid` the `kid` of another certificate, and the detached ones lack a content. The `#rades-verdict` lines are where rades differs from DSS on purpose.
+`manifest-validate.tsv` has the reproductions of `Jws::validate`'s findings: `-other-certificate-digest` references another certificate than its `x5c`, `-no-certificate` has a digest and no certificate, `-other-kid` the `kid` of another certificate, `-es256-p384-key` has a key on another curve than its `alg` names, `-es256-ed25519-issued` a certificate an Ed25519 CA issued, which is sound, and the detached ones lack a content. The `#rades-verdict` lines are where rades differs from DSS on purpose.
 
-`manifest-validate-time-stamps.tsv` has those of the findings of `adoTst` and `sigTst`, their tokens those of the test TSA changed and signed again.
+`manifest-validate-time-stamps.tsv` has those of the findings of `adoTst` and `sigTst`, their tokens those of the test TSA changed and signed again; `-time-stamps-trailing-bytes` has a byte after each, which is no finding.
 
 How the oracle has DSS build the same:
 

@@ -64,7 +64,7 @@ impl Rewrite {
         })
     }
 
-    /// Takes apart a signature [`decode`](super::decode()) accepts.
+    /// Takes apart a signature [`decode`](super::decode()) accepts, without the bytes after it.
     ///
     /// # Errors
     /// [`Error::ArchiveTimeStamp`] if any signer or countersigner has one.
@@ -75,7 +75,7 @@ impl Rewrite {
 
     /// `None` if it has an archive time stamp.
     fn parse(signature: &[u8]) -> ber::Result<Option<Self>> {
-        let content = read::ContentInfo::from_ber(signature)?.content;
+        let content = read::ContentInfo::from_ber(Element::first(signature)?.raw())?.content;
         if read::SignedData::from_element(content)?
             .signer_infos
             .iter()

@@ -85,6 +85,11 @@ done
 key signer-ed25519 -algorithm ED25519
 issue signer-ed25519 "rades test signer Ed25519" "$(signer_ext)" intermediate
 
+key intermediate-ed25519 -algorithm ED25519
+issue intermediate-ed25519 "rades test intermediate CA Ed25519" "$(ca_ext 0)" root
+key signer-ed25519-issued -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+issue signer-ed25519-issued "rades test signer issued with Ed25519" "$(signer_ext)" intermediate-ed25519
+
 # The neutral element as its public key: of small order, and with no private key.
 if [[ ! -e signer-ed25519-weak.crt ]]; then
   { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00\x01'; head -c 31 /dev/zero; } >"$work/weak.der"
@@ -141,6 +146,9 @@ for signer in "${signers[@]}" signer-ecdsa-brainpool{384,512} signer-rsa-{512,10
   openssl verify -x509_strict -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
 done
+
+openssl verify -x509_strict -CAfile root.crt -untrusted intermediate-ed25519.crt signer-ed25519-issued.crt >/dev/null ||
+  { echo "chain of signer-ed25519-issued does not verify up to the root" >&2; exit 1; }
 
 for signer in signer-expired signer-not-yet-valid tsa-expired; do
   openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||

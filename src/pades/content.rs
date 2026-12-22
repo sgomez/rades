@@ -1,6 +1,5 @@
 //! What the `/Contents` of a signature dictionary holds, as its `/SubFilter` says.
 
-use crate::ber::Element;
 use crate::cades::{self, DecodedSignature};
 use crate::time_stamp::TimeStampToken;
 
@@ -32,11 +31,9 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
                 .map(SignatureContent::Cms)
                 .map_err(|error| error.to_string())
         }
-        Some("ETSI.RFC3161") => unpadded(contents).and_then(|der| {
-            TimeStampToken::read_attribute(der)
-                .map(|token| SignatureContent::TimeStamp(Box::new(token)))
-                .map_err(|error| error.to_string())
-        }),
+        Some("ETSI.RFC3161") => TimeStampToken::read_padded(contents)
+            .map(|token| SignatureContent::TimeStamp(Box::new(token)))
+            .map_err(|error| error.to_string()),
         other => cades::decode_padded(contents)
             .map(|mut cms| {
                 cms.tolerate(cades::Defect::UnknownSubFilter);
@@ -48,14 +45,4 @@ pub(super) fn read(sub_filter: Option<&str>, contents: &[u8]) -> SignatureConten
             }),
     };
     decoded.unwrap_or_else(|reason| SignatureContent::Raw { reason })
-}
-
-/// The leading element of the contents, which may be followed by zeros and nothing else.
-pub(super) fn unpadded(contents: &[u8]) -> Result<&[u8], String> {
-    let element = Element::first(contents).map_err(|error| error.to_string())?;
-    let (der, padding) = contents.split_at(element.raw().len());
-    if padding.iter().any(|byte| *byte != 0) {
-        return Err("something other than padding follows the signature".to_owned());
-    }
-    Ok(der)
 }

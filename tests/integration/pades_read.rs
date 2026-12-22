@@ -135,12 +135,7 @@ fn what_cannot_be_decoded_comes_back_raw_with_the_reason() {
             vec![0x30, 3, 2, 1, 1],
             "OBJECT IDENTIFIER",
         ),
-        ("/SubFilter /ETSI.RFC3161", der.clone(), "token"),
-        (
-            "/SubFilter /ETSI.RFC3161",
-            [der, vec![1]].concat(),
-            "padding",
-        ),
+        ("/SubFilter /ETSI.RFC3161", der, "token"),
     ];
     for (entries, contents, reason) in cases {
         let bytes = signed(entries, &contents);

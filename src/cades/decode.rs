@@ -54,12 +54,12 @@ pub struct DecodedSignature {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Defect {
-    /// A known attribute that does not parse, left uninterpreted.
+    /// A known attribute that does not parse or has too many or too few values, left uninterpreted.
     MalformedAttribute {
         /// The attribute type.
         oid: ObjectIdentifier,
     },
-    /// Bytes after the CMS, other than the zeros that pad a PDF's `/Contents`.
+    /// Bytes after the CMS or the time-stamp token, other than the zeros that pad a PDF's `/Contents`.
     TrailingBytes,
     /// The CMS of a PDF signature whose `/SubFilter` rades does not know, or has none.
     UnknownSubFilter,
@@ -333,7 +333,7 @@ fn decode_first(
     let element = Element::first(input).map_err(|e| malformed(&e))?;
     let (ber, trailing) = input.split_at(element.raw().len());
     let (mut decoded, algorithms) = decode_without_time_stamps(ber)?;
-    time_stamps::read(&mut decoded.signers)?;
+    time_stamps::read(&mut decoded.signers, &mut decoded.defects)?;
     if !tolerated(trailing) {
         decoded.defects.push(Defect::TrailingBytes);
     }

@@ -38,10 +38,10 @@ pub fn signature_time_stamp_request(
 /// [`decode`](super::decode()) returns for `signature`, which raises a B-B signer to B-T. A signer
 /// may have several, and each signer has its own.
 ///
-/// The signature may come from another program and be in BER. The result is DER, the token
-/// included, so its signers may come in another order: decode it again before naming another.
-/// What was signed, the certificates and the unsigned attributes already there do not change,
-/// except that a time-stamped countersignature carries the new one.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped. The
+/// result is DER, the token included, so its signers may come in another order: decode it again
+/// before naming another. What was signed, the certificates and the unsigned attributes already
+/// there do not change, except that a time-stamped countersignature carries the new one.
 ///
 /// # What is not checked
 /// B-T needs a time before the signing certificate expired or was revoked; rades does not check

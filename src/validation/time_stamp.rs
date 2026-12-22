@@ -11,6 +11,7 @@ use super::{
     Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
     judge_digest,
 };
+use crate::ber::Element;
 use crate::cades::{self, Signer, TimeStamps};
 use crate::time_stamp::TimeStampToken;
 use crate::{Certificate, ObjectIdentifier};
@@ -130,10 +131,11 @@ pub(crate) fn judge_token(
 }
 
 /// The report of the value of a time-stamp attribute that is not a time-stamp token, whose
-/// signature is still checked if it has one signer.
+/// signature is still checked if it has one signer, whatever follows it.
 pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
     let fault = FormatFault::NotTimeStampToken;
     let mut findings = vec![context.finding(FindingKind::FormatFailure { fault })];
+    let value = Element::first(value).map_or(value, |element| element.raw());
     let decoded = cades::decode_without_time_stamps(value).ok();
     let decoded = decoded.map(|(decoded, _)| decoded);
     let signer = decoded.as_ref().and_then(|decoded| {

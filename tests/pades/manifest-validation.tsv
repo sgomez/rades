@@ -42,3 +42,8 @@ validate-stamp.pdf	TOTAL_FAILED	PAdES-BASELINE-B
 # Oddities that `validate` reads through.
 validate-unknown-sub-filter.pdf	TOTAL_PASSED	PDF-NOT-ETSI
 validate-trailing-bytes.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+validate-time-stamp-two-values.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#autofirma-skip validate-stamp-trailing-bytes.pdf it finds no signature to verify
+validate-stamp-trailing-bytes.pdf	TOTAL_FAILED	PAdES-BASELINE-B
+#dss-signatures validate-stamp-trailing-bytes.pdf 0 0
+#dss-time-stamp validate-stamp-trailing-bytes.pdf DOCUMENT_TIMESTAMP PASSED

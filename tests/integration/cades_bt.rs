@@ -8,7 +8,7 @@ use common::cms::{
     with_unsigned,
 };
 use common::tsa::{position, stamp, stamp_at};
-use rades::cades::{self, Content, Options, SignerPath};
+use rades::cades::{self, Content, Defect, Options, SignerPath};
 use rades::time_stamp::{TimeStampError, TimeStampRequest, TimeStampToken};
 use rades::{DigestAlgorithm, Error, ObjectIdentifier, SignatureAlgorithm, SigningTime};
 use sha2::Digest;
@@ -352,15 +352,18 @@ fn a_value_that_is_no_time_stamp_token_is_not_among_the_time_stamps() {
 }
 
 #[test]
-fn a_time_stamp_attribute_without_exactly_one_value_is_an_error() {
+fn a_time_stamp_attribute_without_exactly_one_value_is_a_defect() {
+    let oid = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.16.2.14");
     for values in [token().as_bytes().repeat(2), Vec::new()] {
-        assert_eq!(
-            cades::decode(&with_stamp(&values)),
-            Err(Error::MalformedSignature(
-                "signature-time-stamp does not have exactly one value".to_owned()
-            ))
-        );
+        let signature = with_stamp(&values);
+        let decoded = cades::decode(&signature).unwrap();
+        assert_eq!(decoded.defects(), [Defect::MalformedAttribute { oid }]);
+        let signer = &decoded.signers()[0];
+        assert_eq!(signer.signature_time_stamps(), []);
+        assert_eq!(signer.unsigned_attributes()[0].oid(), oid);
     }
+    let two = with_stamp(&token().as_bytes().repeat(2));
+    assert_golden("bt-detached-rsa-sha256-two-values", &two);
 }
 
 #[test]

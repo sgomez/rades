@@ -71,11 +71,11 @@ impl SignerPath {
 /// may be countersignatures. `certificate`, `algorithm`, `signing_time` and `options` are the
 /// same for all.
 ///
-/// The signature may come from another program and be in BER. [`PendingSignature::complete`]
-/// returns all of it in DER, so its signers and countersignatures may come in another order:
-/// decode it again before naming new targets. What the earlier signers signed and their signature
-/// values do not change, nor do their unsigned attributes, except that a countersigned
-/// countersignature carries the new one.
+/// The signature may come from another program and be in BER. Any bytes after it are dropped.
+/// [`PendingSignature::complete`] returns all of it in DER, so its signers and countersignatures
+/// may come in another order: decode it again before naming new targets. What the earlier signers
+/// signed and their signature values do not change, nor do their unsigned attributes, except that
+/// a countersigned countersignature carries the new one.
 ///
 /// # What is not checked
 /// The signature values it signs are not verified.

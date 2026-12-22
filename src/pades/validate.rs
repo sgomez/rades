@@ -1,7 +1,6 @@
 //! Basic validation of the signatures and document time stamps of a PDF.
 
 use super::{Document, FieldSignature, SignatureContent, SignatureKind};
-use crate::ber::Element;
 use crate::cades::{DecodedSignature, Signer};
 use crate::pdf;
 use crate::validation::{
@@ -47,9 +46,7 @@ impl Document<'_> {
                 SignatureContent::Raw { .. }
                     if signature.kind() == SignatureKind::DocumentTimeStamp =>
                 {
-                    let contents = signature.contents();
-                    let unpadded = Element::first(contents).map_or(contents, |e| e.raw());
-                    judge_other(unpadded, context)
+                    judge_other(signature.contents(), context)
                 }
                 SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
             };

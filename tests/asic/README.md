@@ -17,6 +17,8 @@ The containers rades makes in the tests, for the oracles of `oracles/README.md`:
 
 `s-cades-cosign-same-signer.asics`, a CAdES co-signature by the certificate that signed first, is not in `cases.tsv`: `Fields.java` keys a signer by its serial number (`oracles/README.md`).
 
+`s-time-stamp-trailing-bytes.asics`, a time stamp of the data object with a line feed after its token, is not in `cases.tsv` either: rades reads it and does not make it.
+
 How the oracle has DSS build the same:
 
 - DSS writes a MIME type it does not know as `application/octet-stream`, so the oracle hands it the type as given.

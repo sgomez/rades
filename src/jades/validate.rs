@@ -7,6 +7,7 @@ use der::{Decode, Encode};
 use x509_cert::ext::pkix::name::GeneralName;
 
 use super::co_sign::HTTP_HEADERS;
+use super::create::named_curve;
 use super::read::base64_either;
 use super::{ClaimedTime, Jws, Mechanism, Signature, sig_d};
 use crate::certificate::PublicKey;
@@ -368,10 +369,16 @@ fn check_value(
     let protected = base64url(signature.protected_header());
     let input = [protected.as_bytes(), b".", payload].concat();
     let value = match (scheme, certificate.public_key()) {
-        // A value that is not `R ‖ S` becomes an empty one, which never verifies.
-        (Scheme::Ecdsa(_), Ok(PublicKey::Ec { curve })) => {
-            ecdsa::from_raw(signature.signature_value(), curve.order_len()).unwrap_or_default()
-        }
+        // A value that is not `R ‖ S` on the curve `alg` names becomes an empty one, which never
+        // verifies.
+        (Scheme::Ecdsa(_), Ok(key)) => match key {
+            PublicKey::Ec { curve }
+                if signature.algorithm().and_then(named_curve) == Some(curve) =>
+            {
+                ecdsa::from_raw(signature.signature_value(), curve.order_len()).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        },
         _ => signature.signature_value().to_vec(),
     };
     match verify(certificate, scheme, &input, &value) {

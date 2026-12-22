@@ -13,6 +13,7 @@ use super::algorithm::signature_scheme;
 use super::verify::{RSA_SIZES, Scheme, has_weak_key, rsa_key_size};
 use super::{FindingKind, HashFunction, Material};
 use crate::Certificate;
+use crate::algorithm::ID_ED25519;
 use crate::certificate::RSA_ENCRYPTION;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -128,7 +129,11 @@ pub(crate) fn judge_certificate(certificate: &Certificate, at: Duration) -> Vec<
     let algorithm = inner.signature_algorithm();
     let parameters = algorithm.parameters.as_ref();
     let parameters = parameters.and_then(|p| der::Encode::to_der(p).ok());
-    let scheme = signature_scheme(algorithm.oid, parameters.as_deref(), None);
+    let scheme = if algorithm.oid == ID_ED25519 {
+        Ok(Scheme::Ed25519)
+    } else {
+        signature_scheme(algorithm.oid, parameters.as_deref(), None)
+    };
     // An RSA value is as long as the modulus of its key, which only the issuer's certificate has.
     let key_size = inner.signature().raw_bytes().len() * 8;
     let material = Material::SigningCertificateSignature;

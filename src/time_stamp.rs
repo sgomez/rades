@@ -14,7 +14,7 @@ use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use crate::ber::{self, Element};
-use crate::cades::{self, Signer, SigningCertificate};
+use crate::cades::{self, Defect, Signer, SigningCertificate};
 use crate::cms::{self, ID_SIGNED_DATA};
 use crate::{Certificate, DigestAlgorithm, Error, ObjectIdentifier};
 
@@ -158,6 +158,7 @@ pub struct TimeStampToken {
     /// The `TSTInfo` as the TSA signed it.
     info: Vec<u8>,
     signer: Box<Signer>,
+    defects: Vec<Defect>,
 }
 
 /// A token with what only the check of a response needs.
@@ -203,6 +204,7 @@ impl TimeStampToken {
             tsa: info.tsa,
             info: content.to_vec(),
             signer: Box::new(signer.clone()),
+            defects: decoded.defects().to_vec(),
         };
         Ok(Read {
             token,
@@ -214,14 +216,34 @@ impl TimeStampToken {
     /// Reads a token found in a signature, which no request says anything about; it may lack
     /// what [`TimeStampRequest::check`] asks of the certificate.
     pub(crate) fn read_attribute(bytes: &[u8]) -> Result<Self, Error> {
-        let element = Element::from_ber(bytes).map_err(|e| malformed(&e))?;
-        Self::read(element).map(|read| read.token)
+        Self::read_first(bytes, <[u8]>::is_empty)
+    }
+
+    /// The same of a token followed by the zeros that pad a PDF's `/Contents`.
+    pub(crate) fn read_padded(contents: &[u8]) -> Result<Self, Error> {
+        Self::read_first(contents, |trailing| trailing.iter().all(|byte| *byte == 0))
+    }
+
+    /// Reads the first element of `input`; what follows it is a defect unless `tolerated`.
+    fn read_first(input: &[u8], tolerated: fn(&[u8]) -> bool) -> Result<Self, Error> {
+        let element = Element::first(input).map_err(|e| malformed(&e))?;
+        let mut token = Self::read(element)?.token;
+        if !tolerated(&input[element.raw().len()..]) {
+            token.defects.push(Defect::TrailingBytes);
+        }
+        Ok(token)
     }
 
     /// The `ContentInfo` byte for byte as the TSA returned it.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// What was tolerated to read the token.
+    #[must_use]
+    pub fn defects(&self) -> &[Defect] {
+        &self.defects
     }
 
     /// Whether the token is over `data`, in whichever digest it names that rades computes.
