@@ -12,10 +12,16 @@ use crate::validation::{
 impl Document<'_> {
     /// Validates each signature and each document time stamp at the time of `context`, over the
     /// bytes of the PDF its `/ByteRange` covers; a detached content of `context` is ignored.
+    ///
+    /// Each one also has a [`ChangeNotAllowed`](FindingKind::ChangeNotAllowed) for every change after
+    /// it that its certification or, without one, the general rule does not allow (ADR-0009). A
+    /// signature that a later revision removed has no report: only
+    /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {
         let file = self.pdf.bytes;
         let reader = self.pdf.reader();
+        let history = self.history();
         let mut report = DocumentReport {
             signatures: Vec::new(),
             document_time_stamps: Vec::new(),
@@ -32,11 +38,14 @@ impl Document<'_> {
                     fault: FormatFault::InvalidByteRange,
                 })
             });
+            let not_allowed = history.not_allowed(signature).into_iter();
+            let not_allowed = not_allowed.map(|kind| context.finding(kind));
             let name = field.name().to_owned();
             let mut stamp = match signature.content() {
                 SignatureContent::Cms(decoded) => {
                     let mut node = signature.report(decoded, covered, context);
                     node.findings.splice(0..0, bad_range);
+                    node.findings.extend(not_allowed);
                     report.signatures.push((name, node));
                     continue;
                 }
@@ -51,6 +60,7 @@ impl Document<'_> {
                 SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
             };
             stamp.findings.splice(0..0, bad_range);
+            stamp.findings.extend(not_allowed);
             report.document_time_stamps.push((name, stamp));
         }
         report

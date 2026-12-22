@@ -32,6 +32,11 @@ fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     std::iter::once(report).chain(children).collect()
 }
 
+/// Whether it is about a change after the signature.
+fn not_allowed(finding: &Finding) -> bool {
+    matches!(finding.kind(), FindingKind::ChangeNotAllowed { .. })
+}
+
 /// Whether the findings of a signature or a time stamp are what DSS says of it.
 fn agrees(verdict: &str, findings: &[Finding]) -> bool {
     let kinds = || findings.iter().map(Finding::kind);
@@ -110,20 +115,25 @@ fn time_stamps_agree(
         })
 }
 
+/// The verdicts of the `#rades-verdict` line of `file`, where rades differs from DSS on purpose: file,
+/// verdict of each signature, reason.
+fn rades_verdicts<'a>(manifest: &'a str, file: &str) -> Option<Vec<&'a str>> {
+    let lines = manifest.lines().filter_map(|l| l.strip_prefix("#rades-verdict "));
+    let mut entries = lines.map(|line| line.split_whitespace());
+    entries.find_map(|mut entry| {
+        let of_file = entry.next() == Some(file);
+        of_file.then(|| entry.next().unwrap().split(',').collect())
+    })
+}
+
 /// The verdict of each signature of a line: as many as its `#dss-signatures` line counts or, one
 /// verdict standing for all, as it has levels.
 fn verdicts<'a>(manifest: &'a str, entry: &[&'a str]) -> Vec<&'a str> {
     let [file, column, levels] = entry[..3] else {
         panic!("not a signature: {entry:?}")
     };
-    // Where rades differs from DSS on purpose: file, verdict, reason.
-    let exception = manifest
-        .lines()
-        .filter_map(|line| line.strip_prefix("#rades-verdict "))
-        .map(|line| line.split_whitespace().collect::<Vec<_>>())
-        .find(|entry| entry[0] == file);
-    if let Some(entry) = exception {
-        return vec![entry[1]];
+    if let Some(verdicts) = rades_verdicts(manifest, file) {
+        return verdicts;
     }
     let counts = manifest
         .lines()
@@ -254,7 +264,16 @@ fn rades_agrees_with_dss_on_every_cms_pdf_and_jws_line() {
                 continue;
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
-            let findings = nodes.iter().map(|node| node.findings()).collect();
+            // What rades does not name yet is no reason to differ.
+            let pending = changes::PENDING.contains(&entry[0])
+                && rades_verdicts(&manifest, entry[0]).is_none();
+            let named = nodes.iter().map(|node| {
+                let findings = node.findings().iter();
+                let named = findings.filter(|finding| !(pending && not_allowed(finding)));
+                named.cloned().collect::<Vec<_>>()
+            });
+            let named: Vec<_> = named.collect();
+            let findings = named.iter().map(Vec::as_slice).collect();
             if !all_agree(verdicts(&manifest, &entry), findings)
                 || !time_stamps_agree(&manifest, entry[0], &nodes, &document)
             {

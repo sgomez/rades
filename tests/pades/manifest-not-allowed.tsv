@@ -1,0 +1,31 @@
+# Changes that the certification of the signature before them, or the general rule, does not allow.
+not-allowed-certified-1-signature.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-warnings not-allowed-certified-1-signature.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-signature.pdf form Signature1
+#rades-verdict not-allowed-certified-1-signature.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-1-existing-field.pdf	TOTAL_PASSED	PAdES-BASELINE-B,PAdES-BES
+#dss-warnings not-allowed-certified-1-existing-field.pdf DocMDP Signature1
+#dss-changes not-allowed-certified-1-existing-field.pdf form Signature1
+#rades-verdict not-allowed-certified-1-existing-field.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that the certification forbids
+not-allowed-certified-1-empty-field-tagged.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-empty-field-tagged.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-1-empty-field-tagged.pdf annotation,form,undefined Signature1
+#rades-changes not-allowed-certified-1-empty-field-tagged.pdf annotation,extension,form Signature1: DSS knows a change inside a structure tree, but not a new tree
+#rades-verdict not-allowed-certified-1-empty-field-tagged.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-1-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-1-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-1-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-unrecognized.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-3-unrecognized.pdf DocMDP,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-3-unrecognized.pdf undefined Signature1
+#rades-verdict not-allowed-certified-3-unrecognized.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-between-signatures.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-between-signatures.pdf UndefinedChanges Signature1
+#dss-changes not-allowed-between-signatures.pdf form,undefined Signature1
+#dss-signatures not-allowed-between-signatures.pdf 2 0
+#rades-verdict not-allowed-between-signatures.pdf TOTAL_FAILED:FORMAT_FAILURE,TOTAL_PASSED DSS only warns of a change that it does not recognize

@@ -1,14 +1,15 @@
 //! The changes rades sees after each signature of a PDF, against the kinds DSS sees.
 
-use super::{manifests, password};
+use super::{NOW, manifests, not_allowed, password};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use rades::pades::{Change, Document, Revision, Routine, SignatureField};
+use rades::validation::Context;
 
 /// Files with kinds of change that rades does not name yet.
-const PENDING: [&str; 10] = [
+pub(super) const PENDING: [&str; 10] = [
     // A form field.
     "field-after-lock.pdf",
     // Annotations.
@@ -133,6 +134,42 @@ fn rades_sees_the_kinds_of_change_that_dss_sees() {
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     assert!(pending.is_empty(), "not in the manifests: {pending:?}");
+}
+
+/// Whether DSS fails a signature of `file`, or a line says that rades does on purpose.
+fn fails(manifest: &str, file: &str) -> bool {
+    let entry = |line: &str| line.split_whitespace().next() == Some(file);
+    let own = |line: &str| line.strip_prefix("#rades-verdict ").is_some_and(entry);
+    let failed = |line: &str| entry(line) && line.contains("TOTAL_FAILED");
+    manifest.lines().any(|line| own(line) || failed(line))
+}
+
+#[test]
+fn no_change_that_was_allowed_has_a_finding() {
+    let mut unexplained = Vec::new();
+    for path in manifests() {
+        let dir = path.parent().unwrap();
+        let manifest = std::fs::read_to_string(&path).unwrap();
+        let lines = manifest.lines().filter(|line| !line.starts_with('#'));
+        for file in lines.filter_map(|line| line.split_whitespace().next()) {
+            let pdf = Path::new(file).extension() == Some("pdf".as_ref());
+            if !pdf || PENDING.contains(&file) || fails(&manifest, file) {
+                continue;
+            }
+            let bytes = std::fs::read(dir.join(file)).unwrap();
+            let password = password(&manifest, file).unwrap_or_default();
+            let document = Document::open_with_password(&bytes, password).unwrap();
+            let report = document.validate(&Context::new(NOW));
+            let signatures = report.signatures().iter().map(|(_, node)| node.findings());
+            let stamps = report.document_time_stamps().iter();
+            let findings = signatures.chain(stamps.map(|(_, stamp)| stamp.findings()));
+            let found: Vec<_> = findings.flatten().filter(|f| not_allowed(f)).collect();
+            if !found.is_empty() {
+                unexplained.push(format!("{file}: {found:?}"));
+            }
+        }
+    }
+    assert!(unexplained.is_empty(), "{}", unexplained.join("\n"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! The report of a PDF.
 
-use super::{Finding, SignatureReport, TimeStampReport};
+use super::{SignatureReport, TimeStampReport};
 
 /// What validation found in a PDF, each signature and document time stamp with the full name of
 /// its field; it never says that one is valid (ADR-0008).
@@ -24,11 +24,5 @@ impl DocumentReport {
     #[must_use]
     pub fn document_time_stamps(&self) -> &[(String, TimeStampReport)] {
         &self.document_time_stamps
-    }
-
-    /// The findings about the whole document: none yet.
-    #[must_use]
-    pub fn findings(&self) -> &[Finding] {
-        &[]
     }
 }

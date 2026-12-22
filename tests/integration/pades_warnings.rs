@@ -8,12 +8,12 @@ use rades::SigningTime;
 use rades::cades::{self, Content};
 use rades::pades::{CertificationLevel, Document, SignatureContent};
 
-const SPACE: usize = 4096;
-const BYTE_RANGE: &str = "[0 1111111111 2222222222 3333333333]";
+pub const SPACE: usize = 4096;
+pub const BYTE_RANGE: &str = "[0 1111111111 2222222222 3333333333]";
 
 /// Fills the `/ByteRange` and the `/Contents` of the only signature of `pdf`, laid out by hand
 /// to have a certification and a lock.
-fn fill(pdf: &[u8]) -> Vec<u8> {
+pub fn fill(pdf: &[u8]) -> Vec<u8> {
     let empty = format!("<{}>", "0".repeat(SPACE * 2));
     let found = pdf.windows(empty.len()).position(|w| w == empty.as_bytes());
     let (start, end) = (found.unwrap(), found.unwrap() + empty.len());

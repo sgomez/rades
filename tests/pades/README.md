@@ -92,6 +92,13 @@ DSS warns of any new field after a lock of `All`, or an `Exclude` that does not 
 
 `changes-*` have a revision after rades' signature like those other programs append: an empty signature field, alone or with a structure tree and form resources, validation data added, replaced or removed, and what a save updates. Their lines are in `manifest-changes.tsv`.
 
+`not-allowed-*` have a change that `pades::Document::validate` finds not allowed; their lines are in `manifest-not-allowed.tsv`:
+
+* `certified-1-signature` and `-existing-field`: a signature laid out by hand, since rades refuses it, after a certification with `/P` 1.
+* `certified-1-empty-field-tagged`: an empty signature field, with a structure tree and form resources, after the same.
+* `certified-<P>-unrecognized`: an entry of the catalog that rades does not know, after each certification.
+* `between-signatures`: the same entry between two signatures, of which only the first is affected.
+
 `validate-*` are laid out by hand with a fault that `pades::Document::validate` finds, or an oddity it reads through, one signature or document time stamp (`validate-stamp*`) each; their lines are in `manifest-validation.tsv`:
 
 * `byte-range-*`: a `/ByteRange` that is malformed or covers more or less than all but the `/Contents`.
