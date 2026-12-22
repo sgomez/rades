@@ -2,15 +2,14 @@
 
 use std::time::Duration;
 
-use super::decode::TimeStamps;
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
-    SignatureReport, SignatureSummary, SignedObject, TimeStampReport, ValidationReport,
-    Verification, acceptance, chronology, judge_certificate, judge_digest, judge_other,
-    judge_token, judge_value, signature_scheme, verify,
+    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
+    chronology, judge_certificate, judge_digest, judge_time_stamps, judge_value, signature_scheme,
+    verify,
 };
 use crate::{Certificate, ObjectIdentifier};
 
@@ -78,8 +77,9 @@ fn report(
     let summary = signer.summary();
     let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
     findings.extend(acceptance(&summary, context));
-    let content_time_stamps = time_stamps(&signer.content_time_stamps, object, bytes, context);
-    let signature_time_stamps = time_stamps(
+    let content_time_stamps =
+        judge_time_stamps(&signer.content_time_stamps, object, bytes, context);
+    let signature_time_stamps = judge_time_stamps(
         &signer.signature_time_stamps,
         &SignedObject::SignatureValue,
         Some(signer.signature_value()),
@@ -109,21 +109,6 @@ fn report(
             })
             .collect(),
     }
-}
-
-/// The reports of `time_stamps`, which should be over `object`.
-fn time_stamps(
-    time_stamps: &TimeStamps,
-    object: &SignedObject,
-    bytes: Option<&[u8]>,
-    context: &Context<'_>,
-) -> Vec<TimeStampReport> {
-    let tokens = time_stamps.tokens.iter();
-    let others = time_stamps.others.iter();
-    tokens
-        .map(|token| judge_token(token, object, bytes, context))
-        .chain(others.map(|value| judge_other(value, context)))
-        .collect()
 }
 
 /// What RFC 5652 asks of signed attributes; a countersignature has no `content-type`.

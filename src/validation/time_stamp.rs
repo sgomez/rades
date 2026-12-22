@@ -11,7 +11,7 @@ use super::{
     Context, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material, SignedObject,
     judge_digest,
 };
-use crate::cades::{self, Signer};
+use crate::cades::{self, Signer, TimeStamps};
 use crate::time_stamp::TimeStampToken;
 use crate::{Certificate, ObjectIdentifier};
 
@@ -83,9 +83,24 @@ impl TimeStampReport {
     }
 }
 
+/// The reports of `time_stamps`, which should be over `object`.
+pub(crate) fn judge_time_stamps(
+    time_stamps: &TimeStamps,
+    object: &SignedObject,
+    bytes: Option<&[u8]>,
+    context: &Context<'_>,
+) -> Vec<TimeStampReport> {
+    let tokens = time_stamps.tokens.iter();
+    let others = time_stamps.others.iter();
+    tokens
+        .map(|token| judge_token(token, object, bytes, context))
+        .chain(others.map(|value| judge_other(value, context)))
+        .collect()
+}
+
 /// The report of `token`, which should be over `object`, whose bytes are `None` if nobody gave
 /// them.
-pub(crate) fn judge_token(
+fn judge_token(
     token: &TimeStampToken,
     object: &SignedObject,
     bytes: Option<&[u8]>,
@@ -112,7 +127,7 @@ pub(crate) fn judge_token(
 
 /// The report of the value of a time-stamp attribute that is not a time-stamp token, whose
 /// signature is still checked if it has one signer.
-pub(crate) fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
+fn judge_other(value: &[u8], context: &Context<'_>) -> TimeStampReport {
     let fault = FormatFault::NotTimeStampToken;
     let mut findings = vec![context.finding(FindingKind::FormatFailure { fault })];
     let decoded = cades::decode_without_time_stamps(value).ok();

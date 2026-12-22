@@ -24,7 +24,7 @@ pub(crate) use chronology::chronology;
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };
-pub(crate) use time_stamp::{judge_other, judge_token};
+pub(crate) use time_stamp::judge_time_stamps;
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;

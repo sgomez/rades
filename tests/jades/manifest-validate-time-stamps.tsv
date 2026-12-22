@@ -1,0 +1,37 @@
+# file	indication	level	[content]
+flattened-rs256-sigtst.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-sigtst.json SIGNATURE_TIMESTAMP PASSED
+flattened-rs256-content-time-stamp.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-content-time-stamp.json CONTENT_TIMESTAMP PASSED
+flattened-rs256-sigtst-foreign.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-foreign.json SIGNATURE_TIMESTAMP FAILED:HASH_FAILURE
+flattened-rs256-content-time-stamp-other.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-content-time-stamp-other.json CONTENT_TIMESTAMP FAILED:HASH_FAILURE
+flattened-rs256-sigtst-token-tampered.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-token-tampered.json SIGNATURE_TIMESTAMP FAILED:SIG_CRYPTO_FAILURE
+flattened-rs256-sigtst-tsa-other-certificate-digest.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-sigtst-tsa-other-certificate-digest.json SIGNATURE_TIMESTAMP PASSED
+flattened-rs256-sigtst-tsa-nocert.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-tsa-nocert.json SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND
+flattened-rs256-sigtst-tsa-no-purpose.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-tsa-no-purpose.json SIGNATURE_TIMESTAMP INDETERMINATE:CHAIN_CONSTRAINTS_FAILURE
+flattened-rs256-sigtst-tsa-other-name.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-sigtst-tsa-other-name.json SIGNATURE_TIMESTAMP PASSED
+flattened-rs256-sigtst-not-token.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-not-token.json SIGNATURE_TIMESTAMP absent
+flattened-rs256-content-time-stamp-tsa-expired.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-content-time-stamp-tsa-expired.json CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE
+flattened-rs256-sigtst-imprint-sha1.json	TOTAL_PASSED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-sigtst-imprint-sha1.json SIGNATURE_TIMESTAMP INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE
+flattened-rs256-timestamp-order.json	TOTAL_PASSED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-timestamp-order.json CONTENT_TIMESTAMP PASSED
+#dss-time-stamp flattened-rs256-timestamp-order.json SIGNATURE_TIMESTAMP PASSED
+flattened-rs256-expired-content-time-stamp.json	TOTAL_FAILED	JAdES-BASELINE-B
+#dss-time-stamp flattened-rs256-expired-content-time-stamp.json CONTENT_TIMESTAMP PASSED
+flattened-rs256-sigtst-not-yet-valid.json	TOTAL_FAILED	JAdES-BASELINE-T
+#dss-time-stamp flattened-rs256-sigtst-not-yet-valid.json SIGNATURE_TIMESTAMP PASSED
+#dss-content-time-stamp flattened-rs256-content-time-stamp.json intact
+#dss-content-time-stamp flattened-rs256-content-time-stamp-other.json broken
+#rades-time-stamp flattened-rs256-sigtst-tsa-other-certificate-digest.json SIGNATURE_TIMESTAMP INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND DSS only warns when the reference is of another certificate
+#rades-time-stamp flattened-rs256-sigtst-not-token.json SIGNATURE_TIMESTAMP FAILED:FORMAT_FAILURE DSS leaves out what is not a time-stamp token
+#rades-verdict flattened-rs256-timestamp-order.json INDETERMINATE:TIMESTAMP_ORDER_FAILURE DSS only warns of the order of the time stamps
