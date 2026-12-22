@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Bound;
 
+use super::Pair;
+use super::pages::{Partners, Relation};
 use crate::pdf::object::Id;
 use crate::pdf::spot::{Spot, Step};
 
@@ -14,6 +16,7 @@ pub(super) enum Rule<P> {
 /// What to do with some spots of the newer PDF.
 pub(crate) struct Rules<P> {
     by_holder: HashMap<Option<Id>, BTreeMap<Vec<Step>, Rule<P>>>,
+    partners: Option<Partners>,
     /// The older and the newer object of what was compared before.
     pub(super) judged: HashSet<(Id, Id)>,
     /// Objects of the older PDF that arrays may no longer have.
@@ -24,6 +27,7 @@ impl<P> Default for Rules<P> {
     fn default() -> Self {
         Self {
             by_holder: HashMap::new(),
+            partners: None,
             judged: HashSet::new(),
             lost: HashSet::new(),
         }
@@ -40,6 +44,32 @@ impl<P> Rules<P> {
     /// reached in another way.
     pub(crate) fn set_apart(&mut self, spot: Spot, part: P) {
         self.set(spot, Rule::Apart(part));
+    }
+
+    /// Compares each page with its partner only, but for what it shows, and leaves out how the tree
+    /// is made.
+    pub(crate) fn pair_pages(&mut self, partners: Partners) {
+        for spot in partners.explained() {
+            self.explain(spot);
+        }
+        self.partners = Some(partners);
+    }
+
+    /// What a reference to `one` that is now to `other` leads to.
+    pub(super) fn relation(&self, one: Option<Id>, other: Id) -> Relation {
+        let partners = self.partners.as_ref();
+        partners.map_or(Relation::Same, |partners| partners.relation(one, other))
+    }
+
+    pub(super) fn in_page_tree(&self, id: Id) -> bool {
+        let partners = self.partners.as_ref();
+        partners.is_some_and(|partners| partners.knows(id))
+    }
+
+    /// The pairs to compare once the root of the page tree is, and the steps to them from it.
+    pub(super) fn under(&self, root: Pair) -> &[(Pair, Vec<Step>)] {
+        let partners = self.partners.as_ref();
+        partners.map_or(&[], |partners| partners.under(root))
     }
 
     /// Leaves out what `one` and `other` hold where they are met as a pair.

@@ -8,6 +8,7 @@ mod explain;
 mod fields;
 mod form;
 mod judge;
+mod pages;
 mod routine;
 mod signatures;
 

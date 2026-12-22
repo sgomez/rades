@@ -221,7 +221,10 @@ fn lowest_permission(change: &Change, revision: &[Change]) -> Option<i64> {
             .filter(|other| may_bring_others(other))
             .filter_map(|other| lowest_permission(other, &[]))
             .min(),
-        Change::SignatureAltered { .. }
+        Change::PageAdded { .. }
+        | Change::PageRemoved { .. }
+        | Change::PageAltered { .. }
+        | Change::SignatureAltered { .. }
         | Change::SignatureRemoved { .. }
         | Change::CertificationAltered { .. }
         | Change::CertificationRemoved { .. }

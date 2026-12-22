@@ -231,8 +231,7 @@ fn a_change_in_what_the_page_uses_too_is_also_of_the_page() {
     let page = |more: &str| page("4 0 R").replace("/Annots", &format!("{more} /Annots"));
     let pdf = update(visible(), &[(3, &page("/Contents 7 0 R"))]);
     let changes = last(update(pdf, &[(7, &APPEARANCE.replace("1 g", "0 g"))]));
-    let path = ["Pages", "Kids", "0", "Contents"].map(str::to_owned).to_vec();
-    assert_eq!(changes, [altered("Approval"), Change::Unrecognized { path }]);
+    assert_eq!(changes, [Change::PageAltered { page: 1 }, altered("Approval")]);
 }
 
 #[test]

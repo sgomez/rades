@@ -1,0 +1,37 @@
+# Pages that change after each certification.
+not-allowed-certified-1-page-added.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-1-page-added.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-1-page-added.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-1-page-removed.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-1-page-removed.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-1-page-removed.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-1-page-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-1-page-altered.pdf DocMDP,PdfVisualDifference,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-1-page-altered.pdf undefined Signature1
+#rades-verdict not-allowed-certified-1-page-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-2-page-added.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-2-page-added.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-2-page-added.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-2-page-removed.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-2-page-removed.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-2-page-removed.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-2-page-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-2-page-altered.pdf DocMDP,PdfVisualDifference,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-2-page-altered.pdf undefined Signature1
+#rades-verdict not-allowed-certified-2-page-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+not-allowed-certified-3-page-added.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-page-added.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-3-page-added.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-3-page-removed.pdf	TOTAL_FAILED:FORMAT_FAILURE	PAdES-BASELINE-B
+#dss-changes not-allowed-certified-3-page-removed.pdf pages,undefined Signature1
+#rades-changes not-allowed-certified-3-page-removed.pdf pages Signature1: DSS also gives the page tree and its /Count, which rades takes for the same change
+not-allowed-certified-3-page-altered.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings not-allowed-certified-3-page-altered.pdf DocMDP,PdfVisualDifference,UndefinedChanges Signature1
+#dss-changes not-allowed-certified-3-page-altered.pdf undefined Signature1
+#rades-verdict not-allowed-certified-3-page-altered.pdf TOTAL_FAILED:FORMAT_FAILURE DSS only warns of a change that the certification forbids
+#autofirma-skip not-allowed-certified-1-page-removed.pdf it compares only the pages that are left
+#autofirma-skip not-allowed-certified-1-page-altered.pdf it fails a page that shows something else, where DSS only warns
+#autofirma-skip not-allowed-certified-2-page-removed.pdf it compares only the pages that are left
+#autofirma-skip not-allowed-certified-2-page-altered.pdf it fails a page that shows something else, where DSS only warns
+#autofirma-skip not-allowed-certified-3-page-removed.pdf it compares only the pages that are left
+#autofirma-skip not-allowed-certified-3-page-altered.pdf it fails a page that shows something else, where DSS only warns
