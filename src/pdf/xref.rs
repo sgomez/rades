@@ -157,6 +157,11 @@ pub(crate) fn revision_end(bytes: &[u8]) -> (Option<usize>, usize) {
     (end, bytes.len() - rest.len())
 }
 
+/// How many blanks follow the revision of `bytes` that ends at `end`.
+pub(crate) fn blanks_after(bytes: &[u8], end: usize) -> usize {
+    bytes[end..].iter().take_while(|b| is_blank(**b)).count()
+}
+
 fn trim(bytes: &[u8]) -> &[u8] {
     let blanks = bytes.iter().rev().take_while(|b| is_blank(**b)).count();
     &bytes[..bytes.len() - blanks]

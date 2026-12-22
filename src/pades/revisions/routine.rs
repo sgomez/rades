@@ -18,11 +18,14 @@ const OF_FORM: [(&str, Part); 3] = [
     ("DR", Part::FormResources),
     ("DA", Part::FormResources),
 ];
-const OF_PAGE: [(&str, Part); 3] = [
+const OF_PAGE: [(&str, Part); 5] = [
     ("Metadata", Part::Routine(Routine::Metadata)),
     ("PieceInfo", Part::Routine(Routine::PieceInfo)),
     // Required with /PieceInfo, whose dates are compared with it.
     ("LastModified", Part::Routine(Routine::PieceInfo)),
+    // A tagged PDF gets them with the first field or annotation of the page.
+    ("StructParents", Part::StructureTree),
+    ("Tabs", Part::StructureTree),
 ];
 
 pub(super) fn find(after: &State<'_>, findings: &mut Findings) -> Result<(), PdfError> {
@@ -35,6 +38,11 @@ pub(super) fn find(after: &State<'_>, findings: &mut Findings) -> Result<(), Pdf
         for (key, part) in OF_FORM {
             findings.rules.set_apart(form.entry(key), part);
         }
+    }
+    if let Some(names) = catalog.child(&reader, "Names")? {
+        findings
+            .rules
+            .set_apart(names.entry("AP"), Part::FormResources);
     }
     // Without its pages, a change in them is unrecognized.
     let pages = pdf::pages(&reader, &after.pdf.catalog).unwrap_or_default();

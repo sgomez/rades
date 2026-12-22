@@ -187,7 +187,7 @@ fn a_change_under_names_that_is_none_of_these_is_unrecognized() {
     };
     let dests = "/Names << /Dests << /Names [] >> >>";
     let changes = between(1, &catalog(""), &catalog(dests));
-    assert_eq!(changes, [unrecognized("Names")]);
+    assert_eq!(changes, [unrecognized("Names/Dests")]);
     // Beside a script, and in the tree of the scripts.
     let script = format!("/JavaScript << /Names [(a) {JS}] >>");
     let both = catalog(&format!("/Names << {script} /AP << >> >>"));

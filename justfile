@@ -95,6 +95,10 @@ dss-jades checkout:
 dss-cms checkout:
     RADES_DSS_CMS={{ checkout }} cargo test --release --test integration -- dss_cms:: --ignored --nocapture
 
+# Looks at what the revisions of the PDFs of `dss-cms` changed, never committing them; prints the totals and each finding about changes, which needs a reason.
+dss-revisions checkout:
+    RADES_DSS_REVISIONS={{ checkout }} cargo test --release --test integration -- dss_revisions:: --ignored --nocapture
+
 # Gathers one signed PDF of each kind and the images of every stamp, for a person to check; needs JBang and Java 17+.
 human-run out:
     jbang oracles/pdfbox/HumanRun.java tests {{ out }}

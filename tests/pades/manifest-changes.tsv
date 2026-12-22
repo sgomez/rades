@@ -24,3 +24,10 @@ changes-field-redrawn.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 changes-field-added.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip changes-field-added.pdf its verifier compares the pages as they look
 #dss-changes changes-field-added.pdf annotation Signature1
+changes-empty-field-tagged-page.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-warnings changes-empty-field-tagged-page.pdf UndefinedChanges Signature1
+#dss-changes changes-empty-field-tagged-page.pdf annotation,undefined Signature1
+#rades-changes changes-empty-field-tagged-page.pdf annotation,extension Signature1: DSS knows neither a new structure tree nor what a page says of it
+changes-annotation-named-appearance.pdf	TOTAL_PASSED	PAdES-BASELINE-B
+#dss-changes changes-annotation-named-appearance.pdf annotation,form Signature1
+#autofirma-skip changes-annotation-named-appearance.pdf its verifier compares the pages as they look
