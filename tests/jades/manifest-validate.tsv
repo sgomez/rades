@@ -1,0 +1,7 @@
+# file	indication	level	[content]
+flattened-rs256-other-certificate-digest.json	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	JAdES-BASELINE-B
+flattened-rs256-no-certificate.json	INDETERMINATE:NO_SIGNING_CERTIFICATE_FOUND	JAdES-BASELINE-B
+flattened-rs256-other-kid.json	TOTAL_PASSED	JAdES-BASELINE-B
+flattened-detached-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B
+flattened-sigd-uri-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B	hello.txt
+flattened-sigd-uri-hash-rs256.json	INDETERMINATE:SIGNED_DATA_NOT_FOUND	JAdES-BASELINE-B	hello.txt

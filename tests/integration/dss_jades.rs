@@ -115,7 +115,7 @@ fn mismatch(expected: &Expected, outcome: &Result<Jws, rades::Error>) -> Option<
     match (expected, outcome) {
         (Expected::Clean, Ok(jws)) if found(jws).is_empty() => None,
         (Expected::Defects(defects), Ok(jws)) if found(jws) == *defects => None,
-        (Expected::Refused | Expected::NoSignature, Err(_)) => None,
+        (Expected::Refused, Err(_)) => None,
         (Expected::NoSignature, Ok(jws)) if jws.signatures().is_empty() => None,
         (_, Ok(jws)) => Some(format!(
             "opened with defects [{}]",

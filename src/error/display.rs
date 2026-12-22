@@ -64,6 +64,13 @@ impl fmt::Display for Error {
             Self::NoXmlSignatureMethod { algorithm } => {
                 write!(f, "{algorithm} has no xml signature method")
             }
+            Self::LegacyDigestAlgorithm { algorithm } => {
+                write!(
+                    f,
+                    "{algorithm} is past its end date and no legacy list allows it"
+                )
+            }
+            Self::JwsCertificateDigestIsSha1 => f.write_str("x5t#o cannot be written with sha-1"),
             Self::NoJwsAlgorithm { algorithm } => {
                 write!(f, "{algorithm} has no jws algorithm identifier")
             }

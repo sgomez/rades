@@ -519,10 +519,10 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 - [x] A-01 SHA-256/384/512 — TS 119 312 §5.1
 - [x] A-02 SHA3-256/384/512 — TS 119 312 §5.1
-- [ ] A-03 SHA-1, SHA-224 verification (CAdES signers done; time stamps are not; creation on request is A-14) — TS 119 312 Table 1
+- [ ] A-03 SHA-1, SHA-224 verification (CAdES signers and JAdES done; time stamps are not; creation on request is A-14) — TS 119 312 Table 1
 - [x] A-04 RSA PKCS#1 v1.5 (legacy) — TS 119 312 §6.2.2.1
 - [x] A-05 RSA-PSS (recommended; parameters in CMS, XML, JOSE) — TS 119 312 §6.2.2.1; RFC 8017
-- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate)
+- [ ] A-06 ECDSA P-256/384/521, brainpoolP256/384/512r1, FRP256v1 — TS 119 312 §6.2.2.3 Table 3 (P-256/384/521 done in M1; brainpoolP256/384r1 verification done in M13a; brainpoolP512r1 and FRP256v1 have no RustCrypto crate and are reported unsupported)
 - [ ] A-07 EdDSA Ed25519, Ed448 — TS 119 312 §6.2.2.4; RFC 8032
 - [ ] A-08 DSA (verification) — TS 119 312 §6.2.2.2
 - [ ] A-09 ML-DSA (pure) verification; creation optional — TS 119 312 §6.2.2.5, Annex A
@@ -530,12 +530,12 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] A-11 LMS / XMSS verification (TSTs) — TS 119 312 §6.2.2.7, A.9
 - [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) — TS 119 312 §8.4, Tables 1, 3 and 6
 - [x] A-13 Reject MD5 as a digest — EN 319 122-1 §6.2.1 (and the same clause in the other ENs)
-- [ ] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
+- [x] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
 
 ### Validation
 
-- [ ] V-01 Format checking per format (CAdES signers and their time stamps done; PAdES is not) — EN 319 102-1 §5.2.2
-- [ ] V-02 Signing certificate identification (CAdES signers and their time stamps done; JAdES is not) — EN 319 102-1 §5.2.3
+- [ ] V-01 Format checking per format (CAdES signers and their time stamps, and JAdES signatures done; PAdES and JAdES time stamps are not) — EN 319 102-1 §5.2.2
+- [ ] V-02 Signing certificate identification (CAdES signers and their time stamps, and JAdES signatures done; JAdES time stamps are not) — EN 319 102-1 §5.2.3
 - [ ] V-03 Validation context initialization (policy and constraints) — EN 319 102-1 §5.2.4
 - [ ] V-04 Revocation freshness checker — EN 319 102-1 §5.2.5
 - [ ] V-05 X.509 certificate validation — EN 319 102-1 §5.2.6

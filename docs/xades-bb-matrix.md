@@ -45,7 +45,7 @@ Every row and every case of TS 119 134-2 is covered or excluded with its reason:
 | RSA-PSS and ECDSA with SHA-3 | `dss_xades_bb::each_algorithm_matches_its_golden_vector` |
 | ECDSA as `r ‖ s` at the width of the curve order | `xades_enveloping::an_ecdsa_value_is_written_as_r_and_s_at_the_width_of_the_curve_order`, `xades_enveloping::signature_values_of_the_wrong_shape_are_refused` |
 | RSA PKCS#1 v1.5 with SHA-3 | Excluded: XML Signature has no URI for it; refused before any data to sign (`xades_enveloping::rsa_pkcs1_with_sha3_is_refused_before_any_data_to_sign`) |
-| SHA-1 to sign or digest | Excluded: `DigestAlgorithm` has no SHA-1 |
+| SHA-1 to sign or digest | A-14: `legacy_digests::xades_takes_sha1_only_from_the_legacy_list` |
 
 ## Packagings and inputs
 

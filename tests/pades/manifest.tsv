@@ -181,3 +181,5 @@ bb-stamp-field-270.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 bb-stamp-field-kid.pdf	TOTAL_PASSED	PAdES-BASELINE-B
 #autofirma-skip bb-stamp-field-kid.pdf its reader finds no signature in a field whose widget is a separate object
 bb-stamp-field-tampered-appearance.pdf	TOTAL_FAILED:HASH_FAILURE	PAdES-BASELINE-B
+# A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
+bb-legacy-rsa-sha1.pdf	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	PAdES-BASELINE-B

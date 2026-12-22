@@ -19,7 +19,7 @@ use crate::{Certificate, DigestAlgorithm, Error, SignatureAlgorithm, SigningTime
 /// The content must have the `message-digest` of every earlier signer, but rades cannot tell, and
 /// co-signs unchecked, when:
 /// - only a digest is given and that signer digested with another algorithm;
-/// - that signer digested with an algorithm rades does not sign with, such as SHA-1;
+/// - that signer digested with an algorithm rades does not sign with, such as SHA-224;
 /// - that signer has no signed attributes, so its signature covers the content itself.
 ///
 /// Nor are the earlier signature values verified.
@@ -75,7 +75,10 @@ fn is_content(given: Content<'_>, embedded: &[u8]) -> bool {
 
 /// Whether the `message-digest` of any signer is known not to be that of the content.
 fn contradicts(content: Content<'_>, signers: &[Signer]) -> bool {
-    DigestAlgorithm::ALL.into_iter().any(|algorithm| {
+    let known = DigestAlgorithm::ALL
+        .into_iter()
+        .chain([DigestAlgorithm::Sha1]);
+    known.into_iter().any(|algorithm| {
         let mut digests = signers
             .iter()
             .filter(|signer| signer.digest_algorithm().oid() == algorithm.oid())

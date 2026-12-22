@@ -374,6 +374,7 @@ impl Draft {
     /// and canonicalizes `ds:SignedInfo` where they stand.
     pub(super) fn pending(mut self) -> Result<PendingSignature, Error> {
         let shape = value_shape(&self.signer.certificate, self.signer.algorithm)?;
+        self.signer.options.check_digest(self.digest()?)?;
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholders = vec![Vec::new(); self.references.len()];

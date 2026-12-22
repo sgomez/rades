@@ -100,6 +100,7 @@ pub fn sign_enveloping(
 /// - [`Error::NoSignedObjects`] if `objects` is empty.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
 /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
+/// - [`Error::LegacyDigestAlgorithm`] for SHA-1 without [`Options::legacy_digests`].
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.
@@ -225,6 +226,7 @@ pub(super) fn external_references(
 /// - [`Error::DigestLength`] if a digest is not as long as the signature algorithm's digest.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
 /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
+/// - [`Error::LegacyDigestAlgorithm`] for SHA-1 without [`Options::legacy_digests`].
 /// - [`Error::NoXmlSignatureMethod`] for RSA PKCS#1 v1.5 with SHA-3.
 /// - [`Error::EmptyText`] if a MIME type is blank.
 /// - [`Error::CanonicalizationWithComments`] if the options choose one.

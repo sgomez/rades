@@ -20,7 +20,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES/BB/4` | may | `signer-attributes-v2` with a claimed attribute | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back`, `pades_options::every_option_matches_its_golden_vector` |
 | `PAdES/BB/5` | may | `signer-attributes-v2` with a certified attribute | Excluded: CAdES does not create them either (spec #139) |
 | `PAdES/BB/6` | shall not | A policy together with `/Reason` | Excluded: EN 319 142-1 Table 1 (m) forbids it; the error is `pades_options::a_reason_next_to_a_policy_or_a_commitment_is_refused_before_any_data_to_sign` |
-| `PAdES/BB/7` | may | SHA-1 | Excluded: never created, as in CAdES (spec #139) |
+| `PAdES/BB/7` | may | SHA-1 | Only from `Options::legacy_digests` (A-14): `legacy_digests::pades_takes_sha1_only_from_the_legacy_list` |
 | `PAdES/BT/1` | shall | The mandatory attributes and one `signature-time-stamp` | `pades_time_stamp::a_time_stamp_goes_in_the_reserved_space_and_changes_nothing_else`, `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector`; DSS signs the same inputs with the same tokens (`ComparePades`) |
 | `PAdES/BT/2` | may | The same with a claimed attribute | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-roles`) |
 | `PAdES/BT/3` | may | The same with a policy and a commitment type | `pades_time_stamp::every_signature_time_stamp_matches_its_golden_vector` (`bt-policy`) |
@@ -43,7 +43,7 @@ Rows of the negative cases `PAdES/BBN/1..6` and `PAdES/BTN/1..7` are about valid
 | `PAdES_BB/CER/1` | shall | The signing certificate embedded | `pades_bb::the_chain_is_embedded_on_request_without_duplicates` |
 | `PAdES_BB/CER/2` | should | All certificates for path building embedded | `pades_bb::the_chain_is_embedded_on_request_without_duplicates`, `pades_bb::every_option_matches_its_golden_vector` |
 | `PAdES_BB/ESS/1`, `/3`, `/4` | shall | `signing-certificate-v2` present | `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes` |
-| `PAdES_BB/ESS/2` | shall if SHA-1 | `signing-certificate` v1 with SHA-1 | Excluded with `PAdES/BB/7` |
+| `PAdES_BB/ESS/2` | shall if SHA-1 | `signing-certificate` v1 with SHA-1 | Excluded as in CAdES: the certificate is never hashed with SHA-1 |
 | `PAdES_BB/MD/1` | shall | `message-digest` present | `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes` |
 | `PAdES_BB/CTY/1`, `/2` | shall | `content-type` present, and `id-data` | `pades_bb::the_signed_attributes_are_those_of_a_b_b_over_the_covered_bytes` |
 | `PAdES_BB/SPID/1` | may | `signature-policy-identifier` | `pades_options::claimed_roles_a_commitment_and_a_policy_read_back`, `pades_options::every_option_matches_its_golden_vector` |

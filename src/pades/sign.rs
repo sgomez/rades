@@ -83,6 +83,7 @@ impl Document<'_> {
     /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key, and
     ///   [`Error::UnsupportedCurve`] if the key is on another curve than those rades supports.
     /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
+    /// - [`Error::LegacyDigestAlgorithm`] for SHA-1 without [`Options::legacy_digests`].
     /// - [`Error::Pdf`] with [`PdfError::OperationNotPermitted`] if the PDF is encrypted, was not
     ///   opened with the password of its owner and its permissions do not allow the signature.
     /// - [`Error::Pdf`] with [`PdfError::CertifiedAgainstChanges`] or

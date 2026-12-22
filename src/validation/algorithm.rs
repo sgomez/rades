@@ -1,5 +1,7 @@
 //! The signature algorithm of a signature as read, which may be one rades does not verify.
 
+use std::fmt::Display;
+
 use der::asn1::ObjectIdentifier;
 use der::{Decode, Sequence};
 use x509_cert::spki::AlgorithmIdentifierOwned;
@@ -59,7 +61,8 @@ pub enum ReadAlgorithm {
         /// The curve of the key, `None` without the certificate or an EC key in it.
         curve: Option<EllipticCurve>,
     },
-    /// An algorithm, hash or curve rades does not verify, as its object identifier.
+    /// An algorithm, hash or curve rades does not verify, as its object identifier or, in a
+    /// JWS, its `alg`, empty if it has none.
     Unsupported(String),
 }
 
@@ -73,14 +76,27 @@ pub enum EllipticCurve {
     P384,
     /// P-521 (SP 800-186).
     P521,
+    /// brainpoolP256r1 (RFC 5639).
+    BrainpoolP256r1,
+    /// brainpoolP384r1 (RFC 5639).
+    BrainpoolP384r1,
 }
 
-impl From<Curve> for EllipticCurve {
-    fn from(curve: Curve) -> Self {
-        match curve {
-            Curve::P256 => Self::P256,
-            Curve::P384 => Self::P384,
-            Curve::P521 => Self::P521,
+impl EllipticCurve {
+    /// The curve of an EC key, or the identifier of one rades does not verify on; `None` for
+    /// another key.
+    pub(super) fn of(key: PublicKey) -> Option<Result<Self, String>> {
+        match key {
+            PublicKey::Ec { curve: Curve::P256 } => Some(Ok(Self::P256)),
+            PublicKey::Ec { curve: Curve::P384 } => Some(Ok(Self::P384)),
+            PublicKey::Ec { curve: Curve::P521 } => Some(Ok(Self::P521)),
+            // Verified, though rades does not create on them.
+            PublicKey::UnsupportedCurve(oid) => Some(match oid.as_str() {
+                "1.3.36.3.3.2.8.1.1.7" => Ok(Self::BrainpoolP256r1),
+                "1.3.36.3.3.2.8.1.1.11" => Ok(Self::BrainpoolP384r1),
+                _ => Err(oid),
+            }),
+            _ => None,
         }
     }
 }
@@ -88,24 +104,20 @@ impl From<Curve> for EllipticCurve {
 impl ReadAlgorithm {
     /// Joins the scheme, or what rades does not compute of it, with the key of `certificate`.
     pub(crate) fn new(
-        scheme: Result<Scheme, ObjectIdentifier>,
+        scheme: Result<Scheme, impl Display>,
         certificate: Option<&Certificate>,
     ) -> Self {
         let key_size = certificate.and_then(rsa_key_size);
         match scheme {
             Ok(Scheme::RsaPkcs1v15(digest)) => Self::RsaPkcs1v15 { digest, key_size },
             Ok(Scheme::RsaPss { digest, .. }) => Self::RsaPss { digest, key_size },
-            Ok(Scheme::Ecdsa(digest)) => match certificate.map(Certificate::public_key) {
-                Some(Ok(PublicKey::UnsupportedCurve(curve))) => Self::Unsupported(curve),
-                Some(Ok(PublicKey::Ec { curve })) => Self::Ecdsa {
-                    digest,
-                    curve: Some(curve.into()),
-                },
-                _ => Self::Ecdsa {
-                    digest,
-                    curve: None,
-                },
-            },
+            Ok(Scheme::Ecdsa(digest)) => {
+                let key = certificate.and_then(|c| c.public_key().ok());
+                match key.and_then(EllipticCurve::of).transpose() {
+                    Ok(curve) => Self::Ecdsa { digest, curve },
+                    Err(curve) => Self::Unsupported(curve),
+                }
+            }
             Err(oid) => Self::Unsupported(oid.to_string()),
         }
     }

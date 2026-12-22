@@ -35,3 +35,6 @@ general-es512.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-ed25519.json	TOTAL_PASSED	JAdES-BASELINE-B
 general-rs256-tampered-protected.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
 general-rs256-tampered-payload.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B
+#rades-verdict compact-ed25519.jws UNSUPPORTED_ALGORITHM rades does not verify Ed25519 until #484
+#rades-verdict flattened-ed25519.json UNSUPPORTED_ALGORITHM rades does not verify Ed25519 until #484
+#rades-verdict general-ed25519.json UNSUPPORTED_ALGORITHM rades does not verify Ed25519 until #484

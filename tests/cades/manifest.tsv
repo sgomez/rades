@@ -196,6 +196,8 @@ bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m	TOTAL_PASSED	CAdES-BAS
 #dss-time-stamp bb-detached-rsa-sha256-content-time-stamp-tsa-expired.p7m CONTENT_TIMESTAMP INDETERMINATE:OUT_OF_BOUNDS_NO_POE
 bt-detached-rsa-sha256-imprint-sha1.p7m	TOTAL_PASSED	CAdES-BASELINE-B	content.txt
 #dss-time-stamp bt-detached-rsa-sha256-imprint-sha1.p7m SIGNATURE_TIMESTAMP INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE
+# A-14, the exception to point 2 of the validation Done means: DSS's policy ends SHA-1 on 2012-08-01.
+bb-legacy-rsa-sha1.p7m	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B	content.txt
 bt-detached-rsa-sha256-timestamp-order.p7m	TOTAL_PASSED	CAdES-BASELINE-T	content.txt
 #dss-time-stamp bt-detached-rsa-sha256-timestamp-order.p7m CONTENT_TIMESTAMP PASSED
 #dss-time-stamp bt-detached-rsa-sha256-timestamp-order.p7m SIGNATURE_TIMESTAMP PASSED

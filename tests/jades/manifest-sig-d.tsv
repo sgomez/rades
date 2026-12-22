@@ -16,3 +16,4 @@ general-sigd-uri-rs256.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt
 general-sigd-uri-hash-rs256.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt,tampered/second.txt
 general-sigd-uri-unencoded-rs256.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt,tampered/second.txt
 general-sigd-uri-hash-unencoded-rs256.json	TOTAL_FAILED:HASH_FAILURE	JAdES-BASELINE-B	hello.txt,tampered/second.txt
+#rades-verdict flattened-sigd-uri-hash-ed25519.json UNSUPPORTED_ALGORITHM rades does not verify Ed25519 until #484
