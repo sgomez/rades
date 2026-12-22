@@ -127,12 +127,10 @@ fn a_byte_range_that_many_signatures_share_is_not_read_without_limit() {
 #[test]
 fn each_revision_with_objects_too_deep_is_told() {
     // Each is within the limit on its own; the loops of two never meet as a pair.
-    let revision = |odd: bool| match odd {
-        false => vec![(7, "<< /K <</K 7 0 R >> >>")],
-        true => vec![(7, "<< /K 8 0 R >>"), (8, "<< /K << /K 8 0 R >> >>")],
-    };
-    let pdf = (0..6).fold(with_extra(&revision(false)), |pdf, at| {
-        update(pdf, &revision(at % 2 == 0))
+    let direct = vec![(7, "<< /K <</K 7 0 R >> >>")];
+    let apart = vec![(7, "<< /K 8 0 R >>"), (8, "<< /K << /K 8 0 R >> >>")];
+    let pdf = (0..6).fold(with_extra(&direct), |pdf, at| {
+        update(pdf, if at % 2 == 0 { &apart } else { &direct })
     });
     let pdf = pdf.build();
     let deep = PdfError::Limit("the nesting of objects");
