@@ -12,11 +12,12 @@ use super::annotations::{Pages, matched};
 use super::change::{Change, Edit};
 use super::classify::Findings;
 use super::form::Node;
-use crate::pdf::{self, Cursor, Marks, PdfError};
+use crate::pdf::{self, Cursor, Marks, PdfError, Spot};
+pub(super) use scan::apart;
 use scan::{Item, Scan};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum What {
+pub(super) enum What {
     Script,
     AutomaticAction,
     Attachment,
@@ -25,6 +26,22 @@ enum What {
 }
 
 impl What {
+    pub(super) const ALL: [Self; 5] = [
+        Self::Script,
+        Self::AutomaticAction,
+        Self::Attachment,
+        Self::OptionalContent,
+        Self::OutputIntent,
+    ];
+
+    /// Whether one of these `changes` is to one of them.
+    pub(super) fn is_in(self, changes: &[Change]) -> bool {
+        let edits = [Edit::Added, Edit::Modified, Edit::Removed];
+        edits
+            .iter()
+            .any(|edit| changes.contains(&self.change(*edit)))
+    }
+
     fn change(self, edit: Edit) -> Change {
         match self {
             Self::Script => Change::Script(edit),
@@ -36,24 +53,21 @@ impl What {
     }
 }
 
-/// Finds the changes to them and leaves them out of the comparison. Returns the entries of an
-/// annotation that are no change to it.
+/// Finds the changes to them and leaves them out of the comparison.
 pub(super) fn find(
     before: &State<'_>,
     after: &State<'_>,
     (earlier_tree, tree): (&[Node], &[Node]),
     pages: Option<&Pages>,
     findings: &mut Findings,
-) -> Result<Vec<&'static str>, PdfError> {
+) -> Result<(), PdfError> {
     let (older, newer) = (before.reader(), after.reader());
     let mut old = Scan::new(&older);
     old.document(earlier_tree, pages.map(|pages| &pages.old))?;
     let mut new = Scan::new(&newer);
     new.document(tree, pages.map(|pages| &pages.new))?;
 
-    for spot in old.spots.into_iter().chain(new.spots) {
-        findings.rules.explain(spot);
-    }
+    explain_entries(&old, &new, findings);
     explain_names(before, after, findings)?;
 
     let no_marks = Marks::default();
@@ -74,21 +88,40 @@ pub(super) fn find(
             (true, None) => None,
         };
         let matched = matched(&one, &other, handle, same)?;
-        for (count, edit) in [
-            (matched.added, Edit::Added),
-            (matched.modified, Edit::Modified),
-            (matched.removed, Edit::Removed),
+        for (items, indices, edit) in [
+            (&other, matched.added, Edit::Added),
+            (&other, matched.modified, Edit::Modified),
+            (&one, matched.removed, Edit::Removed),
         ] {
-            if count > 0 {
-                findings.changes.push(what.change(edit));
+            if indices.is_empty() {
+                continue;
             }
+            let fields: BTreeSet<_> = indices
+                .into_iter()
+                .filter_map(|index| items[index].field.clone())
+                .collect();
+            if !fields.is_empty() {
+                findings.within.insert(findings.changes.len(), fields);
+            }
+            findings.changes.push(what.change(edit));
         }
     }
-    let scripted = old.script_annotation || new.script_annotation;
-    Ok(["AA", "AF", "FS"]
-        .into_iter()
-        .chain(scripted.then_some("A"))
-        .collect())
+    Ok(())
+}
+
+/// Leaves the entries that the items are in out of the comparison, each in the object that has it
+/// now: under the older number there may be something else.
+fn explain_entries(old: &Scan<'_, '_>, new: &Scan<'_, '_>, findings: &mut Findings) {
+    for spot in old.spots.iter().chain(&new.spots) {
+        findings.rules.explain(spot.clone());
+    }
+    let items = old.items.iter().chain(&new.items);
+    let held: BTreeSet<_> = items.map(|item| (&item.owner, item.entry)).collect();
+    for (owner, entry) in held {
+        for id in new.owners.get(owner).into_iter().flatten() {
+            findings.rules.explain(Spot::entry(*id, entry));
+        }
+    }
 }
 
 /// Leaves out a `/Names` that is gone if it had nothing but what is compared apart.

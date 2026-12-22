@@ -13,6 +13,7 @@ mod pages;
 mod reached;
 mod routine;
 mod signatures;
+mod widgets;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -247,12 +248,11 @@ fn later(states: &[(usize, &Result<State<'_>, PdfError>)]) -> Vec<Later> {
 /// What `after` changed, `end` being where the revision before it ends.
 fn revision(before: &State<'_>, after: &State<'_>, end: usize) -> Revision {
     let read = || {
-        let changes = changes(before, after)?;
+        let (changes, reached) = changes(before, after)?;
         // Its section is one of an earlier revision.
         if changes.is_empty() && after.pdf.section_start() < end {
             return Err(PdfError::NoRevision);
         }
-        let reached = reached::find(before, after, &changes)?;
         Ok((changes, reached))
     };
     match read() {

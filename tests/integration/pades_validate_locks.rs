@@ -9,7 +9,7 @@ use crate::pades_warnings::{BYTE_RANGE, SPACE, fill};
 
 use common::pdf::{PdfBuilder, one_page};
 use common::token::Token;
-use rades::pades::{CertificationLevel, Change, Document, PdfError};
+use rades::pades::{CertificationLevel, Change, Document, Edit, PdfError};
 use rades::validation::{ChangeRule, Context, FindingKind};
 
 const FIELDS: &str = "<< /Fields [4 0 R 6 0 R 7 0 R 9 0 R] /SigFlags 3 >>";
@@ -276,4 +276,48 @@ fn a_page_change_breaks_the_p_of_a_lock_as_it_does_a_certification() {
     // A page is no field, so the lock alone does not reach it.
     let found = of_approval(signed(&lock(ALL), ""), &[(3, &taller)]);
     assert_eq!(found, [general]);
+}
+
+#[test]
+fn a_change_that_does_not_name_its_field_breaks_the_lock_that_reaches_it() {
+    let text = |more: &str| format!("<< /Subtype /Widget /FT /Tx /T (Notes) /Rect [0 0 9 9] {more} >>");
+    let page = |annotations: &str| PAGE.replace(">> >>", &format!(">> /Annots [{annotations}] >>"));
+    let order = |body: &str| body.replace("/SigFlags", "/CO [6 0 R] /SigFlags");
+    let (aa, script) = (
+        text("/AA << /K << /S /URI /URI (a) >> >>"),
+        text("/A << /S /JavaScript /JS (a) >>"),
+    );
+    let (required, moved, form) = (text("/Ff 1"), page(""), order(FIELDS));
+    for (object, change) in [
+        ((6, &aa), Change::AutomaticAction(Edit::Added)),
+        ((6, &script), Change::Script(Edit::Added)),
+        ((3, &moved), unrecognized("Pages/Kids/0/Annots/0")),
+        ((6, &required), unrecognized("AcroForm/CO/0/Ff")),
+    ] {
+        for (fields, reached) in [("(Notes)", true), ("(Form)", false)] {
+            let lock = lock(&format!("/Action /Include /Fields [{fields}]"));
+            let field = format!("<< /FT /Sig /T (Approval) /V 5 0 R {lock} >>");
+            let (notes, page) = (text(""), page("6 0 R"));
+            let signature = dictionary("");
+            let pdf = update(
+                one_page("", &[]),
+                &[
+                    (1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R >>"),
+                    (3, &page),
+                    (4, &field),
+                    (5, &signature),
+                    (6, &notes),
+                    (7, "<< /T (Form) /Kids [8 0 R] >>"),
+                    (8, "<< /FT /Tx /T (Name) /Parent 7 0 R >>"),
+                    (9, "<< /FT /Sig /T (Review) >>"),
+                    (10, &form),
+                ],
+            );
+            let pdf = PdfBuilder::after(fill(&pdf.build()));
+            let found = of_approval(pdf, &[(object.0, object.1)]);
+            let mut expected = vec![(0, change.clone(), ChangeRule::General)];
+            expected.extend(reached.then(|| locked(change.clone())));
+            assert_eq!(found, expected, "{fields}");
+        }
+    }
 }

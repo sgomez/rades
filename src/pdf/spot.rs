@@ -29,7 +29,7 @@ impl Step {
 }
 
 /// The place of a value: it is the same whatever the path that leads to its object.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Spot {
     /// `None` for what is in no object, as the trailer.
     pub(super) holder: Option<Id>,
@@ -42,12 +42,9 @@ impl Spot {
         Self::of(id).then(Step::Key(key.as_bytes().to_vec()))
     }
 
-    /// The index in the array that has it, if it is an item of one.
-    pub(crate) fn index(&self) -> Option<usize> {
-        match self.steps.last() {
-            Some(Step::Index(index)) => Some(*index),
-            _ => None,
-        }
+    /// Whether it is `other` or something in it.
+    pub(crate) fn is_in(&self, other: &Self) -> bool {
+        self.holder == other.holder && self.steps.starts_with(&other.steps)
     }
 
     fn of(id: Id) -> Self {
@@ -122,6 +119,10 @@ impl Cursor {
             Object::Ref(id) => Some((self.spot.then(Step::Index(index)), *id)),
             _ => None,
         })
+    }
+
+    pub(crate) fn spot(&self) -> &Spot {
+        &self.spot
     }
 
     /// The object it is, if it is one of its own.

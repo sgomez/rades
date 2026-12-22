@@ -11,7 +11,7 @@ use super::form::{self, Entry, Field, Node};
 use super::signatures::signatures;
 use super::{SignatureField, State};
 use crate::pades::FieldSignature;
-use crate::pdf::{self, Cursor, Id, Marks, Object, PdfError, Reader};
+use crate::pdf::{self, Cursor, Id, Mark, Marks, Object, PdfError, Reader};
 
 /// A field with a signature in one of the revisions.
 struct Signed<'a> {
@@ -103,7 +103,7 @@ pub(super) fn find(
     let mut gone = HashSet::new();
     for (one, other) in old.iter().zip(&matched) {
         let id = one.node().id;
-        findings.settled.extend(&one.node().widgets);
+        findings.settled.0.extend(&one.node().widgets);
         let Some(other) = other else {
             findings.changes.push(Change::SignatureRemoved {
                 field: one.name().to_owned(),
@@ -171,11 +171,12 @@ fn mark_roots(older: &Reader<'_>, newer: &Reader<'_>, marks: &mut Marks) -> Resu
     let forms = (forms.0.and_then(|f| f.id()), forms.1.and_then(|f| f.id()));
     for (name, (old, new)) in [("catalog", (one.id(), other.id())), ("form", forms)] {
         if let Some(id) = old {
-            marks.older.insert(id, name.to_owned());
+            marks.older.insert(id, Mark::Always(name.to_owned()));
         }
         // The signature keeps naming the older one if there is another now.
         for id in new.into_iter().chain(old) {
-            marks.newer.entry(id).or_insert_with(|| name.to_owned());
+            let mark = || Mark::Always(name.to_owned());
+            marks.newer.entry(id).or_insert_with(mark);
         }
     }
     Ok(())
@@ -183,7 +184,7 @@ fn mark_roots(older: &Reader<'_>, newer: &Reader<'_>, marks: &mut Marks) -> Resu
 
 /// Leaves both fields and their widgets, already judged, out of the comparison.
 fn settle(old: &Node, new: &Node, findings: &mut Findings) {
-    findings.settled.extend(&new.widgets);
+    findings.settled.1.extend(&new.widgets);
     findings.rules.judged(old.id, new.id);
     for (old, new) in old.widgets.iter().zip(&new.widgets) {
         findings.rules.judged(*old, *new);

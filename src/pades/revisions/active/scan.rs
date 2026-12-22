@@ -1,10 +1,10 @@
 //! Where they are in one revision.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::What;
 use crate::pades::revisions::annotations::Side;
-use crate::pades::revisions::form::Node;
+use crate::pades::revisions::form::{self, Node};
 use crate::pdf::{Cursor, Dict, Id, MAX_NESTING, Object, PdfError, Reader, Spot, decode_text};
 
 /// The trees of `/Names` that have them.
@@ -27,13 +27,25 @@ const OF_PAGE: [(&str, What); 3] = [
 /// Of a field, a widget or another annotation, besides its `/A`.
 const OF_OBJECT: [(&str, What); 2] = [("AA", What::AutomaticAction), ("AF", What::Attachment)];
 
+/// Who has some of them.
+#[derive(Clone, Default)]
+struct Owner {
+    /// Its object, unless it is the catalog or a tree.
+    id: Option<Id>,
+    /// What tells it from the others.
+    name: String,
+    field: Option<String>,
+}
+
 /// One of them, and what it is matched by.
 #[derive(Clone)]
 pub(super) struct Item {
     pub(super) what: What,
     pub(super) entry: &'static str,
-    /// The object that has it, but for the catalog and the trees.
+    /// The page or annotation that has it. A field is known by its name, whatever its object.
     pub(super) id: Option<Id>,
+    /// The full name of the field that has it.
+    pub(super) field: Option<String>,
     pub(super) owner: String,
     pub(super) value: Object,
 }
@@ -41,10 +53,12 @@ pub(super) struct Item {
 pub(super) struct Scan<'r, 'p> {
     reader: &'r Reader<'p>,
     pub(super) items: Vec<Item>,
-    /// The entries that the items are in.
+    /// The entries of the catalog that the items are in.
     pub(super) spots: Vec<Spot>,
-    /// Whether the `/A` of an annotation is a script.
-    pub(super) script_annotation: bool,
+    /// The objects of each owner.
+    pub(super) owners: HashMap<String, Vec<Id>>,
+    /// The nodes of the trees.
+    nodes: HashSet<Id>,
     seen: HashSet<Id>,
 }
 
@@ -54,14 +68,15 @@ impl<'r, 'p> Scan<'r, 'p> {
             reader,
             items: Vec::new(),
             spots: Vec::new(),
-            script_annotation: false,
+            owners: HashMap::new(),
+            nodes: HashSet::new(),
             seen: HashSet::new(),
         }
     }
 
     pub(super) fn document(&mut self, tree: &[Node], side: Option<&Side>) -> Result<(), PdfError> {
         self.catalog()?;
-        self.fields(tree, "")?;
+        self.fields(tree)?;
         if let Some(side) = side {
             self.pages(side)?;
         }
@@ -77,7 +92,7 @@ impl<'r, 'p> Scan<'r, 'p> {
             };
             if let Some(value) = present(reader, dict, key)? {
                 self.spots.push(catalog.entry(key));
-                self.push((what, key), None, String::new(), value.clone())?;
+                self.push((what, key), Owner::default(), value.clone())?;
             }
         }
         let Some(names) = catalog.child(reader, "Names")? else {
@@ -102,14 +117,14 @@ impl<'r, 'p> Scan<'r, 'p> {
         if depth > MAX_NESTING {
             return Err(PdfError::Limit("the nesting of objects"));
         }
-        if matches!(node, Object::Ref(id) if !self.seen.insert(*id)) {
+        if matches!(node, Object::Ref(id) if !self.nodes.insert(*id)) {
             return Ok(());
         }
         let reader = self.reader;
         let node = reader.follow(node)?;
         reader.budget.spend(node.size())?;
         let Object::Dict(dict) = &*node else {
-            return self.push(of, None, String::new(), node.into_owned());
+            return self.push(of, Owner::default(), node.into_owned());
         };
         for (key, value) in dict.entries() {
             let items = reader.follow(value)?;
@@ -127,28 +142,36 @@ impl<'r, 'p> Scan<'r, 'p> {
                             _ => String::new(),
                         };
                         let value = pair.get(1).unwrap_or(&Object::Null);
-                        self.push(of, None, name, value.clone())?;
+                        self.push(of, Owner::of_tree(name), value.clone())?;
                     }
                 }
                 // What a node should not have is not left out.
                 _ => {
                     let key = String::from_utf8_lossy(key).into_owned();
-                    self.push(of, None, key, value.clone())?;
+                    self.push(of, Owner::of_tree(key), value.clone())?;
                 }
             }
         }
         Ok(())
     }
 
-    fn fields(&mut self, nodes: &[Node], above: &str) -> Result<(), PdfError> {
-        for node in nodes {
-            let name = format!("{above}.{}", node.name);
-            for id in std::iter::once(node.id).chain(node.widgets.iter().copied()) {
+    fn fields(&mut self, tree: &[Node]) -> Result<(), PdfError> {
+        let mut times: HashMap<String, usize> = HashMap::new();
+        for (field, node) in form::nodes(self.reader, tree)? {
+            // Others may have the same name.
+            let time = times.entry(field.clone()).or_default();
+            *time += 1;
+            let ids = std::iter::once(node.id).chain(node.widgets.iter().copied());
+            for (index, id) in ids.enumerate() {
                 if self.seen.insert(id) {
-                    self.object(Some(id), &Object::Ref(id), &name)?;
+                    let owner = Owner {
+                        id: Some(id),
+                        name: format!("field {time} {index} {field}"),
+                        field: Some(field.clone()),
+                    };
+                    self.object(&Object::Ref(id), &owner)?;
                 }
             }
-            self.fields(&node.kids, &name)?;
         }
         Ok(())
     }
@@ -159,56 +182,52 @@ impl<'r, 'p> Scan<'r, 'p> {
         for ((page, annotations), number) in pages.zip(&side.numbers) {
             let object = Object::Ref(page.id);
             let object = reader.follow(&object)?;
+            let owner = Owner {
+                id: Some(page.id),
+                name: format!("page {number}"),
+                field: None,
+            };
+            self.own(&owner)?;
             if let Object::Dict(dict) = &*object {
                 for (key, what) in OF_PAGE {
-                    self.entry((what, key), dict, Some(page.id), number)?;
+                    if let Some(value) = present(reader, dict, key)? {
+                        self.push((what, key), owner.clone(), value.clone())?;
+                    }
                 }
             }
             for annotation in annotations {
                 if annotation.id.is_none_or(|id| self.seen.insert(id)) {
-                    let owner = format!("{number} {}", annotation.key);
-                    self.object(annotation.id, &annotation.value, &owner)?;
+                    let owner = Owner {
+                        id: annotation.id,
+                        name: format!("annotation {number} {}", annotation.key),
+                        field: None,
+                    };
+                    self.object(&annotation.value, &owner)?;
                 }
             }
         }
         Ok(())
     }
 
-    /// A field, a widget or another annotation.
-    fn object(&mut self, id: Option<Id>, value: &Object, owner: &str) -> Result<(), PdfError> {
-        let reader = self.reader;
-        let object = reader.follow(value)?;
-        let Object::Dict(dict) = &*object else {
-            return Ok(());
-        };
-        for (key, what) in OF_OBJECT {
-            self.entry((what, key), dict, id, owner)?;
-        }
-        let subtype = reader.lookup(dict, "Subtype")?;
-        if subtype.is_some_and(|subtype| *subtype == Object::name("FileAttachment")) {
-            self.entry((What::Attachment, "FS"), dict, id, owner)?;
-        }
-        let Some(action) = dict.get("A")? else {
-            return Ok(());
-        };
-        if self.is_script(action)? {
-            self.script_annotation = true;
-            self.spots.extend(id.map(|id| Spot::entry(id, "A")));
-            self.push((What::Script, "A"), id, owner.to_owned(), action.clone())?;
-        }
+    /// Notes the object of an owner.
+    fn own(&mut self, owner: &Owner) -> Result<(), PdfError> {
+        self.reader.budget.spend(owner.name.len())?;
+        let ids = self.owners.entry(owner.name.clone()).or_default();
+        ids.extend(owner.id);
         Ok(())
     }
 
-    fn entry(
-        &mut self,
-        (what, key): (What, &'static str),
-        dict: &Dict,
-        id: Option<Id>,
-        owner: &str,
-    ) -> Result<(), PdfError> {
-        if let Some(value) = present(self.reader, dict, key)? {
-            self.spots.extend(id.map(|id| Spot::entry(id, key)));
-            self.push((what, key), id, owner.to_owned(), value.clone())?;
+    /// A field, a widget or another annotation.
+    fn object(&mut self, value: &Object, owner: &Owner) -> Result<(), PdfError> {
+        self.own(owner)?;
+        let object = self.reader.follow(value)?;
+        let Object::Dict(dict) = &*object else {
+            return Ok(());
+        };
+        for (what, key) in apart(self.reader, dict)? {
+            if let Some(value) = dict.get(key)? {
+                self.push((what, key), owner.clone(), value.clone())?;
+            }
         }
         Ok(())
     }
@@ -216,48 +235,82 @@ impl<'r, 'p> Scan<'r, 'p> {
     fn push(
         &mut self,
         (what, entry): (What, &'static str),
-        id: Option<Id>,
-        owner: String,
+        owner: Owner,
         value: Object,
     ) -> Result<(), PdfError> {
-        self.reader.budget.spend(owner.len() + value.size())?;
+        let field = owner.field.as_ref().map_or(0, String::len);
+        let size = owner.name.len() + field + value.size();
+        self.reader.budget.spend(size)?;
         self.items.push(Item {
             what,
             entry,
-            id,
-            owner,
+            id: owner.id.filter(|_| owner.field.is_none()),
+            field: owner.field,
+            owner: owner.name,
             value,
         });
         Ok(())
     }
+}
 
-    /// Whether an action, or one that follows it, runs JavaScript.
-    fn is_script(&self, action: &Object) -> Result<bool, PdfError> {
-        let reader = self.reader;
-        let mut pending = vec![action.clone()];
-        let mut seen = HashSet::new();
-        while let Some(action) = pending.pop() {
-            if matches!(action, Object::Ref(id) if !seen.insert(id)) {
-                continue;
-            }
-            let action = reader.follow(&action)?;
-            reader.budget.spend(action.size())?;
-            match &*action {
-                Object::Array(actions) => pending.extend(actions.iter().cloned()),
-                Object::Dict(dict) => {
-                    let kind = reader.lookup(dict, "S")?;
-                    if kind.is_some_and(|kind| *kind == Object::name("JavaScript"))
-                        || reader.lookup(dict, "JS")?.is_some()
-                    {
-                        return Ok(true);
-                    }
-                    pending.extend(dict.get("Next")?.cloned());
-                }
-                _ => {}
-            }
+impl Owner {
+    fn of_tree(name: String) -> Self {
+        Self {
+            name,
+            ..Self::default()
         }
-        Ok(false)
     }
+}
+
+/// The entries of a field, a widget or another annotation that are compared here.
+pub(in crate::pades::revisions) fn apart(
+    reader: &Reader<'_>,
+    dict: &Dict,
+) -> Result<Vec<(What, &'static str)>, PdfError> {
+    let mut found = Vec::new();
+    for (key, what) in OF_OBJECT {
+        if present(reader, dict, key)?.is_some() {
+            found.push((what, key));
+        }
+    }
+    let subtype = reader.lookup(dict, "Subtype")?;
+    let has_file = subtype.is_some_and(|subtype| *subtype == Object::name("FileAttachment"));
+    if has_file && present(reader, dict, "FS")?.is_some() {
+        found.push((What::Attachment, "FS"));
+    }
+    if let Some(action) = dict.get("A")? {
+        if is_script(reader, action)? {
+            found.push((What::Script, "A"));
+        }
+    }
+    Ok(found)
+}
+
+/// Whether an action, or one that follows it, runs JavaScript.
+fn is_script(reader: &Reader<'_>, action: &Object) -> Result<bool, PdfError> {
+    let mut pending = vec![action.clone()];
+    let mut seen = HashSet::new();
+    while let Some(action) = pending.pop() {
+        if matches!(action, Object::Ref(id) if !seen.insert(id)) {
+            continue;
+        }
+        let action = reader.follow(&action)?;
+        reader.budget.spend(action.size())?;
+        match &*action {
+            Object::Array(actions) => pending.extend(actions.iter().cloned()),
+            Object::Dict(dict) => {
+                let kind = reader.lookup(dict, "S")?;
+                if kind.is_some_and(|kind| *kind == Object::name("JavaScript"))
+                    || reader.lookup(dict, "JS")?.is_some()
+                {
+                    return Ok(true);
+                }
+                pending.extend(dict.get("Next")?.cloned());
+            }
+            _ => {}
+        }
+    }
+    Ok(false)
 }
 
 /// The value of `key` as written, `None` if it is missing or null.

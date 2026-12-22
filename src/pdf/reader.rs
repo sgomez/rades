@@ -282,6 +282,15 @@ impl<'p> Reader<'p> {
         Ok(self.locate(object)?.1)
     }
 
+    /// `object`, or what it refers to, and whether that is a stream.
+    pub(crate) fn follow_any<'o>(
+        &self,
+        object: &'o Object,
+    ) -> Result<(Cow<'o, Object>, bool), PdfError> {
+        let found = self.find(object)?;
+        Ok((found.object, found.data.is_some()))
+    }
+
     /// `object`, or what it refers to and the number of that object.
     pub(crate) fn locate<'o>(
         &self,

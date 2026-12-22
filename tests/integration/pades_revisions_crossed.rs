@@ -1,0 +1,200 @@
+//! Changes of two kinds that meet in one object, where neither may hide the other.
+
+use crate::pades_revisions::{SIGNATURE, SIGNED, last, update};
+use crate::pades_revisions_fields::unrecognized;
+
+use common::pdf::{PdfBuilder, one_page};
+use rades::pades::{Change, Edit};
+
+use crate::common;
+
+type Objects<'a> = &'a [(u32, &'a str)];
+
+const TEXT: &str = "<< /Subtype /Widget /FT /Tx /T (Text) /V (100 EUR) /Rect [0 0 9 9] >>";
+const NOTE: &str = "<< /Subtype /Text /Rect [20 20 30 30] >>";
+const COVER: &str = "<< /Subtype /Widget /Rect [0 0 200 200] /AP << /N 10 0 R >> >>";
+const DRAWN: &str = "<< /Subtype /Form /BBox [0 0 9 9] /Length 3 >>\nstream\n1 g\nendstream";
+const REDRAWN: &str = "<< /Subtype /Form /BBox [0 0 9 9] /Length 3 >>\nstream\n0 g\nendstream";
+
+fn page(annotations: &str) -> String {
+    let page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >>";
+    format!("<< {page} /Annots [{annotations}] >>")
+}
+
+fn form(fields: &str) -> String {
+    format!("<< /Fields [4 0 R {fields}] >>")
+}
+
+/// A signed PDF with the pages 3 and 12, which have these annotations, and these fields and objects.
+fn signed(pages: [&str; 2], fields: &str, objects: Objects<'_>) -> PdfBuilder {
+    let (one, two, form) = (page(pages[0]), page(pages[1]), form(fields));
+    let kids = "<< /Type /Pages /Kids [3 0 R 12 0 R] /Count 2 >>";
+    let base = [(2, kids), (3, &*one), (12, &*two), (4, SIGNED), (5, SIGNATURE), (6, &*form)];
+    let pdf = one_page("/AcroForm 6 0 R", &[]);
+    PdfBuilder::after(update(pdf, &[&base, objects].concat()).build())
+}
+
+/// The changes to a PDF with the field `Text`, object 7, and an annotation, object 11.
+fn after(pages: [&str; 2], fields: &str, objects: Objects<'_>) -> Vec<Change> {
+    let pdf = signed(["7 0 R 11 0 R", ""], "7 0 R", &[(7, TEXT), (11, NOTE), (10, DRAWN)]);
+    let (one, two, form) = (page(pages[0]), page(pages[1]), form(fields));
+    let revision = [(3, &*one), (12, &*two), (6, &*form)];
+    last(update(pdf, &[&revision, objects].concat()))
+}
+
+#[test]
+fn a_field_under_another_number_is_no_change_where_it_was() {
+    let found = after(["8 0 R 11 0 R", ""], "8 0 R", &[(8, TEXT)]);
+    assert_eq!(found, []);
+}
+
+#[test]
+fn a_field_under_another_number_does_not_leave_its_page_in_silence() {
+    let left = unrecognized("Pages/Kids/0/Annots/0");
+    let gone = after(["11 0 R", ""], "8 0 R", &[(8, TEXT)]);
+    assert_eq!(gone, std::slice::from_ref(&left));
+    let moved = after(["11 0 R", "8 0 R"], "8 0 R", &[(8, TEXT)]);
+    assert_eq!(moved, [left.clone(), unrecognized("Pages/Kids/1/Annots/0")]);
+
+    let field = |kid: u32| format!("<< /FT /Tx /T (Text) /V (100 EUR) /Kids [{kid} 0 R] >>");
+    let widget = "<< /Subtype /Widget /Parent 7 0 R /Rect [0 0 9 9] >>";
+    let pdf = signed(["8 0 R 11 0 R", ""], "7 0 R", &[(7, &field(8)), (8, widget), (11, NOTE)]);
+    let copied = |annotations: &str| {
+        let objects = [(3, &*page(annotations)), (7, &*field(9)), (9, widget)];
+        last(update(pdf.clone(), &objects))
+    };
+    assert_eq!(copied("9 0 R 11 0 R"), []);
+    assert_eq!(copied("11 0 R"), [left]);
+}
+
+#[test]
+fn a_copy_in_the_place_of_a_field_does_not_hide_that_it_left() {
+    let found = after(["9 0 R 11 0 R", ""], "8 0 R", &[(8, TEXT), (9, TEXT)]);
+    let field = "Text".to_owned();
+    let moved = Change::FieldAppearanceChanged { field };
+    assert_eq!(found, [Change::AnnotationAdded { page: 1 }, moved]);
+}
+
+#[test]
+fn a_widget_of_no_field_under_the_old_number_of_one_is_an_annotation() {
+    let found = after(["8 0 R 7 0 R 11 0 R", ""], "8 0 R", &[(8, TEXT), (7, COVER)]);
+    assert_eq!(found, [Change::AnnotationAdded { page: 1 }]);
+}
+
+#[test]
+fn an_annotation_whose_object_a_new_field_takes_is_gone_unless_it_stays() {
+    let shown = "<< /Subtype /Widget /Rect [0 0 9 9] /AP << /N 10 0 R >> >>";
+    let pdf = signed(["7 0 R", ""], "", &[(7, shown), (10, DRAWN)]);
+    let after = |annotations: &str, field: &str| {
+        let objects = [(3, &*page(annotations)), (6, &*form("7 0 R")), (7, field)];
+        last(update(pdf.clone(), &objects))
+    };
+    let added = Change::SignatureFieldAdded { field: "Other".to_owned() };
+    let field = shown.replace(" >> >>", " >> /FT /Sig /T (Other) >>");
+    assert_eq!(after("7 0 R", &field), std::slice::from_ref(&added));
+    let hidden = "<< /Subtype /Widget /Rect [0 0 0 0] /FT /Sig /T (Other) >>";
+    let modified = Change::AnnotationModified { page: 1 };
+    assert_eq!(after("7 0 R", hidden), [added.clone(), modified]);
+    let removed = Change::AnnotationRemoved { page: 1 };
+    assert_eq!(after("", hidden), [added, removed]);
+}
+
+fn link(rect: &str, action: &str) -> String {
+    format!("<< /Subtype /Link /Rect [{rect}] {action} >>")
+}
+
+#[test]
+fn a_script_in_an_annotation_hides_no_action_of_another() {
+    let script = link("0 0 9 9", "/A << /S /JavaScript /JS (a) >>");
+    let good = "/A << /S /URI /URI (https://good.example) >>";
+    let evil = good.replace("good", "evil");
+    let modified = [Change::AnnotationModified { page: 1 }];
+    let pdf = signed(["7 0 R 8 0 R", ""], "", &[(7, &script), (8, &link("9 9 20 20", good))]);
+    assert_eq!(last(update(pdf, &[(8, &link("9 9 20 20", &evil))])), modified);
+    // Nor when they are in the same place and their objects are exchanged.
+    let same = |action: &str| link("0 0 9 9", action);
+    let pdf = signed(["7 0 R 8 0 R", ""], "", &[(7, &script), (8, &same(good))]);
+    let found = last(update(pdf, &[(8, &script), (7, &same(&evil))]));
+    assert!(found.contains(&modified[0]), "{found:?}");
+    // An /FS counts only in a file attachment.
+    let pdf = signed(["7 0 R", ""], "", &[(7, &same(""))]);
+    assert_eq!(last(update(pdf, &[(7, &same("/FS (a.txt)"))])), modified);
+}
+
+#[test]
+fn a_script_under_the_old_number_of_a_field_hides_no_action_of_another() {
+    let field = |name: &str, action: &str| {
+        format!("<< /Subtype /Widget /FT /Btn /T ({name}) /Rect [0 0 9 9] /A << {action} >> >>")
+    };
+    let script = field("One", "/S /JavaScript /JS (a)");
+    let other = |uri: &str| field("Two", &format!("/S /URI /URI ({uri})"));
+    let pdf = signed(["7 0 R 8 0 R", ""], "7 0 R 8 0 R", &[(7, &script), (8, &other("good"))]);
+    let numbers = "9 0 R 7 0 R";
+    let after = |uri: &str| {
+        let objects = [(3, &*page(numbers)), (6, &*form(numbers)), (9, &*script), (7, &*other(uri))];
+        last(update(pdf.clone(), &objects))
+    };
+    assert_eq!(after("good"), []);
+    assert_eq!(after("evil"), [unrecognized("AcroForm/Fields/2/A/URI")]);
+}
+
+#[test]
+fn fields_that_exchange_their_objects_do_not_hide_their_new_actions() {
+    let field = |name: &str, uri: &str| {
+        let action = format!("/AA << /K << /S /URI /URI ({uri}) >> >>");
+        format!("<< /FT /Tx /T ({name}) {action} >>")
+    };
+    let pdf = signed(["", ""], "7 0 R 8 0 R", &[(7, &field("One", "a")), (8, &field("Two", "b"))]);
+    let after = |one: &str, two: &str| {
+        let objects = [(6, &*form("8 0 R 7 0 R")), (8, &*field("One", one)), (7, &*field("Two", two))];
+        last(update(pdf.clone(), &objects))
+    };
+    assert_eq!(after("a", "b"), []);
+    assert_eq!(after("b", "a"), [Change::AutomaticAction(Edit::Modified)]);
+}
+
+/// The changes when object 8, also an annotation of the page, goes from one body to another in a
+/// PDF with this in its catalog.
+fn listed(entry: &str, before: &str, after: &str) -> Vec<Change> {
+    let catalog = format!("<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R {entry} >>");
+    let pdf = signed(["8 0 R", ""], "", &[(1, &catalog), (8, before)]);
+    last(update(pdf, &[(8, after)]))
+}
+
+#[test]
+fn what_an_annotation_shares_with_a_script_or_a_file_is_compared_there_too() {
+    let modified = Change::AnnotationModified { page: 1 };
+    let action = "/OpenAction << /S /JavaScript /JS 8 0 R >>";
+    let script = [Change::AutomaticAction(Edit::Modified), modified.clone()];
+    assert_eq!(listed(action, DRAWN, REDRAWN), script);
+
+    let names = "/Names << /EmbeddedFiles << /Names [(a) << /EF << /F 8 0 R >> >>] >> >>";
+    let file = [Change::Attachment(Edit::Modified), modified];
+    assert_eq!(listed(names, DRAWN, REDRAWN), file);
+    // Though it looks like an annotation.
+    let bytes = |text: &str| format!("<< /Subtype /Text /Rect [0 0 9 9] /Bytes ({text}) >>");
+    assert_eq!(listed(names, &bytes("a"), &bytes("b")), file);
+}
+
+#[test]
+fn an_action_on_an_annotation_does_not_change_with_it() {
+    let note = |more: &str| format!("<< /Subtype /Text /Rect [0 0 9 9] {more} >>");
+    for target in ["8 0 R", "[8 0 R]"] {
+        let action = format!("/OpenAction << /S /Hide /T {target} >>");
+        let found = listed(&action, &note(""), &note("/Contents (a)"));
+        assert_eq!(found, [Change::AnnotationModified { page: 1 }]);
+    }
+    // A name in an object of its own is no annotation.
+    let found = listed("/OpenAction << /S /Hide /T 8 0 R >>", "(One)", "(Two)");
+    assert!(found.contains(&Change::AutomaticAction(Edit::Modified)), "{found:?}");
+}
+
+#[test]
+fn the_stamp_of_a_signature_that_is_also_an_annotation_is_still_of_the_signature() {
+    let widget = "<< /Subtype /Widget /FT /Sig /T (Approval) /V 5 0 R /Rect [0 0 9 9] /AP << /N 9 0 R >> >>";
+    let pdf = signed(["4 0 R 9 0 R", ""], "", &[(4, widget), (9, DRAWN)]);
+    let field = "Approval".to_owned();
+    let altered = Change::SignatureAltered { field };
+    let found = last(update(pdf, &[(9, REDRAWN)]));
+    assert_eq!(found, [altered, Change::AnnotationModified { page: 1 }]);
+}

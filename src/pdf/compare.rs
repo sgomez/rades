@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use super::object::{Dict, Id, Object};
 use super::reader::{Found, Reader};
-use super::spot::Step;
+use super::spot::{Spot, Step};
 use super::{MAX_NESTING, PdfError};
-pub(crate) use marks::{Marks, same_values};
+pub(crate) use marks::{Mark, Marks, same_values};
 use pages::Relation;
 pub(crate) use pages::pages;
 use rules::Rule;
@@ -29,6 +29,10 @@ pub(crate) struct Difference<P> {
     pub(crate) part: Option<P>,
     /// The keys and indices that lead to it.
     pub(crate) path: Vec<String>,
+    /// Where it is in the newer PDF.
+    pub(crate) spot: Spot,
+    /// The objects of the newer PDF that lead to it, the closest first.
+    pub(crate) holders: Vec<Id>,
 }
 
 /// What differs in the objects that the trailers of both PDFs reach from `entry`, which may be
@@ -58,6 +62,8 @@ pub(crate) fn compare<P: Copy + Ord>(
 
 /// Where a pair of objects was first met.
 struct Place {
+    /// The newer object, `None` for a whole page.
+    id: Option<Id>,
     /// The index of the place of the pair that refers to them.
     from: Option<usize>,
     /// The steps from there.
@@ -182,6 +188,7 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
                 let place = *new.insert(self.places.len());
                 self.queue.push_back((pair, place));
                 self.places.push(Place {
+                    id: Some(pair.1),
                     from: self.at.place,
                     steps: self.at.steps.clone(),
                 });
@@ -197,9 +204,10 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
     fn values(&mut self, one: &Object, other: &Object) -> Result<(), PdfError> {
         if let (&Object::Ref(one), &Object::Ref(other)) = (one, other) {
             if let Some(marks) = self.marks {
-                let (one, other) = (marks.older.get(&one), marks.newer.get(&other));
-                if one.is_some() || other.is_some() {
-                    return if one == other { Ok(()) } else { self.differ() };
+                match marks.of((Some(one), other), self.at.holder().1) {
+                    [None, None] => {}
+                    [one, other] if one == other => return Ok(()),
+                    _ => return self.differ(),
                 }
             }
             return self.meet(Some(one), other);
@@ -384,12 +392,19 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
             trial.differ(self.at.place);
             return Ok(());
         }
+        let (holder, spot) = self.at.holder();
+        let spot = Spot {
+            holder,
+            steps: spot.to_vec(),
+        };
+        let mut holders = Vec::from_iter(holder);
         let mut parts = vec![&self.at.steps];
         let mut next = self.at.place;
         while let Some(place) = next {
-            let Place { from, steps } = &self.places[place];
+            let Place { id, from, steps } = &self.places[place];
             let size: usize = steps.iter().map(Step::size).sum();
-            self.newer.budget.spend(size)?;
+            self.newer.budget.spend(size + size_of::<Id>())?;
+            holders.extend(id);
             parts.push(steps);
             next = *from;
         }
@@ -397,6 +412,8 @@ impl<'r, 'p, P: Copy + Ord> Comparison<'r, 'p, P> {
         self.differences.push(Difference {
             part: self.part,
             path: steps.map(Step::text).collect(),
+            spot,
+            holders,
         });
         Ok(())
     }

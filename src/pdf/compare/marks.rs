@@ -2,15 +2,51 @@
 
 use std::collections::HashMap;
 
-use super::{Comparison, Rules};
+use super::{Comparison, Pair, Rules};
 use crate::pdf::object::{Id, Object};
+use crate::pdf::spot::Step;
 use crate::pdf::{PdfError, Reader};
 
-/// What stands for some objects of each PDF: a comparison does not go into them.
+/// What stands for an object: a comparison does not go into it.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Always(String),
+    /// Of an annotation, only where one is meant: elsewhere it counts by what it holds.
+    Annotation(String),
+}
+
+/// The entries that name an annotation, in others, in actions and in the structure tree.
+const NAMES_ONE: [&[u8]; 8] = [
+    b"AN",
+    b"Annotation",
+    b"Fields",
+    b"IRT",
+    b"Obj",
+    b"Parent",
+    b"Popup",
+    b"T",
+];
+
+/// The marks of some objects of each PDF.
 #[derive(Default, Clone)]
 pub(crate) struct Marks {
-    pub(crate) older: HashMap<Id, String>,
-    pub(crate) newer: HashMap<Id, String>,
+    pub(crate) older: HashMap<Id, Mark>,
+    pub(crate) newer: HashMap<Id, Mark>,
+}
+
+impl Marks {
+    /// Those of two references that the last of these `steps` leads to.
+    pub(super) fn of(&self, (one, other): Pair, steps: &[Step]) -> [Option<&Mark>; 2] {
+        // The steps start at the object, so one in an array of its own does not count.
+        let key = steps.iter().rev().find_map(|step| match step {
+            Step::Key(key) => Some(key.as_slice()),
+            Step::Index(_) => None,
+        });
+        let meant = key.is_some_and(|key| NAMES_ONE.contains(&key));
+        let counts = |mark: &&Mark| meant || matches!(mark, Mark::Always(_));
+        let one = one.and_then(|one| self.older.get(&one));
+        [one, self.newer.get(&other)].map(|mark| mark.filter(counts))
+    }
 }
 
 /// Whether `one` and `other` say the same. The marks of the two values themselves do not count,

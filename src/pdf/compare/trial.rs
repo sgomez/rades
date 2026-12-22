@@ -80,6 +80,7 @@ impl Comparison<'_, '_, ()> {
     ) -> Result<(usize, bool), PdfError> {
         let place = self.places.len();
         self.places.push(Place {
+            id: None,
             from: None,
             steps: Vec::new(),
         });

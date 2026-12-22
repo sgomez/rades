@@ -71,6 +71,38 @@ impl Entry {
     }
 }
 
+/// The fields of the tree with their full names, terminal or not, each before those below it.
+pub(super) fn nodes<'n>(
+    reader: &Reader<'_>,
+    tree: &'n [Node],
+) -> Result<Vec<(String, &'n Node)>, PdfError> {
+    let mut found = Vec::new();
+    name_all(reader, tree, "", &mut found)?;
+    Ok(found)
+}
+
+fn name_all<'n>(
+    reader: &Reader<'_>,
+    tree: &'n [Node],
+    above: &str,
+    found: &mut Vec<(String, &'n Node)>,
+) -> Result<(), PdfError> {
+    for node in tree {
+        let name = full_name(above, node);
+        reader.budget.spend(name.len())?;
+        found.push((name.clone(), node));
+        name_all(reader, &node.kids, &name, found)?;
+    }
+    Ok(())
+}
+
+fn full_name(above: &str, node: &Node) -> String {
+    match above {
+        "" => node.name.clone(),
+        above => format!("{above}.{}", node.name),
+    }
+}
+
 /// The terminal fields of the tree, in its order.
 pub(super) fn terminals<'n>(
     reader: &Reader<'_>,
@@ -95,11 +127,7 @@ fn descend<'n>(
     parent: &Field<'n>,
     fields: &mut Vec<Field<'n>>,
 ) -> Result<(), PdfError> {
-    let name = if parent.name.is_empty() {
-        node.name.clone()
-    } else {
-        format!("{}.{}", parent.name, node.name)
-    };
+    let name = full_name(&parent.name, node);
     reader.budget.spend(name.len())?;
     let level = parent.path.len();
     let mut entries = parent.entries;
@@ -119,27 +147,6 @@ fn descend<'n>(
         fields.push(field);
     }
     Ok(())
-}
-
-/// The full name of the deepest field that the `steps` of a path lead into, from the root fields.
-pub(super) fn within(mut tree: &[Node], mut steps: &[String]) -> Option<String> {
-    let mut names = Vec::new();
-    while let [index, after @ ..] = steps {
-        let index = index.parse().ok();
-        let Ok(at) = tree.binary_search_by_key(&index, |node| node.spot.index()) else {
-            break;
-        };
-        let node = &tree[at];
-        names.push(node.name.as_str());
-        let [kids, rest @ ..] = after else {
-            break;
-        };
-        if kids != "Kids" {
-            break;
-        }
-        (tree, steps) = (&node.kids, rest);
-    }
-    (!names.is_empty()).then(|| names.join("."))
 }
 
 /// The fields at the root of the form. Opening the revision checked their nesting and loops.

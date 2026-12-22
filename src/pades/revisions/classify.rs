@@ -1,11 +1,12 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::change::{Change, Routine};
 use super::explain::{Touched, explain};
+use super::reached::{self, Reached};
 use super::{State, active, annotations, earlier, fields, form, pages, routine, signatures};
-use crate::pdf::{self, Id, PdfError, Rules};
+use crate::pdf::{self, Id, PdfError, Rules, Spot};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,14 +29,22 @@ pub(super) enum Part {
 pub(super) struct Findings {
     pub(super) changes: Vec<Change>,
     pub(super) rules: Rules<Part>,
-    /// The widgets of earlier signatures, whose place on the pages is judged with them.
-    pub(super) settled: HashSet<Id>,
+    /// The older and the newer widgets of earlier signatures, whose place on the pages is judged with
+    /// them.
+    pub(super) settled: (HashSet<Id>, HashSet<Id>),
+    /// The fields with a widget that left or joined a page, by the `/Annots` of the page.
+    pub(super) moved: BTreeMap<Spot, BTreeSet<String>>,
+    /// The fields that a change is in and that it does not name, by its index.
+    pub(super) within: HashMap<usize, BTreeSet<String>>,
     /// The names of the fields that may look different.
     pub(super) fields: Vec<String>,
 }
 
 /// What `after` changed. What no kind explains is unrecognized, never left out.
-pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Change>, PdfError> {
+pub(super) fn changes(
+    before: &State<'_>,
+    after: &State<'_>,
+) -> Result<(Vec<Change>, Reached), PdfError> {
     let mut findings = Findings::default();
     let tree = form::read(after)?;
     let earlier_tree = form::read(before)?;
@@ -54,15 +63,17 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     )?;
     fields::find(before, after, trees, &mut touched, &mut findings)?;
     explain(after, &tree, &touched, &mut findings)?;
-    let apart = active::find(before, after, trees, pages.as_ref(), &mut findings)?;
+    active::find(before, after, trees, pages.as_ref(), &mut findings)?;
     if let Some(pages) = &pages {
-        annotations::find(before, after, trees, pages, &apart, &mut findings)?;
+        annotations::find(before, after, trees, pages, &touched, &mut findings)?;
     }
     routine::find(after, &mut findings)?;
     let Findings {
         mut changes,
         rules,
         fields: names,
+        moved,
+        within,
         ..
     } = findings;
 
@@ -71,7 +82,9 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let (older, newer) = (before.reader(), after.reader());
     let mut unrecognized = Vec::new();
     let mut met = BTreeSet::new();
+    let mut told = BTreeSet::new();
     for difference in pdf::compare(&older, &newer, "Root", &rules)? {
+        told.extend(reached::array_of(&difference, &moved).map(|(spot, _)| spot));
         let meaning = match difference.part {
             Some(Part::Appearance(field)) => {
                 accompanied = true;
@@ -89,9 +102,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
         // The differences of a part are one change.
         let first = difference.part.is_none_or(|part| met.insert(part));
         match meaning {
-            None => unrecognized.push(Change::Unrecognized {
-                path: difference.path,
-            }),
+            None => unrecognized.push(difference),
             Some(change) if first => changes.push(change),
             Some(_) => {}
         }
@@ -99,8 +110,34 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     if !pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?.is_empty() {
         changes.push(Change::Routine(Routine::Information));
     }
-    changes.append(&mut unrecognized);
-    Ok(changes)
+    // Where something that looks the same took the place of a widget.
+    let hidden = moved.iter().filter(|(spot, _)| !told.contains(spot));
+    let mut hidden: BTreeSet<_> = hidden.flat_map(|(_, fields)| fields.clone()).collect();
+    for change in &changes {
+        if let Change::FieldAppearanceChanged { field } = change {
+            hidden.remove(field);
+        }
+    }
+    let hidden = hidden.into_iter();
+    changes.extend(hidden.map(|field| Change::FieldAppearanceChanged { field }));
+    let pages = pages.iter().flat_map(|pages| &pages.new.pages);
+    let pages = pages.map(|page| page.id).collect();
+    let mut reached = Reached {
+        within,
+        ..Reached::default()
+    };
+    reached.find(
+        (before, after),
+        &tree,
+        &unrecognized,
+        changes.len(),
+        (&moved, &pages),
+    )?;
+    let unrecognized = unrecognized.into_iter();
+    changes.extend(unrecognized.map(|difference| Change::Unrecognized {
+        path: difference.path,
+    }));
+    Ok((changes, reached))
 }
 
 /// Whether a change may need others in the structure tree or in the resources of the form.

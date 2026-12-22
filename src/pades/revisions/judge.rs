@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::change::Change;
 use super::classify::may_bring_others;
-use super::reached::of_fields;
+use super::reached::is_of_fields;
 use super::signatures::placed;
 use super::{Revision, State};
 use crate::pades::certification::permission;
@@ -212,27 +212,41 @@ fn locked(
     found: &Found<'_>,
 ) -> Result<bool, PdfError> {
     found.budget.spend(locks.size())?;
-    Ok(match change {
+    let within = match change {
         // Its field breaks no lock, as when creating one.
-        Change::DocumentTimeStampAdded { .. } => false,
-        Change::Unrecognized { path } if of_fields(path).is_some() => {
+        Change::DocumentTimeStampAdded { .. } => return Ok(false),
+        Change::Unrecognized { path } if is_of_fields(path) => {
             let any = match gone.0 {
                 Some((known, any)) if known == at => any,
                 _ => {
-                    let names = &revision.reached.gone;
-                    found
-                        .budget
-                        .spend(names.len().saturating_mul(locks.size()))?;
-                    let any = names.iter().any(|field| locks.reaches(field));
+                    let any = reach_any(locks, &revision.reached.gone, found)?;
                     gone.0 = Some((at, any));
                     any
                 }
             };
-            let within = revision.reached.within.get(&index);
-            any || within.is_some_and(|field| locks.reaches(field))
+            if any {
+                return Ok(true);
+            }
+            revision.reached.within.get(&index)
         }
-        _ => change.field().is_some_and(|field| locks.reaches(field)),
-    })
+        _ => revision.reached.within.get(&index),
+    };
+    if change.field().is_some_and(|field| locks.reaches(field)) {
+        return Ok(true);
+    }
+    within.map_or(Ok(false), |fields| reach_any(locks, fields, found))
+}
+
+/// Whether the `locks` reach one of these fields.
+fn reach_any<'f>(
+    locks: &Locks,
+    fields: impl IntoIterator<Item = &'f String, IntoIter: ExactSizeIterator>,
+    found: &Found<'_>,
+) -> Result<bool, PdfError> {
+    let mut fields = fields.into_iter();
+    let size = fields.len().saturating_mul(locks.size());
+    found.budget.spend(size)?;
+    Ok(fields.any(|field| locks.reaches(field)))
 }
 
 /// The findings of a signature so far.
