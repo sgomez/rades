@@ -9,7 +9,7 @@ use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
 use crate::jades::Reference;
 use crate::validation::{
-    ContainerReport, Context, FileReport, FindingKind, FormatFault, SignatureFileReport,
+    ContainerReport, Context, Digested, FileReport, FindingKind, FormatFault, SignatureFileReport,
     SignedObject, ValidationReport, judge_other, judge_token,
 };
 use crate::{Error, xades};
@@ -35,9 +35,10 @@ impl Container {
     pub fn validate(&self, context: &Context<'_>) -> Result<ContainerReport, Error> {
         let mut objects = self.data_object_entries();
         let signed = match (self.form, objects.next(), objects.next()) {
-            (Form::Simple, Some(object), None) => Some(object.content.as_slice()),
+            (Form::Simple, Some(object), None) => Some(Digested::new(&object.content)),
             _ => None,
         };
+        let signed = signed.as_ref();
         let files = self.signature_files();
         let shared = self.shared(&files);
         let listed = self.listed(&files);

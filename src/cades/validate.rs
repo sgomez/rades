@@ -6,7 +6,7 @@ use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
-    Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
+    Context, Digested, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
     SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
     chronology, judge_certificate, judge_digest, judge_time_stamps, judge_value, signature_scheme,
     verify,
@@ -18,13 +18,14 @@ impl DecodedSignature {
     /// attached content or else the detached one of `context`.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
-        self.validate_over(self.content().or(context.content()), context)
+        let signed = self.content().or(context.content()).map(Digested::new);
+        self.validate_over(signed.as_ref(), context)
     }
 
     /// Validates over `signed`, whatever content the signature or `context` carry.
     pub(crate) fn validate_over(
         &self,
-        signed: Option<&[u8]>,
+        signed: Option<&Digested<'_>>,
         context: &Context<'_>,
     ) -> ValidationReport {
         ValidationReport::new(
@@ -52,38 +53,39 @@ impl Signer {
         }
     }
 
-    /// What is wrong at `now` with its signature over `object`, whose bytes are `None` if nobody
+    /// What is wrong at `now` with its signature over `object`, whose octets are `None` if nobody
     /// gave them.
     pub(crate) fn check(
         &self,
         object: &SignedObject,
-        bytes: Option<&[u8]>,
+        octets: Option<&Digested<'_>>,
         now: Duration,
     ) -> Vec<FindingKind> {
         check_format(self, object)
-            .chain(check_digest(self, object, bytes))
+            .chain(check_digest(self, object, octets))
             .chain(check_identification(self))
-            .chain(check_value(self, bytes))
+            .chain(check_value(self, octets))
             .chain(judge_algorithms(self, now))
             .collect()
     }
 
-    /// Its report as a signer of `object`, whose bytes are `None` if nobody gave them.
+    /// Its report as a signer of `object`, whose octets are `None` if nobody gave them.
     pub(crate) fn report(
         &self,
         summary: SignatureSummary,
         object: &SignedObject,
-        bytes: Option<&[u8]>,
+        octets: Option<&Digested<'_>>,
         context: &Context<'_>,
     ) -> SignatureReport {
-        let mut kinds = self.check(object, bytes, context.now());
+        let mut kinds = self.check(object, octets, context.now());
         kinds.push(FindingKind::NoCertificateChainFound);
         let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
         findings.extend(acceptance(&summary, context));
-        let value = Some(self.signature_value());
+        let value = Digested::new(self.signature_value());
+        let value = Some(&value);
         let countersigned = SignedObject::CountersignedValue;
         let content_time_stamps =
-            judge_time_stamps(&self.content_time_stamps, object, bytes, context);
+            judge_time_stamps(&self.content_time_stamps, object, octets, context);
         let signature_time_stamps = judge_time_stamps(
             &self.signature_time_stamps,
             &SignedObject::SignatureValue,
@@ -170,9 +172,9 @@ fn check_reference(certificate: &Certificate, id: &CertId) -> Option<FindingKind
 fn check_digest(
     signer: &Signer,
     object: &SignedObject,
-    bytes: Option<&[u8]>,
+    octets: Option<&Digested<'_>>,
 ) -> Option<FindingKind> {
-    let Some(bytes) = bytes else {
+    let Some(octets) = octets else {
         return Some(FindingKind::SignedDataNotFound {
             object: object.clone(),
         });
@@ -180,16 +182,17 @@ fn check_digest(
     // A missing `message-digest` is a format failure, not a wrong digest.
     let message_digest = signer.message_digest()?;
     let algorithm = HashFunction::from_oid(signer.digest_algorithm().oid())?;
-    let same = message_digest == algorithm.digest(bytes);
+    let same = message_digest == octets.digest(algorithm);
     (!same).then(|| FindingKind::HashFailure {
         object: object.clone(),
     })
 }
 
 /// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
-fn check_value(signer: &Signer, bytes: Option<&[u8]>) -> Option<FindingKind> {
+fn check_value(signer: &Signer, octets: Option<&Digested<'_>>) -> Option<FindingKind> {
     let certificate = signer.certificate()?;
-    let covered = signer.signed_attributes_der.as_deref().or(bytes)?;
+    let attributes = signer.signed_attributes_der.as_deref().map(Digested::new);
+    let covered = attributes.as_ref().or(octets)?;
     let scheme = signer.scheme().ok()?;
     match verify(certificate, scheme, covered, signer.signature_value()) {
         Verification::Verified => None,

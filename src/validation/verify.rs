@@ -9,7 +9,7 @@ use rsa::pkcs8::DecodePublicKey;
 use rsa::{BoxedUint, Pkcs1v15Sign, Pss};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
-use super::{EllipticCurve, HashFunction};
+use super::{Digested, EllipticCurve, HashFunction};
 use crate::Certificate;
 use crate::certificate::{PublicKey, RSA_ENCRYPTION};
 use crate::cms::DigestInfo;
@@ -52,7 +52,7 @@ impl From<bool> for Verification {
 pub(crate) fn verify(
     certificate: &Certificate,
     scheme: Scheme,
-    message: &[u8],
+    message: &Digested<'_>,
     value: &[u8],
 ) -> Verification {
     let spki = certificate
@@ -67,23 +67,23 @@ pub(crate) fn verify(
         (_, PublicKey::Other(oid)) => Verification::Unsupported(oid),
         (Scheme::RsaPkcs1v15(digest), PublicKey::Rsa { .. }) => {
             rsa_key(certificate).map_or(unreadable, |key| {
-                let hash = digest.digest(message);
+                let hash = message.digest(digest);
                 // Some signers leave out the NULL parameters of the `DigestInfo`.
-                let verified = pkcs1v15(&key, digest.identifier_with_null(), &hash, value)
-                    || pkcs1v15(&key, digest.identifier(), &hash, value);
+                let verified = pkcs1v15(&key, digest.identifier_with_null(), hash, value)
+                    || pkcs1v15(&key, digest.identifier(), hash, value);
                 verified.into()
             })
         }
         (Scheme::RsaPss { digest, salt_len }, PublicKey::Rsa { .. }) => rsa_key(certificate)
             .map_or(unreadable, |key| {
-                pss(&key, digest, salt_len, &digest.digest(message), value).into()
+                pss(&key, digest, salt_len, message.digest(digest), value).into()
             }),
         (Scheme::Ecdsa(digest), key) => match EllipticCurve::of(key) {
             Some(Ok(curve)) => {
-                let hash = digest.digest(message);
+                let hash = message.digest(digest);
                 spki.to_der()
                     .ok()
-                    .and_then(|spki| ecdsa(curve, &spki, &hash, value))
+                    .and_then(|spki| ecdsa(curve, &spki, hash, value))
                     .map_or(unreadable, Verification::from)
             }
             Some(Err(curve)) => {
@@ -95,7 +95,7 @@ pub(crate) fn verify(
             ed25519_key(certificate).map_or(unreadable, |key| {
                 // Not `verify_strict`, which refuses what DSS accepts.
                 ed25519_dalek::Signature::from_slice(value)
-                    .is_ok_and(|signature| key.verify(message, &signature).is_ok())
+                    .is_ok_and(|signature| key.verify(message.octets(), &signature).is_ok())
                     .into()
             })
         }

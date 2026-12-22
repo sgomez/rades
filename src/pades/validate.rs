@@ -4,9 +4,9 @@ use super::{Document, FieldSignature, SignatureContent, SignatureKind};
 use crate::cades::{DecodedSignature, Signer};
 use crate::pdf::{self, Budget, PdfError};
 use crate::validation::{
-    Context, DocumentReport, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm,
-    SignatureReport, SignatureSummary, SignedObject, acceptance, judge_hash, judge_other,
-    judge_token,
+    Context, Digested, DocumentReport, FindingKind, FormatFault, HashFunction, Material,
+    ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject, acceptance, judge_hash,
+    judge_other, judge_token,
 };
 
 impl Document<'_> {
@@ -57,7 +57,8 @@ impl Document<'_> {
                     continue;
                 }
                 SignatureContent::TimeStamp(token) => {
-                    judge_token(token, &SignedObject::Content, covered, context)
+                    let covered = covered.map(Digested::new);
+                    judge_token(token, &SignedObject::Content, covered.as_ref(), context)
                 }
                 SignatureContent::Raw { .. }
                     if signature.kind() == SignatureKind::DocumentTimeStamp =>
@@ -114,11 +115,13 @@ impl FieldSignature {
         let digest = covered
             .filter(|_| over_sha1)
             .map(|covered| HashFunction::Sha1.digest(covered));
-        let object = digest.as_deref().or(covered);
+        let object = digest.as_deref().or(covered).map(Digested::new);
         let signers = decoded.signers();
         let summary = self.summary_of(signers.first());
         let mut report = match signers.first() {
-            Some(signer) => signer.report(summary, &SignedObject::Content, object, context),
+            Some(signer) => {
+                signer.report(summary, &SignedObject::Content, object.as_ref(), context)
+            }
             None => unsigned(summary, context),
         };
         if signers.len() != 1 {
