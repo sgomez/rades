@@ -31,9 +31,11 @@ pub fn update(pdf: PdfBuilder, objects: &[(u32, &str)]) -> PdfBuilder {
     objects.iter().fold(pdf, put).table(ROOT)
 }
 
+/// Where each change is: its path, or `page` and its index for an altered page.
 pub fn paths(revision: &Revision) -> Vec<String> {
     let path = |change: &Change| match change {
         Change::Unrecognized { path } => path.join("/"),
+        Change::PageAltered { page } => format!("page {page}"),
         change => panic!("unexpected {change:?}"),
     };
     revision.changes().unwrap().iter().map(path).collect()
@@ -83,7 +85,7 @@ fn what_came_before_the_first_signature_is_not_listed() {
     let pdf = update(pdf, &[(4, SIGNED), (5, SIGNATURE)]);
     assert_eq!(listed(&pdf.clone().build()), []);
     let pdf = update(pdf, &[(3, PAGE)]);
-    assert_eq!(changed(pdf), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(changed(pdf), ["page 0"]);
 }
 
 #[test]
@@ -92,15 +94,7 @@ fn each_change_is_given_by_its_path_from_the_catalog() {
     let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Rotate 90 >>";
     let catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R /Extra 7 0 R >>";
     let pdf = update(pdf, &[(1, catalog), (3, page)]);
-    assert_eq!(
-        changed(pdf),
-        [
-            "Extra",
-            "Pages/Kids/0/MediaBox/3",
-            "Pages/Kids/0/Resources",
-            "Pages/Kids/0/Rotate",
-        ]
-    );
+    assert_eq!(changed(pdf), ["page 0", "Extra"]);
 }
 
 #[test]
@@ -202,7 +196,7 @@ fn a_key_given_twice_is_compared_value_by_value() {
 fn a_change_undone_by_a_later_revision_is_in_both() {
     let pdf = update(signed_with(&[]), &[(3, TALLER)]);
     let pdf = update(pdf, &[(3, PAGE)]);
-    let size = || (None, vec!["Pages/Kids/0/MediaBox/3".to_owned()]);
+    let size = || (None, vec!["page 0".to_owned()]);
     assert_eq!(listed(&pdf.build()), [size(), size()]);
 }
 
@@ -261,7 +255,7 @@ fn a_linearized_pdf_is_one_revision() {
     let pdf = common::pdf::linearized(&objects);
     assert_eq!(listed(&pdf.clone().build()), []);
     let pdf = pdf.object(3, TALLER);
-    assert_eq!(changed(pdf.table(ROOT)), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(changed(pdf.table(ROOT)), ["page 0"]);
     let pdf = common::pdf::streams::linearized_streams(Coding::Flate, &objects);
     assert_eq!(listed(&pdf), []);
 }
@@ -328,9 +322,8 @@ fn an_object_shared_with_the_information_dictionary_is_given_in_both() {
     let info = |pdf: PdfBuilder| pdf.table(&format!("{ROOT} /Info 3 0 R"));
     let pdf = info(signed_with(&[]).object(3, PAGE));
     let pdf = info(pdf.object(3, TALLER));
-    let path = ["Pages", "Kids", "0", "MediaBox", "3"].map(str::to_owned);
-    let page = Change::Unrecognized { path: path.to_vec() };
-    assert_eq!(last(pdf), [Change::Routine(Routine::Information), page]);
+    let page = Change::PageAltered { page: 0 };
+    assert_eq!(last(pdf), [page, Change::Routine(Routine::Information)]);
 }
 
 #[test]
@@ -403,5 +396,5 @@ fn a_revision_that_cannot_be_read_says_why_and_the_next_one_skips_it() {
         panic!("two revisions expected")
     };
     assert!(matches!(broken.changes(), Err(PdfError::Syntax { .. })));
-    assert_eq!(paths(last), ["Pages/Kids/0/MediaBox/3"]);
+    assert_eq!(paths(last), ["page 0"]);
 }

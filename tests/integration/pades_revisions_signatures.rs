@@ -218,7 +218,7 @@ fn a_signature_hides_no_other_change_of_its_revision() {
     };
     let with = |path: &str| [signature("Other", true), unrecognized(path)];
     let turned = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Rotate 90 /Annots [7 0 R] >>";
-    assert_eq!(signed(&[(3, turned)]), with("Pages/Kids/0/Rotate"));
+    assert_eq!(signed(&[(3, turned)]), [signature("Other", true), Change::PageAltered { page: 0 }]);
     let page = format!("{PAGE_WITH} [9 0 R 7 0 R] >>");
     let note = "<< /Subtype /FreeText >>";
     assert_eq!(signed(&[(3, &page), (9, note)]), with("Pages/Kids/0/Annots/0"));

@@ -19,7 +19,7 @@ const TWO_FIELDS: &str = "<< /Fields [4 0 R 7 0 R] /SigFlags 3 >>";
 const OTHER_SIGNATURE: &str = "<< /SubFilter /ETSI.CAdES.detached /Contents <3001> >>";
 
 /// The index of the revision, the change and the rule of a finding.
-type NotAllowed = (usize, Change, ChangeRule);
+pub type NotAllowed = (usize, Change, ChangeRule);
 type Objects = Vec<(u32, String)>;
 
 fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
@@ -35,7 +35,7 @@ fn not_allowed(findings: &[Finding]) -> Vec<NotAllowed> {
 }
 
 /// The changes not allowed of each signature and then of each document time stamp.
-fn judged(pdf: &[u8]) -> Vec<(String, Vec<NotAllowed>)> {
+pub fn judged(pdf: &[u8]) -> Vec<(String, Vec<NotAllowed>)> {
     let report = Document::open(pdf).unwrap().validate(&Context::new(NOW));
     let signatures = report.signatures().iter();
     let signatures = signatures.map(|(name, node)| (name.clone(), not_allowed(node.findings())));
@@ -44,12 +44,12 @@ fn judged(pdf: &[u8]) -> Vec<(String, Vec<NotAllowed>)> {
     signatures.chain(stamps).collect()
 }
 
-fn reference(p: &str) -> String {
+pub fn reference(p: &str) -> String {
     format!("/Reference [<< /TransformMethod /DocMDP /TransformParams << {p} >> >>]")
 }
 
 /// A PDF with a signature in the field `Foreign`, object 4, with these entries. The form is 6.
-fn signed(entries: &str) -> PdfBuilder {
+pub fn signed(entries: &str) -> PdfBuilder {
     let entries = format!("/M (D:20261021120000Z) {entries}");
     let foreign = Foreign {
         entries: &entries,
@@ -78,6 +78,20 @@ fn unrecognized(path: &str) -> Change {
 
 /// Revisions, the changes of the last one and the lowest `/P` that allows them.
 struct Case(Vec<Objects>, Vec<Change>, Option<u8>);
+
+fn tree(kids: &str, count: usize) -> String {
+    format!("<< /Type /Pages /Kids [{kids}] /Count {count} >>")
+}
+
+fn page(more: &str) -> String {
+    let page = "/Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >>";
+    format!("<< {page} {more} >>")
+}
+
+/// A second page, with what the first one has.
+fn two_pages() -> Objects {
+    vec![(2, tree("3 0 R 9 0 R", 2)), (9, page(""))]
+}
 
 /// A revision of each kind of change.
 fn cases() -> Vec<Case> {
@@ -123,6 +137,13 @@ fn cases() -> Vec<Case> {
             vec![vec![catalog(TREE), form(RESOURCES), empty()]],
             vec![field_added, Change::FormResources, Change::StructureTree],
             Some(2),
+        ),
+        Case(vec![vec![(3, page("/Rotate 90"))]], vec![Change::PageAltered { page: 0 }], None),
+        Case(vec![two_pages()], vec![Change::PageAdded { page: 1 }], None),
+        Case(
+            vec![two_pages(), vec![(2, tree("3 0 R", 1))]],
+            vec![Change::PageRemoved { page: 1 }],
+            None,
         ),
         Case(vec![vec![catalog("/Extra 1")]], vec![unrecognized("Extra")], None),
         Case(vec![vec![catalog(TREE)]], vec![unrecognized("StructTreeRoot")], None),
@@ -225,7 +246,7 @@ fn catalog_of(fields: &str, more: &str) -> (u32, String) {
     (1, format!("<< /Type /Catalog /Pages 2 0 R /AcroForm {form} {extensions} {more} >>"))
 }
 
-fn golden(name: &str, pdf: &[u8]) {
+pub fn golden(name: &str, pdf: &[u8]) {
     common::assert_golden(&format!("pades/not-allowed-{name}.pdf"), pdf);
 }
 

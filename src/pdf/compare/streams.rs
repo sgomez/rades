@@ -56,6 +56,11 @@ impl<P: Copy + Ord> Comparison<'_, '_, P> {
     }
 }
 
+/// The data of a stream in clear with its filters undone as far as rades can.
+pub(super) fn data(reader: &Reader<'_>, found: &Found<'_>) -> Result<Vec<u8>, PdfError> {
+    Ok(Written::new(reader, found)?.undo()?.1.into_owned())
+}
+
 impl<'r, 'p> Written<'r, 'p> {
     fn new(reader: &'r Reader<'p>, found: &'r Found<'_>) -> Result<Self, PdfError> {
         let (Some(id), Some(start), Object::Dict(dict)) = (found.id, found.data, &*found.object)

@@ -4,6 +4,7 @@ mod change;
 mod classify;
 mod form;
 mod judge;
+mod pages;
 mod routine;
 mod signatures;
 

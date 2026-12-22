@@ -1,7 +1,7 @@
 //! From the objects that differ to the changes they mean, with a module for each kind.
 
 use super::change::{Change, Routine};
-use super::{State, form, routine, signatures};
+use super::{State, form, pages, routine, signatures};
 use crate::pdf::{self, PdfError, Rules};
 
 /// What is compared apart, since what differs in it has a meaning of its own.
@@ -28,6 +28,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
     let tree = form::read(after)?;
     signatures::find(before, after, &tree, &mut findings)?;
     routine::find(after, &mut findings)?;
+    pages::find(before, after, &mut findings)?;
     let Findings { mut changes, rules } = findings;
 
     let accompanied = changes.iter().any(may_bring_others);
@@ -52,7 +53,7 @@ pub(super) fn changes(before: &State<'_>, after: &State<'_>) -> Result<Vec<Chang
             Some(change) => changes.push(change),
         }
     }
-    if !pdf::compare(&older, &newer, "Info", &rules)?.is_empty() {
+    if !pdf::compare(&older, &newer, "Info", &Rules::<Part>::default())?.is_empty() {
         changes.push(Change::Routine(Routine::Information));
     }
     changes.append(&mut unrecognized);
@@ -71,6 +72,9 @@ pub(super) fn may_bring_others(change: &Change) -> bool {
         | Change::Routine(_)
         | Change::StructureTree
         | Change::FormResources
+        | Change::PageAdded { .. }
+        | Change::PageRemoved { .. }
+        | Change::PageAltered { .. }
         | Change::Unrecognized { .. } => false,
     }
 }
