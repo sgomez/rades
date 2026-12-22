@@ -9,8 +9,8 @@ use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Context, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
     SignatureReport, SignatureSummary, SignedObject, TimeStampReport, ValidationReport,
-    Verification, acceptance, judge_certificate, judge_digest, judge_other, judge_token,
-    judge_value, signature_scheme, verify,
+    Verification, acceptance, chronology, judge_certificate, judge_digest, judge_other,
+    judge_token, judge_value, signature_scheme, verify,
 };
 use crate::{Certificate, ObjectIdentifier};
 
@@ -86,16 +86,23 @@ fn report(
     let summary = signer.summary();
     let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
     findings.extend(acceptance(&summary, context));
+    let content_time_stamps = time_stamps(&signer.content_time_stamps, object, bytes, context);
+    let signature_time_stamps = time_stamps(
+        &signer.signature_time_stamps,
+        &SignedObject::SignatureValue,
+        Some(signer.signature_value()),
+        context,
+    );
+    findings.extend(chronology(
+        summary.signing_certificate(),
+        &content_time_stamps,
+        &signature_time_stamps,
+    ));
     SignatureReport {
         summary,
         findings,
-        content_time_stamps: time_stamps(&signer.content_time_stamps, object, bytes, context),
-        signature_time_stamps: time_stamps(
-            &signer.signature_time_stamps,
-            &SignedObject::SignatureValue,
-            Some(signer.signature_value()),
-            context,
-        ),
+        content_time_stamps,
+        signature_time_stamps,
         countersignatures: signer
             .countersignatures()
             .iter()
