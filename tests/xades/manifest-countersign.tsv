@@ -43,3 +43,4 @@ detached-bytes-countersign-tampered.xml	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	X
 autofirma-externally-detached-rsa-countersign.xml	TOTAL_PASSED	XAdES-BASELINE-B	../pki/content.txt
 #dss-signatures autofirma-externally-detached-rsa-countersign.xml 2 0
 autofirma-externally-detached-rsa-countersign-tampered.xml	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B	../pki/content.txt
+enveloped-open-cosign-countersign-misplaced.xml	TOTAL_FAILED:HASH_FAILURE,TOTAL_PASSED,TOTAL_PASSED	XAdES-BASELINE-B,XAdES-BASELINE-B,XAdES-BASELINE-B
