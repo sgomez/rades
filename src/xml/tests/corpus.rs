@@ -20,7 +20,7 @@ use crate::xml::{Document, NodeId};
 /// DSS's XAdES test files, in a checkout.
 const CORPUS: &str = "dss-xades/src/test/resources";
 /// The signatures that match at the oracles' version; the build may raise it, never lower it.
-const MATCHED_FLOOR: usize = 180;
+const MATCHED_FLOOR: usize = 182;
 
 #[derive(Clone, Copy)]
 enum Hash {

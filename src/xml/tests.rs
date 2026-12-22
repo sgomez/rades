@@ -2,6 +2,7 @@
 
 mod c14n;
 mod corpus;
+mod encodings;
 mod insert;
 mod spec;
 mod transform;

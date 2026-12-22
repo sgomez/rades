@@ -20,7 +20,8 @@ pub enum XmlError {
     },
     /// The XML declaration names a version other than 1.0.
     Version(String),
-    /// The file is in an encoding other than UTF-8, UTF-16, US-ASCII and ISO-8859-1.
+    /// The file is in an encoding other than UTF-8, UTF-16, US-ASCII, ISO-8859-1, ISO-8859-2,
+    /// ISO-8859-15 and windows-1252.
     UnsupportedEncoding(String),
     /// The encoding declared contradicts the byte order mark, or its absence.
     EncodingMismatch {
