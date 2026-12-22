@@ -75,8 +75,8 @@ pub enum FindingKind {
         /// The object whose digest differs.
         object: SignedObject,
     },
-    /// What was signed takes more work than what came before it in the XML left of the limit for a
-    /// whole document, so it was not checked.
+    /// What was signed takes more work than what came before it left of the limit for a whole
+    /// document, or for all the XML files of a container, so it was not checked.
     WorkLimitReached {
         /// The object that was not checked.
         object: SignedObject,

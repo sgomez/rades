@@ -19,19 +19,52 @@ use crate::validation::{
 };
 use crate::xml::{self, DSIG, NodeId};
 
+/// The work that validating may still take, shared by the documents of a container.
+pub(crate) struct Work {
+    references: xml::Budget,
+    /// Apart, so that a long list of elements does not change the findings of the references.
+    coverage: xml::Budget,
+}
+
+impl Work {
+    /// That of XML documents of `signed` octets in all, over others of `given`.
+    pub(crate) fn of(signed: usize, given: usize) -> Self {
+        Self {
+            references: xml::Budget::of(signed.saturating_add(given)),
+            coverage: xml::Budget::of(signed),
+        }
+    }
+}
+
 impl Document {
     /// Validates each signature, and its countersignatures, at the time of `context`.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let documents = Documents::of(context);
-        let budget = xml::Budget::of(&self.xml, documents.size());
-        let elements = coverage::Elements::of(&self.xml);
+        let work = Work::of(self.xml.bytes().len(), documents.size());
+        self.report(&documents, &work)
+    }
+
+    /// [`validate`](Self::validate) for no more than what is left of `work`.
+    pub(crate) fn validate_within(&self, context: &Context<'_>, work: &Work) -> ValidationReport {
+        self.report(&Documents::of(context), work)
+    }
+
+    fn report(&self, documents: &Documents<'_>, work: &Work) -> ValidationReport {
+        let elements = coverage::Elements::of(&self.xml, &work.coverage);
         ValidationReport::new(
             self.signatures
                 .iter()
                 .zip(&self.located)
                 .map(|(signature, located)| {
-                    report(&elements, signature, located, None, &documents, &budget)
+                    report(
+                        &elements,
+                        signature,
+                        located,
+                        None,
+                        documents,
+                        &work.references,
+                    )
                 })
                 .collect(),
         )

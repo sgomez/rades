@@ -43,8 +43,8 @@ impl Coverage {
     /// covered, nor comments. What a transform leaves out of an external document is not here
     /// either.
     ///
-    /// In a hostile document with more signatures and elements than a fixed limit allows, it is the
-    /// root alone.
+    /// In a hostile document or container with more signatures and elements than a fixed limit
+    /// allows, it is the root alone.
     #[must_use]
     pub fn uncovered_elements(&self) -> &[LocatedElement] {
         &self.uncovered

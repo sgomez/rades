@@ -17,18 +17,17 @@ pub(super) struct Elements<'a> {
     offsets: Vec<usize>,
     own_text: Vec<bool>,
     located: RefCell<HashMap<NodeId, LocatedElement>>,
-    /// Apart from that of the references, whose findings a long list must not change.
-    budget: xml::Budget,
+    budget: &'a xml::Budget,
 }
 
 impl<'a> Elements<'a> {
-    pub(super) fn of(xml: &'a xml::Document) -> Self {
+    pub(super) fn of(xml: &'a xml::Document, budget: &'a xml::Budget) -> Self {
         Self {
             xml,
             offsets: xml.byte_offsets(),
             own_text: xml.own_text(),
             located: RefCell::default(),
-            budget: xml::Budget::of(xml, 0),
+            budget,
         }
     }
 

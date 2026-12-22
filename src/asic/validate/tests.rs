@@ -1,0 +1,84 @@
+//! That the files of a container share one work limit, which is low here.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use base64ct::{Base64, Encoding as _};
+
+use super::{Container, Form};
+use crate::validation::{
+    Context, Coverage, DigestCheck, FileReport, HashFunction, ReferenceCoverage,
+};
+use crate::xml::DSIG;
+use crate::zip::Entry;
+
+const SHA256: &str = "http://www.w3.org/2001/04/xmlenc#sha256";
+
+/// A `ds:Signature` of `count` references to the data object, whose digest is that of `octets`.
+fn signature(count: usize, octets: &[u8]) -> String {
+    let digest = Base64::encode_string(&HashFunction::Sha256.digest(octets));
+    let reference = format!(
+        "<ds:Reference URI=\"big.bin\"><ds:DigestMethod Algorithm=\"{SHA256}\"/>\
+         <ds:DigestValue>{digest}</ds:DigestValue></ds:Reference>"
+    );
+    let references = reference.repeat(count);
+    format!("<ds:Signature><ds:SignedInfo>{references}</ds:SignedInfo></ds:Signature>")
+}
+
+/// The coverage of each signature of each of `files` XAdES files, all with `content`, in a
+/// container with the data object `object`.
+fn coverages(object: &[u8], files: usize, content: &str) -> Vec<Vec<Coverage>> {
+    let xml = format!("<r xmlns:ds=\"{DSIG}\">{content}</r>");
+    let mut entries = vec![Entry::new("big.bin".to_owned(), object.to_vec())];
+    entries.extend((0..files).map(|n| {
+        let name = format!("META-INF/signatures{n}.xml");
+        Entry::new(name, xml.clone().into_bytes())
+    }));
+    let container = Container {
+        form: Form::Extended,
+        entries,
+        media_types: BTreeMap::new(),
+        deviations: Vec::new(),
+        comment: Vec::new(),
+    };
+    let report = container.validate(&Context::new(Duration::ZERO)).unwrap();
+    let files = report.files().iter().map(|file| {
+        let FileReport::Xades(report) = file.report() else {
+            panic!("a XAdES file expected")
+        };
+        let signatures = report.signatures().iter();
+        signatures.map(|s| s.coverage().unwrap().clone()).collect()
+    });
+    files.collect()
+}
+
+fn digests(file: &[Coverage]) -> Vec<DigestCheck> {
+    let references = file.iter().flat_map(Coverage::references);
+    references.map(ReferenceCoverage::digest).collect()
+}
+
+#[test]
+fn many_files_over_a_large_data_object_share_one_limit() {
+    let files = coverages(&vec![b'x'; 1 << 18], 5, &signature(100, b"other"));
+    assert_eq!(digests(&files[0])[0], DigestCheck::Differs);
+    assert_eq!(digests(&files[4]), [DigestCheck::NotChecked; 100]);
+}
+
+#[test]
+fn many_correct_files_over_a_large_data_object_are_all_checked() {
+    let object = vec![b'x'; 1 << 20];
+    let files = coverages(&object, 12, &signature(1, &object));
+    let found: Vec<_> = files.iter().flat_map(|file| digests(file)).collect();
+    assert_eq!(found, [DigestCheck::Matches; 12]);
+}
+
+#[test]
+fn many_files_that_leave_out_many_elements_end_in_their_roots_alone() {
+    let content = "<b/>".repeat(50) + &signature(0, b"").repeat(5);
+    let files = coverages(b"", 6, &content);
+    assert_eq!(files[0][0].uncovered_elements().len(), 50);
+    let [root] = files[5][0].uncovered_elements() else {
+        panic!("one element expected")
+    };
+    assert_eq!(root.name(), "r");
+}

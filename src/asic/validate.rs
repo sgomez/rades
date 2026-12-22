@@ -1,15 +1,26 @@
 //! Basic validation of the signature files of a container.
 
-use std::collections::HashMap;
+#[cfg(test)]
+mod tests;
+
+use std::collections::{HashMap, HashSet};
 
 use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
-use crate::Error;
 use crate::jades::Reference;
 use crate::validation::{
     ContainerReport, Context, FileReport, FindingKind, FormatFault, SignatureFileReport,
     SignedObject, ValidationReport, judge_other, judge_token,
 };
+use crate::{Error, xades};
+
+/// What the XAdES files of a container share.
+struct Shared<'a> {
+    /// The data objects by name.
+    objects: HashMap<&'a str, &'a [u8]>,
+    /// One limit for all, which would otherwise grow with the number of files.
+    work: xades::Work,
+}
 
 impl Container {
     /// Validates each signature file at the time of `context`: CAdES and time stamps over the data
@@ -28,12 +39,15 @@ impl Container {
             _ => None,
         };
         let files = self.signature_files();
+        let shared = self.shared(&files);
+        let listed = self.listed(&files);
         let entries = files.iter().filter_map(|file| {
-            let missing = self.lacks_manifest(file, &files).then(|| {
-                context.finding(FindingKind::FormatFailure {
-                    fault: FormatFault::MissingAsicManifest,
-                })
-            });
+            let missing =
+                (self.form == Form::Extended && !listed.contains(file.name())).then(|| {
+                    context.finding(FindingKind::FormatFailure {
+                        fault: FormatFault::MissingAsicManifest,
+                    })
+                });
             let report = match file.kind() {
                 SignatureKind::Cades => file.cades().map(|decoded| {
                     let mut report = decoded.validate_over(signed, context);
@@ -53,7 +67,10 @@ impl Container {
                     }
                     Ok(FileReport::TimeStamp(report))
                 }
-                SignatureKind::Xades => self.validate_xades(file, context).map(FileReport::Xades),
+                SignatureKind::Xades => {
+                    let report = self.validate_xades(file, &shared, context);
+                    report.map(FileReport::Xades)
+                }
                 SignatureKind::AsicManifest => return None,
             };
             Some(report.map(|report| SignatureFileReport::new(file.name(), report)))
@@ -61,27 +78,39 @@ impl Container {
         entries.collect::<Result<_, _>>().map(ContainerReport::new)
     }
 
+    /// What the XAdES files among `files` share.
+    fn shared(&self, files: &[SignatureFile<'_>]) -> Shared<'_> {
+        let objects = self.data_object_entries();
+        let objects: HashMap<_, _> = objects
+            .map(|e| (e.name.as_str(), e.content.as_slice()))
+            .collect();
+        let xades = files.iter().filter(|f| f.kind() == SignatureKind::Xades);
+        let signed = xades.map(|file| file.bytes().len()).sum();
+        let given = objects.values().map(|content| content.len()).sum();
+        Shared {
+            objects,
+            work: xades::Work::of(signed, given),
+        }
+    }
+
     /// The report of a XAdES file, each URI that names a data object standing for its content.
     fn validate_xades(
         &self,
         file: &SignatureFile<'_>,
+        shared: &Shared<'_>,
         context: &Context<'_>,
     ) -> Result<ValidationReport, Error> {
         let document = file.xades()?;
         let uris = xades_uris(file.bytes());
-        let objects: HashMap<&str, &[u8]> = self
-            .data_object_entries()
-            .map(|e| (e.name.as_str(), e.content.as_slice()))
-            .collect();
         let references: Vec<_> = uris
             .iter()
             .filter_map(|uri| {
-                let bytes = objects.get(names::from_uri(uri)?.as_str())?;
+                let bytes = shared.objects.get(names::from_uri(uri)?.as_str())?;
                 Some(Reference::new(uri, bytes))
             })
             .collect();
         let context = Context::new(context.now()).detached_references(&references);
-        let mut report = document.validate(&context);
+        let mut report = document.validate_within(&context, &shared.work);
         if self.form == Form::Extended && self.entry(names::MANIFEST).is_none() {
             let fault = FormatFault::MissingManifest;
             report.add_to_signatures(&context.finding(FindingKind::FormatFailure { fault }));
@@ -89,13 +118,13 @@ impl Container {
         Ok(report)
     }
 
-    /// Whether `file` is in an ASiC-E and no `ASiCManifest` names it.
-    fn lacks_manifest(&self, file: &SignatureFile<'_>, files: &[SignatureFile<'_>]) -> bool {
-        self.form == Form::Extended
-            && !files
-                .iter()
-                .filter(|f| f.kind() == SignatureKind::AsicManifest)
-                .flat_map(|manifest| self.covered(manifest))
-                .any(|(name, _)| name == file.name())
+    /// The names of the files that the `ASiCManifest`s among `files` list.
+    fn listed<'a>(&'a self, files: &[SignatureFile<'a>]) -> HashSet<&'a str> {
+        files
+            .iter()
+            .filter(|f| f.kind() == SignatureKind::AsicManifest)
+            .flat_map(|manifest| self.covered(manifest))
+            .map(|(name, _)| name)
+            .collect()
     }
 }
