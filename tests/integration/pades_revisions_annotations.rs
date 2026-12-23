@@ -59,6 +59,17 @@ fn an_annotation_removed_is_one_change() {
 }
 
 #[test]
+fn another_annotation_in_the_place_of_one_is_not_it_modified() {
+    let note = "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /NM (note) >>";
+    let other = note.replace("(note)", "(other)");
+    let pdf = signed_annotated("[7 0 R]", &[(7, note)]);
+    for another in [HIGHLIGHT, &other] {
+        let pdf = update(pdf.clone(), &[(8, another), (3, &page("[8 0 R]"))]);
+        assert_eq!(last(pdf), [added(1), removed(1)]);
+    }
+}
+
+#[test]
 fn a_change_to_an_annotation_its_flags_or_its_appearance_alone_is_one_change() {
     let form = "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 3 >>\nstream\n1 g\nendstream";
     let other = "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 3 >>\nstream\n0 g\nendstream";

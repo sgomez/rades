@@ -1,5 +1,8 @@
 //! The kinds of change.
 
+#[cfg(test)]
+mod tests;
+
 /// What a revision did to the PDF since the one before; a fact, whether allowed or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
