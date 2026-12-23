@@ -46,8 +46,12 @@ pub(super) fn is_serial(text: &str, certificate: &Certificate) -> bool {
     let serial = certificate.serial_number();
     let significant = |bytes: &[u8]| bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
     let serial = &serial[significant(serial)..];
+    if text.is_empty() {
+        return false;
+    }
+    let text = text.trim_start_matches('0');
     // A decimal longer than this cannot be the number, and would take quadratic time to read.
-    if text.is_empty() || text.len() > serial.len() * 3 + 1 {
+    if text.len() > serial.len() * 3 {
         return false;
     }
     let mut number: Vec<u8> = Vec::new();
