@@ -27,4 +27,6 @@ exclude_re = [
     "pdf/xref\\.rs.* replace < with <= in read$",
     # An object that starts where the first range ends would need its number where the `<` of `/Contents` is.
     "pades/validate\\.rs.* replace < with <= in FieldSignature::covered_revision$",
+    # Both sides flip, so whether they agree is the same.
+    "revisions/earlier\\.rs.* replace == with != in Search<'_>::differ$",
 ]
