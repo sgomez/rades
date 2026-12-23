@@ -7,7 +7,7 @@ use crate::pades_validate_unread::about_revisions;
 use common::deflate::zlib;
 use common::pdf::streams::Coding;
 use common::pdf::{PdfBuilder, one_page};
-use rades::pades::{Document, PdfError, Revision};
+use rades::pades::{Change, Document, Edit, PdfError, Revision};
 use rades::validation::FindingKind;
 
 const MIB: usize = 1 << 20;
@@ -203,4 +203,51 @@ fn streams_that_grow_in_each_revision_share_one_limit() {
     assert_eq!(revisions.len(), 8);
     assert!(revisions[1].changes().is_ok());
     assert_eq!(unread(&revisions, &total).last(), Some(&7));
+}
+
+#[test]
+fn many_signatures_without_locks_before_many_changes_are_all_judged() {
+    let signatures = 1_500;
+    let mut pdf = many_fields(signatures, &signature("", &cms()));
+    let mut fields: Vec<_> = (100..100 + signatures).map(|n| format!("{n} 0 R")).collect();
+    for field in 2_000..3_500 {
+        pdf = pdf.object(field, &format!("<</FT/Tx/T(B{field})>>"));
+        fields.push(format!("{field} 0 R"));
+    }
+    let form = format!("<< /Fields [{}] >>", fields.join(" "));
+    let pdf = pdf.object(6, &form).table(ROOT).build();
+    let found = about_revisions(&pdf);
+    assert_eq!(found.len(), signatures);
+    assert!(found.iter().all(|(_, kinds)| kinds.is_empty()));
+}
+
+/// The only revision after a signature, which gives the field `name` and `widgets` more these entries.
+fn with_actions(name: &str, widgets: u32, entries: &str) -> Revision {
+    let field = |more: &str| {
+        let kids: Vec<_> = (10..10 + widgets).map(|n| format!("{n} 0 R")).collect();
+        let pdf = one_page("/AcroForm 6 0 R", &[(4, SIGNED), (5, SIGNATURE)]);
+        let kids = kids.join(" ");
+        let field = format!("<< /FT /Tx /T ({name}) /Kids [{kids}] {more} >>");
+        let pdf = pdf.object(6, "<< /Fields [4 0 R 7 0 R] >>").object(7, &field);
+        (10..10 + widgets).fold(pdf, |pdf, n| pdf.object(n, "<< /Subtype /Widget >>"))
+    };
+    let widget = format!("<< /Subtype /Widget {entries} >>");
+    let pdf = (10..10 + widgets).fold(field("").table(ROOT), |pdf, n| pdf.object(n, &widget));
+    revisions(&pdf.table(ROOT).build()).remove(0)
+}
+
+#[test]
+fn an_action_of_a_field_with_a_long_name_is_told() {
+    let uri = "a".repeat(1_000);
+    let action = format!("/AA << /K << /S /URI /URI ({uri}) >> >>");
+    let revision = with_actions(&"N".repeat(200_000), 1, &action);
+    let added = Change::AutomaticAction(Edit::Added);
+    assert_eq!(revision.changes(), Ok(&[added][..]));
+}
+
+#[test]
+fn many_actions_do_not_copy_the_long_name_of_their_field_without_limit() {
+    let entries = "/AA << /K 1 >> /AF [1] /A << /S /JavaScript >>";
+    let revision = with_actions(&"N".repeat(1 << 20), 8, entries);
+    assert_eq!(revision.changes(), Err(&READ));
 }

@@ -1,5 +1,8 @@
 //! Where a value is in a PDF: the object that holds it and the steps from there.
 
+#[cfg(test)]
+mod tests;
+
 use super::PdfError;
 use super::object::{Id, Object};
 use super::reader::Reader;

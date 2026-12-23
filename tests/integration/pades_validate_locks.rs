@@ -360,3 +360,28 @@ fn a_change_to_what_two_fields_share_is_held_against_the_lock_of_each() {
     let dates = of_shared("/M 8 0 R", "(D:2026)", "(D:2027)");
     assert!(dates.contains(&locked(unrecognized("AcroForm/Fields/2/M"))), "{dates:?}");
 }
+
+#[test]
+fn a_widget_that_leaves_its_page_breaks_its_lock_only_there() {
+    let lock = lock("/Action /Include /Fields [(Notes)]");
+    let approval = format!("<< /FT /Sig /T (Approval) /V 5 0 R {lock} >>");
+    let page = PAGE.replace(">> >>", ">> /Annots 11 0 R >>");
+    let signature = dictionary("");
+    let objects = [
+        (1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 10 0 R /Extra 12 0 R >>"),
+        (3, &*page),
+        (4, &*approval),
+        (5, &*signature),
+        (6, "<< /Subtype /Widget /FT /Tx /T (Notes) /Rect [0 0 9 9] >>"),
+        (10, "<< /Fields [4 0 R 6 0 R] >>"),
+        (11, "[6 0 R]"),
+        (12, "1"),
+    ];
+    let pdf = PdfBuilder::after(fill(&update(one_page("", &[]), &objects).build()));
+    let mut found = of_approval(pdf, &[(11, "[]"), (12, "2")]);
+    let extra = (0, unrecognized("Extra"), ChangeRule::General);
+    assert!(found.contains(&extra), "{found:?}");
+    found.retain(|found| *found != extra);
+    let gone = unrecognized("Pages/Kids/0/Annots/0");
+    assert_eq!(found, [(0, gone.clone(), ChangeRule::General), locked(gone)]);
+}

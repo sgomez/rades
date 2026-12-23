@@ -4,7 +4,7 @@ use crate::common;
 use crate::pades_revisions::{SIGNATURE, last, signed_with, update};
 
 use common::pdf::{PdfBuilder, one_page};
-use rades::pades::{Change, Edit};
+use rades::pades::{Change, Document, Edit, PdfError};
 
 const JS: &str = "<< /S /JavaScript /JS (app.alert\\(1\\)) >>";
 const OTHER_JS: &str = "<< /S /JavaScript /JS (app.alert\\(2\\)) >>";
@@ -203,4 +203,72 @@ fn a_change_under_names_that_is_none_of_these_is_unrecognized() {
     let extra = catalog(&format!("/Names << /JavaScript << /Names [(a) {JS}] /Extra 1 >> >>"));
     let changes = between(1, &one, &extra);
     assert_eq!(changes, [Change::Script(Edit::Added)]);
+}
+
+#[test]
+fn a_script_with_another_name_is_another_script() {
+    let named = |name: &str| catalog(&format!("/Names << /JavaScript << /Names [({name}) {JS}] >> >>"));
+    let both = [Change::Script(Edit::Added), Change::Script(Edit::Removed)];
+    assert_eq!(between(1, &named("a"), &named("b")), both);
+}
+
+#[test]
+fn the_scripts_of_a_tree_as_nested_as_a_pdf_may_have_are_read() {
+    let changes = |levels: u32| {
+        let link = |n: u32| (n, format!("<< /Kids [{} 0 R] >>", n + 1));
+        let mut nodes: Vec<_> = (10..10 + levels).map(link).collect();
+        nodes.push((10 + levels, format!("<< /Names [(a) {JS}] >>")));
+        nodes.push((1, catalog("/Names << /JavaScript 10 0 R >>")));
+        let nodes: Vec<_> = nodes.iter().map(|(n, body)| (*n, body.as_str())).collect();
+        let pdf = update(signed_with(&[]), &nodes).build();
+        let revisions = Document::open(&pdf).unwrap().revisions_after_signing();
+        revisions[0].changes().map(<[_]>::to_vec).map_err(Clone::clone)
+    };
+    assert_eq!(changes(64), Ok(vec![Change::Script(Edit::Added)]));
+    assert_eq!(changes(65), Err(PdfError::Limit("the nesting of objects")));
+}
+
+#[test]
+fn an_action_is_a_script_by_its_type_or_by_its_code() {
+    let link = |action: &str| format!("<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A {action} >>");
+    for action in ["<< /S /JavaScript >>", "<< /S /Rendition /JS (app.alert\\(1\\)) >>"] {
+        let pdf = update(signed_with(&[]), &[(7, &link(URI)), (3, &page("/Annots [7 0 R]"))]);
+        let scripted = update(pdf, &[(7, &link(action))]);
+        assert_eq!(last(scripted), [Change::Script(Edit::Added)], "{action}");
+    }
+}
+
+#[test]
+fn the_actions_that_two_fields_with_the_same_name_swap_are_modified() {
+    let field = |action: &str| format!("<< /FT /Tx /T (Text) /AA << /K {action} >> >>");
+    let (one, other) = (field(URI), field(JS));
+    let form = "<< /Fields [4 0 R 7 0 R 8 0 R] >>";
+    let pdf = update(signed_with(&[]), &[(6, form), (7, &one), (8, &other)]);
+    let swapped = update(pdf, &[(7, &other), (8, &one)]);
+    assert_eq!(last(swapped), [Change::AutomaticAction(Edit::Modified)]);
+}
+
+#[test]
+fn an_aa_of_an_annotation_is_told_once_though_something_else_refers_to_it() {
+    let note = |more: &str| format!("<< {HIGHLIGHT} {more} >>");
+    let extra = catalog("/Extra 7 0 R");
+    let page = page("/Annots [7 0 R]");
+    let pdf = update(signed_with(&[]), &[(1, &extra), (3, &page), (7, &note(""))]);
+    let with_aa = update(pdf, &[(7, &note(&format!("/AA << /E {URI} >>")))]);
+    assert_eq!(last(with_aa), [Change::AutomaticAction(Edit::Added)]);
+}
+
+#[test]
+fn a_widget_that_loses_its_action_on_becoming_a_field_is_modified_though_a_copy_keeps_it() {
+    let widget = "/Type /Annot /Subtype /Widget /Rect [0 0 1 1]";
+    let with_aa = format!("<< {widget} /AA << /K {URI} >> >>");
+    let pages = "<< /Type /Pages /Kids [3 0 R 9 0 R] /Count 2 >>";
+    let (shown, copied) = (page("/Annots [7 0 R]"), page("/Annots [8 0 R]"));
+    let before = [(2, pages), (3, &*shown), (9, &*shown), (7, &*with_aa)];
+    let pdf = update(signed_with(&[]), &before);
+    let field = format!("<< {widget} /FT /Tx /T (Text) >>");
+    let form = "<< /Fields [4 0 R 7 0 R] >>";
+    let pdf = update(pdf, &[(6, form), (7, &field), (8, &with_aa), (9, &copied)]);
+    let added = Change::FieldAdded { field: "Text".to_owned() };
+    assert_eq!(last(pdf), [added, Change::AnnotationModified { page: 1 }]);
 }
