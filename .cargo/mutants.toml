@@ -17,5 +17,14 @@ exclude_re = [
     "xml/transform\\.rs.* replace \\+ with (-|\\*) in Document::reference_output$",
     # The id hashes the document, so no test document can already hold it.
     "signature_time_stamp\\.rs.* replace \\|\\| with && in Document::time_stamp_id$",
-
+    # A field that is on a page as many times as before is left out right after.
+    "revisions/annotations\\.rs.* replace > with >= in moved$",
+    # Each older page has one partner at most, and a page left has none, so the two indices are never equal.
+    "compare/pages\\.rs.* replace < with <= in Pairing<'_, '_, '_>::(moved|pair_by_position)$",
+    # The last omission is an `Omit`, so the `Enveloped` transform compared with it is never at its position.
+    "xml/transform\\.rs.* replace > with >= in Document::transformed$",
+    # Equal ends only repeat, and they are only ever gathered in sets.
+    "pdf/xref\\.rs.* replace < with <= in read$",
+    # An object that starts where the first range ends would need its number where the `<` of `/Contents` is.
+    "pades/validate\\.rs.* replace < with <= in FieldSignature::covered_revision$",
 ]
