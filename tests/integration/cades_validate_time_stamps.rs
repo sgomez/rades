@@ -318,6 +318,16 @@ fn a_tsa_name_that_is_not_one_of_its_certificate_is_only_a_warning() {
 }
 
 #[test]
+fn a_tsa_name_in_another_string_type_than_that_of_its_certificate_is_the_same() {
+    let mut token = Token::of(TOKEN, "tsa");
+    let field = token.info.iter_mut().find(|field| field[0] == TSA).unwrap();
+    let printable = common::replace(field, b"\x0c\x0erades test TSA", b"\x13\x0erades test TSA");
+    assert_ne!(*field, printable);
+    *field = printable;
+    assert_eq!(token_findings(&token.sign()), []);
+}
+
+#[test]
 fn a_tsa_may_give_an_alternative_name_of_its_certificate() {
     let dns = tlv(0x82, b"tsa.example");
     let value = tlv(0x04, &tlv(0x30, &dns));

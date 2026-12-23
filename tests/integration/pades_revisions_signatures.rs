@@ -219,6 +219,9 @@ fn a_document_time_stamp_is_told_by_its_token() {
 fn the_flags_of_the_form_come_only_with_a_signature() {
     let flags = [(6, "<< /Fields [4 0 R] /SigFlags 3 >>")];
     assert_eq!(after(&flags), [unrecognized("AcroForm/SigFlags")]);
+    let form = "<< /Fields [4 0 R 7 0 R] /SigFlags 3 >>";
+    let changes = after(&[(6, form), (7, "<< /FT /Tx /T (Text) >>")]);
+    assert_eq!(changes, [text_added("Text"), unrecognized("AcroForm/SigFlags")]);
 }
 
 #[test]

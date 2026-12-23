@@ -253,7 +253,7 @@ impl Partners {
             if same {
                 partners.join(node.id, node.id);
             }
-            if node.id != newer.root && (same || node.more) {
+            if node.id != newer.root {
                 let pair = (same.then_some(node.id), node.id);
                 partners.pairs.push((pair, node.steps.clone()));
             }

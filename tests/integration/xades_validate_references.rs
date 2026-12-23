@@ -5,6 +5,7 @@ use crate::common;
 use crate::xades_validate::{NOW, altered, kinds, plain_findings, reference as object};
 
 use common::plain_xmldsig::{DSIG, ENVELOPED, EXCLUSIVE, reference, report, signature, transform};
+use common::xades::XADES_132;
 use rades::validation::{Context, FindingKind, FormatFault, Material, SignedObject};
 
 const C14N: &str = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
@@ -13,6 +14,7 @@ const XPATH: &str = "http://www.w3.org/TR/1999/REC-xpath-19991116";
 const FILTER2: &str = "http://www.w3.org/2002/06/xmldsig-filter2";
 const XSLT: &str = "http://www.w3.org/TR/1999/REC-xslt-19991116";
 const OOXML: &str = "http://schemas.openxmlformats.org/package/2006/RelationshipTransform";
+const SHA256: &str = "http://www.w3.org/2001/04/xmlenc#sha256";
 const A: &[u8] = b"<a Id=\"a1\">Hello</a>";
 
 /// A document with an element `a1` and a signature with `references`.
@@ -174,6 +176,37 @@ fn a_signature_with_no_reference_to_any_content_says_so() {
     assert_eq!(plain_findings(&beside(&key_info)), [NO_CONTENT]);
     let with_content = [key_info, reference("URI=\"#a1\"", "", A)].concat();
     assert_eq!(plain_findings(&beside(&with_content)), []);
+}
+
+#[test]
+fn a_reference_to_the_signed_properties_reaches_no_content_whatever_its_type() {
+    let inside = "<x:SignedProperties Id=\"p\"></x:SignedProperties>";
+    let object = format!(
+        "<ds:Object><x:QualifyingProperties xmlns:x=\"{XADES_132}\">{inside}\
+         </x:QualifyingProperties></ds:Object>"
+    );
+    let octets = format!(
+        "<x:SignedProperties xmlns:ds=\"{DSIG}\" xmlns:x=\"{XADES_132}\" Id=\"p\">\
+         </x:SignedProperties>"
+    );
+    let untyped = reference("URI=\"#p\"", "", octets.as_bytes());
+    assert_eq!(plain_findings(&enveloping(&untyped, &object)), [NO_CONTENT]);
+    let typed = "Type=\"http://uri.etsi.org/01903#SignedProperties\" URI=\"#missing\"";
+    let dangling = reference(typed, "", b"");
+    let expected = [missing("#missing"), NO_CONTENT];
+    assert_eq!(plain_findings(&enveloping(&dangling, "")), expected);
+}
+
+#[test]
+fn a_digest_rades_does_not_compute_is_not_called_altered() {
+    let method = "urn:example:unknown";
+    let unknown = reference("URI=\"#o\"", &transform(BASE64, ""), b"").replace(SHA256, method);
+    let xml = enveloping(&unknown, "<ds:Object Id=\"o\">PG*+</ds:Object>");
+    let unsupported = FindingKind::UnsupportedAlgorithm {
+        material: Material::MessageDigest,
+        algorithm: method.to_owned(),
+    };
+    assert_eq!(plain_findings(&xml), [unsupported]);
 }
 
 #[test]

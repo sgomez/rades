@@ -9,46 +9,46 @@ use crate::common::pdf::PdfBuilder;
 const CATALOG: &str = "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R >>";
 const FONT: &str = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
 
-type Objects = Vec<(u32, String)>;
+pub type Objects = Vec<(u32, String)>;
 
 /// The page at this index was added.
-fn added(page: usize) -> Change {
+pub fn added(page: usize) -> Change {
     Change::PageAdded { page: page + 1 }
 }
 
-fn removed(page: usize) -> Change {
+pub fn removed(page: usize) -> Change {
     Change::PageRemoved { page: page + 1 }
 }
 
-fn altered(page: usize) -> Change {
+pub fn altered(page: usize) -> Change {
     Change::PageAltered { page: page + 1 }
 }
 
-fn unrecognized(path: &str) -> Change {
+pub fn unrecognized(path: &str) -> Change {
     let path = path.split('/').map(str::to_owned).collect();
     Change::Unrecognized { path }
 }
 
-fn stream(entries: &str, data: &str) -> String {
+pub fn stream(entries: &str, data: &str) -> String {
     let length = data.len();
     format!("<< {entries} /Length {length} >>\nstream\n{data}\nendstream")
 }
 
 /// The page tree 2 with these pages.
-fn tree(pages: &[u32]) -> (u32, String) {
+pub fn tree(pages: &[u32]) -> (u32, String) {
     let kids: Vec<_> = pages.iter().map(|page| format!("{page} 0 R")).collect();
     let kids = kids.join(" ");
     (2, format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", pages.len()))
 }
 
 /// A page with these entries under `parent`.
-fn page(parent: u32, more: &str) -> String {
+pub fn page(parent: u32, more: &str) -> String {
     format!("<< /Type /Page /Parent {parent} 0 R /MediaBox [0 0 200 200] {more} >>")
 }
 
 /// The page `number`, whose content, object `number + 10`, shows `text`, and whose resources have
 /// the image `number + 20`.
-fn numbered(number: u32, text: &str) -> Objects {
+pub fn numbered(number: u32, text: &str) -> Objects {
     let (content, image) = (number + 10, number + 20);
     let entries = format!(
         "/Contents {content} 0 R /Resources << /Font << /F 9 0 R >> /XObject << /I {image} 0 R >> >>"
@@ -60,13 +60,13 @@ fn numbered(number: u32, text: &str) -> Objects {
     ]
 }
 
-fn add(pdf: PdfBuilder, objects: &[(u32, String)]) -> PdfBuilder {
+pub fn add(pdf: PdfBuilder, objects: &[(u32, String)]) -> PdfBuilder {
     let put = |pdf: PdfBuilder, (number, body): &(u32, String)| pdf.object(*number, body);
     objects.iter().fold(pdf, put)
 }
 
 /// A signed PDF with these entries in its catalog and the pages 100, 101 and 102.
-fn three(more: &str) -> PdfBuilder {
+pub fn three(more: &str) -> PdfBuilder {
     let catalog = CATALOG.replace(">>", &format!("{more} >>"));
     let fixed = [(1, catalog.as_str()), (4, SIGNED), (5, SIGNATURE), (6, FORM), (9, FONT)];
     let fixed = fixed.map(|(number, body)| (number, body.to_owned()));
@@ -77,7 +77,7 @@ fn three(more: &str) -> PdfBuilder {
     add(pdf, &[tree(&[100, 101, 102])]).table(ROOT)
 }
 
-fn after(pdf: PdfBuilder, objects: &[(u32, String)]) -> Vec<Change> {
+pub fn after(pdf: PdfBuilder, objects: &[(u32, String)]) -> Vec<Change> {
     last(add(pdf, objects).table(ROOT))
 }
 

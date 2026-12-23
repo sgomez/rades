@@ -1,5 +1,8 @@
 //! The fields that a signature locks (ISO 32000-1, table 233 and section 12.8.2.4).
 
+#[cfg(test)]
+mod tests;
+
 use std::borrow::Cow;
 use std::collections::HashSet;
 

@@ -9,6 +9,7 @@ use common::xades::*;
 use der::Encode as _;
 use rades::validation::{Context, FindingKind, SignatureReport};
 use rades::xades::Document;
+use sha2::Digest as _;
 
 const NOW: Duration = Duration::from_secs(SIGNING_TIME);
 
@@ -82,6 +83,17 @@ fn without_a_signed_digest_the_signer_is_the_first_of_the_key_info() {
 }
 
 #[test]
+fn the_certificates_of_the_attribute_authorities_are_not_the_signers() {
+    let values = certificate_values(&["signer-rsa"]);
+    let signature = HandMade {
+        key_info: KEY_VALUE.to_owned(),
+        unsigned: values.replace("CertificateValues", "AttrAuthoritiesCertValues"),
+        ..HandMade::new(XADES_132)
+    };
+    assert_eq!(signer(&signature), None);
+}
+
+#[test]
 fn a_bare_key_value_identifies_nobody() {
     let signature = HandMade {
         key_info: KEY_VALUE.to_owned(),
@@ -122,6 +134,7 @@ fn a_v1_issuer_serial_that_names_another_certificate_is_a_mismatch() {
         ("CN=rades test root CA,O=rades test", RSA_SERIAL),
         ("O=rades test", RSA_SERIAL),
         ("not a name", RSA_SERIAL),
+        ("CN=#0c0", RSA_SERIAL),
         (RSA_ISSUER, DN_SERIAL),
         (RSA_ISSUER, "not a number"),
     ] {
@@ -182,5 +195,32 @@ fn a_v2_issuer_serial_is_compared_with_the_certificate() {
             findings(&with(&other)),
             [FindingKind::IssuerSerialMismatch]
         );
+    }
+}
+
+/// The findings of a V1 reference that writes `serial` for `signer-rsa` with the serial number 0.
+fn of_serial_zero(serial: &str) -> Vec<FindingKind> {
+    let original = common::certificate_der("signer-rsa");
+    let number = common::certificate("signer-rsa").serial_number().to_vec();
+    let zero = common::substitute(&original, &common::der_tlv(0x02, &number), b"\x02\x01\x00");
+    let digest = |der: &[u8]| Base64::encode_string(&sha2::Sha256::digest(der));
+    let signed = v1("signer-rsa", RSA_ISSUER, serial).replace(&digest(&original), &digest(&zero));
+    let key_info = x509_data(&["signer-rsa"]);
+    findings(&HandMade {
+        key_info: key_info.replace(&base64_certificate("signer-rsa"), &Base64::encode_string(&zero)),
+        ..with(&signed)
+    })
+}
+
+#[test]
+fn a_v1_serial_number_is_compared_as_a_number() {
+    let padded = "0".repeat(100) + RSA_SERIAL;
+    assert_eq!(findings(&with(&v1("signer-rsa", RSA_ISSUER, &padded))), []);
+    for zero in ["0", "00"] {
+        assert_eq!(of_serial_zero(zero), [], "{zero}");
+    }
+    for other in ["", "1"] {
+        let mismatch = FindingKind::IssuerSerialMismatch;
+        assert_eq!(of_serial_zero(other), [mismatch], "{other}");
     }
 }

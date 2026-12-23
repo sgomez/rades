@@ -176,6 +176,11 @@ fn the_revision_of_the_first_signature_may_be_the_damaged_one() {
     // From there on it is as with any other.
     let later = restored(PdfBuilder::after(pdf));
     assert_eq!(about_revisions(&later)[0].1, [unread(0), general(1, "Extra")]);
+    // So it is if its form can be read but the rest not.
+    let pdf = one_page("/Extra 90 0 R", &[(90, DAMAGED)]).build();
+    let signed = PdfBuilder::after(sign(&pdf, &Options::default()));
+    let pdf = update(update(signed, &[(90, "1")]), &[(90, "2")]).build();
+    assert_eq!(about_revisions(&pdf)[0].1, [unread(0), general(1, "Extra")]);
 }
 
 #[test]
@@ -219,6 +224,11 @@ fn bytes_after_the_last_revision_that_form_none_are_not_analysed() {
     let saved = pdf.table(ROOT).build();
     assert_eq!(listed(&saved, no_revision), [Some(vec![])]);
     assert_eq!(about_revisions(&saved)[0].1, []);
+    // Also with nothing between it and the one before.
+    let mut close = signed("").build();
+    close.truncate(close.trim_ascii_end().len());
+    let saved = PdfBuilder::after(close).table(ROOT).build();
+    assert_eq!(listed(&saved, no_revision), [Some(vec![])]);
 
     let signed = sign(&one_page("", &[]).build(), &Options::default());
     let section = PdfBuilder::after(signed.clone()).section();

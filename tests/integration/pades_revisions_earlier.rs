@@ -1,7 +1,8 @@
 //! The earlier signatures and certifications that a revision alters or removes.
 
 use crate::common;
-use crate::pades_revisions::{CATALOG, SIGNATURE, last, signed_with, update};
+use crate::pades_revisions_fields::unrecognized;
+use crate::pades_revisions::{CATALOG, SIGNATURE, SIGNED, last, signed_with, update};
 
 use common::pdf::{PdfBuilder, one_page};
 use common::pades::sign;
@@ -128,6 +129,51 @@ fn a_signature_removed_is_one_change_however_it_goes() {
 }
 
 #[test]
+fn a_signature_removed_hides_nothing_else_that_goes_from_the_form() {
+    let no_form = "<< /Type /Catalog /Pages 2 0 R >>";
+    let form = "<< /Fields [4 0 R 8 0 R] /SigFlags 3 >>";
+    let with_text = update(visible(), &[(6, form), (8, "<< /FT /Tx /T (Text) >>")]);
+    let changes = last(update(with_text, &[(1, no_form)]));
+    assert_eq!(changes, [removed("Approval"), unrecognized("AcroForm")]);
+    // Nor what is left where it was.
+    let changes = after(&[(6, "<< /Fields [null] /SigFlags 3 >>")]);
+    assert_eq!(changes, [removed("Approval"), unrecognized("AcroForm/Fields/0")]);
+}
+
+#[test]
+fn the_widget_of_a_signature_is_compared_where_it_is_apart_from_its_field() {
+    let apart = WIDGET.replace(">> >>", ">> /Kids [8 0 R] >>");
+    let shown = "<< /Subtype /Widget /Parent 4 0 R /P 3 0 R /Rect [0 0 9 9] /F 4 /AP << /N 7 0 R >> >>";
+    let hidden = shown.replace("/F 4", "/F 2");
+    let (page_4, page_8) = (page("4 0 R"), page("8 0 R"));
+    let with = |widget: &str| update(visible(), &[(3, &page_8), (4, &apart), (8, widget)]);
+    assert_eq!(last(update(with(shown), &[])), []);
+    assert_eq!(last(update(with(shown), &[(8, &hidden)])), [altered("Approval")]);
+    // The field gets a widget apart, or takes the place of the one it had.
+    assert_eq!(last(with(&hidden)), [altered("Approval")]);
+    let taken = [(3, &*page_4), (4, WIDGET)];
+    assert_eq!(last(update(with(&hidden), &taken)), [altered("Approval")]);
+}
+
+#[test]
+fn a_signature_under_another_number_in_another_place_of_the_form_is_told_once() {
+    let text = "<< /FT /Tx /T (Text) >>";
+    let looser = CERTIFICATION.replace("/P 2", "/P 3");
+    let moved = |field: &str, signature: &str| {
+        let form = "<< /Fields [4 0 R 7 0 R] >>";
+        let pdf = update(signed_with(&[]), &[(5, CERTIFICATION), (6, form), (7, text)]);
+        let form = "<< /Fields [7 0 R 14 0 R] >>";
+        last(update(pdf, &[(5, signature), (6, form), (14, field)]))
+    };
+    let locked = SIGNED.replace(">>", "/Lock << /Action /All >> >>");
+    assert_eq!(moved(&locked, CERTIFICATION), [altered("Approval")]);
+    assert_eq!(moved(SIGNED, &looser), [certification_altered()]);
+    // Nothing else says that it moved.
+    let found = moved(SIGNED, CERTIFICATION);
+    assert!(found.contains(&unrecognized("AcroForm/Fields/1/T")), "{found:?}");
+}
+
+#[test]
 fn a_form_with_xfa_data_does_not_go_unmentioned_with_its_signature() {
     let form = FIELDS.replace("/SigFlags", "/XFA (data) /SigFlags");
     let pdf = update(visible(), &[(6, &form)]);
@@ -170,6 +216,8 @@ fn a_field_below_others_goes_with_those_that_only_held_it() {
     let second = field.replace("[10 0 R]", "[10 0 R 12 0 R]");
     let twice = [(4, second.as_str()), (12, widget)];
     assert_eq!(last(update(with("4 0 R"), &twice)), [altered(name)]);
+    let astray = field.replace("/Parent 9", "/Parent 6");
+    assert_eq!(last(update(with("4 0 R"), &[(4, &astray)])), [altered(name)]);
 }
 
 #[test]

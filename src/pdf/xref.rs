@@ -1,5 +1,8 @@
 //! Cross-reference tables, streams and trailers (ISO 32000-1, sections 7.5.4, 7.5.5 and 7.5.8).
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 

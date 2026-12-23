@@ -82,3 +82,12 @@ fn many_files_that_leave_out_many_elements_end_in_their_roots_alone() {
     };
     assert_eq!(root.name(), "r");
 }
+
+#[test]
+fn a_file_over_a_large_element_of_its_own_is_checked() {
+    let element = format!("<a Id=\"a\">{}</a>", "x".repeat(1 << 15));
+    let canonical = element.replacen("<a ", &format!("<a xmlns:ds=\"{DSIG}\" "), 1);
+    let signature = signature(4, canonical.as_bytes()).replace("big.bin", "#a");
+    let files = coverages(b"", 1, &(element + &signature));
+    assert_eq!(digests(&files[0]), [DigestCheck::Matches; 4]);
+}

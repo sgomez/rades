@@ -88,3 +88,15 @@ fn a_stream_is_encrypted_with_its_method_and_the_strings_of_its_dictionary_with_
         }
     }
 }
+
+#[test]
+fn only_the_metadata_of_a_pdf_that_does_not_encrypt_it_is_in_clear() {
+    let of_type = |name| Dict::default().with("Type", Object::name(name));
+    for (name, in_clear) in [("aes-128", false), ("aes-128-clear-metadata", true)] {
+        let bytes = fixture(name);
+        let pdf = Pdf::open(&bytes, Some("user")).unwrap();
+        let crypt = pdf.crypt.as_ref().unwrap();
+        assert_eq!(crypt.leaves_clear(&of_type("Metadata")), in_clear, "{name}");
+        assert!(!crypt.leaves_clear(&of_type("XObject")), "{name}");
+    }
+}

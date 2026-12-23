@@ -1,6 +1,6 @@
 //! What an evaluation takes from its budget, whatever a hostile reference repeats.
 
-use super::{find, parse};
+use super::{NodeSet, find, parse};
 use crate::xml::Unevaluable;
 use crate::xml::{Budget, Canonicalization};
 
@@ -106,4 +106,33 @@ fn a_document_outside_takes_its_size() {
     };
     assert_eq!(output(TARGET - 1), Err(Unevaluable::WorkLimit));
     assert_eq!(output(2 * TARGET), Ok(content.clone()));
+}
+
+#[test]
+fn a_document_of_no_size_may_still_take_some_work() {
+    assert_eq!(Budget::of(0).spend(1_000), Ok(()));
+}
+
+/// The cost of canonicalizing a small element with this `PrefixList`, against `octets`.
+fn with_prefixes(prefixes: &str, octets: usize) -> Result<(), Unevaluable> {
+    let doc = parse("<r><a Id=\"a\"/></r>");
+    let c14n = Canonicalization {
+        inclusive_prefixes: prefixes.split(' ').map(str::to_owned).collect(),
+        ..Canonicalization::default()
+    };
+    let set = NodeSet::subtree(find(&doc, "a"));
+    doc.canonicalize_within(&set, &c14n, &Budget::octets(octets))
+        .map(drop)
+}
+
+#[test]
+fn each_inclusive_prefix_takes_its_length_and_something_more() {
+    let long = "p".repeat(TARGET);
+    assert_eq!(with_prefixes(&long, TARGET), Err(Unevaluable::WorkLimit));
+    assert_eq!(with_prefixes(&long, 2 * TARGET), Ok(()));
+    let many = vec!["p"; TARGET].join(" ");
+    assert_eq!(
+        with_prefixes(&many, 2 * TARGET),
+        Err(Unevaluable::WorkLimit)
+    );
 }

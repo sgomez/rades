@@ -182,3 +182,10 @@ fn cty_is_refused_with_sig_d() {
     );
     assert!(matches!(result, Err(Error::ContentTypeWithSigD)));
 }
+
+#[test]
+fn a_list_of_legacy_digests_keeps_the_options_set_before_it() {
+    let options = Options::default().key_identifier().legacy_digests([]);
+    let jws = sign(Serialization::Compact, &options).unwrap();
+    assert!(jws.signatures()[0].kid().is_some());
+}
