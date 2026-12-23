@@ -214,6 +214,17 @@ fn the_reference_of_the_signed_properties_is_left_out_whatever_its_type() {
 }
 
 #[test]
+fn signed_properties_that_are_not_of_the_signature_are_content_a_time_stamp_covers() {
+    let named = format!("xmlns:xades=\"{XADES_132}\" Id=\"b1\">World</xades:SignedProperties>");
+    let foreign = format!("<xades:SignedProperties xmlns:x=\"urn:x\" {named}");
+    let objects = [BOTH[0], ("r2", "#b1", &foreign)];
+    let stamp = all(&encapsulated(&sound(&[HELLO, &foreign].concat())));
+    let placed = format!("<xades:SignedProperties {named}");
+    let xml = change(&signed(&objects, &stamp), WORLD_EXCLUSIVE, &placed);
+    assert_eq!(content(&xml), []);
+}
+
+#[test]
 fn altered_content_is_a_hash_failure_of_the_time_stamps_that_cover_it() {
     let stamps = all(&encapsulated(&sound(&[HELLO, WORLD].concat())))
         + &individual(&["#r1"], HELLO)

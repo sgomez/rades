@@ -100,6 +100,8 @@ fn x5t_o_and_sig_x5ts_are_matched_with_their_own_digest_algorithm() {
         ("sha-384", sha2::Sha384::digest(&der).to_vec()),
         ("S512", sha2::Sha512::digest(&der).to_vec()),
         ("sha3-256", sha3::Sha3_256::digest(&der).to_vec()),
+        ("S3-384", sha3::Sha3_384::digest(&der).to_vec()),
+        ("sha3-512", sha3::Sha3_512::digest(&der).to_vec()),
         ("S224", sha2::Sha224::digest(&der).to_vec()),
     ];
     for (name, digest) in digests {

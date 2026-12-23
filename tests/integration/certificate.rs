@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use rades::{Certificate, ObjectIdentifier};
 
-use crate::common::{certificate, certificate_der};
+use crate::common::{certificate, certificate_der, replace};
 
 #[test]
 fn the_subject_and_issuer_are_rfc_4514_strings() {
@@ -74,4 +74,11 @@ fn an_attribute_is_read_from_the_other_string_types_or_given_in_hex() {
     assert_eq!(country_tagged(0x1e), "\u{4553}", "BMPString");
     assert_eq!(country_tagged(0x14), "ES", "TeletexString");
     assert_eq!(country_tagged(0x04), "#04024553", "OCTET STRING");
+}
+
+#[test]
+fn a_bmp_string_of_an_odd_number_of_octets_is_given_in_hex() {
+    let der = replace(&certificate_der("dn"), b"\x0c\x05#unit", b"\x1e\x05#unit");
+    let certificate = Certificate::from_der(&der).unwrap();
+    assert_eq!(certificate.subject_attributes()[2].1, "#1e0523756e6974");
 }

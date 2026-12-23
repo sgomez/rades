@@ -196,6 +196,15 @@ fn xades_132_decodes_an_implied_policy_a_zoned_time_and_raw_certified_roles() {
 }
 
 #[test]
+fn an_unsigned_signing_time_is_not_the_signing_time() {
+    let time = "<x:SigningTime>2026-11-02T03:04:05Z</x:SigningTime>";
+    let document = open(&signature("s", &[""], &qualifying(XADES_132, "", time)));
+    let signature = &document.signatures()[0];
+    assert_eq!(signature.signing_time(), None);
+    assert_eq!(signature.properties().len(), 1);
+}
+
+#[test]
 fn content_no_reference_points_at_is_reported() {
     let xml = format!(
         r#"<r><a Id="a"><in/></a><b/><c><d Id="d"/><e/></c>{}</r>"#,
