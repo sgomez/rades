@@ -12,16 +12,16 @@ use common::token::Token;
 use rades::pades::{CertificationLevel, Change, Document, Edit, PdfError};
 use rades::validation::{ChangeRule, Context, FindingKind};
 
-const FIELDS: &str = "<< /Fields [4 0 R 6 0 R 7 0 R 9 0 R] /SigFlags 3 >>";
-const PAGE: &str = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
+pub const FIELDS: &str = "<< /Fields [4 0 R 6 0 R 7 0 R 9 0 R] /SigFlags 3 >>";
+pub const PAGE: &str = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
 const ALL: &str = "/Action /All";
 
-type Objects<'a> = &'a [(u32, &'a str)];
+pub type Objects<'a> = &'a [(u32, &'a str)];
 
 /// A PDF with a signature in the field `Approval`, whose field and signature have these entries,
 /// the text field `Notes` (6), the group `Form` (7) with the text field `Name` (8) and the empty
 /// signature field `Review` (9). The form is 10.
-fn signed(field: &str, signature: &str) -> PdfBuilder {
+pub fn signed(field: &str, signature: &str) -> PdfBuilder {
     let field = format!("<< /FT /Sig /T (Approval) /V 5 0 R {field} >>");
     let signature = dictionary(signature);
     let pdf = one_page(
@@ -40,7 +40,7 @@ fn signed(field: &str, signature: &str) -> PdfBuilder {
 }
 
 /// A signature dictionary with these entries, to be filled.
-fn dictionary(entries: &str) -> String {
+pub fn dictionary(entries: &str) -> String {
     format!(
         "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached \
          /M (D:20261021120000Z) {entries} /ByteRange {BYTE_RANGE} /Contents <{}> >>",
@@ -48,7 +48,7 @@ fn dictionary(entries: &str) -> String {
     )
 }
 
-fn lock(entries: &str) -> String {
+pub fn lock(entries: &str) -> String {
     format!("/Lock << /Type /SigFieldLock {entries} >>")
 }
 
@@ -57,7 +57,7 @@ fn field_mdp(entries: &str) -> String {
 }
 
 /// The findings about changes of the signature in `Approval` after this revision.
-fn of_approval(pdf: PdfBuilder, objects: Objects<'_>) -> Vec<NotAllowed> {
+pub fn of_approval(pdf: PdfBuilder, objects: Objects<'_>) -> Vec<NotAllowed> {
     let judged = judged(&update(pdf, objects).build());
     let found = judged.into_iter().find(|(name, _)| name == "Approval");
     found.unwrap().1

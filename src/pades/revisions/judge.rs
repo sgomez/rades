@@ -275,7 +275,7 @@ fn size(kind: &FindingKind) -> usize {
     size_of::<FindingKind>() + held
 }
 
-/// Where each signature in `fields` is first or, if a revision altered it, the one that it was.
+/// Where each signature in `fields` was made or, if a revision altered it, the one that it was.
 fn origins<'a>(
     fields: &'a [SignatureField],
     covered: &[Option<usize>],
@@ -295,12 +295,8 @@ fn origins<'a>(
         for (field, signature, end) in placed(&state.form.fields, &state.covered) {
             let made = end.as_ref().and_then(index);
             let new = || Origin {
-                // It may be first in a state that cannot be read.
-                state: match made {
-                    Some(made) if states[made].1.is_err() => made.min(at),
-                    Some(_) => at,
-                    None => unread,
-                },
+                // The state may be one that cannot be read or whose form does not list it yet.
+                state: made.unwrap_or(unread),
                 certification: certification(signature),
                 locks: Rc::new(field.locks().cloned()),
             };
