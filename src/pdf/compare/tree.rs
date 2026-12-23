@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use crate::pdf::object::{Dict, Id, Object};
+use crate::pdf::object::{Id, Object};
 use crate::pdf::reader::Reader;
 use crate::pdf::spot::Step;
 use crate::pdf::{MAX_NESTING, PdfError};
@@ -46,8 +46,6 @@ pub(super) struct Page {
 pub(super) struct Node {
     pub(super) id: Id,
     pub(super) steps: Vec<Step>,
-    /// Whether it has more than what makes the tree.
-    pub(super) more: bool,
 }
 
 pub(super) struct Tree {
@@ -134,11 +132,9 @@ impl Reading<'_, '_> {
             self.tree.pages.push(Page { id, shown, steps });
             return Ok(1);
         };
-        let more = has_more(dict);
         self.tree.nodes.push(Node {
             id,
             steps: steps.clone(),
-            more,
         });
         let Object::Array(kids) = &*kids else {
             return Err(PdfError::InvalidEntry("/Kids"));
@@ -157,9 +153,4 @@ impl Reading<'_, '_> {
         }
         Ok(count)
     }
-}
-
-fn has_more(node: &Dict) -> bool {
-    let known = |key: &[u8]| of_node().any(|known| known.as_bytes() == key);
-    node.entries().any(|(key, _)| !known(key))
 }
