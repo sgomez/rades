@@ -128,6 +128,34 @@ fn many_locks_before_many_changes_are_not_checked_without_limit() {
 }
 
 #[test]
+fn long_paths_in_the_findings_of_many_signatures_are_not_copied_without_limit() {
+    let entry = |letter: &str| format!("/{} 1", letter.repeat(100_000));
+    let catalog = CATALOG.replace(">>", &format!("{} {} >>", entry("A"), entry("B")));
+    let pdf = update(many_fields(500, &signature("", &cms())), &[(1, &catalog)]);
+    let found = about_revisions(&pdf.build());
+    assert_eq!((found[0].1.len(), found[499].1.len()), (2, 1));
+}
+
+#[test]
+fn many_fields_of_a_signature_with_a_lock_that_go_at_once_have_a_finding_each() {
+    let count = 1_500;
+    let kids = |last: usize| {
+        let kids: Vec<_> = (100..last).map(|n| format!("{n} 0 R")).collect();
+        format!("<< /Fields [4 0 R {}] >>", kids.join(" "))
+    };
+    let field = format!("<< /FT /Sig /T (Approval) /V 5 0 R {} >>", "/Lock << /Action /Include /Fields [(No)] >>");
+    let signature = signature("", &cms());
+    let mut pdf = one_page("/AcroForm 6 0 R", &[(4, &field), (5, &signature)]);
+    for number in 100..100 + count {
+        pdf = pdf.object(u32::try_from(number).unwrap(), &format!("<</FT/Tx/T(B{number})>>"));
+    }
+    let pdf = pdf.object(6, &kids(100 + count)).table(ROOT);
+    let found = about_revisions(&update(pdf, &[(6, &kids(100))]).build());
+    assert_eq!(found[0].1.len(), count);
+    assert_eq!(told(&found[0].1), [0; 0]);
+}
+
+#[test]
 fn a_byte_range_that_many_signatures_share_is_not_read_without_limit() {
     // Each one leaves out the same blanks, or covers blanks after it.
     let blanks = " ".repeat(4 * MIB);

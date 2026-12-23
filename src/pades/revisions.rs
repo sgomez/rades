@@ -233,13 +233,13 @@ fn later(states: &[(usize, &Result<State<'_>, PdfError>)]) -> Vec<Later> {
         };
         let compared = revision.changes.is_ok();
         later.push(Later { revision, base });
-        let unusable = match (before, state) {
+        let is_unusable = || match (before, state) {
             (Err(_), _) => true,
             // Which of both could not be read.
-            (Ok(before), Ok(_)) if !compared => changes(before, before).is_err(),
+            (Ok(before), Ok(_)) => changes(before, before).is_err(),
             _ => false,
         };
-        if compared || unusable {
+        if compared || is_unusable() {
             base = at;
         }
     }
