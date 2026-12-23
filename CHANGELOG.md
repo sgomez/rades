@@ -6,6 +6,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/sgomez/rades/compare/v0.4.0...v0.5.0) - 2026-12-23
+
+### Added
+
+- *(xades)* report the coverage of each signature
+- *(xades)* check the members of a signed manifest
+- *(asic)* validate the XAdES signature files of a container
+- *(xades)* judge the signature and content time stamps
+- *(xades)* report the references that cannot be evaluated, and signature wrapping
+- *(xades)* validate countersignatures under the signature they countersign
+- *(xades)* validate detached documents
+- *(xades)* find the signing certificate and read XAdES 1.1.1 and 1.2.2
+- *(xades)* verify SHA-224 and brainpool XML signatures
+- *(xades)* read documents in ISO-8859-2, ISO-8859-15 and windows-1252
+- *(xades)* validate the signatures of an XML document
+- *(pades)* ask for the changes before co-signing, and declare M13b done
+- *(pades)* explain the findings about changes in DSS's PDFs
+- *(pades)* judge the field locks of each signature
+- *(pades)* find the revisions that cannot be analysed
+- *(pades)* name the changes to scripts, actions and attachments
+- *(pades)* find earlier signatures altered or removed
+- *(pades)* name the form fields a revision fills in, redraws or adds
+- *(pades)* name the pages a revision adds, removes or alters
+- *(pades)* name the annotations a revision adds, modifies or removes
+- *(pades)* find the changes that a signature does not allow
+- *(pades)* name the changes that signing and augmentation make
+- *(pades)* list what each revision after the first signature changed
+- *(pades)* validate the CMS of an unknown /SubFilter
+- *(validation)* verify Ed25519 JWS signatures and report weak keys
+- *(jades)* report the time stamps of a signature
+- *(asic)* validate a container into one report per signature file
+- *(pades)* validate the signatures and document time stamps of a PDF
+- *(validation)* judge time-stamp order and times at genTime
+- create SHA-1 signatures only from a legacy list
+- *(validation)* verify ECDSA on brainpoolP256r1 and brainpoolP384r1
+- *(jades)* validate signatures into a report of findings
+- *(cades)* report the time stamps of a signature
+- *(cades)* tolerate foreign CMS oddities as defects
+- *(cades)* [**breaking**] report weak and unsupported algorithms
+- *(validation)* judge the claimed signing time and certificate validity
+- *(cades)* report identification and format findings
+- *(cades)* validate signatures into a report of findings
+- *(certificate)* add subject, issuer, serial and validity accessors
+
+### Fixed
+
+- *(pades)* judge a signature that the form lists later from the revision it covers
+- *(xades)* accept a serial number with any number of leading zeros
+- *(validation)* leave unchecked time stamps out of the findings on time order
+- *(jades)* share the token checks the containers use
+
+### Performance
+
+- *(validation)* hash the content of many signatures and time stamps once
+
 ## [0.4.0](https://github.com/sgomez/rades/compare/v0.3.0...v0.4.0) - 2026-12-19
 
 ### Added
