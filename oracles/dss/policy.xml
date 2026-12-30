@@ -1,5 +1,5 @@
 <ConstraintsParameters Name="QES AES/QC AES TL based" xmlns="http://dss.esig.europa.eu/validation/policy">
-	<Description>The DSS 6.5.1 default policy (policy/constraint.xml), with missing or unacceptable revocation data lowered from FAIL to WARN until M14 brings OCSP and CRL. Nothing else differs.</Description>
+	<Description>The DSS 6.5.1 default policy (policy/constraint.xml), with missing or unacceptable revocation data lowered from FAIL to WARN until M16a brings OCSP and CRL. Nothing else differs.</Description>
 	<ContainerConstraints>
 		<AcceptableContainerTypes Level="FAIL">
 			<Id>ASiC-S</Id>
