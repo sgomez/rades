@@ -122,16 +122,15 @@ impl ValidationReport {
         }
     }
 
-    /// Adds `findings`, of `octets` in all, to each signer while `left` lasts; a signer past it gets
-    /// `past` instead.
-    pub(crate) fn add_to_signatures_within(
+    /// Adds to each signer the findings at its place in `each`, with the octets they take, while
+    /// `left` lasts; a signer past it gets `past` instead.
+    pub(crate) fn add_to_each_within<'f>(
         &mut self,
-        findings: &[Finding],
-        octets: usize,
+        each: impl Iterator<Item = (&'f [Finding], usize)>,
         left: &mut usize,
         past: &Finding,
     ) {
-        for signature in &mut self.signatures {
+        for (signature, (findings, octets)) in self.signatures.iter_mut().zip(each) {
             if let Some(rest) = left.checked_sub(octets) {
                 *left = rest;
                 signature.findings.extend_from_slice(findings);

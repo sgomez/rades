@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
+
 use base64ct::{Base64, Encoding as _};
 
 use super::list::NAMESPACE;
@@ -17,8 +19,8 @@ pub(super) struct AsicManifest {
     pub(super) signature: Option<String>,
     /// Each `DataObjectReference` with a URI, in order.
     pub(super) objects: Vec<ObjectReference>,
-    /// Whether it has all A.4 asks for; extensions, `MimeType` and `Rootfile` are not looked at.
-    #[cfg_attr(not(test), expect(dead_code, reason = "validation reads it"))]
+    /// Whether it has all A.4 asks for and lists no file twice; extensions, `MimeType` and
+    /// `Rootfile` are not looked at.
     pub(super) conforms: bool,
 }
 
@@ -27,9 +29,9 @@ pub(super) struct AsicManifest {
 pub(super) struct ObjectReference {
     /// As written.
     pub(super) uri: String,
-    /// The `Algorithm` of its `ds:DigestMethod`.
+    /// The `Algorithm` of its only `ds:DigestMethod`.
     pub(super) algorithm: Option<String>,
-    /// Its `ds:DigestValue`, decoded.
+    /// Its only `ds:DigestValue`, decoded.
     pub(super) digest: Option<Vec<u8>>,
 }
 
@@ -71,7 +73,8 @@ impl AsicManifest {
             && objects.len() == references.len()
             && objects
                 .iter()
-                .all(|o| o.algorithm.is_some() && o.digest.is_some());
+                .all(|o| o.algorithm.is_some() && o.digest.is_some())
+            && !lists_a_file_twice(&objects);
         Self {
             signature: signatures.into_iter().flatten().next().map(str::to_owned),
             objects,
@@ -82,8 +85,12 @@ impl AsicManifest {
 
 impl ObjectReference {
     fn read(document: &xml::Document, element: NodeId, uri: &str) -> Self {
-        let method = document.child(element, DSIG, "DigestMethod");
-        let value = document.child(element, DSIG, "DigestValue");
+        let only = |local| {
+            let mut children = document.children_named(element, DSIG, local);
+            children.next().filter(|_| children.next().is_none())
+        };
+        let method = only("DigestMethod");
+        let value = only("DigestValue");
         Self {
             uri: uri.to_owned(),
             algorithm: method
@@ -92,6 +99,15 @@ impl ObjectReference {
             digest: value.and_then(|v| base64(&document.text_content(v))),
         }
     }
+}
+
+/// Whether two URIs, however written, are of the same file, in the container or not.
+fn lists_a_file_twice(objects: &[ObjectReference]) -> bool {
+    let mut listed = HashSet::new();
+    let mut files = objects
+        .iter()
+        .map(|o| names::from_uri(&o.uri).ok_or(&o.uri));
+    !files.all(|file| listed.insert(file))
 }
 
 /// Base64 with any white space in it.

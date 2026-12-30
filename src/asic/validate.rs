@@ -36,6 +36,10 @@ impl Container {
     /// signature covers is no finding: its [`covered_by`](super::DataObjectEntry::covered_by) is
     /// empty.
     ///
+    /// A manifest that does not conform, or lists one file twice, is a format failure, and what can be
+    /// read of it is still checked. So is a signature that several manifests name: each signer is
+    /// judged over the one whose digest it carries, or over the first if it matches none.
+    ///
     /// A digest algorithm of the manifest that is weak now, or that rades does not compute, is a
     /// finding too, once however many references use it; those of the latter are
     /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). The findings of all the manifests
@@ -43,8 +47,7 @@ impl Container {
     /// [`WorkLimitReached`](FindingKind::WorkLimitReached) over the content instead of those of its
     /// manifest.
     ///
-    /// Not reported yet, in an ASiC-E: whether a manifest conforms or two name one signature, of
-    /// which the first counts. Its time stamps are not checked over their manifest.
+    /// Not reported yet, in an ASiC-E: its time stamps are not checked over their manifest.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -76,15 +79,14 @@ impl Container {
             });
             let report = match file.kind() {
                 SignatureKind::Cades => file.cades().map(|decoded| {
-                    let signed = signed.as_ref().or(naming.first().map(|m| m.content));
-                    let mut report = decoded.validate_over(signed, context);
+                    let mut report = match self.form {
+                        Form::Simple => decoded.validate_over(|_| signed.as_ref(), context),
+                        Form::Extended => manifests::validate_cades(
+                            &decoded, naming, &manifests, &mut left, context,
+                        ),
+                    };
                     if let Some(finding) = &missing {
                         report.add_to_signatures(finding);
-                    }
-                    if let (Some(naming), Some(coverage)) = (naming.first(), manifests.first()) {
-                        let algorithms = naming.algorithm_faults(context.now());
-                        let kinds = manifests::faults(coverage).chain(algorithms);
-                        left.add(&mut report, kinds, context);
                     }
                     FileReport::Cades(report)
                 }),
