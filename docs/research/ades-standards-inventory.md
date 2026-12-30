@@ -426,7 +426,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] F-40 ASiC-S + CAdES, B-B…B-LTA — EN 319 162-1 §5.3.2.2 (B-B and B-T done, `docs/asic-bb-matrix.md`; the rest per level)
 - [ ] F-41 ASiC-S + XAdES, B-B…B-LTA — EN 319 162-1 §5.3.2.3 (B-B and B-T done, `docs/asic-bb-matrix.md`; the rest per level)
 - [ ] F-42 ASiC-E + XAdES, B-B…B-LTA (`manifest.xml`) — EN 319 162-1 §5.3.3 (B-B and B-T done, `docs/asic-bb-matrix.md`; the rest per level)
-- [ ] F-43 ASiC-E + CAdES (`ASiCManifest`) — EN 319 162-2 §4.3.1; CIR 2026/248 Annex I
+- [ ] F-43 ASiC-E + CAdES (`ASiCManifest`) — EN 319 162-2 §4.3.1; CIR 2026/248 Annex I (validation at B-B and B-T done in M13d, `docs/asic-e-cades-validation-matrix.md`; creation in M5b)
 - [ ] F-44 ASiC-S time assertion (`timestamp.tst`) + `ASiCArchiveManifest` — EN 319 162-1 §4.3.4; 162-2 §4.2.1
 - [ ] F-45 ASiC-E time assertion — EN 319 162-2 §4.3.2
 - [ ] F-46 ASiC with evidence records (`.ers`, `.xml`) — EN 319 162-1 §4.3.3.2
@@ -510,7 +510,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-30 JWS unencoded payload — RFC 7797
 - [ ] B-31 JWA algorithm identifiers (RS*, PS*, ES*, EdDSA) — RFC 7518; RFC 8037
 - [x] B-32 ZIP reader and writer per ISO/IEC 21320-1, `mimetype` first and stored — EN 319 162-1 §5.3.1, A.1
-- [ ] B-33 ASiCManifest / ASiCArchiveManifest XML — EN 319 162-1 A.4, A.7 (an `ASiCManifest` is recognized when opening; validating one is M13d, creating one M5b, `ASiCArchiveManifest` M15)
+- [ ] B-33 ASiCManifest / ASiCArchiveManifest XML — EN 319 162-1 A.4, A.7 (an `ASiCManifest` is recognized when opening; validating one done in M13d, creating one M5b, `ASiCArchiveManifest` M15)
 - [ ] B-34 Evidence record syntax (ERS, XMLERS) — RFC 4998; RFC 6283
 - [ ] B-35 MIME / S/MIME wrapping — EN 319 122-1 Annex E (informative)
 - [x] B-36 Injected time and randomness, reproducible output — rades AGENTS.md (design constraint)
@@ -580,7 +580,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] C-06 XAdES conformance (baseline, extended) — TS 119 134-4, -5 (V2.1.1) (B-B and B-T done, `docs/xades-bb-matrix.md`; the rest per level)
 - [ ] C-07 PAdES interop (baseline V2.1.1, additional) — TS 119 144-2, -3 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
 - [ ] C-08 PAdES conformance — TS 119 144-4, -5 (B-B and B-T done, `docs/pades-bb-matrix.md`; the rest per level)
-- [ ] C-09 ASiC interop (baseline V2.1.1, additional) — TS 119 164-2, -3 (B-B and B-T done, `docs/asic-bb-matrix.md`; the rest per level)
+- [ ] C-09 ASiC interop (baseline V2.1.1, additional) — TS 119 164-2, -3 (B-B and B-T done, `docs/asic-bb-matrix.md`; validating ASiC-E with CAdES, `docs/asic-e-cades-validation-matrix.md`; the rest per level)
 - [ ] C-10 ASiC conformance — TS 119 164-4, -5 (B-B and B-T done, `docs/asic-bb-matrix.md`; the rest per level)
 - [ ] C-11 JAdES: no ETSI test specification; derive from TS 119 182-1 Table 1 — etsi.org/deliver listing
 - [x] C-12 ETSI Signatures Conformance Checker run per format — signatures-conformance-checker.etsi.org
