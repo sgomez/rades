@@ -46,8 +46,11 @@ pub enum JudgedAt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FindingKind {
-    /// No chain to a trust anchor: rades builds none, so every signature has this finding.
+    /// No chain reaches one of the trust anchors of the context, if it has any.
     NoCertificateChainFound,
+    /// Building the chains took more than the limit for a whole input, so whether one reaches a
+    /// trust anchor is not known.
+    ChainWorkLimitReached,
     /// The signature lacks what verifying it needs.
     FormatFailure {
         /// What it lacks.
@@ -183,7 +186,8 @@ impl FindingKind {
             Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
             Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
             Self::TimestampOrderFailure { .. } => Some(SubIndication::TimestampOrderFailure),
-            Self::ExpiredBeforeContentTimeStamp
+            Self::ChainWorkLimitReached
+            | Self::ExpiredBeforeContentTimeStamp
             | Self::NotYetValidAtSignatureTimeStamp
             | Self::IssuerSerialMismatch
             | Self::KeyIdentifierMismatch

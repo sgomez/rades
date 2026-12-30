@@ -19,10 +19,6 @@ impl<'a> Documents<'a> {
         Self { context, named }
     }
 
-    pub(super) fn context(&self) -> &'a Context<'a> {
-        self.context
-    }
-
     /// The document named `uri` or, if the signature names no other (`single`), the detached content.
     pub(super) fn get(&self, uri: Option<&str>, single: bool) -> Option<&'a [u8]> {
         uri.and_then(|uri| self.named.get(uri).copied())

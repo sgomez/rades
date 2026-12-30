@@ -8,7 +8,7 @@ use super::super::{Container, SignatureFile, SignatureKind, names};
 use crate::cades::{DecodedSignature, Signer};
 use crate::time_stamp::TimeStampToken;
 use crate::validation::{
-    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction,
+    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction, InputContext,
     ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, TimeStampReport,
     ValidationReport, judge_hash, judge_other, judge_token,
 };
@@ -184,7 +184,7 @@ pub(super) fn validate_cades(
     naming: &[Naming<'_, '_>],
     coverages: &[ManifestCoverage],
     left: &mut FindingsLeft,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> ValidationReport {
     let chosen = chosen(decoded.signers(), naming);
     let signed = chosen.iter().map(|&of| naming.get(of).map(|m| m.content));
@@ -220,7 +220,7 @@ pub(super) fn validate_time_stamp(
     naming: &[Naming<'_, '_>],
     coverages: &[ManifestCoverage],
     left: &mut FindingsLeft,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> TimeStampReport {
     let stamped = token.and_then(|t| naming.iter().position(|m| stamps(t, m.content)));
     let of = stamped.unwrap_or(0);

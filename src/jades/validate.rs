@@ -13,9 +13,9 @@ use crate::certificate::PublicKey;
 use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
-    Context, Digested, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
-    SignatureSummary, SignedObject, ValidationReport, Verification, acceptance, chronology,
-    judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
+    Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, ReadAlgorithm,
+    Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification,
+    acceptance, chronology, judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -26,12 +26,16 @@ impl Jws {
     /// The payload of an `HttpHeaders` `sigD` is the detached content, already built by the caller.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
+        let chains = Chains::new(context);
+        let context = InputContext::new(context, &chains);
         ValidationReport::new(
             self.signatures()
                 .iter()
                 .map(|signature| {
-                    let payload = SignedPayload::new(signature, self.payload(), context);
-                    report(signature, &SignedObject::Content, payload, context)
+                    let payload = SignedPayload::new(signature, self.payload(), &context);
+                    let carried = context.pool(|| signature.carried_certificates());
+                    let context = context.carrying(&carried);
+                    report(signature, &SignedObject::Content, payload, &context)
                 })
                 .collect(),
         )
@@ -110,6 +114,17 @@ impl Signature {
                 _ => read(entry.get("x509Cert")?.get("val")?),
             }));
         }
+        certificates
+    }
+
+    /// The certificates of the signature, of its time stamps and of its countersignatures.
+    fn carried_certificates(&self) -> Vec<Certificate> {
+        let mut certificates = self.certificates().to_vec();
+        certificates.extend(self.unsigned_certificates());
+        certificates.extend(self.content_time_stamp_values().certificates());
+        certificates.extend(self.signature_time_stamp_values().certificates());
+        let nested = self.countersignatures().iter();
+        certificates.extend(nested.flat_map(Self::carried_certificates));
         certificates
     }
 
@@ -254,7 +269,7 @@ fn report(
     signature: &Signature,
     object: &SignedObject,
     payload: SignedPayload,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> SignatureReport {
     let summary = signature.summary();
     let certificate = summary.signing_certificate();
@@ -264,7 +279,8 @@ fn report(
         kinds.extend(check_value(signature, certificate, octets));
     }
     kinds.extend(judge_algorithms(signature, certificate, context.now()));
-    kinds.push(FindingKind::NoCertificateChainFound);
+    let chain = context.signer_chain(certificate);
+    kinds.extend(chain.as_ref().err().cloned());
     let mut findings: Vec<_> = kinds
         .into_iter()
         .map(|kind| context.finding(kind))
@@ -303,6 +319,7 @@ fn report(
         coverage: None,
         summary,
         findings,
+        chain: chain.ok(),
         content_time_stamps,
         signature_time_stamps,
         countersignatures,

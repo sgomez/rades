@@ -7,10 +7,10 @@ use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
-    Context, Digested, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
-    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
-    chronology, judge_certificate, judge_digest, judge_time_stamps, judge_value, signature_scheme,
-    verify,
+    Chains, Context, Digested, FindingKind, FormatFault, HashFunction, InputContext, Material,
+    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport,
+    Verification, acceptance, chronology, judge_certificate, judge_digest, judge_time_stamps,
+    judge_value, signature_scheme, verify,
 };
 use crate::{Certificate, ObjectIdentifier};
 
@@ -20,7 +20,9 @@ impl DecodedSignature {
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let signed = self.content().or(context.content()).map(Digested::new);
-        self.validate_over(iter::repeat(signed.as_ref()), context)
+        let chains = Chains::new(context);
+        let context = InputContext::new(context, &chains);
+        self.validate_over(iter::repeat(signed.as_ref()), &context)
     }
 
     /// Validates each signer over what is at its place in `signed`, whatever content the
@@ -28,8 +30,10 @@ impl DecodedSignature {
     pub(crate) fn validate_over<'s, 'a: 's>(
         &self,
         signed: impl Iterator<Item = Option<&'s Digested<'a>>>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> ValidationReport {
+        let carried = context.pool(|| self.carried_certificates());
+        let context = &context.carrying(&carried);
         ValidationReport::new(
             self.signers()
                 .iter()
@@ -40,9 +44,26 @@ impl DecodedSignature {
                 .collect(),
         )
     }
+
+    /// The certificates of the signature and of its time stamps.
+    pub(crate) fn carried_certificates(&self) -> Vec<Certificate> {
+        let mut certificates = self.certificates().to_vec();
+        for signer in self.signers() {
+            signer.add_time_stamp_certificates(&mut certificates);
+        }
+        certificates
+    }
 }
 
 impl Signer {
+    fn add_time_stamp_certificates(&self, certificates: &mut Vec<Certificate>) {
+        certificates.extend(self.content_time_stamps.certificates());
+        certificates.extend(self.signature_time_stamps.certificates());
+        for signer in self.countersignatures() {
+            signer.add_time_stamp_certificates(certificates);
+        }
+    }
+
     /// What the signer says of itself, without verifying it.
     #[must_use]
     pub fn summary(&self) -> SignatureSummary {
@@ -84,10 +105,11 @@ impl Signer {
         summary: SignatureSummary,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> SignatureReport {
         let mut kinds = self.check(object, octets, context.now());
-        kinds.push(FindingKind::NoCertificateChainFound);
+        let chain = context.signer_chain(self.certificate());
+        kinds.extend(chain.as_ref().err().cloned());
         let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
         findings.extend(acceptance(&summary, context));
         let value = Digested::new(self.signature_value());
@@ -110,6 +132,7 @@ impl Signer {
             coverage: None,
             summary,
             findings,
+            chain: chain.ok(),
             content_time_stamps,
             signature_time_stamps,
             countersignatures: self

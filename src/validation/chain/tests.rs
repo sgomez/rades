@@ -1,0 +1,83 @@
+//! The work limit, which is low here.
+
+use std::time::Duration;
+
+use super::super::{Context, Finding, FindingKind, SignatureReport, ValidationMaterial};
+use crate::{Certificate, cades};
+
+/// 2026-10-21T12:00:00Z, within the validity of the test PKI.
+const NOW: Duration = Duration::from_secs(1_792_584_000);
+const INTERMEDIATE: &str = include_str!("../../../tests/pki/intermediate.crt");
+const ROOT: &str = include_str!("../../../tests/pki/root.crt");
+/// Signed by `signer-rsa` and `signer-ecdsa`.
+const CO_SIGNED: &[u8] = include_bytes!("../../../tests/cades/bb-attached-rsa-cosign-ecdsa.p7m");
+
+/// `count` certificates that say to be of the intermediate CA, with the key of the root.
+fn decoys(count: u8) -> Vec<Certificate> {
+    let certificate = |pem| Certificate::from_pem(pem).unwrap();
+    let point = |certificate: &Certificate| {
+        let tbs = certificate.inner().tbs_certificate();
+        let key = &tbs.subject_public_key_info().subject_public_key;
+        key.raw_bytes().to_vec()
+    };
+    let intermediate = certificate(INTERMEDIATE);
+    let mut der = intermediate.der().to_vec();
+    let mut replace = |from: &[u8], to: &[u8]| {
+        let at = der.windows(from.len()).position(|w| w == from).unwrap();
+        der[at..at + to.len()].copy_from_slice(to);
+        at
+    };
+    replace(&point(&intermediate), &point(&certificate(ROOT)));
+    let serial = intermediate.serial_number();
+    let at = replace(serial, serial);
+    let decoy = |serial| {
+        der[at + 1] = serial;
+        Certificate::from_der(&der).unwrap()
+    };
+    (1..=count).map(decoy).collect()
+}
+
+fn validate(decoys: Vec<Certificate>) -> Vec<SignatureReport> {
+    let mut material = ValidationMaterial::new();
+    for decoy in decoys {
+        material.add_certificate(decoy);
+    }
+    material.add_certificate(Certificate::from_pem(INTERMEDIATE).unwrap());
+    let anchors = [Certificate::from_pem(ROOT).unwrap()];
+    let context = Context::new(NOW)
+        .trust_anchors(&anchors)
+        .material(&material);
+    let report = cades::decode(CO_SIGNED).unwrap().validate(&context);
+    report.signatures().to_vec()
+}
+
+/// Whether each signature has a chain or, if not, only reached the work limit.
+fn chained(decoys: Vec<Certificate>) -> Vec<bool> {
+    let reports = validate(decoys);
+    let chained = reports.iter().map(|report| {
+        let kinds: Vec<_> = report.findings().iter().map(Finding::kind).collect();
+        match report.chain() {
+            Some(chain) => assert!(chain.certificates().len() == 3 && kinds.is_empty()),
+            None => assert_eq!(kinds, [&FindingKind::ChainWorkLimitReached]),
+        }
+        report.chain().is_some()
+    });
+    chained.collect()
+}
+
+#[test]
+fn a_work_limit_reached_is_a_finding() {
+    assert_eq!(chained(decoys(1)), [true, true]);
+    assert_eq!(chained(decoys(8)), [false, false]);
+}
+
+#[test]
+fn the_signatures_of_an_input_share_the_work_limit() {
+    assert_eq!(chained(decoys(4)), [true, false]);
+}
+
+#[test]
+fn a_certificate_given_many_times_is_tried_once() {
+    let decoy = decoys(1).remove(0);
+    assert_eq!(chained(vec![decoy; 20]), [true, true]);
+}

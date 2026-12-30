@@ -7,10 +7,12 @@ use der::pem::PemLabel;
 use der::{Decode, Document, Sequence};
 
 mod dn;
-pub(crate) use dn::string as attribute_text;
+pub(crate) use dn::{string as attribute_text, text as directory_text};
 
 use crate::Error;
 use crate::algorithm::ID_ED25519;
+use crate::ber::Element;
+use crate::cms::read::SEQUENCE;
 
 pub(crate) const RSA_ENCRYPTION: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
@@ -171,6 +173,12 @@ impl Certificate {
     /// The bytes received.
     pub(crate) fn der(&self) -> &[u8] {
         &self.der
+    }
+
+    /// What its issuer signed, as received.
+    pub(crate) fn tbs(&self) -> Option<&[u8]> {
+        let mut fields = Element::from_ber(&self.der).ok()?.children(SEQUENCE).ok()?;
+        Some(fields.read().ok()?.raw())
     }
 
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {

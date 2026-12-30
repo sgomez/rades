@@ -13,10 +13,10 @@ pub(super) fn attributes(name: &Name) -> Vec<(ObjectIdentifier, String)> {
         .collect()
 }
 
-/// The text of a string value, or else `#` and the hex of its DER, as in RFC 4514.
-pub(crate) fn string(value: &Any) -> String {
+/// The text of a string value, `None` for another type.
+pub(crate) fn text(value: &Any) -> Option<String> {
     let bytes = value.value();
-    let text = match value.tag() {
+    match value.tag() {
         Tag::Utf8String
         | Tag::PrintableString
         | Tag::Ia5String
@@ -32,8 +32,12 @@ pub(crate) fn string(value: &Any) -> String {
         )
         .ok(),
         _ => None,
-    };
-    text.unwrap_or_else(|| {
+    }
+}
+
+/// The text of a string value, or else `#` and the hex of its DER, as in RFC 4514.
+pub(crate) fn string(value: &Any) -> String {
+    text(value).unwrap_or_else(|| {
         let mut hex = "#".to_owned();
         for byte in value.to_der().unwrap_or_default() {
             let _ = write!(hex, "{byte:02x}");
