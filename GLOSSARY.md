@@ -113,7 +113,7 @@ What validation concludes of one signature, countersignature or time stamp from 
 _Avoid_: result, status, valid
 
 **Weak algorithm**:
-A hash, signature algorithm or key size that TS 119 312's main tables no longer hold reliable at the time judged, whether broken or only past its end date.
+A hash, signature algorithm or key size that TS 119 312's main tables no longer hold reliable at the time judged, whether broken or only past its end date, or that is past an earlier end date set by the caller.
 _Avoid_: broken algorithm, deprecated algorithm, legacy algorithm
 
 **Trust anchor**:
