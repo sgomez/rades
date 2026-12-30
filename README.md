@@ -11,7 +11,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 ## Conformance
 
-| Format | B-B | B-T | B-LT | B-LTA | Basic validation |
+| Format | B-B | B-T | B-LT | B-LTA | Signature checks (no trust chain or revocation) |
 | --- | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — | ✅ |
 | PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | ✅ PDF revisions |
@@ -22,7 +22,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 Each level's cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
-Basic validation is that of EN 319 102-1 at the current time, with no trust anchor: each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives typed findings for every signature, countersignature and time stamp, and no indication ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). A signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item. For XAdES, FacturaE and their containers the report also says what each signature covers and leaves uncovered. General XPath, general XPath Filter 2.0, XSLT and the OOXML transform are reported as unsupported. brainpoolP512r1, FRP256v1, MD5 and MD2 are read and reported as unsupported.
+Signature checks are the part of EN 319 102-1's basic validation that needs neither a trust anchor nor revocation data, at the current time. They do not say that a signature is valid: rades does not check who issued the certificate or whether it is revoked. Each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives typed findings for every signature, countersignature and time stamp, and no indication ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). A signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item. For XAdES, FacturaE and their containers the report also says what each signature covers and leaves uncovered. General XPath, general XPath Filter 2.0, XSLT and the OOXML transform are reported as unsupported. brainpoolP512r1, FRP256v1, MD5 and MD2 are read and reported as unsupported.
 
 PDF revisions: [`pades::Document::revisions_after_signing`](https://docs.rs/rades/latest/rades/pades/struct.Document.html#method.revisions_after_signing) lists what changed after each signature, to warn a person before co-signing, and `validate` adds a finding for each change that a certification, a field lock or the general rule does not allow ([ADR-0009](https://github.com/sgomez/rades/blob/main/docs/adr/0009-pdf-revisions-judged-by-their-changes.md)).
 
