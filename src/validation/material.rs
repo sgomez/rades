@@ -1,30 +1,40 @@
-//! What the caller gives to build and check chains with, besides the trust anchors.
+//! What the caller downloaded to build and check chains with; never the trust anchors.
 
-use crate::Certificate;
+use crate::{Certificate, Crl};
 
-/// The certificates validation may build a chain through; none of them is ever trusted.
-///
-/// It owns them, so that the caller can add more and validate again.
+/// Validation material, which the caller adds to on each round.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValidationMaterial {
     certificates: Vec<Certificate>,
+    crls: Vec<Crl>,
 }
 
 impl ValidationMaterial {
-    /// With nothing in it.
+    /// No material.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Adds a certificate, such as that of an intermediate CA.
+    /// Adds `certificate`, which a chain may go through but is never trusted.
     pub fn add_certificate(&mut self, certificate: Certificate) {
         self.certificates.push(certificate);
     }
 
-    /// The certificates added, in order.
+    /// The certificates, in the order added.
     #[must_use]
     pub fn certificates(&self) -> &[Certificate] {
         &self.certificates
+    }
+
+    /// Adds `crl`.
+    pub fn add_crl(&mut self, crl: Crl) {
+        self.crls.push(crl);
+    }
+
+    /// The CRLs, in the order added.
+    #[must_use]
+    pub fn crls(&self) -> &[Crl] {
+        &self.crls
     }
 }
