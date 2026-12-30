@@ -30,7 +30,7 @@ pub(crate) use algorithm::signature_scheme;
 pub(crate) use chronology::chronology;
 pub(crate) use digested::Digested;
 #[cfg(test)]
-pub(crate) use digested::HASHED;
+pub(crate) use digested::{DIGESTS_READ, HASHED};
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };

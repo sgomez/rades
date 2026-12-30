@@ -156,6 +156,27 @@ impl Naming<'_, '_> {
     }
 }
 
+/// The place in `naming` of the manifest of each signer: the first whose digest it carries, or else
+/// the first of all.
+fn chosen(signers: &[Signer], naming: &[Naming<'_, '_>]) -> Vec<usize> {
+    let mut places: HashMap<HashFunction, HashMap<&[u8], usize>> = HashMap::new();
+    let of = |signer: &Signer| {
+        let (hash, digest) = signer.carried_digest()?;
+        let places = places.entry(hash).or_insert_with(|| {
+            let digests = naming.iter().map(|m| m.content.digest(hash));
+            // Reversed, so that the first of those with the same digest stays.
+            digests
+                .enumerate()
+                .rev()
+                .map(|(at, digest)| (digest, at))
+                .collect()
+        });
+        places.get(digest).copied()
+    };
+    let places = signers.iter().map(of);
+    places.map(Option::unwrap_or_default).collect()
+}
+
 /// Validates each signer over the manifest of `naming` whose digest it carries, or over the first if
 /// it matches none; `coverages` has what each lists.
 pub(super) fn validate_cades(
@@ -165,19 +186,15 @@ pub(super) fn validate_cades(
     left: &mut FindingsLeft,
     context: &Context<'_>,
 ) -> ValidationReport {
-    let of = |signer: &Signer| {
-        let carried = |m: &Naming<'_, '_>| signer.carries_digest_of(m.content) == Some(true);
-        naming.iter().position(carried).unwrap_or(0)
-    };
-    let signed = |signer: &Signer| naming.get(of(signer)).map(|m| m.content);
+    let chosen = chosen(decoded.signers(), naming);
+    let signed = chosen.iter().map(|&of| naming.get(of).map(|m| m.content));
     let mut report = decoded.validate_over(signed, context);
     if let Some(finding) = ambiguity(naming, context) {
         report.add_to_signatures(&finding);
     }
     let faults = naming.iter().zip(coverages);
     let faults: Vec<_> = faults.map(|(m, c)| m.faults(c, context)).collect();
-    let signers = decoded.signers().iter();
-    let each = signers.filter_map(|signer| faults.get(of(signer)));
+    let each = chosen.iter().filter_map(|&of| faults.get(of));
     left.add(&mut report, each, context);
     report
 }

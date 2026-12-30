@@ -8,9 +8,11 @@ use std::time::Duration;
 use base64ct::{Base64, Encoding as _};
 
 use super::{Container, Form};
+use crate::ber::{Element, tlv};
+use crate::cms::read::{CONTEXT_0, SEQUENCE, SET};
 use crate::validation::{
-    Context, Coverage, DigestCheck, FileReport, HASHED, HashFunction, ReferenceCoverage,
-    SignatureFileReport,
+    Context, Coverage, DIGESTS_READ, DigestCheck, FileReport, HASHED, HashFunction,
+    ReferenceCoverage, SignatureFileReport,
 };
 use crate::xml::DSIG;
 use crate::zip::Entry;
@@ -100,14 +102,64 @@ fn a_file_over_a_large_element_of_its_own_is_checked() {
     assert_eq!(digests(&files[0]), [DigestCheck::Matches; 4]);
 }
 
-#[test]
-fn a_file_that_several_manifests_list_is_hashed_once_for_each_hash_function() {
-    let object = vec![b'x'; 1 << 16];
+fn detached() -> Vec<u8> {
     let signature = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/cades/bb-detached-rsa-sha256.p7m"
     ));
-    let signature = signature.unwrap();
+    signature.unwrap()
+}
+
+/// `signature` with its signer `count` times.
+fn with_signers(signature: &[u8], count: usize) -> Vec<u8> {
+    let children = |element: Element<'_>, tag| -> Vec<Vec<u8>> {
+        let children = element.children(tag).unwrap();
+        children.map(|c| c.unwrap().raw().to_vec()).collect()
+    };
+    let content_info = children(Element::from_ber(signature).unwrap(), SEQUENCE);
+    let signed_data = children(Element::from_ber(&content_info[1]).unwrap(), CONTEXT_0).remove(0);
+    let mut fields = children(Element::from_ber(&signed_data).unwrap(), SEQUENCE);
+    let infos = fields.pop().unwrap();
+    let infos = children(Element::from_ber(&infos).unwrap(), SET).concat();
+    fields.push(tlv(&[SET], &infos.repeat(count)).unwrap());
+    let signed_data = tlv(&[SEQUENCE], &fields.concat()).unwrap();
+    let signed_data = tlv(&[CONTEXT_0], &signed_data).unwrap();
+    tlv(&[SEQUENCE], &[&content_info[0][..], &signed_data].concat()).unwrap()
+}
+
+#[test]
+fn choosing_the_manifest_of_each_signer_does_not_search_them_all() {
+    const COUNT: usize = 100;
+    let name = "META-INF/signature.p7s";
+    let mut entries: Vec<_> = (0..COUNT)
+        .map(|n| {
+            let manifest = format!(
+                "<a:ASiCManifest xmlns:a=\"http://uri.etsi.org/02918/v1.2.1#\">\
+                 <a:SigReference URI=\"{name}\"/><!--{n}--></a:ASiCManifest>"
+            );
+            let name = format!("META-INF/ASiCManifest{n}.xml");
+            Entry::new(name, manifest.into_bytes())
+        })
+        .collect();
+    let signature = with_signers(&detached(), COUNT);
+    entries.push(Entry::new(name.to_owned(), signature));
+    let before = DIGESTS_READ.get();
+    let report = extended(entries).validate(&Context::new(Duration::ZERO));
+    let read = DIGESTS_READ.get() - before;
+    let report = report.unwrap();
+    let file = &report.files()[0];
+    assert_eq!(file.manifests().len(), COUNT);
+    let FileReport::Cades(report) = file.report() else {
+        panic!("a CAdES file expected")
+    };
+    assert_eq!(report.signatures().len(), COUNT);
+    assert!(read <= 4 * (COUNT + COUNT), "{read} digests read");
+}
+
+#[test]
+fn a_file_that_several_manifests_list_is_hashed_once_for_each_hash_function() {
+    let object = vec![b'x'; 1 << 16];
+    let signature = detached();
     let reference = |method: &str, hash: HashFunction| {
         let digest = Base64::encode_string(&hash.digest(&object));
         format!(

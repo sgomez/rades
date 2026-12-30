@@ -5,6 +5,7 @@ mod manifests;
 mod tests;
 
 use std::collections::{HashMap, HashSet};
+use std::iter;
 
 use self::manifests::{Files, FindingsLeft};
 use super::list::xades_uris;
@@ -88,7 +89,9 @@ impl Container {
             let report = match file.kind() {
                 SignatureKind::Cades => file.cades().map(|decoded| {
                     let mut report = match self.form {
-                        Form::Simple => decoded.validate_over(|_| signed.as_ref(), context),
+                        Form::Simple => {
+                            decoded.validate_over(iter::repeat(signed.as_ref()), context)
+                        }
                         Form::Extended => manifests::validate_cades(
                             &decoded, naming, &manifests, &mut left, context,
                         ),

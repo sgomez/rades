@@ -1,5 +1,6 @@
 //! Basic validation of a decoded signature.
 
+use std::iter;
 use std::time::Duration;
 
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
@@ -19,21 +20,21 @@ impl DecodedSignature {
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let signed = self.content().or(context.content()).map(Digested::new);
-        self.validate_over(|_| signed.as_ref(), context)
+        self.validate_over(iter::repeat(signed.as_ref()), context)
     }
 
-    /// Validates each signer over what `signed` gives for it, whatever content the signature or
-    /// `context` carry.
+    /// Validates each signer over what is at its place in `signed`, whatever content the
+    /// signature or `context` carry.
     pub(crate) fn validate_over<'s, 'a: 's>(
         &self,
-        signed: impl Fn(&Signer) -> Option<&'s Digested<'a>>,
+        signed: impl Iterator<Item = Option<&'s Digested<'a>>>,
         context: &Context<'_>,
     ) -> ValidationReport {
         ValidationReport::new(
             self.signers()
                 .iter()
-                .map(|signer| {
-                    let signed = signed(signer);
+                .zip(signed)
+                .map(|(signer, signed)| {
                     signer.report(signer.summary(), &SignedObject::Content, signed, context)
                 })
                 .collect(),
@@ -55,12 +56,10 @@ impl Signer {
         }
     }
 
-    /// Whether its `message-digest` is that of `octets`, `None` without one or of a hash function
-    /// rades does not compute.
-    pub(crate) fn carries_digest_of(&self, octets: &Digested<'_>) -> Option<bool> {
-        let message_digest = self.message_digest()?;
+    /// Its `message-digest`, `None` without one or of a hash function rades does not compute.
+    pub(crate) fn carried_digest(&self) -> Option<(HashFunction, &[u8])> {
         let algorithm = HashFunction::from_oid(self.digest_algorithm().oid())?;
-        Some(message_digest == octets.digest(algorithm))
+        Some((algorithm, self.message_digest()?))
     }
 
     /// What is wrong at `now` with its signature over `object`, whose octets are `None` if nobody
@@ -190,8 +189,8 @@ fn check_digest(
         });
     };
     // A missing `message-digest` is a format failure, not a wrong digest.
-    let same = signer.carries_digest_of(octets)?;
-    (!same).then(|| FindingKind::HashFailure {
+    let (algorithm, digest) = signer.carried_digest()?;
+    (digest != octets.digest(algorithm)).then(|| FindingKind::HashFailure {
         object: object.clone(),
     })
 }
