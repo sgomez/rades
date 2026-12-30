@@ -102,6 +102,10 @@ _Avoid_: document, payload
 A file under `META-INF/` that holds one CAdES or XAdES signature, with all its signers, or one time stamp.
 _Avoid_: signature (alone)
 
+**Deviation**:
+Something in how a container is built that its standard does not allow but that does not stop it being read, such as a compressed `mimetype`. It belongs to the container and reaches no verdict; a defect belongs to a signature.
+_Avoid_: defect, finding, warning
+
 ## Validation
 
 **Finding**:
