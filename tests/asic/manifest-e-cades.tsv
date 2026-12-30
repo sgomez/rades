@@ -1,0 +1,31 @@
+# ASiC-E with CAdES: `AsicCadesContainers.java` (README.md). The provisional lines go as rades judges each case.
+#rades-verdict foreign/dss-e-cades-b.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-b.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-bt.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-bt.asice	TOTAL_PASSED	CAdES-BASELINE-T
+#dss-time-stamp foreign/dss-e-cades-bt.asice SIGNATURE_TIMESTAMP PASSED
+#rades-verdict foreign/dss-e-cades-two.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND,INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-two.asice	TOTAL_PASSED,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-uncovered.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-uncovered.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-altered-object.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-altered-object.asice	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-altered-manifest.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-altered-manifest.asice	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-missing-object.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B
+foreign/dss-e-cades-not-xml.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-no-manifest.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-sha1.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-sha1.asice	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-two-wrong-digest.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND,INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet
+foreign/dss-e-cades-two-wrong-digest.asice	TOTAL_PASSED,TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B,CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-leading-slash.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet; §A.6 allows the leading slash
+foreign/dss-e-cades-leading-slash.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-no-reference.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet; §A.4 asks for a DataObjectReference
+foreign/dss-e-cades-no-reference.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-two-manifests.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet; two manifests for one signature are ambiguous
+foreign/dss-e-cades-two-manifests.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-no-data-object.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet; no data object outside META-INF/ is a deviation, not a finding
+foreign/dss-e-cades-no-data-object.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-unknown-digest.asice INDETERMINATE:SIGNED_DATA_NOT_FOUND provisional: rades does not check this form yet; the digest algorithm is unsupported
+foreign/dss-e-cades-unknown-digest.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B
