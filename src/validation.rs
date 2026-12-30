@@ -15,7 +15,7 @@ mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
-pub use coverage::{Coverage, DigestCheck, Reached, ReferenceCoverage};
+pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
@@ -29,6 +29,8 @@ pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
 pub(crate) use chronology::chronology;
 pub(crate) use digested::Digested;
+#[cfg(test)]
+pub(crate) use digested::HASHED;
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };

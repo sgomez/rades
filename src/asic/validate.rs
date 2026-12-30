@@ -1,10 +1,12 @@
 //! Basic validation of the signature files of a container.
 
+mod manifests;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
+use self::manifests::Files;
 use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
 use crate::jades::Reference;
@@ -23,11 +25,21 @@ struct Shared<'a> {
 }
 
 impl Container {
-    /// Validates each signature file at the time of `context`: CAdES and time stamps over the data
-    /// object of an ASiC-S, XAdES over the data objects its references name. The content and
-    /// documents `context` gives are ignored.
+    /// Validates each signature file at the time of `context`: in an ASiC-S, CAdES and time stamps
+    /// over the data object; in an ASiC-E, CAdES over the `ASiCManifest` whose `SigReference` names
+    /// it, and each digest of that manifest over the file it references; and XAdES over the data
+    /// objects its references name. The content and documents `context` gives are ignored.
     ///
-    /// The data objects of an ASiC-E with CAdES or time stamps are not checked yet.
+    /// A file of the manifest that is altered, missing or outside the container is a finding of
+    /// every signer, but not of its countersignatures, and
+    /// [`manifests`](SignatureFileReport::manifests) has the result of each. A data object that no
+    /// signature covers is no finding: its [`covered_by`](super::DataObjectEntry::covered_by) is
+    /// empty.
+    ///
+    /// Not reported yet, in an ASiC-E: whether a manifest conforms or two name one signature, of
+    /// which the first counts; and its digest algorithms, one that rades does not compute being only
+    /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). Its time stamps are not checked
+    /// over their manifest.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -38,29 +50,40 @@ impl Container {
             (Form::Simple, Some(object), None) => Some(Digested::new(&object.content)),
             _ => None,
         };
-        let signed = signed.as_ref();
-        let files = self.signature_files();
-        let shared = self.shared(&files);
-        let listed = self.listed(&files);
-        let entries = files.iter().filter_map(|file| {
-            let missing =
-                (self.form == Form::Extended && !listed.contains(file.name())).then(|| {
-                    context.finding(FindingKind::FormatFailure {
-                        fault: FormatFault::MissingAsicManifest,
-                    })
-                });
+        let files = Files::of(self);
+        let signature_files = self.signature_files();
+        let shared = self.shared(&signature_files);
+        let naming = match self.form {
+            Form::Simple => HashMap::new(),
+            Form::Extended => manifests::naming(&files, &signature_files),
+        };
+        let entries = signature_files.iter().filter_map(|file| {
+            let naming = naming.get(file.name()).map_or(&[][..], Vec::as_slice);
+            let manifests = match file.kind() {
+                SignatureKind::Cades => naming.iter().map(|m| m.coverage(&files)).collect(),
+                _ => Vec::new(),
+            };
+            let missing = (self.form == Form::Extended && naming.is_empty()).then(|| {
+                context.finding(FindingKind::FormatFailure {
+                    fault: FormatFault::MissingAsicManifest,
+                })
+            });
             let report = match file.kind() {
                 SignatureKind::Cades => file.cades().map(|decoded| {
+                    let signed = signed.as_ref().or(naming.first().map(|m| m.content));
                     let mut report = decoded.validate_over(signed, context);
                     if let Some(finding) = &missing {
                         report.add_to_signatures(finding);
+                    }
+                    for kind in manifests.first().into_iter().flat_map(manifests::faults) {
+                        report.add_to_signatures(&context.finding(kind));
                     }
                     FileReport::Cades(report)
                 }),
                 SignatureKind::TimeStamp => {
                     let object = SignedObject::Content;
                     let mut report = match file.time_stamp() {
-                        Ok(token) => judge_token(&token, &object, signed, context),
+                        Ok(token) => judge_token(&token, &object, signed.as_ref(), context),
                         Err(_) => judge_other(file.bytes(), context),
                     };
                     if let Some(finding) = missing {
@@ -74,7 +97,7 @@ impl Container {
                 }
                 SignatureKind::AsicManifest => return None,
             };
-            Some(report.map(|report| SignatureFileReport::new(file.name(), report)))
+            Some(report.map(|report| SignatureFileReport::new(file.name(), manifests, report)))
         });
         entries.collect::<Result<_, _>>().map(ContainerReport::new)
     }
@@ -117,15 +140,5 @@ impl Container {
             report.add_to_signatures(&context.finding(FindingKind::FormatFailure { fault }));
         }
         Ok(report)
-    }
-
-    /// The names of the files that the `ASiCManifest`s among `files` list.
-    fn listed<'a>(&'a self, files: &[SignatureFile<'a>]) -> HashSet<&'a str> {
-        files
-            .iter()
-            .filter(|f| f.kind() == SignatureKind::AsicManifest)
-            .flat_map(|manifest| self.covered(manifest))
-            .map(|(name, _)| name)
-            .collect()
     }
 }

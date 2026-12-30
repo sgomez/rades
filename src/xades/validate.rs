@@ -11,6 +11,7 @@ mod value;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::algorithm::hash_function;
 use self::documents::Documents;
 use super::{Document, Signature, read};
 use crate::validation::{

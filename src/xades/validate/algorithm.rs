@@ -37,7 +37,7 @@ fn digest_algorithms() -> impl Iterator<Item = DigestAlgorithm> {
 }
 
 /// The hash function a `DigestMethod` names, or its URI if rades does not compute it.
-pub(super) fn hash_function(method: &str) -> Result<HashFunction, String> {
+pub(crate) fn hash_function(method: &str) -> Result<HashFunction, String> {
     if method == SHA224 {
         return Ok(HashFunction::Sha224);
     }

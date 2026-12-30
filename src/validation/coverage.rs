@@ -51,7 +51,32 @@ impl Coverage {
     }
 }
 
-/// What a `ds:Reference` of a signature or of a manifest reaches.
+/// An `ASiCManifest` that names a signature file of an ASiC-E, and the files it lists.
+///
+/// It is a fact and never a finding: what the manifest does not list is not signed by that file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestCoverage {
+    pub(crate) name: String,
+    pub(crate) references: Vec<ReferenceCoverage>,
+}
+
+impl ManifestCoverage {
+    /// The name of the manifest in the container.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Each file it lists, in order: an [external document](Reached::ExternalDocument), in the
+    /// container or not.
+    #[must_use]
+    pub fn references(&self) -> &[ReferenceCoverage] {
+        &self.references
+    }
+}
+
+/// What a `ds:Reference` of a signature or of a manifest, or a `DataObjectReference` of an
+/// `ASiCManifest`, reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReferenceCoverage {
     pub(crate) uri: Option<String>,
@@ -103,7 +128,8 @@ pub enum DigestCheck {
     Matches,
     /// What it reaches was altered.
     Differs,
-    /// There is no such element, or the external document was not given.
+    /// There is no such element or no such file in the container, or the external document was not
+    /// given.
     NotFound,
     /// rades cannot tell; a finding says why.
     NotChecked,
