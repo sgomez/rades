@@ -9,6 +9,7 @@
 - A verdict names the findings that caused it. `TOTAL-PASSED` can come with findings, such as a certificate revoked after a validated signature time stamp.
 - Relaxing a constraint removes no finding: the verdict lists it as waived, so a relaxed `TOTAL-PASSED` never looks like a clean one.
 - A finding has no sub-indication of its own: the same fact gives different ones depending on revocation data and time stamps.
+- Each fact is one finding, judged at the current time whenever it can be, even if the best-signature-time makes up for it: the verdict decides whether it counts, and says who proved that time, a time stamp or the caller.
 - What rades could not check is never `TOTAL-PASSED`, but `INDETERMINATE`.
 - A PDF change that is not allowed (ADR-0009) is `INDETERMINATE/SIG_CONSTRAINTS_FAILURE`, not `TOTAL-FAILED`: the signature still holds over its own revision, and anyone can append another.
 - Nodes are judged apart: a broken countersignature adds nothing to its parent, and a signature time stamp that does not pass is dropped, with its own verdict.
