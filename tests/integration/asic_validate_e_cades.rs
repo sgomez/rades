@@ -12,11 +12,11 @@ use common::zip::{Item, Zip, asic_s};
 use rades::asic::Container;
 use rades::cades::{self, Content, Options, PendingSignature, SignerPath};
 use rades::validation::{
-    ContainerReport, Context, DigestCheck, FileReport, FindingKind, FormatFault, Reached,
-    SignatureFileReport, SignatureReport, SignedObject,
+    ContainerReport, Context, DigestCheck, FileReport, FindingKind, FormatFault, JudgedAt,
+    Material, Reached, SignatureFileReport, SignatureReport, SignedObject,
 };
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
-use DigestCheck::{Differs, Matches, NotFound};
+use DigestCheck::{Differs, Matches, NotChecked, NotFound};
 
 const SIGNATURE: &str = "META-INF/signature001.p7s";
 const MANIFEST: &str = "META-INF/ASiCManifest001.xml";
@@ -35,13 +35,35 @@ fn validate(files: &[(&str, &[u8])]) -> ContainerReport {
     container(files).validate(&Context::new(NOW)).unwrap()
 }
 
+const SHA1: &str = "http://www.w3.org/2000/09/xmldsig#sha1";
+const SHA256: &str = "http://www.w3.org/2001/04/xmlenc#sha256";
+const MD5: &str = "http://www.w3.org/2001/04/xmldsig-more#md5";
+const UNKNOWN: &str = "urn:example:digest";
+
+/// [`validate`] for files too repetitive to deflate within the limit of the ZIP reader.
+fn validate_stored(files: &[(&str, &[u8])]) -> ContainerReport {
+    let mut items = vec![Item::stored("mimetype", MIMETYPE)];
+    items.extend(files.iter().map(|(name, bytes)| Item::stored(name, bytes)));
+    let container = Container::open(&Zip::new(items).bytes()).unwrap();
+    container.validate(&Context::new(NOW)).unwrap()
+}
+
 /// A manifest of `signature` that lists each URI with the SHA-256 of the bytes beside it.
 fn manifest(signature: &str, references: &[(&str, &[u8])]) -> Vec<u8> {
-    let references = references.iter().map(|(uri, bytes)| {
-        let digest = Base64::encode_string(&Hash::Sha256.digest(bytes));
+    let references = references.iter().map(|&(uri, bytes)| {
+        let digest = Hash::Sha256.digest(bytes);
+        (uri, SHA256, digest)
+    });
+    manifest_of(signature, &references.collect::<Vec<_>>())
+}
+
+/// A manifest of `signature` with the URI, digest algorithm and digest of each reference.
+fn manifest_of(signature: &str, references: &[(&str, &str, Vec<u8>)]) -> Vec<u8> {
+    let references = references.iter().map(|(uri, algorithm, digest)| {
+        let digest = Base64::encode_string(digest);
         format!(
             "<asic:DataObjectReference URI=\"{uri}\">\
-             <ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/>\
+             <ds:DigestMethod Algorithm=\"{algorithm}\"/>\
              <ds:DigestValue>{digest}</ds:DigestValue></asic:DataObjectReference>"
         )
     });
@@ -336,4 +358,131 @@ fn a_b_t_signature_is_judged_with_its_time_stamp() {
     };
     let found: Vec<_> = stamp.findings().iter().map(|f| f.kind().clone()).collect();
     assert_eq!(found, [FindingKind::NoCertificateChainFound]);
+}
+
+fn unsupported(algorithm: &str) -> FindingKind {
+    FindingKind::UnsupportedAlgorithm {
+        material: Material::MessageDigest,
+        algorithm: algorithm.to_owned(),
+    }
+}
+
+/// SHA-1 in a digest, past its end date of 2012-07-31.
+fn weak_sha1() -> FindingKind {
+    FindingKind::WeakAlgorithm {
+        material: Material::MessageDigest,
+        algorithm: "SHA-1".to_owned(),
+        key_size: None,
+        end_date: Some(Duration::from_secs(1_343_692_800)),
+    }
+}
+
+/// The report of `hello.txt` and `other.txt` under one signature over `references`.
+fn of_two_objects(references: &[(&str, &str, Vec<u8>)]) -> ContainerReport {
+    let manifest = manifest_of(SIGNATURE, references);
+    let signature = detached(&manifest);
+    let other = ("other.txt", &b"other"[..]);
+    validate(&[HELLO, other, (MANIFEST, &manifest), (SIGNATURE, &signature)])
+}
+
+#[test]
+fn a_digest_algorithm_rades_does_not_compute_is_unsupported_and_its_references_not_checked() {
+    for algorithm in [UNKNOWN, MD5] {
+        let digest = vec![0; 16];
+        let report = of_two_objects(&[
+            ("hello.txt", algorithm, digest.clone()),
+            ("other.txt", algorithm, digest),
+        ]);
+        let [file] = report.files() else {
+            panic!("{report:?}")
+        };
+        assert_eq!(findings(file), [[unsupported(algorithm)]]);
+        let not_checked = vec![("hello.txt", NotChecked), ("other.txt", NotChecked)];
+        assert_eq!(listed(file), [(MANIFEST, not_checked)]);
+    }
+}
+
+#[test]
+fn sha1_is_weak_at_the_current_time_and_its_digests_are_still_compared() {
+    let report = of_two_objects(&[
+        ("hello.txt", SHA1, Hash::Sha1.digest(HELLO.1)),
+        ("other.txt", SHA1, Hash::Sha1.digest(b"before")),
+    ]);
+    let [file] = report.files() else {
+        panic!("{report:?}")
+    };
+    assert_eq!(findings(file), [[altered("other.txt"), weak_sha1()]]);
+    let digests = vec![("hello.txt", Matches), ("other.txt", Differs)];
+    assert_eq!(listed(file), [(MANIFEST, digests)]);
+    let FileReport::Cades(report) = file.report() else {
+        panic!("{report:?}")
+    };
+    let weak = report.signatures()[0].findings().iter();
+    let mut weak = weak.filter(|f| *f.kind() == weak_sha1());
+    assert_eq!(weak.next().unwrap().judged_at(), JudgedAt::Now(NOW));
+}
+
+#[test]
+fn each_algorithm_is_reported_once_for_each_manifest() {
+    let other = "META-INF/signature002.p7s";
+    let sha1 = ("hello.txt", SHA1, Hash::Sha1.digest(HELLO.1));
+    let unknown = ("hello.txt", UNKNOWN, Vec::new());
+    let references = [sha1.clone(), unknown.clone(), sha1.clone(), unknown];
+    let first = manifest_of(SIGNATURE, &references);
+    let second = manifest_of(other, &[sha1]);
+    let report = validate(&[
+        HELLO,
+        (MANIFEST, &first),
+        (SIGNATURE, &detached(&first)),
+        ("META-INF/ASiCManifest002.xml", &second),
+        (other, &detached(&second)),
+    ]);
+    assert_eq!(
+        findings(&report.files()[0]),
+        [[weak_sha1(), unsupported(UNKNOWN)]]
+    );
+    assert_eq!(findings(&report.files()[1]), [[weak_sha1()]]);
+}
+
+fn past_the_limit() -> FindingKind {
+    let object = SignedObject::Content;
+    FindingKind::WorkLimitReached { object }
+}
+
+#[test]
+fn a_signer_past_the_limit_of_the_container_says_so_instead_of_looking_clean() {
+    // Each signer of `manifest` would copy some three million octets of URIs.
+    let uris: Vec<_> = (0..1000).map(|n| format!("{n:0>3000}")).collect();
+    let references: Vec<(&str, &[u8])> = uris.iter().map(|uri| (uri.as_str(), HELLO.1)).collect();
+    let manifest_1 = manifest(SIGNATURE, &references);
+    let signature = co_signed_and_countersigned(&detached(&manifest_1), &manifest_1);
+    let later = "META-INF/signature002.p7s";
+    let manifest_2 = manifest(later, &references);
+    let sound = "META-INF/signature003.p7s";
+    let manifest_3 = manifest(sound, &[HELLO]);
+    let report = validate_stored(&[
+        HELLO,
+        (MANIFEST, &manifest_1),
+        (SIGNATURE, &signature),
+        ("META-INF/ASiCManifest002.xml", &manifest_2),
+        (later, &detached(&manifest_2)),
+        ("META-INF/ASiCManifest003.xml", &manifest_3),
+        (sound, &detached(&manifest_3)),
+    ]);
+    let found = findings(&report.files()[0]);
+    assert_eq!(found[0].len(), references.len());
+    assert_eq!(found[1], [past_the_limit()]);
+    assert_eq!(findings(&report.files()[1]), [[past_the_limit()]]);
+    assert_eq!(findings(&report.files()[2]), [[]]);
+}
+
+#[test]
+fn a_sound_container_of_many_files_does_not_reach_the_limit() {
+    let names: Vec<_> = (0..2000).map(|n| format!("{n:0>3000}")).collect();
+    let mut files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), HELLO.1)).collect();
+    let manifest = manifest(SIGNATURE, &files);
+    let signature = co_signed_and_countersigned(&detached(&manifest), &manifest);
+    files.extend([(MANIFEST, &manifest[..]), (SIGNATURE, &signature[..])]);
+    let report = validate_stored(&files);
+    assert_eq!(findings(&report.files()[0]), [[], []]);
 }

@@ -76,7 +76,8 @@ pub enum FindingKind {
         object: SignedObject,
     },
     /// What was signed takes more work than what came before it left of the limit for a whole
-    /// document, or for all the XML files of a container, so it was not checked.
+    /// document, or for all the XML files of a container, so it was not checked. In an ASiC-E, also
+    /// a signer that the findings of its `ASiCManifest` no longer fit in the report of.
     WorkLimitReached {
         /// The object that was not checked.
         object: SignedObject,

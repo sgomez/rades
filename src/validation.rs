@@ -122,6 +122,25 @@ impl ValidationReport {
         }
     }
 
+    /// Adds `findings`, of `octets` in all, to each signer while `left` lasts; a signer past it gets
+    /// `past` instead.
+    pub(crate) fn add_to_signatures_within(
+        &mut self,
+        findings: &[Finding],
+        octets: usize,
+        left: &mut usize,
+        past: &Finding,
+    ) {
+        for signature in &mut self.signatures {
+            if let Some(rest) = left.checked_sub(octets) {
+                *left = rest;
+                signature.findings.extend_from_slice(findings);
+            } else {
+                signature.findings.push(past.clone());
+            }
+        }
+    }
+
     /// The roots of the signer tree, in encoding order; empty if nothing is signed.
     #[must_use]
     pub fn signatures(&self) -> &[SignatureReport] {
