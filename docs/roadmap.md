@@ -110,7 +110,7 @@ B-32, F-40, F-41, F-42, O-06, C-09, C-10
 
 Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13a for ASiC-S with CAdES, M13c with XAdES and M13d for ASiC-E with CAdES.
 
-B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M13d and M5b.
+B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; the additional ones are in M13d for validating ASiC-E with CAdES and in M5b for the rest.
 
 ### M5b. Additional ASiC forms
 
@@ -169,6 +169,8 @@ The findings of M13a for the form of ASiC that has none: each CAdES signature is
 F-43, B-33
 
 Creating the form is in M5b, and `ASiCArchiveManifest`, the rest of B-33, in M15.
+
+Done: F-43 and the `ASiCManifest` half of B-33, with `validate` for ASiC-E with CAdES, the time stamps an `ASiCManifest` names included. Its requirements are in [the ASiC-E with CAdES matrix](asic-e-cades-validation-matrix.md). Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` line.
 
 ### M16a. Chain, revocation, constraints and verdict
 

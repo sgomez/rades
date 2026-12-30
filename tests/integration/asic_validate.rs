@@ -130,24 +130,6 @@ fn a_cades_of_an_asic_e_with_no_manifest_naming_it_is_a_format_failure() {
 }
 
 #[test]
-fn the_data_objects_an_asic_manifest_lists_are_not_checked() {
-    let manifest = format!(
-        "<asic:ASiCManifest xmlns:asic=\"http://uri.etsi.org/02918/v1.2.1#\">\
-         <asic:SigReference URI=\"{CADES}\"/></asic:ASiCManifest>"
-    );
-    let zip = Zip::new(vec![
-        Item::stored("mimetype", b"application/vnd.etsi.asic-e+zip"),
-        Item::deflated("content.txt", &content()),
-        Item::deflated("META-INF/ASiCManifest.xml", manifest.as_bytes()),
-        Item::deflated(CADES, &detached()),
-    ]);
-    assert_eq!(
-        cades(&zip.bytes()),
-        [[not_found()]]
-    );
-}
-
-#[test]
 fn a_time_stamp_file_is_judged_as_a_token_over_the_data_object() {
     let token = Token::of("content", "tsa").sign();
     let sound = asic_s("content.txt", &content(), Some((TIME_STAMP, &token)));

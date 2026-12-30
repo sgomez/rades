@@ -15,7 +15,7 @@ mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
-pub use coverage::{Coverage, DigestCheck, Reached, ReferenceCoverage};
+pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
@@ -29,6 +29,8 @@ pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
 pub(crate) use chronology::chronology;
 pub(crate) use digested::Digested;
+#[cfg(test)]
+pub(crate) use digested::{DIGESTS_READ, HASHED};
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };
@@ -102,6 +104,22 @@ impl<'a> Context<'a> {
     }
 }
 
+/// Adds `findings`, which take `octets`, to `target` if `left` has room for them, else `past`.
+pub(crate) fn extend_within(
+    target: &mut Vec<Finding>,
+    findings: &[Finding],
+    octets: usize,
+    left: &mut usize,
+    past: &Finding,
+) {
+    if let Some(rest) = left.checked_sub(octets) {
+        *left = rest;
+        target.extend_from_slice(findings);
+    } else {
+        target.push(past.clone());
+    }
+}
+
 /// What validation found of each signature; it never says that one is valid (ADR-0008).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationReport {
@@ -117,6 +135,19 @@ impl ValidationReport {
     pub(crate) fn add_to_signatures(&mut self, finding: &Finding) {
         for signature in &mut self.signatures {
             signature.findings.push(finding.clone());
+        }
+    }
+
+    /// Adds to each signer the findings at its place in `each`, with the octets they take, while
+    /// `left` lasts; a signer past it gets `past` instead.
+    pub(crate) fn add_to_each_within<'f>(
+        &mut self,
+        each: impl Iterator<Item = (&'f [Finding], usize)>,
+        left: &mut usize,
+        past: &Finding,
+    ) {
+        for (signature, (findings, octets)) in self.signatures.iter_mut().zip(each) {
+            extend_within(&mut signature.findings, findings, octets, left, past);
         }
     }
 

@@ -1,6 +1,6 @@
 //! The report of an ASiC container: one entry per signature file.
 
-use super::{TimeStampReport, ValidationReport};
+use super::{ManifestCoverage, TimeStampReport, ValidationReport};
 
 /// What validation found of each signature file of a container.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,13 +24,15 @@ impl ContainerReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureFileReport {
     name: String,
+    manifests: Vec<ManifestCoverage>,
     report: FileReport,
 }
 
 impl SignatureFileReport {
-    pub(crate) fn new(name: &str, report: FileReport) -> Self {
+    pub(crate) fn new(name: &str, manifests: Vec<ManifestCoverage>, report: FileReport) -> Self {
         Self {
             name: name.to_owned(),
+            manifests,
             report,
         }
     }
@@ -39,6 +41,13 @@ impl SignatureFileReport {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The `ASiCManifest`s that name it, in archive order, normally one: what a CAdES signature or a
+    /// time stamp of an ASiC-E covers. Empty for XAdES and in an ASiC-S.
+    #[must_use]
+    pub fn manifests(&self) -> &[ManifestCoverage] {
+        &self.manifests
     }
 
     /// What was found in it.

@@ -1,5 +1,6 @@
 //! Basic validation of a decoded signature.
 
+use std::iter;
 use std::time::Duration;
 
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
@@ -19,19 +20,21 @@ impl DecodedSignature {
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let signed = self.content().or(context.content()).map(Digested::new);
-        self.validate_over(signed.as_ref(), context)
+        self.validate_over(iter::repeat(signed.as_ref()), context)
     }
 
-    /// Validates over `signed`, whatever content the signature or `context` carry.
-    pub(crate) fn validate_over(
+    /// Validates each signer over what is at its place in `signed`, whatever content the
+    /// signature or `context` carry.
+    pub(crate) fn validate_over<'s, 'a: 's>(
         &self,
-        signed: Option<&Digested<'_>>,
+        signed: impl Iterator<Item = Option<&'s Digested<'a>>>,
         context: &Context<'_>,
     ) -> ValidationReport {
         ValidationReport::new(
             self.signers()
                 .iter()
-                .map(|signer| {
+                .zip(signed)
+                .map(|(signer, signed)| {
                     signer.report(signer.summary(), &SignedObject::Content, signed, context)
                 })
                 .collect(),
@@ -51,6 +54,12 @@ impl Signer {
             algorithm: ReadAlgorithm::new(self.scheme(), self.certificate()),
             signature_time_stamp: self.signature_time_stamps().first().cloned(),
         }
+    }
+
+    /// Its `message-digest`, `None` without one or of a hash function rades does not compute.
+    pub(crate) fn carried_digest(&self) -> Option<(HashFunction, &[u8])> {
+        let algorithm = HashFunction::from_oid(self.digest_algorithm().oid())?;
+        Some((algorithm, self.message_digest()?))
     }
 
     /// What is wrong at `now` with its signature over `object`, whose octets are `None` if nobody
@@ -180,10 +189,8 @@ fn check_digest(
         });
     };
     // A missing `message-digest` is a format failure, not a wrong digest.
-    let message_digest = signer.message_digest()?;
-    let algorithm = HashFunction::from_oid(signer.digest_algorithm().oid())?;
-    let same = message_digest == octets.digest(algorithm);
-    (!same).then(|| FindingKind::HashFailure {
+    let (algorithm, digest) = signer.carried_digest()?;
+    (digest != octets.digest(algorithm)).then(|| FindingKind::HashFailure {
         object: object.clone(),
     })
 }

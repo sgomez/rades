@@ -60,9 +60,9 @@ Obligation is that of a generator at the level of the row.
 
 | Item | Reason |
 | --- | --- |
-| ASiC-E with CAdES, and containers holding only a time stamp (F-43, F-44, F-45) | P2 gives them no baseline level and rFirma uses neither: M5b, but validating ASiC-E with CAdES, M13d. Their signature files are recognized when opening, not created |
+| ASiC-E with CAdES, and containers holding only a time stamp (F-43, F-44, F-45) | P2 gives them no baseline level and rFirma uses neither: M5b; validating ASiC-E with CAdES is in [its matrix](asic-e-cades-validation-matrix.md). Their signature files are recognized when opening, not created |
 | B-LT, B-LTA and `ASiCArchiveManifest` | M14, M15 |
-| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | ASiC-S with CAdES: `asic::Container::validate` (`asic_validate`, `manifest_agreement`); ASiC-S and ASiC-E with XAdES: the same method (`asic_validate_xades`, `manifest_agreement`); ASiC-E with CAdES in M13d. An ASiC-S with no signature file is a deviation (`asic_deviations::an_asic_s_with_no_signature_file_is_a_deviation`) |
+| Deciding whether a signature is valid, and the negative cases of TS 119 164-2 | ASiC-S with CAdES: `asic::Container::validate` (`asic_validate`, `manifest_agreement`); ASiC-S and ASiC-E with XAdES: the same method (`asic_validate_xades`, `manifest_agreement`); ASiC-E with CAdES: [its matrix](asic-e-cades-validation-matrix.md). An ASiC-S with no signature file is a deviation (`asic_deviations::an_asic_s_with_no_signature_file_is_a_deviation`) |
 | Evidence records (`evidencerecord.*`, `ASiCEvidenceRecordManifest`) | A preservation service's concern |
 | ASiC with JAdES | JAdES does not exist yet (M6) |
 | OpenDocument | Signed with XAdES in a ZIP, but its own standard; `open` refuses it by name (#360) |
@@ -105,6 +105,6 @@ Obligation is that of a generator at the level of the row.
 | `ASiC-E/XBT`, `XAdES/BT/2` | Out | An individual time stamp, out as `XAdES/BB/12` |
 | `*/CBLT`, `*/CBLTA`, `*/XBLT`, `*/XBLTA`, and the §7 augmentation from B-T to B-LTA | Out | M14, M15 |
 | `*/CBBN`, `*/CBTN`, `*/XBBN`, `*/XBTN` | Out of creation | `asic::Container::validate`: `asic_validate` (CAdES); `asic_validate_xades` (an altered or removed data object, no `manifest.xml`, an unreadable signature file); the `*-tampered-*` containers, as DSS judges them (`manifest_agreement`) |
-| TS 119 164-3, the additional containers | Out | M13d for validating ASiC-E with CAdES, M5b for the rest |
+| TS 119 164-3, the additional containers | Out | [Validating ASiC-E with CAdES](asic-e-cades-validation-matrix.md); M5b for the rest |
 
 No ETSI case augments to B-T, so O-11 is covered by rades' own cases: `asic_time_stamp`, `dss_asic_s_bt` and `dss_asic_e_xades::b_b_containers_reach_b_t`.

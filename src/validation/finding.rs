@@ -76,7 +76,8 @@ pub enum FindingKind {
         object: SignedObject,
     },
     /// What was signed takes more work than what came before it left of the limit for a whole
-    /// document, or for all the XML files of a container, so it was not checked.
+    /// document, or for all the XML files of a container, so it was not checked. In an ASiC-E, also
+    /// a signer that the findings of its `ASiCManifest` no longer fit in the report of.
     WorkLimitReached {
         /// The object that was not checked.
         object: SignedObject,
@@ -233,6 +234,13 @@ pub enum FormatFault {
     InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
+    /// An `ASiCManifest` that lacks what EN 319 162-1, section A.4, asks for, or lists one file twice.
+    NonconformantAsicManifest {
+        /// The name of the manifest in the container.
+        name: String,
+    },
+    /// Several `ASiCManifest`s that name the same signature file, so which one it signs is ambiguous.
+    SeveralAsicManifests,
     /// A `ds:Reference` to an identifier that several elements have, so which one was signed is not
     /// known.
     RepeatedIdentifier {
@@ -251,7 +259,8 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
-    /// A document the `sigD` of a JWS names, or what a `ds:Reference` of an XML signature points at.
+    /// A document the `sigD` of a JWS names, what a `ds:Reference` of an XML signature points at, or
+    /// a file an `ASiCManifest` lists.
     Reference {
         /// Its URI, as written.
         uri: String,

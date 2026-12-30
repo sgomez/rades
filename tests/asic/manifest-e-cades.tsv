@@ -1,0 +1,23 @@
+# ASiC-E with CAdES: `AsicCadesContainers.java` (README.md).
+foreign/dss-e-cades-b.asice	TOTAL_PASSED	CAdES-BASELINE-B
+foreign/dss-e-cades-bt.asice	TOTAL_PASSED	CAdES-BASELINE-T
+#dss-time-stamp foreign/dss-e-cades-bt.asice SIGNATURE_TIMESTAMP PASSED
+foreign/dss-e-cades-two.asice	TOTAL_PASSED,TOTAL_PASSED	CAdES-BASELINE-B,CAdES-BASELINE-B
+foreign/dss-e-cades-uncovered.asice	TOTAL_PASSED	CAdES-BASELINE-B
+foreign/dss-e-cades-altered-object.asice	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-altered-manifest.asice	TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-missing-object.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B
+foreign/dss-e-cades-not-xml.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-no-manifest.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+foreign/dss-e-cades-sha1.asice	INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE	CAdES-BASELINE-B
+foreign/dss-e-cades-two-wrong-digest.asice	TOTAL_PASSED,TOTAL_FAILED:HASH_FAILURE	CAdES-BASELINE-B,CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-leading-slash.asice TOTAL_PASSED §A.6 allows the leading slash
+foreign/dss-e-cades-leading-slash.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-no-reference.asice TOTAL_FAILED:FORMAT_FAILURE §A.4 asks for a DataObjectReference
+foreign/dss-e-cades-no-reference.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-two-manifests.asice TOTAL_FAILED:FORMAT_FAILURE two manifests for one signature are ambiguous
+foreign/dss-e-cades-two-manifests.asice	TOTAL_PASSED	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-no-data-object.asice TOTAL_PASSED no data object outside META-INF/ is a deviation, not a finding
+foreign/dss-e-cades-no-data-object.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
+#rades-verdict foreign/dss-e-cades-unknown-digest.asice UNSUPPORTED_ALGORITHM rades names the algorithm it does not compute, where DSS only misses the data
+foreign/dss-e-cades-unknown-digest.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B

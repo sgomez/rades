@@ -409,3 +409,50 @@ fn the_form_is_the_one_mimetype_names() {
         Form::Extended
     );
 }
+
+#[test]
+fn an_asic_manifest_resolves_its_references_from_the_root_of_the_container() {
+    let manifest = |uris: &[&str]| {
+        let element = |uri: &&str| format!("<asic:DataObjectReference URI=\"{uri}\"/>");
+        let references = uris.iter().map(element).collect::<Vec<_>>().concat();
+        format!(
+            "<asic:ASiCManifest xmlns:asic=\"http://uri.etsi.org/02918/v1.2.1#\">\
+             <asic:SigReference URI=\"/META-INF/signature.p7s\"/>{references}\
+             <asic:Extension><asic:DataObjectReference URI=\"nested.txt\"/></asic:Extension>\
+             </asic:ASiCManifest>"
+        )
+    };
+    let uris = [
+        "/slash.txt",
+        "a%20b.txt",
+        "../outside.txt",
+        "//host.txt",
+        "file:scheme.txt",
+    ];
+    let names = [
+        "slash.txt",
+        "a b.txt",
+        "outside.txt",
+        "host.txt",
+        "scheme.txt",
+        "nested.txt",
+    ];
+    let mut items = vec![Item::stored("mimetype", MIMETYPE_E)];
+    items.extend(names.map(|name| Item::deflated(name, b"a")));
+    items.push(Item::deflated(
+        "META-INF/ASiCManifest.xml",
+        manifest(&uris).as_bytes(),
+    ));
+    items.push(Item::deflated("META-INF/signature.p7s", b"sig"));
+
+    let container = Container::open(&Zip::new(items).bytes()).unwrap();
+
+    let covered: Vec<_> = container
+        .data_objects()
+        .iter()
+        .filter(|o| !o.covered_by().is_empty())
+        .map(|o| (o.name(), o.covered_by().to_vec()))
+        .collect();
+    let by = vec!["META-INF/ASiCManifest.xml", "META-INF/signature.p7s"];
+    assert_eq!(covered, [("slash.txt", by.clone()), ("a b.txt", by)]);
+}

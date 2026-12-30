@@ -11,12 +11,12 @@ use super::Container;
 use crate::zip;
 
 /// The modules of DSS with ASiC test files.
-const MODULES: [&str; 3] = ["dss-asic-cades", "dss-asic-xades", "dss-asic-common"];
+pub(super) const MODULES: [&str; 3] = ["dss-asic-cades", "dss-asic-xades", "dss-asic-common"];
 /// The rewrites that keep every entry at the oracles' version; the build may raise it, never
 /// lower it.
 const KEPT_FLOOR: usize = 152;
 
-fn files(dir: &Path, found: &mut BTreeSet<PathBuf>) {
+pub(super) fn files(dir: &Path, found: &mut BTreeSet<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
