@@ -140,6 +140,14 @@ _Avoid_: result, verdict
 What of a document or container the references of one signature reach, and so what that signature protects; a fact, whether or not it is all of it.
 _Avoid_: scope
 
+**Proof of existence**:
+Evidence that something, such as a signature, already existed at a given time: a time stamp that passed validation, or the caller's word.
+_Avoid_: POE, timestamp proof
+
+**Best-signature-time**:
+The earliest time at which a signature is proven to have existed; the current time if nothing proves an earlier one.
+_Avoid_: signing time, signature date
+
 **Claimed signing time**:
 The time at which the signer says they signed; a claim, not a proof.
 _Avoid_: signing date
