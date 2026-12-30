@@ -510,7 +510,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-30 JWS unencoded payload — RFC 7797
 - [ ] B-31 JWA algorithm identifiers (RS*, PS*, ES*, EdDSA) — RFC 7518; RFC 8037
 - [x] B-32 ZIP reader and writer per ISO/IEC 21320-1, `mimetype` first and stored — EN 319 162-1 §5.3.1, A.1
-- [ ] B-33 ASiCManifest / ASiCArchiveManifest XML — EN 319 162-1 A.4, A.7 (an `ASiCManifest` is recognized when opening; creating one is M5b, `ASiCArchiveManifest` M15)
+- [ ] B-33 ASiCManifest / ASiCArchiveManifest XML — EN 319 162-1 A.4, A.7 (an `ASiCManifest` is recognized when opening; validating one is M13d, creating one M5b, `ASiCArchiveManifest` M15)
 - [ ] B-34 Evidence record syntax (ERS, XMLERS) — RFC 4998; RFC 6283
 - [ ] B-35 MIME / S/MIME wrapping — EN 319 122-1 Annex E (informative)
 - [x] B-36 Injected time and randomness, reproducible output — rades AGENTS.md (design constraint)

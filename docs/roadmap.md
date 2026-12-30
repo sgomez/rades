@@ -1,6 +1,6 @@
 # Roadmap
 
-Milestones in the order they are built: from easiest to hardest, with PAdES (M7 to M9) and XAdES (M10 and M11) moved ahead of ASiC and JAdES (ADR-0001). Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
+Milestones in the order they are built: from easiest to hardest, with PAdES (M7 to M9) and XAdES (M10 and M11) moved ahead of ASiC and JAdES, and the verdict (M16a) ahead of B-LT (ADR-0001). The numbers do not follow the order. Each one lists the items it closes by their ID in [the standards inventory](research/ades-standards-inventory.md#inventory-checklist), which holds the description and the source of each; every ID lands in exactly one milestone or in [Not planned](#not-planned).
 
 ## Done means
 
@@ -11,12 +11,13 @@ A format item is done when:
 3. the ETSI Signatures Conformance Checker reports no error (C-12);
 4. every *shall* row of its requirements matrix is covered, and every *should* and *may* row names a test or its milestone;
 5. AutoFirma's signatures of the same kind verify in rades, and rades' in AutoFirma (C-14), when AutoFirma has the format;
-6. the conformance table of the README shows it, in the PR that closes it.
+6. from B-LT on, rades validates the signatures of that level, its own and DSS's, as a validation item asks;
+7. the conformance table of the README shows it, in the PR that closes it.
 
 A validation item is done when:
 
-1. every finding it can report has a test with a generated signature that produces it, and a correct signature reports no finding but the missing chain;
-2. on every case the DSS oracle runs, rades agrees with DSS, with the generated root trusted: no finding where DSS gives `TOTAL_PASSED`, and the finding that matches DSS's sub-indication where it gives one;
+1. every finding it can report has a test with a generated signature that produces it, and a correct signature reports no finding but, with no trust anchor, the missing chain;
+2. on every case the DSS oracle runs, rades agrees with DSS, with the generated root trusted: no finding where DSS gives `TOTAL_PASSED`, and the finding that matches DSS's sub-indication where it gives one. From M16a on, given the same anchors and revocation data, rades gives DSS's indication and sub-indication, or the manifest says why not, and a correct signature is `TOTAL-PASSED` with no finding;
 3. its findings are reproducible under the injected time (B-36);
 4. a signature that fails to verify is still read;
 5. the conformance table of the README shows it, in the PR that closes it.
@@ -107,15 +108,15 @@ The ZIP container and its manifests, with CAdES and XAdES in the three forms EN 
 
 B-32, F-40, F-41, F-42, O-06, C-09, C-10
 
-Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13a with CAdES and M13c with XAdES.
+Done: ASiC-S with CAdES, ASiC-S with XAdES and ASiC-E with XAdES at B-B and B-T, created, opened, co-signed (O-06) and augmented to B-T (O-11 for ASiC), over a private ZIP engine (B-32, ADR-0006). Its requirements are in [the ASiC matrix](asic-bb-matrix.md), which also names every case of TS 119 164-2 for B-B and B-T in these forms, covered or excluded (C-09, C-10). The level is complete (⭐). rades also opens and co-signs AutoFirma's ASiC-S (the reading side of C-14). B-LT and B-LTA come with M14 and M15. Deciding whether a container is valid is M13a for ASiC-S with CAdES, M13c with XAdES and M13d for ASiC-E with CAdES.
 
-B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M5b.
+B-33 is only partly here: an `ASiCManifest` is recognized when opening, and creating one belongs to ASiC-E with CAdES and the time-stamp containers (M5b). `ASiCArchiveManifest` waits for M15. C-09 and C-10 cover the baseline cases; their additional ones wait in M13d and M5b.
 
 ### M5b. Additional ASiC forms
 
-The forms EN 319 162-2 adds with no baseline level: ASiC-E with CAdES and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. CIR 2026/248 names ASiC-E with CAdES for public bodies to accept; accepting it stays here too, since validating it needs the `ASiCManifest` digests.
+The forms EN 319 162-2 adds with no baseline level: creating ASiC-E with CAdES, and the containers that hold only a time stamp. Left out of M5 (2026-12-18) because a level cannot be complete without requirements to check, and rFirma uses neither. Validating ASiC-E with CAdES (F-43) is M13d.
 
-B-33, F-43, F-44, F-45
+F-44, F-45
 
 ### M6. JAdES
 
@@ -139,7 +140,7 @@ Basic validation at the current time, with no trust anchor and no long-term mate
 
 V-01, V-02, V-06, V-07, V-08, B-13, A-03, A-14
 
-V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b, but its VRI keying, in M14. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else.
+V-01, V-06 and V-07 for XAdES are in M13c. Of the X.509 checks (V-05, M16a), only the signing certificate's validity at the current time is here. The `/ByteRange` coverage of V-28 is here, as a format failure; the rest of V-28 is in M13b, but its VRI keying, in M14. A-06's brainpool curves and A-07's Ed25519 are verified here. A-14 starts with SHA-1, which some legacy relying parties still ask for: DSS must report `CRYPTO_CONSTRAINTS_FAILURE_NO_POE` for it and nothing else.
 
 Done: V-01, V-02, V-06, V-07, V-08, B-13, A-03 and A-14, with `validate` for CAdES, PDF, ASiC with CAdES and JAdES. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` or `#rades-time-stamp` line or, for a missing `message-digest` and A-14's SHA-1, in the verdict column.
 
@@ -161,31 +162,49 @@ General XPath and general Filter 2.0, the rest of B-21, are left out (ADR-0004):
 
 Done: V-01, V-06 and V-07 for XAdES, with `validate` for XAdES, FacturaE and ASiC with XAdES, and the coverage of each signature. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), the manifest says why on a `#rades-verdict` or `#rades-time-stamp` line.
 
-### M14. Revocation and B-LT
+### M13d. Validating ASiC-E with CAdES
 
-Third wall: OCSP and CRL clients, and validation material in every format.
+The findings of M13a for the form of ASiC that has none: each CAdES signature is judged over the `ASiCManifest` whose `SigReference` names it, and the digests of that manifest over the data objects. CIR 2026/248 names this form for public bodies to accept. It needs nothing from M16a, so the two can be built in parallel.
 
-B-14, B-15, B-16, B-25, F-05, F-15, F-22, F-35, O-12, O-15
+F-43, B-33
 
-The VRI keying of V-28 is here, where rades first reads validation data.
+Creating the form is in M5b, and `ASiCArchiveManifest`, the rest of B-33, in M15.
 
-### M15. B-LTA and archive time stamps
+### M16a. Chain, revocation, constraints and verdict
 
-CAdES `archive-time-stamp-v3` is the hardest structure of all formats; PAdES is the easiest LTA.
+Third wall: EN 319 102-1 §5.2.4 to §5.5 in every format. The caller gives trust anchors, constraints and revocation data, and each signature gets its indication, at B-T too. rades builds the OCSP request, checks OCSP responses and CRLs, and says what is missing and at which URL; fetching is the caller's, as with time stamps.
 
-F-06, F-16, F-17, F-23, F-36, O-13, O-14
+B-14, B-15, B-17, B-18, V-03, V-04, V-05, V-09, V-10, V-16, V-17, A-12
 
-### M16. Long-term validation
+The validation material a signature carries is read in M14. The anchors of B-17 come from the caller here, and from trusted lists in M17. DSS's policy goes back to failing on missing revocation data here.
 
-EN 319 102-1 with time, past validation, POE, the constraints model and the ETSI validation report.
+### M14. B-LT
 
-B-17, B-18, V-03, V-04, V-05, V-09, V-10, V-11, V-12, V-13, V-14, V-15, V-16, V-17, V-18, V-29, V-30, A-12
+Validation material in every format: augmenting to B-LT, and validating with the material a signature carries.
+
+B-16, B-25, F-05, F-15, F-22, F-35, O-12, O-15
+
+The VRI keying of V-28 is here, where rades first reads the validation data of a PDF. B-LT for ASiC (F-40, F-41, F-42) is here too.
+
+### M15. B-LTA and long-term validation
+
+Archive time stamps, created and renewed, and EN 319 102-1 §5.6, which validates with them: proofs of existence and past validation. CAdES `archive-time-stamp-v3` is the hardest structure of all formats; PAdES is the easiest LTA.
+
+F-06, F-16, F-17, F-23, F-36, O-13, O-14, V-11, V-12, V-13, V-14, V-15
+
+B-LTA for ASiC (F-40, F-41, F-42) and `ASiCArchiveManifest` (B-33) are here too.
+
+### M16b. Signature policy
+
+Whether a signature follows the policy it names: its hash, and the rules of AGE and FacturaE. It needs only M16a, so it can move ahead of M14.
+
+V-29
 
 ### M17. Trusted lists and qualified status
 
-What turns "valid" into "qualified": LOTL, national lists, QCStatements and the legal validation profile of CIR 2025/1945. Trusted-list anchors for B-17 come here.
+What turns "valid" into "qualified": LOTL, national lists, QCStatements and the legal validation profile of CIR 2025/1945, with the ETSI validation report and the requirements on validation applications. Trusted-list anchors for B-17 come here.
 
-V-19, V-20, V-21, V-22, V-23, V-24, V-25, V-26, V-27
+V-18, V-19, V-20, V-21, V-22, V-23, V-24, V-25, V-26, V-27, V-30
 
 ### M18. Legacy forms
 
