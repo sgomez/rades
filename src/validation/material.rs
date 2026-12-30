@@ -1,5 +1,6 @@
 //! What the caller downloaded to build and check chains with; never the trust anchors.
 
+use crate::ocsp::OcspResponse;
 use crate::{Certificate, Crl};
 
 /// Validation material, which the caller adds to on each round.
@@ -7,6 +8,7 @@ use crate::{Certificate, Crl};
 pub struct ValidationMaterial {
     certificates: Vec<Certificate>,
     crls: Vec<Crl>,
+    ocsp_responses: Vec<OcspResponse>,
 }
 
 impl ValidationMaterial {
@@ -36,5 +38,16 @@ impl ValidationMaterial {
     #[must_use]
     pub fn crls(&self) -> &[Crl] {
         &self.crls
+    }
+
+    /// Adds `response`.
+    pub fn add_ocsp_response(&mut self, response: OcspResponse) {
+        self.ocsp_responses.push(response);
+    }
+
+    /// The OCSP responses, in the order added.
+    #[must_use]
+    pub fn ocsp_responses(&self) -> &[OcspResponse] {
+        &self.ocsp_responses
     }
 }

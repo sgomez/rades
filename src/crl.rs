@@ -17,6 +17,7 @@ use x509_cert::spki::AlgorithmIdentifierOwned;
 use crate::Error;
 use crate::ber;
 use read::Envelope;
+pub(crate) use read::extensions;
 
 const ID_DELTA_CRL_INDICATOR: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.27");
 const ID_ISSUING_DISTRIBUTION_POINT: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.28");

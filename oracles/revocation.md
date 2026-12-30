@@ -18,6 +18,8 @@ A directory with no manifest has a `cases.tsv`, as [`tests/revocation`](../tests
 | Basic verdict | The same; `-` if it is the long-term one |
 | Token verdicts | One for each time stamp, separated by commas; `-` without any |
 
+A line `#rades-verdict <case> <verdict> <reason>` gives what rades is to find where it differs from DSS on purpose.
+
 DSS takes the data as material of the document, so it judges every item and picks the latest acceptable one. As an online source, it would see one item for each certificate and check its issuer by the system's clock.
 
 ## Policy

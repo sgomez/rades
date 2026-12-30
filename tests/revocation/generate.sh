@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates whatever is missing of the CA and the CRLs of the revocation cases, with fixed dates; nothing existing changes.
+# Creates whatever is missing of the certificates and CRLs of the revocation cases, with fixed dates; nothing existing changes.
 # Everything here is fictitious; no test uses a real certificate.
 set -euo pipefail
 
@@ -21,12 +21,12 @@ key() { # name curve
   [[ -e "$1.key" ]] || openssl genpkey -algorithm EC -pkeyopt "ec_paramgen_curve:$2" -out "$1.key"
 }
 
-issue() { # name common-name extensions parent
+issue() { # name common-name extensions parent [not-after]
   [[ -e "$1.crt" ]] && return
   printf '%s' "$3" >"$work/ext"
   openssl req -new -key "$1.key" -subj "$SUBJECT_BASE/CN=$2" -out "$work/csr"
   openssl x509 -req -in "$work/csr" -CA "$4.crt" -CAkey "$4.key" -sha384 \
-    -not_before "$NOT_BEFORE" -not_after "$NOT_AFTER" -extfile "$work/ext" -out "$1.crt" 2>/dev/null
+    -not_before "$NOT_BEFORE" -not_after "${5:-$NOT_AFTER}" -extfile "$work/ext" -out "$1.crt" 2>/dev/null
 }
 
 # `revoked` is `certificate:date:reason`, with a date of any time, or nothing.
@@ -79,6 +79,9 @@ bad_signature() { # name from
   last=$(printf '%02x' $((0x${der: -2} ^ 1)))
   unhex "${der%??}$last" >"$1.crl"
 }
+RESPONDER_EXT=$'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'$IDENTIFIERS
+OCSP_SIGNING=$'extendedKeyUsage=OCSPSigning\n'
+NO_CHECK=$'noCheck=ignored\n'
 
 key root P-384
 [[ -e root.crt ]] || openssl req -new -x509 -key root.key -sha384 -not_before "$NOT_BEFORE" -not_after "$NOT_AFTER" \
@@ -99,6 +102,16 @@ key signer P-256
 issue signer "rades test revocation signer" "$SIGNER_EXT" ca
 key signer-no-crl-sign P-256
 issue signer-no-crl-sign "rades test revocation signer without cRLSign" "$SIGNER_EXT" ca-no-crl-sign
+
+# OCSP responders of `ca`.
+key responder-nocheck P-384
+issue responder-nocheck "rades test revocation responder" "$RESPONDER_EXT$OCSP_SIGNING$NO_CHECK" ca
+key responder P-384
+issue responder "rades test revocation responder without ocsp-nocheck" "$RESPONDER_EXT$OCSP_SIGNING" ca
+key responder-no-purpose P-384
+issue responder-no-purpose "rades test revocation responder without the purpose" "$RESPONDER_EXT$NO_CHECK" ca
+key responder-expired P-384
+issue responder-expired "rades test revocation expired responder" "$RESPONDER_EXT$OCSP_SIGNING$NO_CHECK" ca 20261001000000Z
 
 # The cases are judged at 2026-12-31, but where `cases.tsv` says otherwise.
 OLD=20261101000000Z
@@ -129,6 +142,10 @@ for ca in ca ca-other ca-no-crl-sign; do
 done
 openssl verify -x509_strict -CAfile root.crt -untrusted ca.crt signer.crt >/dev/null
 openssl verify -x509_strict -CAfile root.crt -untrusted ca-no-crl-sign.crt signer-no-crl-sign.crt >/dev/null
+for responder in responder-nocheck responder responder-no-purpose; do
+  openssl verify -x509_strict -CAfile root.crt -untrusted ca.crt "$responder.crt" >/dev/null
+done
+openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted ca.crt responder-expired.crt >/dev/null
 
 for crl in *.crl; do
   issuer=${crl%%-*}
@@ -139,4 +156,4 @@ for crl in *.crl; do
   [[ "$verified" == *"$expected"* ]] || { echo "$crl: $verified, expected $expected" >&2; exit 1; }
 done
 
-echo "revocation CA and CRLs complete"
+echo "revocation certificates and CRLs complete"

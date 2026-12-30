@@ -4,6 +4,7 @@ mod error;
 mod read;
 
 pub use error::TimeStampError;
+pub(crate) use read::generalized_time;
 
 use std::time::Duration;
 
