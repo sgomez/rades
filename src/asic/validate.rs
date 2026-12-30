@@ -6,7 +6,7 @@ mod tests;
 
 use std::collections::HashMap;
 
-use self::manifests::Files;
+use self::manifests::{Files, FindingsLeft};
 use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
 use crate::jades::Reference;
@@ -36,10 +36,15 @@ impl Container {
     /// signature covers is no finding: its [`covered_by`](super::DataObjectEntry::covered_by) is
     /// empty.
     ///
+    /// A digest algorithm of the manifest that is weak now, or that rades does not compute, is a
+    /// finding too, once however many references use it; those of the latter are
+    /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). The findings of all the manifests
+    /// are limited for the whole container: a signer past the limit has
+    /// [`WorkLimitReached`](FindingKind::WorkLimitReached) over the content instead of those of its
+    /// manifest.
+    ///
     /// Not reported yet, in an ASiC-E: whether a manifest conforms or two name one signature, of
-    /// which the first counts; and its digest algorithms, one that rades does not compute being only
-    /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). Its time stamps are not checked
-    /// over their manifest.
+    /// which the first counts. Its time stamps are not checked over their manifest.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -57,6 +62,7 @@ impl Container {
             Form::Simple => HashMap::new(),
             Form::Extended => manifests::naming(&files, &signature_files),
         };
+        let mut left = FindingsLeft::default();
         let entries = signature_files.iter().filter_map(|file| {
             let naming = naming.get(file.name()).map_or(&[][..], Vec::as_slice);
             let manifests = match file.kind() {
@@ -75,8 +81,10 @@ impl Container {
                     if let Some(finding) = &missing {
                         report.add_to_signatures(finding);
                     }
-                    for kind in manifests.first().into_iter().flat_map(manifests::faults) {
-                        report.add_to_signatures(&context.finding(kind));
+                    if let (Some(naming), Some(coverage)) = (naming.first(), manifests.first()) {
+                        let algorithms = naming.algorithm_faults(context.now());
+                        let kinds = manifests::faults(coverage).chain(algorithms);
+                        left.add(&mut report, kinds, context);
                     }
                     FileReport::Cades(report)
                 }),
