@@ -109,7 +109,8 @@ fn containers() -> Vec<(String, Container)> {
             .then(|| Container::open(&bytes).ok())??;
         let signed = container.signature_files();
         let cades = signed.iter().any(|f| f.kind() == SignatureKind::Cades);
-        let id = digest[..4].iter().map(|b| format!("{b:02x}")).collect();
+        let start = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
+        let id = format!("{start:08x}");
         (container.form() == Form::Extended && cades).then_some((id, container))
     });
     containers.collect()
