@@ -10,6 +10,7 @@ mod document;
 mod end_dates;
 mod finding;
 mod hash;
+mod material;
 mod time_stamp;
 mod verify;
 
@@ -21,6 +22,7 @@ pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
 pub use hash::HashFunction;
+pub use material::ValidationMaterial;
 pub use time_stamp::TimeStampReport;
 
 use std::time::Duration;

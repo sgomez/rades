@@ -7,6 +7,7 @@ pub mod cades;
 mod certificate;
 mod cms;
 mod commitment;
+mod crl;
 mod ecdsa;
 mod error;
 pub mod jades;
@@ -31,6 +32,7 @@ pub use certificate::Certificate;
 pub use commitment::{
     CommitmentQualifier, CommitmentType, CommitmentTypeIndication, OtherCommitmentType,
 };
+pub use crl::{Crl, CrlEntry, RevocationReason};
 pub use error::Error;
 pub use signature_policy::{
     DisplayText, DocSpecification, ExplicitPolicy, NoticeReference, PolicyDocument,

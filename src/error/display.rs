@@ -9,6 +9,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidCertificate(reason) => write!(f, "invalid certificate: {reason}"),
+            Self::InvalidCrl(reason) => write!(f, "invalid crl: {reason}"),
             Self::AlgorithmMismatch { algorithm, key } => {
                 write!(
                     f,
