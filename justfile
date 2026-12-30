@@ -83,10 +83,10 @@ dss-xades checkout:
     RADES_DSS_XADES={{ checkout }} RADES_DSS_VERDICTS={{ justfile_directory() }}/target/dss-xades.tsv cargo test --release --test integration -- dss_xades:: --ignored --nocapture
     RADES_DSS_XADES={{ checkout }} cargo test --release --lib xml::tests::corpus -- --ignored --nocapture
 
-# Opens every ZIP of a DSS checkout as ASiC, decodes its signature files and rewrites it, never committing them; prints the totals and the reason of each file left out.
+# Opens every ZIP of a DSS checkout as ASiC, decodes its signature files, rewrites it and validates the ASiC-E with CAdES, never committing them; prints the totals and the reason of each file left out.
 dss-asic checkout:
     RADES_DSS_ASIC={{ checkout }} cargo test --release --test integration -- dss_asic:: --ignored --nocapture
-    RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic::tests -- --ignored --nocapture
+    RADES_DSS_ASIC={{ checkout }} cargo test --release --lib asic:: -- --ignored --nocapture --test-threads=1
 
 # Opens every JWS of a DSS checkout and matches what DSS's tests expect of it, never committing them; prints the totals and the reason of each mismatch.
 dss-jades checkout:

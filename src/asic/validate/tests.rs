@@ -1,5 +1,7 @@
 //! That the files of a container share one work limit, which is low here, and their digests.
 
+mod corpus;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
