@@ -116,6 +116,14 @@ _Avoid_: result, status, valid
 A hash, signature algorithm or key size that TS 119 312's main tables no longer hold reliable at the time judged, whether broken or only past its end date.
 _Avoid_: broken algorithm, deprecated algorithm, legacy algorithm
 
+**Trust anchor**:
+A certificate the caller trusts without further proof, where a certificate chain ends; it need not be a root.
+_Avoid_: root, trusted certificate
+
+**Validation material**:
+The certificates, CRLs and OCSP responses that validation builds and checks a chain with; never the trust anchors.
+_Avoid_: validation data, evidence
+
 **Validation report**:
 What validation returns for a signature: its signer tree, each node with what was read of it, its findings and its verdict.
 _Avoid_: result, verdict
