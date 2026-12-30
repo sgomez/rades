@@ -124,6 +124,14 @@ _Avoid_: root, trusted certificate
 The certificates, CRLs and OCSP responses that validation builds and checks a chain with; never the trust anchors.
 _Avoid_: validation data, evidence
 
+**Validation constraint**:
+A condition that validation holds a signature to, such as how old revocation data may be; the default ones are strict, and only the caller relaxes them.
+_Avoid_: policy, rule, option
+
+**Waived finding**:
+A finding that would have kept a verdict from `TOTAL-PASSED` but does not, because the caller relaxed the constraint behind it. It is still reported.
+_Avoid_: ignored, suppressed, warning
+
 **Validation report**:
 What validation returns for a signature: its signer tree, each node with what was read of it, its findings and its verdict.
 _Avoid_: result, verdict
