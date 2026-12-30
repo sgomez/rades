@@ -1,0 +1,22 @@
+# case signature revocation-data time long-term basic tokens; `-` is no data, the same verdict and no token.
+
+# CRL, B-B
+crl-good bb.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -
+crl-none bb.p7m - 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-only-for-ca bb.p7m root-good.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-only-for-signer bb.p7m ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-signer-revoked bb.p7m root-good.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+crl-signer-revoked-later bb.p7m root-good.crl,ca-revoked-later.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -
+crl-signer-on-hold bb.p7m root-good.crl,ca-on-hold.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - -
+crl-ca-revoked bb.p7m root-ca-revoked.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_CA_NO_POE - -
+crl-signer-and-ca-revoked bb.p7m root-ca-revoked.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+crl-expired bb.p7m root-good.crl,ca-expired.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - -
+crl-no-next-update bb.p7m root-good.crl,ca-no-next-update.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - -
+crl-expired-revoked bb.p7m root-good.crl,ca-revoked-expired.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+crl-signer-revoked-root-expired bb.p7m root-expired.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER INDETERMINATE:REVOKED_NO_POE -
+crl-future bb.p7m root-good.crl,ca-future.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -
+crl-bad-signature bb.p7m root-good.crl,ca-bad-signature.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-of-another-ca bb.p7m root-good.crl,ca-other.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-ca-without-crl-sign bb-no-crl-sign.p7m root-good.crl,ca-no-crl-sign.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+crl-old-good-new-revoked bb.p7m root-good.crl,ca-good-old.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+crl-old-revoked-new-good bb.p7m root-good.crl,ca-revoked-old.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -

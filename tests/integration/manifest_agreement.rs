@@ -287,6 +287,15 @@ fn rades_agrees_with_dss_on_every_line() {
     assert_eq!(directories, expected);
 }
 
+#[test]
+fn dss_judges_the_manifests_at_the_same_time() {
+    let oracle = std::fs::read_to_string(common::path("../oracles/dss/Dss.java")).unwrap();
+    let constant = "VALIDATION_TIME = Instant.ofEpochSecond(";
+    let (_, seconds) = oracle.split_once(constant).unwrap();
+    let seconds = seconds.split_once("L)").unwrap().0.replace('_', "");
+    assert_eq!(seconds.parse(), Ok(NOW.as_secs()));
+}
+
 /// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
 fn findings(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<Finding> {
     let signature = change(common::read("cades/bb-attached-rsa-sha256.p7m"));

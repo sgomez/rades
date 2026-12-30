@@ -7,3 +7,4 @@ tests/**/*.xml -text
 *.p12 binary
 *.tsq binary
 *.tsr binary
+*.crl binary
