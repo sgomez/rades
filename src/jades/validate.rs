@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use base64ct::{Base64, Encoding as _};
-use der::{Decode, Encode};
+use der::Decode;
 
 use super::co_sign::HTTP_HEADERS;
 use super::create::named_curve;
@@ -146,8 +146,7 @@ impl CertificateReference {
     /// `None` if rades does not compute the digest.
     fn binds(&self, certificate: &Certificate) -> Option<bool> {
         let hash = self.hash.as_ref().ok()?;
-        let der = certificate.inner().to_der().ok()?;
-        Some(hash.digest(&der) == self.digest)
+        Some(hash.digest(certificate.der()) == self.digest)
     }
 }
 

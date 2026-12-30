@@ -118,7 +118,7 @@ impl TimeStampRequest {
         } = TimeStampToken::read(received)?;
         algorithms.push(token.imprint.algorithm);
         cades::reject_md5(&algorithms)?;
-        check_signing_certificate(&token.signer, received)?;
+        check_signing_certificate(&token.signer)?;
         if token.imprint.algorithm != self.algorithm.oid() {
             return Err(TimeStampError::DigestAlgorithmMismatch {
                 expected: self.algorithm,
@@ -369,19 +369,9 @@ fn check_content_type(
 
 /// Checks that the token embeds its signer's certificate and that the signing-certificate
 /// attribute names it.
-fn check_signing_certificate(signer: &Signer, token: Element<'_>) -> Result<(), TimeStampError> {
+fn check_signing_certificate(signer: &Signer) -> Result<(), TimeStampError> {
     let certificate = signer
         .certificate()
-        .ok_or(TimeStampError::MissingCertificate)?;
-    let certificates = cms::read::ContentInfo::from_ber(token.raw())
-        .and_then(|info| cms::read::SignedData::from_element(info.content))
-        .map_err(|e| malformed(&e))?
-        .certificates;
-    // Encoding it again could change the bytes the attribute hashes.
-    let der = certificates
-        .iter()
-        .map(Element::raw)
-        .find(|der| Certificate::from_der(der).is_ok_and(|c| c == *certificate))
         .ok_or(TimeStampError::MissingCertificate)?;
     let Some(SigningCertificate::V1(ids) | SigningCertificate::V2(ids)) =
         signer.signing_certificate()
@@ -395,7 +385,7 @@ fn check_signing_certificate(signer: &Signer, token: Element<'_>) -> Result<(), 
     let same_hash = DigestAlgorithm::ALL
         .into_iter()
         .find(|algorithm| algorithm.oid() == hash_algorithm)
-        .map(|algorithm| algorithm.digest(der) == id.hash());
+        .map(|algorithm| algorithm.digest(certificate.der()) == id.hash());
     let same_issuer_and_serial = id.issuer_serial().map(|id| {
         let tbs = certificate.inner().tbs_certificate();
         id.issuer() == tbs.issuer().to_string()

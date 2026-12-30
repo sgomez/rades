@@ -1,15 +1,14 @@
 //! The `signing-certificate` (RFC 2634) and `signing-certificate-v2` (RFC 5035) attributes.
 
-use der::Encode;
 use der::asn1::ObjectIdentifier;
 use x509_cert::ext::pkix::name::GeneralName;
 
 use super::attributes::{single_value, tolerate};
 use super::{AlgorithmIdentifier, Defect, algorithm};
-use crate::DigestAlgorithm;
 use crate::cms::read::{self, ID_SIGNING_CERTIFICATE};
 use crate::cms::{ID_SIGNING_CERTIFICATE_V2, IssuerSerial};
 use crate::validation::HashFunction;
+use crate::{Certificate, DigestAlgorithm};
 
 const SHA1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.14.3.2.26");
 
@@ -54,9 +53,8 @@ impl CertId {
     }
 
     /// Whether the hash is that of `certificate`, `None` if rades does not compute its algorithm.
-    pub(crate) fn binds(&self, certificate: &x509_cert::Certificate) -> Option<bool> {
-        let der = certificate.to_der().ok()?;
-        let digest = HashFunction::from_oid(self.hash_algorithm.oid)?.digest(&der);
+    pub(crate) fn binds(&self, certificate: &Certificate) -> Option<bool> {
+        let digest = HashFunction::from_oid(self.hash_algorithm.oid)?.digest(certificate.der());
         Some(digest == self.hash)
     }
 

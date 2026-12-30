@@ -1,7 +1,5 @@
 //! Co-signatures of enveloping and detached signatures, which hold both signatures in one root.
 
-use der::Encode;
-
 use super::objects::{Detached, external_references};
 use super::signature::{self, Draft, Signer, derive_id, escape};
 use super::{Document, Options, PendingSignature, protect, uri};
@@ -279,7 +277,7 @@ impl Document {
                 found: found.map(xml::Element::qname).unwrap_or_default(),
             });
         };
-        let der = signer.certificate.inner().to_der()?;
+        let der = signer.certificate.der();
         let algorithm = signer.algorithm.to_string();
         let time = signer.time.to_xml();
         let written = signer.options.written_canonicalization()?;
@@ -289,7 +287,7 @@ impl Document {
             kind,
             self.xml.bytes(),
             start.as_bytes(),
-            &der,
+            der,
             algorithm.as_bytes(),
             time.as_bytes(),
             written.uri().as_bytes(),

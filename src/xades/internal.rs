@@ -1,7 +1,5 @@
 //! Internally detached signatures, and where a signature goes in an open XML.
 
-use der::Encode;
-
 use super::objects::check_mime_type;
 use super::signature::{self, Draft, Signer, derive_id};
 use super::{Document, Options, PendingSignature, protect};
@@ -131,7 +129,7 @@ impl Document {
             }
         }
         let splice = self.place(&signer.options, Some(node))?;
-        let der = signer.certificate.inner().to_der()?;
+        let der = signer.certificate.der();
         let algorithm = signer.algorithm.to_string();
         let time = signer.time.to_xml();
         let policy = signer.options.policy_property()?;
@@ -141,7 +139,7 @@ impl Document {
             target.as_bytes(),
             signer.options.insertion_id().unwrap_or_default().as_bytes(),
             mime_type.as_bytes(),
-            &der,
+            der,
             algorithm.as_bytes(),
             time.as_bytes(),
             signer.options.written_canonicalization()?.uri().as_bytes(),

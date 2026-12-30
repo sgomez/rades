@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use der::asn1::{ObjectIdentifier, UintRef};
-use der::{Decode, DecodePem, Sequence};
+use der::pem::PemLabel;
+use der::{Decode, Document, Sequence};
 
 mod dn;
 pub(crate) use dn::string as attribute_text;
@@ -18,6 +19,8 @@ const EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10
 /// An X.509 certificate (RFC 5280).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Certificate {
+    /// As received: encoding `inner` again could change the bytes its issuer signed.
+    der: Vec<u8>,
     inner: x509_cert::Certificate,
     subject_attributes: Vec<(ObjectIdentifier, String)>,
 }
@@ -90,9 +93,7 @@ impl Certificate {
     /// # Errors
     /// [`Error::InvalidCertificate`] if the bytes are not one.
     pub fn from_der(der: &[u8]) -> Result<Self, Error> {
-        x509_cert::Certificate::from_der(der)
-            .map(Self::new)
-            .map_err(|e| Error::InvalidCertificate(e.to_string()))
+        Self::decode(der).map_err(|e| Error::InvalidCertificate(e.to_string()))
     }
 
     /// Parses a PEM certificate.
@@ -100,8 +101,11 @@ impl Certificate {
     /// # Errors
     /// [`Error::InvalidCertificate`] if the text is not one.
     pub fn from_pem(pem: &str) -> Result<Self, Error> {
-        x509_cert::Certificate::from_pem(pem)
-            .map(Self::new)
+        Document::from_pem(pem)
+            .and_then(|(label, document)| {
+                x509_cert::Certificate::validate_pem_label(label)?;
+                Self::decode(document.as_bytes())
+            })
             .map_err(|e| Error::InvalidCertificate(e.to_string()))
     }
 
@@ -154,12 +158,19 @@ impl Certificate {
         dn::attributes(self.inner.tbs_certificate().issuer())
     }
 
-    pub(crate) fn new(inner: x509_cert::Certificate) -> Self {
+    pub(crate) fn decode(der: &[u8]) -> der::Result<Self> {
+        let inner = x509_cert::Certificate::from_der(der)?;
         let subject_attributes = dn::attributes(inner.tbs_certificate().subject());
-        Self {
+        Ok(Self {
+            der: der.to_vec(),
             inner,
             subject_attributes,
-        }
+        })
+    }
+
+    /// The bytes received.
+    pub(crate) fn der(&self) -> &[u8] {
+        &self.der
     }
 
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {

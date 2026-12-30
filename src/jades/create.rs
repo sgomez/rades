@@ -97,9 +97,8 @@ pub fn sign(
     };
     let shape = value_shape(certificate, algorithm)?;
     let alg = identifier(algorithm, certificate)?;
-    let der = certificate.inner().to_der()?;
     let iat = signing_time.date_time().unix_duration().as_secs();
-    let references = certificate_members(&der, options)?;
+    let references = certificate_members(certificate.der(), options)?;
     let mut members = vec![("alg", string(alg)), ("iat", iat.to_string())];
     members.extend(references);
     if options.has_key_identifier() {
@@ -251,9 +250,7 @@ fn certificate_members(
     };
     let mut x5c = vec![string(&Base64::encode_string(der))];
     for certificate in options.chain() {
-        x5c.push(string(&Base64::encode_string(
-            &certificate.inner().to_der()?,
-        )));
+        x5c.push(string(&Base64::encode_string(certificate.der())));
     }
     Ok(vec![reference, ("x5c", array(x5c))])
 }

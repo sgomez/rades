@@ -3,7 +3,6 @@
 use std::fmt::Write as _;
 
 use base64ct::{Base64, Encoding};
-use der::Encode;
 
 use super::signature::{self, DECLARATION, Draft, PendingSignature, Signer, derive_id};
 use super::{Options, Root, uri};
@@ -120,7 +119,7 @@ pub fn sign_enveloping_all(
         .try_for_each(|o| check_mime_type(o.mime_type))?;
     options.no_insertion_point()?;
     let policy = options.policy_property()?;
-    let der = certificate.inner().to_der()?;
+    let der = certificate.der();
     let time = signing_time.to_xml();
     let written = options.written_canonicalization()?.uri();
     let algorithm_name = algorithm.to_string();
@@ -128,7 +127,7 @@ pub fn sign_enveloping_all(
         b"enveloping",
         first.content,
         first.mime_type.as_bytes(),
-        &der,
+        der,
         algorithm_name.as_bytes(),
         time.as_bytes(),
         written.as_bytes(),
@@ -287,13 +286,13 @@ fn detached_in(
     let detached = external_references(references, algorithm)?;
     options.no_insertion_point()?;
     let policy = options.policy_property()?;
-    let der = signer.certificate.inner().to_der()?;
+    let der = signer.certificate.der();
     let time = signer.time.to_xml();
     let written = options.written_canonicalization()?.uri();
     let algorithm_name = algorithm.to_string();
     let mut parts: Vec<&[u8]> = vec![
         b"detached",
-        &der,
+        der,
         algorithm_name.as_bytes(),
         time.as_bytes(),
         written.as_bytes(),
@@ -347,13 +346,13 @@ pub fn sign_manifest(
     let listed = external_references(members, algorithm)?;
     options.no_insertion_point()?;
     let policy = options.policy_property()?;
-    let der = certificate.inner().to_der()?;
+    let der = certificate.der();
     let time = signing_time.to_xml();
     let written = options.written_canonicalization()?;
     let algorithm_name = algorithm.to_string();
     let mut parts: Vec<&[u8]> = vec![
         b"manifest",
-        &der,
+        der,
         algorithm_name.as_bytes(),
         time.as_bytes(),
         written.uri().as_bytes(),

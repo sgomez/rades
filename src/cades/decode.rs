@@ -391,17 +391,17 @@ fn signed_data(
 }
 
 /// The X.509 certificates, read from the bytes received: their signature covers them.
-fn certificates(choices: &[Element<'_>]) -> ber::Result<Vec<x509_cert::Certificate>> {
+fn certificates(choices: &[Element<'_>]) -> ber::Result<Vec<Certificate>> {
     choices
         .iter()
         .filter(|choice| choice.tag() == X509_CERTIFICATE)
-        .map(|choice| Ok(x509_cert::Certificate::from_der(choice.raw())?))
+        .map(|choice| Ok(Certificate::decode(choice.raw())?))
         .collect()
 }
 
 fn signer(
     info: read::SignerInfo<'_>,
-    certificates: &[x509_cert::Certificate],
+    certificates: &[Certificate],
     algorithms: &mut Vec<ObjectIdentifier>,
     defects: &mut Vec<Defect>,
 ) -> ber::Result<Signer> {
@@ -501,7 +501,7 @@ fn signer(
 fn identified(
     sid: &read::SignerIdentifier,
     reference: Option<&SigningCertificate>,
-    certificates: &[x509_cert::Certificate],
+    certificates: &[Certificate],
 ) -> Option<Certificate> {
     let named = || certificates.iter().filter(|c| identifies(sid, c));
     let referenced = reference.and_then(SigningCertificate::first);
@@ -509,11 +509,10 @@ fn identified(
         .find(|c| referenced.is_some_and(|id| id.binds(c) == Some(true)))
         .or_else(|| named().next())
         .cloned()
-        .map(Certificate::new)
 }
 
-fn identifies(sid: &read::SignerIdentifier, certificate: &x509_cert::Certificate) -> bool {
-    let tbs = certificate.tbs_certificate();
+fn identifies(sid: &read::SignerIdentifier, certificate: &Certificate) -> bool {
+    let tbs = certificate.inner().tbs_certificate();
     match sid {
         read::SignerIdentifier::IssuerAndSerialNumber(IssuerAndSerialNumber {
             issuer,

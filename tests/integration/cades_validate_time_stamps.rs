@@ -74,7 +74,7 @@ fn stamp_kinds(report: &TimeStampReport) -> Vec<FindingKind> {
     others.into_iter().cloned().collect()
 }
 
-fn token_findings(token: &[u8]) -> Vec<FindingKind> {
+pub(crate) fn token_findings(token: &[u8]) -> Vec<FindingKind> {
     stamp_kinds(&report(&stamped(token)))
 }
 

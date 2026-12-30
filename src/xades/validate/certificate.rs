@@ -2,7 +2,7 @@
 
 mod name;
 
-use der::{Decode, Encode};
+use der::Decode;
 
 use super::algorithm::hash_function;
 use crate::Certificate;
@@ -65,8 +65,7 @@ pub(super) fn reference(signature: &Signature) -> Option<&CertificateReference> 
 /// `None` if rades does not compute the digest.
 fn binds(reference: &CertificateReference, certificate: &Certificate) -> Option<bool> {
     let hash = hash_function(reference.digest_method()).ok()?;
-    let der = certificate.inner().to_der().ok()?;
-    Some(reference.digest() == Some(&hash.digest(&der)[..]))
+    Some(reference.digest() == Some(&hash.digest(certificate.der())[..]))
 }
 
 /// Whether `named` is the issuer and serial number of `certificate`. A V2 value that does not

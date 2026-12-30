@@ -41,8 +41,6 @@ pub use read::{
 };
 pub use signature::PendingSignature;
 
-use der::Encode;
-
 pub(crate) use self::objects::sign_detached_in_root;
 pub(crate) use self::signature::escape;
 pub(crate) use co_sign::ids_of;
@@ -203,7 +201,7 @@ impl Document {
             },
             self.xml.bytes(),
             mime_type.as_bytes(),
-            &certificate.inner().to_der()?,
+            certificate.der(),
             algorithm.to_string().as_bytes(),
             signing_time.to_xml().as_bytes(),
             options.written_canonicalization()?.uri().as_bytes(),
