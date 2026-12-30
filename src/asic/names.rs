@@ -55,6 +55,18 @@ pub(super) fn kind(name: &str) -> Option<SignatureKind> {
     file_kind(&file)
 }
 
+/// Whether the file at `name` is an `ASiCArchiveManifest` (EN 319 162-1, A.7), which is no
+/// signature file.
+pub(super) fn is_archive_manifest(name: &str) -> bool {
+    let file = name.get(META_INF.len()..).filter(|_| is_meta_inf(name));
+    file.map(str::to_lowercase).is_some_and(|file| {
+        let xml = file
+            .rsplit_once('.')
+            .filter(|(_, extension)| *extension == "xml");
+        !file.contains('/') && xml.is_some_and(|(stem, _)| stem.starts_with("asicarchivemanifest"))
+    })
+}
+
 /// What a lowercase file name alone says it is.
 fn file_kind(file: &str) -> Option<SignatureKind> {
     let (stem, extension) = file.rsplit_once('.')?;

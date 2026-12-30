@@ -24,7 +24,7 @@ impl<'a> Digested<'a> {
         }
     }
 
-    pub(super) fn octets(&self) -> &'a [u8] {
+    pub(crate) fn octets(&self) -> &'a [u8] {
         self.octets
     }
 

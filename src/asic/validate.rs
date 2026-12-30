@@ -4,7 +4,7 @@ mod manifests;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use self::manifests::{Files, FindingsLeft};
 use super::list::xades_uris;
@@ -26,19 +26,20 @@ struct Shared<'a> {
 
 impl Container {
     /// Validates each signature file at the time of `context`: in an ASiC-S, CAdES and time stamps
-    /// over the data object; in an ASiC-E, CAdES over the `ASiCManifest` whose `SigReference` names
-    /// it, and each digest of that manifest over the file it references; and XAdES over the data
-    /// objects its references name. The content and documents `context` gives are ignored.
+    /// over the data object; in an ASiC-E, CAdES and time stamps over the `ASiCManifest` whose
+    /// `SigReference` names them, and each digest of that manifest over the file it references; and
+    /// XAdES over the data objects its references name. The content and documents `context` gives are ignored.
     ///
     /// A file of the manifest that is altered, missing or outside the container is a finding of
-    /// every signer, but not of its countersignatures, and
+    /// every signer, but not of its countersignatures, or of the time stamp, and
     /// [`manifests`](SignatureFileReport::manifests) has the result of each. A data object that no
     /// signature covers is no finding: its [`covered_by`](super::DataObjectEntry::covered_by) is
     /// empty.
     ///
     /// A manifest that does not conform, or lists one file twice, is a format failure, and what can be
-    /// read of it is still checked. So is a signature that several manifests name: each signer is
-    /// judged over the one whose digest it carries, or over the first if it matches none.
+    /// read of it is still checked. So is a file that several manifests name: each signer is judged
+    /// over the one whose digest it carries, and a time stamp over the one its imprint matches, or
+    /// over the first if none does.
     ///
     /// A digest algorithm of the manifest that is weak now, or that rades does not compute, is a
     /// finding too, once however many references use it; those of the latter are
@@ -47,7 +48,8 @@ impl Container {
     /// [`WorkLimitReached`](FindingKind::WorkLimitReached) over the content instead of those of its
     /// manifest.
     ///
-    /// Not reported yet, in an ASiC-E: its time stamps are not checked over their manifest.
+    /// Not judged yet: an `ASiCArchiveManifest`. A time stamp that only one of those names has
+    /// [`SignedDataNotFound`](FindingKind::SignedDataNotFound) over the content.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -65,11 +67,17 @@ impl Container {
             Form::Simple => HashMap::new(),
             Form::Extended => manifests::naming(&files, &signature_files),
         };
+        let archived = match self.form {
+            Form::Simple => HashSet::new(),
+            Form::Extended => manifests::named_by_archive(&files),
+        };
         let mut left = FindingsLeft::default();
         let entries = signature_files.iter().filter_map(|file| {
             let naming = naming.get(file.name()).map_or(&[][..], Vec::as_slice);
             let manifests = match file.kind() {
-                SignatureKind::Cades => naming.iter().map(|m| m.coverage(&files)).collect(),
+                SignatureKind::Cades | SignatureKind::TimeStamp => {
+                    naming.iter().map(|m| m.coverage(&files)).collect()
+                }
                 _ => Vec::new(),
             };
             let missing = (self.form == Form::Extended && naming.is_empty()).then(|| {
@@ -91,12 +99,25 @@ impl Container {
                     FileReport::Cades(report)
                 }),
                 SignatureKind::TimeStamp => {
-                    let object = SignedObject::Content;
-                    let mut report = match file.time_stamp() {
-                        Ok(token) => judge_token(&token, &object, signed.as_ref(), context),
-                        Err(_) => judge_other(file.bytes(), context),
+                    let token = file.time_stamp().ok();
+                    let mut report = match self.form {
+                        Form::Simple => match &token {
+                            Some(token) => {
+                                let object = SignedObject::Content;
+                                judge_token(token, &object, signed.as_ref(), context)
+                            }
+                            None => judge_other(file.bytes(), context),
+                        },
+                        Form::Extended => manifests::validate_time_stamp(
+                            token.as_ref(),
+                            file.bytes(),
+                            naming,
+                            &manifests,
+                            &mut left,
+                            context,
+                        ),
                     };
-                    if let Some(finding) = missing {
+                    if let Some(finding) = missing.filter(|_| !archived.contains(file.name())) {
                         report.add(finding);
                     }
                     Ok(FileReport::TimeStamp(report))

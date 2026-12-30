@@ -6,9 +6,11 @@ use std::time::Duration;
 use super::super::asic_manifest::{AsicManifest, ObjectReference};
 use super::super::{Container, SignatureFile, SignatureKind, names};
 use crate::cades::{DecodedSignature, Signer};
+use crate::time_stamp::TimeStampToken;
 use crate::validation::{
-    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, ManifestCoverage, Material,
-    Reached, ReferenceCoverage, SignedObject, ValidationReport, judge_hash,
+    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction,
+    ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, TimeStampReport,
+    ValidationReport, judge_hash, judge_other, judge_token,
 };
 use crate::xades;
 
@@ -34,11 +36,15 @@ impl FindingsLeft {
         each: impl Iterator<Item = &'f Faults>,
         context: &Context<'_>,
     ) {
-        let object = SignedObject::Content;
-        let past = context.finding(FindingKind::WorkLimitReached { object });
+        let past = past_the_limit(context);
         let each = each.map(|faults| (&faults.findings[..], faults.octets));
         report.add_to_each_within(each, &mut self.0, &past);
     }
+}
+
+fn past_the_limit(context: &Context<'_>) -> Finding {
+    let object = SignedObject::Content;
+    context.finding(FindingKind::WorkLimitReached { object })
 }
 
 /// The findings of a manifest and what they take.
@@ -165,15 +171,56 @@ pub(super) fn validate_cades(
     };
     let signed = |signer: &Signer| naming.get(of(signer)).map(|m| m.content);
     let mut report = decoded.validate_over(signed, context);
-    if naming.len() > 1 {
-        let fault = FormatFault::SeveralAsicManifests;
-        report.add_to_signatures(&context.finding(FindingKind::FormatFailure { fault }));
+    if let Some(finding) = ambiguity(naming, context) {
+        report.add_to_signatures(&finding);
     }
     let faults = naming.iter().zip(coverages);
     let faults: Vec<_> = faults.map(|(m, c)| m.faults(c, context)).collect();
     let signers = decoded.signers().iter();
     let each = signers.filter_map(|signer| faults.get(of(signer)));
     left.add(&mut report, each, context);
+    report
+}
+
+/// The finding of a file that several manifests name.
+fn ambiguity(naming: &[Naming<'_, '_>], context: &Context<'_>) -> Option<Finding> {
+    let fault = FormatFault::SeveralAsicManifests;
+    (naming.len() > 1).then(|| context.finding(FindingKind::FormatFailure { fault }))
+}
+
+/// Whether the imprint of `token` is the digest of `octets`.
+fn stamps(token: &TimeStampToken, octets: &Digested<'_>) -> bool {
+    let imprint = token.imprint();
+    HashFunction::from_oid(imprint.algorithm())
+        .is_some_and(|hash| octets.digest(hash) == imprint.digest())
+}
+
+/// The report of a time-stamp file over the manifest of `naming` whose digest its imprint is, or
+/// over the first if it matches none; `coverages` has what each lists.
+pub(super) fn validate_time_stamp(
+    token: Option<&TimeStampToken>,
+    bytes: &[u8],
+    naming: &[Naming<'_, '_>],
+    coverages: &[ManifestCoverage],
+    left: &mut FindingsLeft,
+    context: &Context<'_>,
+) -> TimeStampReport {
+    let stamped = token.and_then(|t| naming.iter().position(|m| stamps(t, m.content)));
+    let of = stamped.unwrap_or(0);
+    let manifest = naming.get(of);
+    let signed = manifest.map(|m| m.content);
+    let mut report = match token {
+        Some(token) => judge_token(token, &SignedObject::Content, signed, context),
+        None => judge_other(bytes, context),
+    };
+    if let Some(finding) = ambiguity(naming, context) {
+        report.add(finding);
+    }
+    if let Some((manifest, coverage)) = manifest.zip(coverages.get(of)) {
+        let faults = manifest.faults(coverage, context);
+        let past = past_the_limit(context);
+        report.add_within(&faults.findings, faults.octets, &mut left.0, &past);
+    }
     report
 }
 
@@ -189,6 +236,16 @@ fn faults(coverage: &ManifestCoverage) -> impl Iterator<Item = FindingKind> {
             DigestCheck::Matches | DigestCheck::NotChecked => None,
         }
     })
+}
+
+/// The files that an `ASiCArchiveManifest` names, of which only its `SigReference` is read.
+pub(super) fn named_by_archive<'a>(files: &Files<'a>) -> HashSet<&'a str> {
+    let manifests = files.0.iter();
+    let manifests = manifests.filter(|(name, _)| names::is_archive_manifest(name));
+    manifests
+        .filter_map(|(_, content)| AsicManifest::read(content.octets()).signature)
+        .filter_map(|uri| files.referenced(&uri).map(|(name, _)| name))
+        .collect()
 }
 
 /// The manifests that name each file, in archive order.
