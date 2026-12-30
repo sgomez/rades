@@ -14,6 +14,8 @@ use crate::{DigestAlgorithm, PolicyHashAlgorithm, SignatureAlgorithm};
 pub enum Error {
     /// The certificate is not a DER or PEM X.509 certificate.
     InvalidCertificate(String),
+    /// The bytes are not a CRL.
+    InvalidCrl(String),
     /// The signature algorithm does not fit the certificate's key.
     AlgorithmMismatch {
         /// The algorithm the caller named.

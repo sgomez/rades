@@ -31,7 +31,7 @@ rsa = { version = "0.10", default-features = false, features = ["encoding", "pkc
 sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12.0"
-x509-cert = { version = "0.3", default-features = false, features = ["pem"] }
+x509-cert = { version = "0.3.2", default-features = false, features = ["pem"] }
 
 [lints.rust]
 unsafe_code = "forbid"
