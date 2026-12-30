@@ -104,6 +104,22 @@ impl<'a> Context<'a> {
     }
 }
 
+/// Adds `findings`, which take `octets`, to `target` if `left` has room for them, else `past`.
+pub(crate) fn extend_within(
+    target: &mut Vec<Finding>,
+    findings: &[Finding],
+    octets: usize,
+    left: &mut usize,
+    past: &Finding,
+) {
+    if let Some(rest) = left.checked_sub(octets) {
+        *left = rest;
+        target.extend_from_slice(findings);
+    } else {
+        target.push(past.clone());
+    }
+}
+
 /// What validation found of each signature; it never says that one is valid (ADR-0008).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationReport {
@@ -131,12 +147,7 @@ impl ValidationReport {
         past: &Finding,
     ) {
         for (signature, (findings, octets)) in self.signatures.iter_mut().zip(each) {
-            if let Some(rest) = left.checked_sub(octets) {
-                *left = rest;
-                signature.findings.extend_from_slice(findings);
-            } else {
-                signature.findings.push(past.clone());
-            }
+            extend_within(&mut signature.findings, findings, octets, left, past);
         }
     }
 

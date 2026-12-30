@@ -9,7 +9,7 @@ use super::acceptance::out_of_bounds;
 use super::chronology::Claim;
 use super::{
     Context, Digested, Finding, FindingKind, FormatFault, HashFunction, JudgedAt, Material,
-    SignedObject, judge_digest,
+    SignedObject, extend_within, judge_digest,
 };
 use crate::ber::Element;
 use crate::cades::{self, Signer, TimeStamps};
@@ -34,6 +34,17 @@ pub struct TimeStampReport {
 impl TimeStampReport {
     pub(crate) fn add(&mut self, finding: Finding) {
         self.findings.push(finding);
+    }
+
+    /// [`extend_within`] its findings.
+    pub(crate) fn add_within(
+        &mut self,
+        findings: &[Finding],
+        octets: usize,
+        left: &mut usize,
+        past: &Finding,
+    ) {
+        extend_within(&mut self.findings, findings, octets, left, past);
     }
 
     /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp

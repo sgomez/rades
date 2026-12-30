@@ -43,8 +43,8 @@ impl SignatureFileReport {
         &self.name
     }
 
-    /// The `ASiCManifest`s that name it, in archive order, normally one: what a CAdES signature of
-    /// an ASiC-E covers. Empty for a time stamp, for XAdES and in an ASiC-S.
+    /// The `ASiCManifest`s that name it, in archive order, normally one: what a CAdES signature or a
+    /// time stamp of an ASiC-E covers. Empty for XAdES and in an ASiC-S.
     #[must_use]
     pub fn manifests(&self) -> &[ManifestCoverage] {
         &self.manifests

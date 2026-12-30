@@ -368,7 +368,7 @@ fn a_b_t_signature_is_judged_with_its_time_stamp() {
     assert_eq!(found, [FindingKind::NoCertificateChainFound]);
 }
 
-fn unsupported(algorithm: &str) -> FindingKind {
+pub(crate) fn unsupported(algorithm: &str) -> FindingKind {
     FindingKind::UnsupportedAlgorithm {
         material: Material::MessageDigest,
         algorithm: algorithm.to_owned(),
