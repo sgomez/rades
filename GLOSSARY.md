@@ -105,15 +105,19 @@ _Avoid_: signature (alone)
 ## Validation
 
 **Finding**:
-A fact that basic validation reports about one signature, countersignature or time stamp, judged at a stated time; never a verdict.
+A fact that validation reports about one signature, countersignature or time stamp, judged at a stated time; the verdict is derived from it.
 _Avoid_: result, indication, error, warning
+
+**Verdict**:
+What validation concludes of one signature, countersignature or time stamp from its findings: EN 319 102-1's indication, with a sub-indication unless it is `TOTAL-PASSED`. Documents and containers have none.
+_Avoid_: result, status, valid
 
 **Weak algorithm**:
 A hash, signature algorithm or key size that TS 119 312's main tables no longer hold reliable at the time judged, whether broken or only past its end date.
 _Avoid_: broken algorithm, deprecated algorithm, legacy algorithm
 
 **Validation report**:
-What basic validation returns for a signature: its signer tree, each node with what was read of it and its findings.
+What validation returns for a signature: its signer tree, each node with what was read of it, its findings and its verdict.
 _Avoid_: result, verdict
 
 **Coverage**:
