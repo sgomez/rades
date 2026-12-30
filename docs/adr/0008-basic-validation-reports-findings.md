@@ -7,6 +7,7 @@
 - Reading is apart from validating: `Error` only means the input cannot be read. Anything that cannot be verified, an unsupported algorithm or missing detached content included, is a finding.
 - There is always a verdict. With no trust anchor an intact signature is `INDETERMINATE/NO_CERTIFICATE_CHAIN_FOUND`, and an altered one is still `TOTAL-FAILED`.
 - A verdict names the findings that caused it. `TOTAL-PASSED` can come with findings, such as a certificate revoked after a validated signature time stamp.
+- Relaxing a constraint removes no finding: the verdict lists it as waived, so a relaxed `TOTAL-PASSED` never looks like a clean one.
 - A finding has no sub-indication of its own: the same fact gives different ones depending on revocation data and time stamps.
 - What rades could not check is never `TOTAL-PASSED`, but `INDETERMINATE`.
 - A PDF change that is not allowed (ADR-0009) is `INDETERMINATE/SIG_CONSTRAINTS_FAILURE`, not `TOTAL-FAILED`: the signature still holds over its own revision, and anyone can append another.
