@@ -1,4 +1,4 @@
-//! That the files of a container share one work limit, which is low here.
+//! That the files of a container share one work limit, which is low here, and their digests.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -7,7 +7,8 @@ use base64ct::{Base64, Encoding as _};
 
 use super::{Container, Form};
 use crate::validation::{
-    Context, Coverage, DigestCheck, FileReport, HashFunction, ReferenceCoverage,
+    Context, Coverage, DigestCheck, FileReport, HASHED, HashFunction, ReferenceCoverage,
+    SignatureFileReport,
 };
 use crate::xml::DSIG;
 use crate::zip::Entry;
@@ -25,6 +26,17 @@ fn signature(count: usize, octets: &[u8]) -> String {
     format!("<ds:Signature><ds:SignedInfo>{references}</ds:SignedInfo></ds:Signature>")
 }
 
+fn extended(entries: Vec<Entry>) -> Container {
+    Container {
+        form: Form::Extended,
+        entries,
+        mimetype: None,
+        media_types: BTreeMap::new(),
+        deviations: Vec::new(),
+        comment: Vec::new(),
+    }
+}
+
 /// The coverage of each signature of each of `files` XAdES files, all with `content`, in a
 /// container with the data object `object`.
 fn coverages(object: &[u8], files: usize, content: &str) -> Vec<Vec<Coverage>> {
@@ -34,14 +46,7 @@ fn coverages(object: &[u8], files: usize, content: &str) -> Vec<Vec<Coverage>> {
         let name = format!("META-INF/signatures{n}.xml");
         Entry::new(name, xml.clone().into_bytes())
     }));
-    let container = Container {
-        form: Form::Extended,
-        entries,
-        mimetype: None,
-        media_types: BTreeMap::new(),
-        deviations: Vec::new(),
-        comment: Vec::new(),
-    };
+    let container = extended(entries);
     let report = container.validate(&Context::new(Duration::ZERO)).unwrap();
     let files = report.files().iter().map(|file| {
         let FileReport::Xades(report) = file.report() else {
@@ -91,4 +96,50 @@ fn a_file_over_a_large_element_of_its_own_is_checked() {
     let signature = signature(4, canonical.as_bytes()).replace("big.bin", "#a");
     let files = coverages(b"", 1, &(element + &signature));
     assert_eq!(digests(&files[0]), [DigestCheck::Matches; 4]);
+}
+
+#[test]
+fn a_file_that_several_manifests_list_is_hashed_once_for_each_hash_function() {
+    let object = vec![b'x'; 1 << 16];
+    let signature = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/cades/bb-detached-rsa-sha256.p7m"
+    ));
+    let signature = signature.unwrap();
+    let reference = |method: &str, hash: HashFunction| {
+        let digest = Base64::encode_string(&hash.digest(&object));
+        format!(
+            "<a:DataObjectReference URI=\"big.bin\"><ds:DigestMethod Algorithm=\"{method}\"/>\
+             <ds:DigestValue>{digest}</ds:DigestValue></a:DataObjectReference>"
+        )
+    };
+    let references = reference(SHA256, HashFunction::Sha256).repeat(2)
+        + &reference(
+            "http://www.w3.org/2001/04/xmlenc#sha512",
+            HashFunction::Sha512,
+        );
+    let mut entries = vec![Entry::new("big.bin".to_owned(), object.clone())];
+    for n in 0..3 {
+        let name = format!("META-INF/signature{n}.p7s");
+        let manifest = format!(
+            "<a:ASiCManifest xmlns:a=\"http://uri.etsi.org/02918/v1.2.1#\" xmlns:ds=\"{DSIG}\">\
+             <a:SigReference URI=\"{name}\"/>{references}</a:ASiCManifest>"
+        );
+        entries.push(Entry::new(
+            format!("META-INF/ASiCManifest{n}.xml"),
+            manifest.into_bytes(),
+        ));
+        entries.push(Entry::new(name, signature.clone()));
+    }
+    let before = HASHED.get();
+    let report = extended(entries).validate(&Context::new(Duration::ZERO));
+    let hashed = HASHED.get() - before;
+    let report = report.unwrap();
+    let manifests = report
+        .files()
+        .iter()
+        .flat_map(SignatureFileReport::manifests);
+    let digests = manifests.flat_map(|m| m.references().iter().map(ReferenceCoverage::digest));
+    assert_eq!(digests.collect::<Vec<_>>(), [DigestCheck::Matches; 9]);
+    assert_eq!(hashed / object.len(), 2);
 }

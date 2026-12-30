@@ -8,6 +8,7 @@ use base64ct::{Base64, Encoding as _};
 use super::list::NAMESPACE;
 use super::{Container, names};
 use crate::xml::{self, DSIG, NodeId};
+use crate::zip::Entry;
 
 /// What an `ASiCManifest` gives, conformant or not.
 #[derive(Debug, Default)]
@@ -33,14 +34,16 @@ pub(super) struct ObjectReference {
 }
 
 impl Container {
+    /// Every file a reference can point at.
+    pub(super) fn files(&self) -> impl Iterator<Item = &Entry> {
+        let entries = self.mimetype.iter().chain(&self.entries);
+        entries.filter(|e| !e.is_directory())
+    }
+
     /// The name and bytes of the file a reference of an `ASiCManifest` points at (A.6).
     pub(super) fn referenced(&self, uri: &str) -> Option<(&str, &[u8])> {
         let name = names::from_uri(uri)?;
-        let entry = self
-            .mimetype
-            .iter()
-            .chain(&self.entries)
-            .find(|e| e.name == name && !e.is_directory())?;
+        let entry = self.files().find(|e| e.name == name)?;
         Some((&entry.name, &entry.content))
     }
 }

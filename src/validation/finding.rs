@@ -251,7 +251,8 @@ pub enum SignedObject {
     Content,
     /// The signature value a countersignature covers.
     CountersignedValue,
-    /// A document the `sigD` of a JWS names, or what a `ds:Reference` of an XML signature points at.
+    /// A document the `sigD` of a JWS names, what a `ds:Reference` of an XML signature points at, or
+    /// a file an `ASiCManifest` lists.
     Reference {
         /// Its URI, as written.
         uri: String,
