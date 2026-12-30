@@ -12,6 +12,7 @@ mod ecdsa;
 mod error;
 pub mod jades;
 mod json;
+pub mod ocsp;
 pub mod pades;
 mod pdf;
 pub mod pkcs1;

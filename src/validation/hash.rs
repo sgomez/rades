@@ -96,7 +96,7 @@ impl HashFunction {
         }
     }
 
-    pub(super) fn identifier_with_null(self) -> AlgorithmIdentifierOwned {
+    pub(crate) fn identifier_with_null(self) -> AlgorithmIdentifierOwned {
         AlgorithmIdentifierOwned {
             oid: self.oid(),
             parameters: Some(Any::from(Null)),

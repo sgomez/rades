@@ -3,6 +3,7 @@
 mod display;
 
 use crate::asic::{AsicError, ZipError};
+use crate::ocsp::OcspError;
 use crate::pades::PdfError;
 use crate::time_stamp::TimeStampError;
 use crate::xades::XmlError;
@@ -428,6 +429,8 @@ pub enum Error {
     RejectedDigestAlgorithm(String),
     /// A time stamp cannot be used.
     TimeStamp(TimeStampError),
+    /// An OCSP response cannot be used.
+    Ocsp(OcspError),
     /// A PDF cannot be read.
     Pdf(PdfError),
     /// An XML cannot be read.
@@ -451,6 +454,12 @@ impl From<der::Error> for Error {
 impl From<TimeStampError> for Error {
     fn from(error: TimeStampError) -> Self {
         Self::TimeStamp(error)
+    }
+}
+
+impl From<OcspError> for Error {
+    fn from(error: OcspError) -> Self {
+        Self::Ocsp(error)
     }
 }
 
