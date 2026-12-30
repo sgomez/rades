@@ -188,7 +188,7 @@ class AsicSelftest {
             SimpleReport report = reports.getSimpleReport();
             String type = String.valueOf(reports.getDiagnosticData().getContainerType());
             List<String> got = report.getSignatureIdList().stream()
-                    .map(id -> report.getIndication(id) + " " + Dss.level(reports, id)).sorted().toList();
+                    .map(id -> report.getIndication(id) + " " + DssVerdict.level(reports, id)).sorted().toList();
             String want = String.join(", ", Collections.nCopies(e.signatures(),
                     "TOTAL_PASSED " + e.format() + "-BASELINE-" + e.level()));
             String wantType = e.file().toString().endsWith(".asics") ? "ASiC-S" : "ASiC-E";

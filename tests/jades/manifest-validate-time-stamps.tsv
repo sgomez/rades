@@ -29,6 +29,7 @@ flattened-rs256-timestamp-order.json	TOTAL_PASSED	JAdES-BASELINE-T
 flattened-rs256-expired-content-time-stamp.json	TOTAL_FAILED	JAdES-BASELINE-B
 #dss-time-stamp flattened-rs256-expired-content-time-stamp.json CONTENT_TIMESTAMP PASSED
 flattened-rs256-sigtst-not-yet-valid.json	TOTAL_FAILED	JAdES-BASELINE-T
+#dss-basic flattened-rs256-sigtst-not-yet-valid.json INDETERMINATE:OUT_OF_BOUNDS_NO_POE
 #dss-time-stamp flattened-rs256-sigtst-not-yet-valid.json SIGNATURE_TIMESTAMP PASSED
 #dss-content-time-stamp flattened-rs256-content-time-stamp.json intact
 #dss-content-time-stamp flattened-rs256-content-time-stamp-other.json broken
