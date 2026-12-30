@@ -4,7 +4,7 @@ set -euo pipefail
 
 MAX_TOKENS=5000
 
-# Not written by agents: lockfiles, the license, vendored skills, research records and DSS's policy.
+# Not written by agents: lockfiles, the license, vendored skills, research records and DSS's policies.
 EXCLUDE_PATTERNS=(
   "Cargo.lock"
   "skills-lock.json"
@@ -13,6 +13,7 @@ EXCLUDE_PATTERNS=(
   ".claude/skills/*"
   "docs/research/*"
   "oracles/dss/policy.xml"
+  "oracles/dss/strict-policy.xml"
 )
 
 file_list() {
