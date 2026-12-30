@@ -318,6 +318,7 @@ impl fmt::Display for Error {
             Self::ArchiveTimeStamp => f.write_str("signature has an archive time stamp"),
             Self::MalformedSignature(reason) => write!(f, "malformed signature: {reason}"),
             Self::RejectedDigestAlgorithm(name) => write!(f, "rejected digest algorithm {name}"),
+            Self::Ocsp(error) => error.fmt(f),
             Self::TimeStamp(error) => error.fmt(f),
             Self::Pdf(error) => error.fmt(f),
             Self::Xml(error) => error.fmt(f),

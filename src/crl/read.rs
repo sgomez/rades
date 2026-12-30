@@ -127,7 +127,7 @@ pub(super) fn time(element: Element<'_>) -> ber::Result<Duration> {
 }
 
 /// A `SEQUENCE OF Extension` in which none is repeated.
-pub(super) fn extensions(element: Element<'_>) -> ber::Result<Vec<Extension>> {
+pub(crate) fn extensions(element: Element<'_>) -> ber::Result<Vec<Extension>> {
     let extensions: Vec<Extension> = element.decode()?;
     for (index, extension) in extensions.iter().enumerate() {
         if extensions[..index]
