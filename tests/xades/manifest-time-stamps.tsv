@@ -23,6 +23,7 @@ time-stamp-order.xml	TOTAL_PASSED	XAdES-BASELINE-T
 time-stamp-content-expired.xml	TOTAL_FAILED	XAdES-BASELINE-B
 #dss-time-stamp time-stamp-content-expired.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
 time-stamp-signature-not-yet-valid.xml	TOTAL_FAILED	XAdES-BASELINE-T
+#dss-basic time-stamp-signature-not-yet-valid.xml INDETERMINATE:OUT_OF_BOUNDS_NO_POE
 #dss-time-stamp time-stamp-signature-not-yet-valid.xml SIGNATURE_TIMESTAMP PASSED
 time-stamp-content-unsupported-transform.xml	TOTAL_FAILED	XAdES-BASELINE-B
 #dss-time-stamp time-stamp-content-unsupported-transform.xml ALL_DATA_OBJECTS_TIMESTAMP PASSED
