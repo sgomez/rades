@@ -4,27 +4,14 @@ use crate::common;
 
 use std::collections::BTreeSet;
 
-use rades::cades::{self, Certificates, Content, Options};
-use rades::{Crl, DigestAlgorithm, SignatureAlgorithm, SigningTime};
+use common::revocation::cades_with_key;
+use rades::Crl;
 
-/// 2026-06-01T00:00:00Z, before every revocation and CRL of the cases.
-const SIGNING_TIME: u64 = 1_780_272_000;
 /// Case, signature, revocation data, time, long-term verdict, basic verdict and token verdicts.
 const COLUMNS: usize = 7;
 
 fn assert_signs(golden: &str, signer: &str, ca: &str) {
-    let signer = format!("../revocation/{signer}");
-    let chain = vec![common::certificate(&format!("../revocation/{ca}"))];
-    let pending = cades::sign(
-        Content::Attached(&common::read("cades/content.txt")),
-        &common::certificate(&signer),
-        SignatureAlgorithm::Ecdsa(DigestAlgorithm::Sha256),
-        SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
-        &Options::default().certificates(Certificates::Chain(chain)),
-    )
-    .unwrap();
-    let value = common::sign_ecdsa(&signer, &pending.data_to_sign()[0]);
-    let signature = pending.complete(&[value]).unwrap();
+    let signature = cades_with_key(signer, signer, &[ca]);
     common::assert_golden(&format!("revocation/{golden}"), &signature);
 }
 

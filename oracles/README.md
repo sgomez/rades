@@ -26,7 +26,7 @@ The comparison decodes both CMS structures and lists their fields: version, dige
 
 DSS does not take a UTF-16 document as XML: `XadesEnveloped.java` gives it the same document in UTF-8, which has the same canonical form, and `Dss.java` validates every `.xml` file as XML whatever its first bytes.
 
-`dss/GenerateXades.java` makes the XAdES signatures of `tests/xades-foreign`, which rades reads; it is run by hand and is not part of `just oracles`.
+Run by hand, outside `just oracles`: `dss/GenerateXades.java` makes the XAdES signatures of `tests/xades-foreign`, which rades reads, and `dss/GenerateOcsp.java` the OCSP responses of `tests/revocation`.
 
 `dss/Corpus.java` judges what `just dss-pdfs <DSS checkout> <directory>` writes: rades' B-B signature over each PDF of the checkout's `dss-pades/src/test/resources`, and a document time stamp over that. It prints the totals, and every earlier signature whose verdict, level or warnings changed. The encrypted ones are opened with the passwords of DSS's own tests; one whose permissions allow only the fields it has is signed in an empty one, with no document time stamp. DSS's PDFs are never committed, so it is not part of `just oracles`. A level that rises, and the time stamp itself, do not count as changes.
 

@@ -30,11 +30,20 @@ pub fn signing_time() -> SigningTime {
 }
 
 pub fn value(data: &DataToSign) -> SignatureValue {
-    super::sign_ecdsa("../revocation/signer", data)
+    value_of("signer", data)
+}
+
+fn value_of(key: &str, data: &DataToSign) -> SignatureValue {
+    super::sign_ecdsa(&format!("../revocation/{key}"), data)
 }
 
 /// The CAdES B-B of `signer`, which embeds `chain`.
 pub fn cades(signer: &str, chain: &[&str]) -> Vec<u8> {
+    cades_with_key("signer", signer, chain)
+}
+
+/// The same for a signer with a key of its own.
+pub fn cades_with_key(key: &str, signer: &str, chain: &[&str]) -> Vec<u8> {
     let mut options = Options::default();
     if !chain.is_empty() {
         options = options.certificates(Certificates::Chain(certificates(chain)));
@@ -47,7 +56,7 @@ pub fn cades(signer: &str, chain: &[&str]) -> Vec<u8> {
         &options,
     )
     .unwrap();
-    let value = value(&pending.data_to_sign()[0]);
+    let value = value_of(key, &pending.data_to_sign()[0]);
     pending.complete(&[value]).unwrap()
 }
 

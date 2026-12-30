@@ -109,6 +109,9 @@ flip_last_bit() { # from to
 bad_signature() { # name from
   [[ -e "$1.crl" ]] || flip_last_bit "$2.crl" "$1.crl"
 }
+RESPONDER_EXT=$'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'$IDENTIFIERS
+OCSP_SIGNING=$'extendedKeyUsage=OCSPSigning\n'
+NO_CHECK=$'noCheck=ignored\n'
 
 key root P-384
 self_signed root "rades test revocation root CA"
@@ -157,6 +160,16 @@ bad_certificate_signature ca-bad-certificate ca-tampered
 bad_certificate_signature signer-bad-certificate signer
 issue signer-ca-unknown "rades test revocation signer of an unknown root" "$SIGNER_EXT" ca-unknown "" signer
 issue signer-ca-other "rades test revocation signer of the other CA" "$SIGNER_EXT" ca-other "" signer
+
+# OCSP responders of `ca`.
+key responder-nocheck P-384
+issue responder-nocheck "rades test revocation responder" "$RESPONDER_EXT$OCSP_SIGNING$NO_CHECK" ca
+key responder P-384
+issue responder "rades test revocation responder without ocsp-nocheck" "$RESPONDER_EXT$OCSP_SIGNING" ca
+key responder-no-purpose P-384
+issue responder-no-purpose "rades test revocation responder without the purpose" "$RESPONDER_EXT$NO_CHECK" ca
+key responder-expired P-384
+issue responder-expired "rades test revocation expired responder" "$RESPONDER_EXT$OCSP_SIGNING$NO_CHECK" ca 20261001000000Z
 
 # The cases are judged at 2026-12-31, but where `cases.tsv` says otherwise.
 OLD=20261101000000Z
@@ -212,6 +225,10 @@ openssl verify -x509_strict -CAfile root.crt -untrusted ca-no-crl-sign.crt signe
 openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted ca.crt signer-expired.crt >/dev/null
 openssl verify -x509_strict -CAfile root.crt tsa.crt >/dev/null
 openssl verify -x509_strict -no_check_time -CAfile root.crt tsa-expired.crt >/dev/null
+for responder in responder-nocheck responder responder-no-purpose; do
+  openssl verify -x509_strict -CAfile root.crt -untrusted ca.crt "$responder.crt" >/dev/null
+done
+openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted ca.crt responder-expired.crt >/dev/null
 
 for crl in *.crl; do
   issuer=${crl%.crl}
