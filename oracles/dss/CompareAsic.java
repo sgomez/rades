@@ -12,6 +12,7 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES AsicCadesContainers.java
 //SOURCES AsicCase.java
 //SOURCES AsicDifferences.java
 //SOURCES AsicFields.java
@@ -30,13 +31,17 @@ import java.util.List;
 public class CompareAsic {
     public static void main(String[] args) throws Exception {
         String usage = "usage: CompareAsic compare <pki> <dir> | selftest <pki> <policy> [<dir>] | generate <pki> <out>"
-                + " | fields <container>";
+                + " | generate-cades <pki> <out> | fields <container>";
         int failures = switch (args.length == 0 ? "" : args[0] + " " + args.length) {
             case "compare 3" -> compare(Path.of(args[1]), Path.of(args[2]));
             case "selftest 3" -> AsicSelftest.run(Path.of(args[1]), Path.of(args[2]), Files.createTempDirectory("asic"));
             case "selftest 4" -> AsicSelftest.run(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]));
             case "generate 3" -> {
                 AsicSelftest.generate(Path.of(args[1]), Path.of(args[2]));
+                yield 0;
+            }
+            case "generate-cades 3" -> {
+                AsicCadesContainers.generate(Path.of(args[1]), Path.of(args[2]));
                 yield 0;
             }
             case "fields 2" -> {
