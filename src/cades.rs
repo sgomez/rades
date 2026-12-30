@@ -375,7 +375,7 @@ fn pending(
         .collect::<Result<_, Error>>()?;
     signed_data.add_digest_algorithm(algorithm.digest_in("CAdES")?)?;
     for certificate in embedded_certificates(certificate, certificates) {
-        signed_data.add_certificate(certificate.inner().to_der()?);
+        signed_data.add_certificate(certificate.der().to_vec());
     }
     Ok(PendingSignature {
         data_to_sign,

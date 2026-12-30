@@ -1,8 +1,6 @@
 //! Countersignatures (EN 319 132-1, section 5.2.7): of the `ds:SignatureValue` of signatures
 //! already in a document, enveloped in their unsigned properties or detached beside them.
 
-use der::Encode;
-
 use super::signature::{self, Draft, PendingSignature, Signer, derive_id};
 use super::{Document, Options, protect, uri};
 use crate::cades::SignerPath;
@@ -67,7 +65,7 @@ impl Document {
         }
         let content = options.content_c14n()?;
         let identifiers = self.xml.identifiers();
-        let der = certificate.inner().to_der()?;
+        let der = certificate.der();
         let mut pending = Vec::with_capacity(targets.len());
         let mut ids = Vec::with_capacity(targets.len());
         for (position, target) in targets.iter().enumerate() {
@@ -105,7 +103,7 @@ impl Document {
                 },
                 self.xml.bytes(),
                 value_id.as_bytes(),
-                &der,
+                der,
                 algorithm.to_string().as_bytes(),
                 signing_time.to_xml().as_bytes(),
                 options.written_canonicalization()?.uri().as_bytes(),

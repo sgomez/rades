@@ -5,8 +5,6 @@ mod tests;
 
 use std::fmt::Write as _;
 
-use der::Encode;
-
 use base64ct::{Base64, Encoding};
 
 use super::{Options, uri};
@@ -230,7 +228,6 @@ impl Draft {
             );
         }
         stamp.push_str(&self.individual_time_stamps()?);
-        let certificate = self.signer.certificate.inner().to_der()?;
         let mut formats = String::new();
         for (i, r) in self.references.iter().enumerate() {
             if let Some(mime_type) = &r.mime_type {
@@ -251,7 +248,10 @@ impl Draft {
                 self.key_info_reference_id()
             );
         }
-        let digest = digest_element(self.digest()?, &self.digest()?.digest(&certificate));
+        let digest = digest_element(
+            self.digest()?,
+            &self.digest()?.digest(self.signer.certificate.der()),
+        );
         let signing_certificate = if self.signer.options.is_age() {
             let tbs = self.signer.certificate.inner().tbs_certificate();
             format!(
@@ -339,8 +339,8 @@ impl Draft {
     }
 
     /// The signature, split around its value.
-    fn render(&self, signed_info: &str, properties: &str) -> Result<(String, String), Error> {
-        let certificate = Base64::encode_string(&self.signer.certificate.inner().to_der()?);
+    fn render(&self, signed_info: &str, properties: &str) -> (String, String) {
+        let certificate = Base64::encode_string(self.signer.certificate.der());
         let id = &self.id;
         let key_info = if self.signer.options.signs_key_info() {
             format!("<ds:KeyInfo Id=\"{}\">", self.key_info_id())
@@ -354,7 +354,7 @@ impl Draft {
                 format!(" xmlns:{prefix}=\"{namespace}\"")
             }
         };
-        Ok((
+        (
             format!(
                 "<ds:Signature{ds} Id=\"{id}\">{signed_info}<ds:SignatureValue Id=\"value-{id}\">",
                 ds = declare("ds", DSIG),
@@ -367,7 +367,7 @@ impl Draft {
                 xades = declare("xades", uri::XADES),
                 objects = self.objects,
             ),
-        ))
+        )
     }
 
     /// Puts the signature in its place, then digests the references and the signed properties
@@ -378,7 +378,7 @@ impl Draft {
         let c14n = self.c14n()?;
         let properties = self.signed_properties()?;
         let placeholders = vec![Vec::new(); self.references.len()];
-        let (head, tail) = self.render(&self.signed_info(&placeholders, &[], &[])?, &properties)?;
+        let (head, tail) = self.render(&self.signed_info(&placeholders, &[], &[])?, &properties);
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
         if c14n.method != xml::Method::Exclusive {
             if let Some(attribute) = document.inheritable_attribute(written(&document, &self.id)) {
@@ -416,7 +416,7 @@ impl Draft {
             .as_deref()
             .map_or_else(Vec::new, |key_info| digest.digest(key_info));
         let signed_info = self.signed_info(&digests, &properties_digest, &key_info_digest)?;
-        let (head, tail) = self.render(&signed_info, &properties)?;
+        let (head, tail) = self.render(&signed_info, &properties);
         let document = xml::Document::parse(&self.splice.with(&format!("{head}{tail}")))?;
         let node = document
             .child(written(&document, &self.id), DSIG, "SignedInfo")

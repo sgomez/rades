@@ -157,7 +157,7 @@ fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
 
 fn check_reference(certificate: &Certificate, id: &CertId) -> Option<FindingKind> {
     // Of a digest rades does not compute, `judge_algorithms` says so.
-    if !id.binds(certificate.inner())? {
+    if !id.binds(certificate)? {
         return Some(FindingKind::NoSigningCertificateFound);
     }
     id.issuer_serial()

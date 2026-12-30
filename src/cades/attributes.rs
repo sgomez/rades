@@ -147,7 +147,7 @@ fn signing_certificate_v2(
         certs: vec![EssCertIdV2 {
             hash_algorithm: (digest_algorithm != DigestAlgorithm::Sha256)
                 .then(|| digest_algorithm.identifier()),
-            cert_hash: OctetString::new(digest_algorithm.digest(&certificate.inner().to_der()?))?,
+            cert_hash: OctetString::new(digest_algorithm.digest(certificate.der()))?,
             issuer_serial: IssuerSerial {
                 issuer: vec![GeneralName::DirectoryName(tbs.issuer().clone())],
                 serial_number: tbs.serial_number().clone(),
