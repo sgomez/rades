@@ -6,15 +6,17 @@ mod clean;
 use crate::common;
 
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use rades::Certificate;
 use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
 use rades::pades::Document;
 use rades::xades;
 use rades::validation::{
-    Context, FileReport, Finding, FindingKind, SignatureReport, SubIndication, TimeStampReport,
+    CertificateChain, Context, FileReport, Finding, FindingKind, SignatureReport, TimeStampReport, ValidationMaterial,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
@@ -25,6 +27,28 @@ const NOT_SIGNATURES: &str = "pdfa";
 /// The verdict of a `#rades-verdict` line for an algorithm DSS verifies and rades does not.
 const UNSUPPORTED_ALGORITHM: &str = "UNSUPPORTED_ALGORITHM";
 
+/// What DSS trusts, and the certificates of the test PKI that a signature may lack.
+struct Trust {
+    anchors: [Certificate; 1],
+    material: ValidationMaterial,
+}
+
+static TRUST: LazyLock<Trust> = LazyLock::new(|| {
+    let mut material = ValidationMaterial::new();
+    for ca in ["intermediate", "intermediate-ed25519"] {
+        material.add_certificate(common::certificate(ca));
+    }
+    Trust {
+        anchors: [common::certificate("root")],
+        material,
+    }
+});
+
+fn context<'a>() -> Context<'a> {
+    let context = Context::new(NOW).trust_anchors(&TRUST.anchors);
+    context.material(&TRUST.material)
+}
+
 /// The report and its countersignatures, all of which the manifests count as signatures.
 fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     let children = report.countersignatures().iter().flat_map(nodes);
@@ -34,10 +58,7 @@ fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
 /// Whether the findings of a signature or a time stamp are what DSS says of it.
 fn agrees(verdict: &str, findings: &[Finding]) -> bool {
     let kinds = || findings.iter().map(Finding::kind);
-    // DSS trusts the root of the test PKI, and rades trusts nothing.
-    let mut failures = kinds()
-        .filter_map(FindingKind::sub_indication)
-        .filter(|sub| *sub != SubIndication::NoCertificateChainFound);
+    let mut failures = kinds().filter_map(FindingKind::sub_indication);
     let unverified = || kinds().any(|k| matches!(k, FindingKind::UnsupportedAlgorithm { .. }));
     if verdict == UNSUPPORTED_ALGORITHM {
         return unverified();
@@ -203,7 +224,7 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
         Some(password) => Document::open_with_password(pdf, password),
         None => Document::open(pdf),
     };
-    let report = document.unwrap().validate(&Context::new(NOW));
+    let report = document.unwrap().validate(&context());
     let signatures = report.signatures().iter().map(|(_, report)| report.clone());
     let stamps = report.document_time_stamps().iter();
     let stamps = stamps.map(|(_, report)| report.clone());
@@ -216,7 +237,7 @@ fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> 
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
         .collect();
-    let mut context = Context::new(NOW).detached_references(&references);
+    let mut context = context().detached_references(&references);
     if let [(_, only)] = contents {
         context = context.detached_content(only);
     }
@@ -245,6 +266,23 @@ fn validate_container(bytes: &[u8], context: &Context<'_>) -> Reports {
     (signatures, stamps)
 }
 
+/// Whether it has a chain, or a certificate of its own that the root did not issue, or none.
+fn is_chained(certificate: Option<&Certificate>, chain: Option<&CertificateChain>, findings: &[Finding]) -> bool {
+    let unchained = findings.iter().any(|f| *f.kind() == FindingKind::NoCertificateChainFound);
+    let issued = certificate.is_some_and(|c| c.issuer().starts_with("CN=rades test intermediate CA"));
+    chain.is_some() == issued && unchained != issued
+}
+
+fn all_chained(nodes: &[&SignatureReport], document: &[TimeStampReport]) -> bool {
+    let of_signature = |n: &&SignatureReport| {
+        is_chained(n.summary().signing_certificate(), n.chain(), n.findings())
+    };
+    let stamps = nodes.iter().flat_map(|n| n.content_time_stamps().iter().chain(n.signature_time_stamps()));
+    let mut stamps = stamps.chain(document);
+    nodes.iter().all(of_signature)
+        && stamps.all(|s| is_chained(s.tsa_certificate(), s.chain(), s.findings()))
+}
+
 #[test]
 fn rades_agrees_with_dss_on_every_line() {
     let mut mismatches = Vec::new();
@@ -265,6 +303,7 @@ fn rades_agrees_with_dss_on_every_line() {
             let findings = nodes.iter().map(|node| node.findings()).collect();
             if !all_agree(verdicts(&manifest, &entry), findings)
                 || !time_stamps_agree(&manifest, entry[0], &nodes, &document)
+                || !all_chained(&nodes, &document)
             {
                 mismatches.push(format!("{}: {line}\n{signatures:?}\n{document:?}", dir.display()));
             }
@@ -290,7 +329,7 @@ fn rades_agrees_with_dss_on_every_line() {
 /// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
 fn findings(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<Finding> {
     let signature = change(common::read("cades/bb-attached-rsa-sha256.p7m"));
-    let report = cades::decode(&signature).unwrap().validate(&Context::new(NOW));
+    let report = cades::decode(&signature).unwrap().validate(&context());
     report.signatures()[0].findings().to_vec()
 }
 
@@ -341,7 +380,7 @@ fn a_verdict_agrees_only_with_its_own_findings() {
 fn the_time_stamp_lines_say_what_is_found_of_each_time_stamp() {
     let foreign = common::read("cades/bt-detached-rsa-sha256-foreign.p7m");
     let content = common::read("cades/content.txt");
-    let detached = Context::new(NOW).detached_content(&content);
+    let detached = context().detached_content(&content);
     let report = cades::decode(&foreign).unwrap().validate(&detached);
     let agree = |manifest: &str| time_stamps_agree(manifest, "f", &[&report.signatures()[0]], &[]);
     let dss = "#dss-time-stamp f SIGNATURE_TIMESTAMP";

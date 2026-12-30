@@ -46,6 +46,7 @@ const SUBJECT_KEY_IDENTIFIER: ObjectIdentifier = ObjectIdentifier::new_unwrap("2
 pub struct DecodedSignature {
     content_type: ObjectIdentifier,
     content: Option<Vec<u8>>,
+    certificates: Vec<Certificate>,
     signers: Vec<Signer>,
     defects: Vec<Defect>,
 }
@@ -88,6 +89,11 @@ impl DecodedSignature {
     #[must_use]
     pub fn defects(&self) -> &[Defect] {
         &self.defects
+    }
+
+    /// Every X.509 certificate of the `SignedData`.
+    pub(crate) fn certificates(&self) -> &[Certificate] {
+        &self.certificates
     }
 
     /// Adds what its container was tolerated in.
@@ -385,6 +391,7 @@ fn signed_data(
     Ok(DecodedSignature {
         content_type: signed_data.content_type,
         content: signed_data.content,
+        certificates,
         signers,
         defects,
     })

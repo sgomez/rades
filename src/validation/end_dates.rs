@@ -9,11 +9,10 @@ use std::time::Duration;
 use der::DateTime;
 use der::asn1::ObjectIdentifier;
 
-use super::algorithm::signature_scheme;
+use super::algorithm::certificate_scheme;
 use super::verify::{RSA_SIZES, Scheme, has_weak_key, rsa_key_size};
 use super::{FindingKind, HashFunction, Material};
 use crate::Certificate;
-use crate::algorithm::ID_ED25519;
 use crate::certificate::RSA_ENCRYPTION;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -125,17 +124,9 @@ pub(crate) fn judge_value(
 /// What is weak at `at` in the signature of its issuer on `certificate`, or that rades does not
 /// compute its scheme.
 pub(crate) fn judge_certificate(certificate: &Certificate, at: Duration) -> Vec<FindingKind> {
-    let inner = certificate.inner();
-    let algorithm = inner.signature_algorithm();
-    let parameters = algorithm.parameters.as_ref();
-    let parameters = parameters.and_then(|p| der::Encode::to_der(p).ok());
-    let scheme = if algorithm.oid == ID_ED25519 {
-        Ok(Scheme::Ed25519)
-    } else {
-        signature_scheme(algorithm.oid, parameters.as_deref(), None)
-    };
+    let scheme = certificate_scheme(certificate);
     // An RSA value is as long as the modulus of its key, which only the issuer's certificate has.
-    let key_size = inner.signature().raw_bytes().len() * 8;
+    let key_size = certificate.inner().signature().raw_bytes().len() * 8;
     let material = Material::SigningCertificateSignature;
     let is_rsa = matches!(scheme, Ok(Scheme::RsaPkcs1v15(_) | Scheme::RsaPss { .. }));
     let mut kinds = judge_scheme(scheme, Some(key_size), material, at);

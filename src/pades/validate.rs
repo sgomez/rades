@@ -4,9 +4,9 @@ use super::{Document, FieldSignature, SignatureContent, SignatureKind};
 use crate::cades::{DecodedSignature, Signer};
 use crate::pdf::{self, Budget, PdfError};
 use crate::validation::{
-    Context, Digested, DocumentReport, FindingKind, FormatFault, HashFunction, Material,
-    ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject, acceptance, judge_hash,
-    judge_other, judge_token,
+    Chains, Context, Digested, DocumentReport, FindingKind, FormatFault, HashFunction,
+    InputContext, Material, ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject,
+    acceptance, certificates_of_other, judge_hash, judge_other, judge_token,
 };
 
 impl Document<'_> {
@@ -25,6 +25,8 @@ impl Document<'_> {
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {
+        let chains = Chains::new(context);
+        let context = &InputContext::new(context, &chains);
         let file = self.pdf.bytes;
         let reader = self.pdf.reader();
         let history = self.history();
@@ -58,12 +60,15 @@ impl Document<'_> {
                 }
                 SignatureContent::TimeStamp(token) => {
                     let covered = covered.map(Digested::new);
+                    let carried = context.pool(|| token.certificates().to_vec());
+                    let context = &context.carrying(&carried);
                     judge_token(token, &SignedObject::Content, covered.as_ref(), context)
                 }
                 SignatureContent::Raw { .. }
                     if signature.kind() == SignatureKind::DocumentTimeStamp =>
                 {
-                    judge_other(signature.contents(), context)
+                    let carried = context.pool(|| certificates_of_other(signature.contents()));
+                    judge_other(signature.contents(), &context.carrying(&carried))
                 }
                 SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
             };
@@ -108,8 +113,10 @@ impl FieldSignature {
         &self,
         decoded: &DecodedSignature,
         covered: Option<&[u8]>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> SignatureReport {
+        let carried = context.pool(|| decoded.carried_certificates());
+        let context = &context.carrying(&carried);
         // Its CMS is over the SHA-1 of the bytes, which it encapsulates.
         let over_sha1 = self.sub_filter() == Some("adbe.pkcs7.sha1");
         let digest = covered
@@ -186,6 +193,7 @@ fn unsigned(summary: SignatureSummary, context: &Context<'_>) -> SignatureReport
         coverage: None,
         summary,
         findings,
+        chain: None,
         content_time_stamps: Vec::new(),
         signature_time_stamps: Vec::new(),
         countersignatures: Vec::new(),

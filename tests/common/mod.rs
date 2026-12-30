@@ -5,6 +5,7 @@ pub mod countersign;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;
+pub mod issue;
 pub mod legacy;
 pub mod mutation;
 pub mod pades;
@@ -125,7 +126,7 @@ pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
         rfc6979!(bp256::r1, bp256::BrainpoolP256r1, sha2::Sha256, &pem)
     } else if signer.ends_with("brainpool384") {
         rfc6979!(bp384::r1, bp384::BrainpoolP384r1, sha2::Sha384, &pem)
-    } else if signer.ends_with("p384") {
+    } else if signer.ends_with("p384") || ["root", "intermediate"].contains(&signer) {
         rfc6979!(p384, p384::NistP384, sha2::Sha384, &pem)
     } else if signer.ends_with("p521") {
         rfc6979!(p521, p521::NistP521, sha2::Sha512, &pem)

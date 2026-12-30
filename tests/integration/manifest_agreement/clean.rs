@@ -1,22 +1,17 @@
-//! A XAdES signature or time stamp with no failure has no finding at all but the missing chain.
+//! A XAdES signature or time stamp with no failure has no finding at all.
 
 use super::{contents, manifests, nodes, rades_verdicts, validate};
 
 use std::path::Path;
 
-use rades::validation::{Finding, FindingKind, SubIndication, TimeStampReport};
+use rades::validation::{Finding, TimeStampReport};
 
 fn fails(findings: &[Finding]) -> bool {
-    let subs = findings.iter().filter_map(|f| f.kind().sub_indication());
-    subs.into_iter().any(|sub| sub != SubIndication::NoCertificateChainFound)
-}
-
-fn only_lacks_its_chain(findings: &[Finding]) -> bool {
-    matches!(findings, [only] if *only.kind() == FindingKind::NoCertificateChainFound)
+    findings.iter().any(|f| f.kind().sub_indication().is_some())
 }
 
 #[test]
-fn every_xades_signature_that_passes_only_lacks_its_chain() {
+fn every_xades_signature_that_passes_has_no_finding() {
     let mut unexplained = Vec::new();
     for path in manifests() {
         let dir = path.parent().unwrap();
@@ -35,7 +30,7 @@ fn every_xades_signature_that_passes_only_lacks_its_chain() {
                 let stamps = node.content_time_stamps().iter();
                 let stamps = stamps.chain(node.signature_time_stamps());
                 let reports = stamps.map(TimeStampReport::findings).chain([node.findings()]);
-                for findings in reports.filter(|f| !fails(f) && !only_lacks_its_chain(f)) {
+                for findings in reports.filter(|f| !fails(f) && !f.is_empty()) {
                     unexplained.push(format!("{}: {findings:?}", entry[0]));
                 }
             }

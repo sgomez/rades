@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod algorithm;
+mod chain;
 mod chronology;
 mod container;
 mod coverage;
@@ -10,10 +11,12 @@ mod document;
 mod end_dates;
 mod finding;
 mod hash;
+mod material;
 mod time_stamp;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
+pub use chain::CertificateChain;
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
@@ -21,12 +24,14 @@ pub use finding::{
     ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
 };
 pub use hash::HashFunction;
+pub use material::ValidationMaterial;
 pub use time_stamp::TimeStampReport;
 
 use std::time::Duration;
 
 pub(crate) use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
+pub(crate) use chain::{Chains, InputContext};
 pub(crate) use chronology::chronology;
 pub(crate) use digested::Digested;
 #[cfg(test)]
@@ -34,7 +39,9 @@ pub(crate) use digested::{DIGESTS_READ, HASHED};
 pub(crate) use end_dates::{
     has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
 };
-pub(crate) use time_stamp::{judge_other, judge_time_stamps, judge_token, judge_token_by};
+pub(crate) use time_stamp::{
+    certificates_of_other, judge_other, judge_time_stamps, judge_token, judge_token_by,
+};
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
@@ -47,6 +54,9 @@ pub struct Context<'a> {
     now: Duration,
     detached_content: Option<&'a [u8]>,
     references: &'a [Reference<'a>],
+    trust_anchors: &'a [Certificate],
+    tsa_trust_anchors: Option<&'a [Certificate]>,
+    material: Option<&'a ValidationMaterial>,
 }
 
 impl<'a> Context<'a> {
@@ -57,6 +67,9 @@ impl<'a> Context<'a> {
             now,
             detached_content: None,
             references: &[],
+            trust_anchors: &[],
+            tsa_trust_anchors: None,
+            material: None,
         }
     }
 
@@ -74,6 +87,29 @@ impl<'a> Context<'a> {
     #[must_use]
     pub fn detached_references(mut self, references: &'a [Reference<'a>]) -> Self {
         self.references = references;
+        self
+    }
+
+    /// Gives the certificates the caller trusts without further proof, where every chain has to end:
+    /// root or intermediate CAs, or signing certificates themselves. Without any, none is found.
+    #[must_use]
+    pub fn trust_anchors(mut self, anchors: &'a [Certificate]) -> Self {
+        self.trust_anchors = anchors;
+        self
+    }
+
+    /// Gives the trust anchors of the TSAs, for which those of
+    /// [`trust_anchors`](Self::trust_anchors) no longer count.
+    #[must_use]
+    pub fn tsa_trust_anchors(mut self, anchors: &'a [Certificate]) -> Self {
+        self.tsa_trust_anchors = Some(anchors);
+        self
+    }
+
+    /// Gives certificates to build chains through besides those the signature carries.
+    #[must_use]
+    pub fn material(mut self, material: &'a ValidationMaterial) -> Self {
+        self.material = Some(material);
         self
     }
 
@@ -163,6 +199,7 @@ impl ValidationReport {
 pub struct SignatureReport {
     pub(crate) summary: SignatureSummary,
     pub(crate) findings: Vec<Finding>,
+    pub(crate) chain: Option<CertificateChain>,
     pub(crate) content_time_stamps: Vec<TimeStampReport>,
     pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
@@ -180,6 +217,13 @@ impl SignatureReport {
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
+    }
+
+    /// The chain of the signing certificate, `None` if no one reaches a trust anchor. Only the names
+    /// and signatures of its certificates were checked.
+    #[must_use]
+    pub fn chain(&self) -> Option<&CertificateChain> {
+        self.chain.as_ref()
     }
 
     /// The time stamps of the signed content: the tokens in encoding order, then what is not one.

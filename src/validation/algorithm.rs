@@ -3,12 +3,12 @@
 use std::fmt::Display;
 
 use der::asn1::ObjectIdentifier;
-use der::{Decode, Sequence};
+use der::{Decode, Encode, Sequence};
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use super::HashFunction;
 use super::verify::{Scheme, rsa_key_size};
-use crate::algorithm::{ID_MGF1, ID_RSASSA_PSS};
+use crate::algorithm::{ID_ED25519, ID_MGF1, ID_RSASSA_PSS};
 use crate::certificate::{Curve, PublicKey, RSA_ENCRYPTION};
 use crate::{Certificate, DigestAlgorithm, SignatureAlgorithm};
 
@@ -168,6 +168,18 @@ pub(crate) fn signature_scheme(
             }
         })
         .ok_or(oid)
+}
+
+/// The scheme of the signature of its issuer on `certificate`, or the identifier of what rades does
+/// not compute.
+pub(super) fn certificate_scheme(certificate: &Certificate) -> Result<Scheme, ObjectIdentifier> {
+    let algorithm = certificate.inner().signature_algorithm();
+    if algorithm.oid == ID_ED25519 {
+        return Ok(Scheme::Ed25519);
+    }
+    let parameters = algorithm.parameters.as_ref();
+    let parameters = parameters.and_then(|p| p.to_der().ok());
+    signature_scheme(algorithm.oid, parameters.as_deref(), None)
 }
 
 fn pss(parameters: &[u8]) -> Result<Scheme, ObjectIdentifier> {

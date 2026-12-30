@@ -4,7 +4,8 @@ use super::{Attribute, Defect, Signer, malformed};
 use crate::ber::Element;
 use crate::cms::{ID_CONTENT_TIME_STAMP, ID_SIGNATURE_TIME_STAMP};
 use crate::time_stamp::TimeStampToken;
-use crate::{Error, ObjectIdentifier};
+use crate::validation::certificates_of_other;
+use crate::{Certificate, Error, ObjectIdentifier};
 
 /// The values of a time-stamp attribute, in encoding order.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -15,6 +16,14 @@ pub(crate) struct TimeStamps {
 }
 
 impl TimeStamps {
+    /// The certificates that its values carry.
+    pub(crate) fn certificates(&self) -> impl Iterator<Item = Certificate> {
+        let tokens = self.tokens.iter().flat_map(TimeStampToken::certificates);
+        let others = self.others.iter();
+        let others = others.flat_map(|value| certificates_of_other(value));
+        tokens.cloned().chain(others)
+    }
+
     fn push(&mut self, value: Vec<u8>) -> Result<(), Error> {
         match TimeStampToken::read_attribute(&value) {
             Ok(token) => self.tokens.push(token),
