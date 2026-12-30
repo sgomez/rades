@@ -5,7 +5,7 @@ use crate::common;
 use std::collections::BTreeSet;
 
 use rades::cades::{self, Certificates, Content, Options};
-use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
+use rades::{Crl, DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 /// 2026-06-01T00:00:00Z, before every revocation and CRL of the cases.
 const SIGNING_TIME: u64 = 1_780_272_000;
@@ -58,4 +58,33 @@ fn every_case_is_complete_and_every_file_has_a_case() {
         !["crt", "key", "md", "sh", "tsv"].contains(&extension)
     });
     assert_eq!(used, given.collect());
+}
+
+#[test]
+fn rades_reads_every_crl_of_the_cases() {
+    let signer = common::certificate("../revocation/signer");
+    let mut revoking = Vec::new();
+    let mut undated = Vec::new();
+    for file in std::fs::read_dir(common::path("revocation")).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        if let Some(stem) = name.strip_suffix(".crl") {
+            let crl = Crl::from_der(&common::read(&format!("revocation/{name}"))).unwrap();
+            if crl.entry(signer.serial_number()).is_some() {
+                revoking.push(stem.to_owned());
+            }
+            if crl.next_update().is_none() {
+                undated.push(stem.to_owned());
+            }
+        }
+    }
+    revoking.sort();
+    let expected = [
+        "ca-on-hold",
+        "ca-revoked",
+        "ca-revoked-expired",
+        "ca-revoked-later",
+        "ca-revoked-old",
+    ];
+    assert_eq!(revoking, expected);
+    assert_eq!(undated, ["ca-no-next-update"]);
 }
