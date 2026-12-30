@@ -6,7 +6,7 @@ mod tests;
 
 use std::collections::HashMap;
 
-use self::manifests::Files;
+use self::manifests::{Files, FindingsLeft};
 use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
 use crate::jades::Reference;
@@ -40,9 +40,14 @@ impl Container {
     /// read of it is still checked. So is a signature that several manifests name: each signer is
     /// judged over the one whose digest it carries, or over the first if it matches none.
     ///
-    /// Not reported yet, in an ASiC-E: the digest algorithms of a manifest, one that rades does not
-    /// compute being only [`NotChecked`](crate::validation::DigestCheck::NotChecked). Its time stamps
-    /// are not checked over their manifest.
+    /// A digest algorithm of the manifest that is weak now, or that rades does not compute, is a
+    /// finding too, once however many references use it; those of the latter are
+    /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). The findings of all the manifests
+    /// are limited for the whole container: a signer past the limit has
+    /// [`WorkLimitReached`](FindingKind::WorkLimitReached) over the content instead of those of its
+    /// manifest.
+    ///
+    /// Not reported yet, in an ASiC-E: its time stamps are not checked over their manifest.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -60,6 +65,7 @@ impl Container {
             Form::Simple => HashMap::new(),
             Form::Extended => manifests::naming(&files, &signature_files),
         };
+        let mut left = FindingsLeft::default();
         let entries = signature_files.iter().filter_map(|file| {
             let naming = naming.get(file.name()).map_or(&[][..], Vec::as_slice);
             let manifests = match file.kind() {
@@ -75,9 +81,9 @@ impl Container {
                 SignatureKind::Cades => file.cades().map(|decoded| {
                     let mut report = match self.form {
                         Form::Simple => decoded.validate_over(|_| signed.as_ref(), context),
-                        Form::Extended => {
-                            manifests::validate_cades(&decoded, naming, &manifests, context)
-                        }
+                        Form::Extended => manifests::validate_cades(
+                            &decoded, naming, &manifests, &mut left, context,
+                        ),
                     };
                     if let Some(finding) = &missing {
                         report.add_to_signatures(finding);

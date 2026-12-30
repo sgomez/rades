@@ -1,7 +1,7 @@
 //! What `Container::validate` finds of a CAdES signature that two `ASiCManifest`s name.
 
 use crate::asic_validate_e_cades::{
-    HELLO, MANIFEST, SIGNATURE, altered, altered_manifest, co_signed_and_countersigned, detached,
+    HELLO, MANIFEST, SHA1, SIGNATURE, manifest_of, weak_sha1, past_the_limit, validate_stored, altered, altered_manifest, co_signed_and_countersigned, detached,
     findings, listed, manifest, missing, validate,
 };
 use crate::cades_validate::kinds;
@@ -113,4 +113,32 @@ fn a_manifest_that_is_not_xml_does_not_make_a_signature_ambiguous() {
     let first = manifest(SIGNATURE, &[HELLO]);
     let file = judged(&first, b"not xml", &detached(&first));
     assert_eq!(findings(&file), [[]]);
+}
+
+#[test]
+fn a_weak_digest_is_a_finding_only_of_the_signers_of_its_manifest() {
+    let sha1 = ("hello.txt", SHA1, Hash::Sha1.digest(HELLO.1));
+    let first = manifest_of(SIGNATURE, &[sha1]);
+    let second = manifest(SIGNATURE, &[HELLO]);
+    let file = judged(&first, &second, &detached(&first));
+    assert_eq!(findings(&file), [[ambiguous(), weak_sha1()]]);
+    let file = judged(&first, &second, &detached(&second));
+    assert_eq!(findings(&file), [[ambiguous()]]);
+}
+
+#[test]
+fn a_signer_past_the_limit_is_still_ambiguous() {
+    let uris: Vec<_> = (0..1500).map(|n| format!("{n:0>3000}")).collect();
+    let references: Vec<(&str, &[u8])> = uris.iter().map(|uri| (uri.as_str(), HELLO.1)).collect();
+    let first = manifest(SIGNATURE, &[HELLO]);
+    let second = manifest(SIGNATURE, &references);
+    let signature = detached(&second);
+    let files = [
+        HELLO,
+        (MANIFEST, &first),
+        (SECOND, &second),
+        (SIGNATURE, &signature),
+    ];
+    let report = validate_stored(&files);
+    assert_eq!(findings(&report.files()[0]), [[ambiguous(), past_the_limit()]]);
 }

@@ -11,7 +11,7 @@ The containers rades makes in the tests, for the oracles of `oracles/README.md`:
 
 `foreign/` holds the B-B containers of DSS that rades co-signs and augments, with `foreign.tsv`, made with `tests/pki` by `CompareAsic.java generate tests/pki tests/asic/foreign`, run by hand. `CompareAsic.java fields <container>` prints every field of a container.
 
-`foreign/dss-e-cades-*.asice` are ASiC-E with CAdES that DSS signs with `tests/pki`, sound and faulty, judged by `manifest-e-cades.tsv`: `CompareAsic.java generate-cades tests/pki tests/asic/foreign`, run by hand. `AsicCadesContainers.java` says how each fault is made. A `#rades-verdict` line whose reason starts with `provisional:` says what rades finds until it judges that case.
+`foreign/dss-e-cades-*.asice` are ASiC-E with CAdES that DSS signs with `tests/pki`, sound and faulty, judged by `manifest-e-cades.tsv`: `CompareAsic.java generate-cades tests/pki tests/asic/foreign`, run by hand. `AsicCadesContainers.java` says how each fault is made.
 
 `e-xades-tampered-manifest.asice` is `e-xades-two` without its `manifest.xml`, an oracle limit: DSS judges neither `mimetype` nor `manifest.xml` of an ASiC-E but for the manifest's absence. Any value of `mimetype`, and a manifest dropping, adding or retyping an entry, malformed or with another root type, all pass.
 

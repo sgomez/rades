@@ -1,15 +1,70 @@
 //! The `ASiCManifest`s of an ASiC-E, by the signature file each names.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use super::super::asic_manifest::{AsicManifest, ObjectReference};
 use super::super::{Container, SignatureFile, SignatureKind, names};
 use crate::cades::{DecodedSignature, Signer};
 use crate::validation::{
-    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, ManifestCoverage, Reached,
-    ReferenceCoverage, SignedObject, ValidationReport,
+    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, ManifestCoverage, Material,
+    Reached, ReferenceCoverage, SignedObject, ValidationReport, judge_hash,
 };
 use crate::xades;
+
+/// The octets that the findings of all the manifests of a container may take in its report, as
+/// each signer has a copy of those of its manifest.
+const FINDINGS_LIMIT: usize = 1 << 22;
+
+/// What is left of [`FINDINGS_LIMIT`].
+pub(super) struct FindingsLeft(usize);
+
+impl Default for FindingsLeft {
+    fn default() -> Self {
+        Self(FINDINGS_LIMIT)
+    }
+}
+
+impl FindingsLeft {
+    /// Gives each signer of `report` the findings of its manifest, those at its place in `each`, or
+    /// says that they do not fit.
+    fn add<'f>(
+        &mut self,
+        report: &mut ValidationReport,
+        each: impl Iterator<Item = &'f Faults>,
+        context: &Context<'_>,
+    ) {
+        let object = SignedObject::Content;
+        let past = context.finding(FindingKind::WorkLimitReached { object });
+        let each = each.map(|faults| (&faults.findings[..], faults.octets));
+        report.add_to_each_within(each, &mut self.0, &past);
+    }
+}
+
+/// The findings of a manifest and what they take.
+struct Faults {
+    findings: Vec<Finding>,
+    octets: usize,
+}
+
+/// What a finding of a manifest takes, its text included.
+fn octets(kind: &FindingKind) -> usize {
+    let text = match kind {
+        FindingKind::HashFailure {
+            object: SignedObject::Reference { uri },
+        }
+        | FindingKind::SignedDataNotFound {
+            object: SignedObject::Reference { uri },
+        } => uri.len(),
+        FindingKind::FormatFailure {
+            fault: FormatFault::NonconformantAsicManifest { name },
+        } => name.len(),
+        FindingKind::WeakAlgorithm { algorithm, .. }
+        | FindingKind::UnsupportedAlgorithm { algorithm, .. } => algorithm.len(),
+        _ => 0,
+    };
+    size_of::<Finding>() + text
+}
 
 /// Every file a manifest can list, by name.
 pub(super) struct Files<'a>(HashMap<&'a str, Digested<'a>>);
@@ -54,6 +109,17 @@ pub(super) struct Naming<'f, 'a> {
 }
 
 impl Naming<'_, '_> {
+    /// What is weak at `now` or unsupported in its digest algorithms, each once.
+    fn algorithm_faults(&self, now: Duration) -> impl Iterator<Item = FindingKind> {
+        let mut seen = HashSet::new();
+        let algorithms = self.objects.iter().filter_map(|o| o.algorithm.as_deref());
+        algorithms
+            .filter(move |&uri| seen.insert(uri))
+            .filter_map(move |uri| {
+                judge_hash(xades::hash_function(uri), Material::MessageDigest, now)
+            })
+    }
+
     /// What it lists, each file against its digest.
     pub(super) fn coverage(&self, files: &Files<'_>) -> ManifestCoverage {
         let references = self.objects.iter().map(|reference| ReferenceCoverage {
@@ -68,13 +134,19 @@ impl Naming<'_, '_> {
     }
 
     /// What is wrong with it and with the files it lists, of which `coverage` has the digests.
-    fn faults(&self, coverage: &ManifestCoverage) -> Vec<FindingKind> {
+    fn faults(&self, coverage: &ManifestCoverage, context: &Context<'_>) -> Faults {
         let nonconformant = (!self.conforms).then(|| FindingKind::FormatFailure {
             fault: FormatFault::NonconformantAsicManifest {
                 name: self.name.to_owned(),
             },
         });
-        nonconformant.into_iter().chain(faults(coverage)).collect()
+        let kinds = nonconformant.into_iter().chain(faults(coverage));
+        let kinds = kinds.chain(self.algorithm_faults(context.now()));
+        let findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
+        Faults {
+            octets: findings.iter().map(|f| octets(f.kind())).sum(),
+            findings,
+        }
     }
 }
 
@@ -84,6 +156,7 @@ pub(super) fn validate_cades(
     decoded: &DecodedSignature,
     naming: &[Naming<'_, '_>],
     coverages: &[ManifestCoverage],
+    left: &mut FindingsLeft,
     context: &Context<'_>,
 ) -> ValidationReport {
     let of = |signer: &Signer| {
@@ -96,16 +169,11 @@ pub(super) fn validate_cades(
         let fault = FormatFault::SeveralAsicManifests;
         report.add_to_signatures(&context.finding(FindingKind::FormatFailure { fault }));
     }
-    let faults = naming.iter().zip(coverages).map(|(manifest, coverage)| {
-        let kinds = manifest.faults(coverage).into_iter();
-        kinds.map(|kind| context.finding(kind)).collect()
-    });
-    let faults: Vec<Vec<Finding>> = faults.collect();
-    let each = decoded
-        .signers()
-        .iter()
-        .map(|signer| faults.get(of(signer)));
-    report.add_to_each(each.map(|faults| faults.map_or(&[][..], Vec::as_slice)));
+    let faults = naming.iter().zip(coverages);
+    let faults: Vec<_> = faults.map(|(m, c)| m.faults(c, context)).collect();
+    let signers = decoded.signers().iter();
+    let each = signers.filter_map(|signer| faults.get(of(signer)));
+    left.add(&mut report, each, context);
     report
 }
 
