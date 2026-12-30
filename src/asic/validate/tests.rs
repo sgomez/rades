@@ -37,6 +37,7 @@ fn coverages(object: &[u8], files: usize, content: &str) -> Vec<Vec<Coverage>> {
     let container = Container {
         form: Form::Extended,
         entries,
+        mimetype: None,
         media_types: BTreeMap::new(),
         deviations: Vec::new(),
         comment: Vec::new(),

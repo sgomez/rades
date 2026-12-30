@@ -54,6 +54,7 @@ impl Container {
             form: Form::Simple,
             media_types: BTreeMap::from([(name.clone(), mime_type)]),
             entries: vec![Entry::new(name, content)],
+            mimetype: None,
             deviations: Vec::new(),
             comment: Vec::new(),
         })
@@ -99,6 +100,7 @@ impl Container {
             form: Form::Extended,
             media_types,
             entries,
+            mimetype: None,
             deviations: Vec::new(),
             comment: Vec::new(),
         })

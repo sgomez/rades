@@ -1,5 +1,6 @@
 //! What a container holds: its signature files and its data objects, with what covers each.
 
+use super::asic_manifest::AsicManifest;
 use super::{Container, Form, SignatureKind, names};
 use crate::time_stamp::TimeStampToken;
 use crate::xml::{self, DSIG};
@@ -148,10 +149,13 @@ impl Container {
                 vec![(file.name, names.collect())]
             }
             (SignatureKind::AsicManifest, _) => {
-                let (signature, objects) = asic_manifest(file.bytes);
+                let manifest = AsicManifest::read(file.bytes);
+                let uris = manifest.objects.iter().map(|o| o.uri.as_str());
+                let objects: Vec<_> = uris.filter_map(names::from_uri).collect();
                 let mut covered = vec![(file.name, objects.clone())];
-                if let Some(signature) = signature.and_then(|s| self.entry(&s)) {
-                    covered.push((&signature.name, objects));
+                let signature = manifest.signature.and_then(|uri| self.referenced(&uri));
+                if let Some((signature, _)) = signature {
+                    covered.push((signature, objects));
                 }
                 covered
             }
@@ -179,20 +183,4 @@ pub(super) fn xades_uris(bytes: &[u8]) -> Vec<String> {
         })
         .filter_map(|e| document.attribute(e, "URI").map(str::to_owned))
         .collect()
-}
-
-/// The signature file an `ASiCManifest` names and the entries it lists.
-fn asic_manifest(bytes: &[u8]) -> (Option<String>, Vec<String>) {
-    let Ok(document) = xml::Document::parse(bytes) else {
-        return (None, Vec::new());
-    };
-    let uris = |local| -> Vec<String> {
-        document
-            .elements()
-            .filter(|&e| document.is(e, NAMESPACE, local))
-            .filter_map(|e| document.attribute(e, "URI").and_then(names::from_uri))
-            .collect()
-    };
-    let signature = uris("SigReference").into_iter().next();
-    (signature, uris("DataObjectReference"))
 }
