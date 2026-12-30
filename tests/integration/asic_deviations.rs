@@ -241,3 +241,104 @@ fn a_time_stamp_is_the_signature_file_of_an_asic_s() {
     zip.items[2] = Item::deflated("META-INF/timestamp.tst", b"tst");
     assert!(!deviations(&zip).contains(&Deviation::NoSignatureFile));
 }
+
+const E_CADES: &str = "META-INF/signature001.p7s";
+const E_MANIFEST: &str = "META-INF/ASiCManifest001.xml";
+
+fn asic_manifest(children: &str) -> Vec<u8> {
+    format!("<asic:ASiCManifest xmlns:asic=\"{ASIC_NS}\">{children}</asic:ASiCManifest>").into_bytes()
+}
+
+fn naming(uri: &str) -> Vec<u8> {
+    asic_manifest(&format!(
+        "<asic:SigReference URI=\"{uri}\"/><asic:DataObjectReference URI=\"a.txt\"/>"
+    ))
+}
+
+fn with_manifest(manifest: &[u8], signature_file: &str) -> Zip {
+    asic_e(vec![
+        Item::deflated(E_MANIFEST, manifest),
+        Item::deflated(signature_file, b"sig"),
+    ])
+}
+
+fn without_signature() -> [Deviation; 1] {
+    [Deviation::ManifestWithoutSignature {
+        name: E_MANIFEST.into(),
+    }]
+}
+
+#[test]
+fn a_manifest_that_names_a_cades_or_time_stamp_file_is_no_deviation() {
+    for (uri, file) in [
+        (E_CADES, E_CADES),
+        ("/META-INF/signature001.p7s", E_CADES),
+        ("META-INF/signature%30%301.p7s", E_CADES),
+        ("META-INF/timestamp.tst", "META-INF/timestamp.tst"),
+    ] {
+        let zip = with_manifest(&naming(uri), file);
+        assert_eq!(deviations(&zip), [], "{uri}");
+    }
+}
+
+#[test]
+fn a_manifest_whose_sig_reference_cannot_be_read_is_a_deviation() {
+    for manifest in [
+        b"not xml".to_vec(),
+        asic_manifest("<asic:DataObjectReference URI=\"a.txt\"/>"),
+        asic_manifest("<asic:SigReference/>"),
+    ] {
+        let zip = with_manifest(&manifest, E_CADES);
+        assert_eq!(deviations(&zip), without_signature());
+    }
+}
+
+#[test]
+fn a_manifest_that_names_no_cades_or_time_stamp_file_is_a_deviation() {
+    for uri in [
+        "META-INF/signature002.p7s",
+        "../META-INF/signature001.p7s",
+        "a.txt",
+        "mimetype",
+        E_MANIFEST,
+    ] {
+        let zip = with_manifest(&naming(uri), E_CADES);
+        assert_eq!(deviations(&zip), without_signature(), "{uri}");
+    }
+}
+
+#[test]
+fn an_asic_e_with_no_data_object_is_a_deviation() {
+    for (file, content) in [
+        (E_CADES, b"sig".to_vec()),
+        (
+            "META-INF/signatures.xml",
+            xades("asic:XAdESSignatures"),
+        ),
+    ] {
+        let zip = Zip::new(vec![
+            Item::stored("mimetype", MIMETYPE_E),
+            Item::stored("folder/", b""),
+            Item::deflated("META-INF/manifest.xml", b"<m/>"),
+            Item::deflated(file, &content),
+        ]);
+        assert_eq!(deviations(&zip), [Deviation::NoDataObject], "{file}");
+    }
+}
+
+#[test]
+fn an_asic_s_has_neither_deviation_of_an_asic_e() {
+    let zip = Zip::new(vec![
+        Item::stored("mimetype", MIMETYPE_S),
+        Item::deflated(E_MANIFEST, b"not xml"),
+    ]);
+    assert_eq!(
+        deviations(&zip),
+        [
+            Deviation::NoSignatureFile,
+            Deviation::OldName {
+                name: E_MANIFEST.into()
+            }
+        ]
+    );
+}

@@ -8,6 +8,7 @@
 //! `.asics`, an ASiC-E as `.asice`.
 
 mod add;
+mod asic_manifest;
 mod co_sign;
 mod create;
 mod error;
@@ -109,6 +110,14 @@ pub enum Deviation {
     NoManifest,
     /// An ASiC-S with no signature file.
     NoSignatureFile,
+    /// An `ASiCManifest` of an ASiC-E whose `SigReference` cannot be read, or names no CAdES or
+    /// time stamp file.
+    ManifestWithoutSignature {
+        /// The manifest.
+        name: String,
+    },
+    /// An ASiC-E with no data object outside `META-INF/`.
+    NoDataObject,
 }
 
 /// An ASiC container, read once or made here.
@@ -117,6 +126,8 @@ pub struct Container {
     form: Form,
     /// Every entry but `mimetype`, in central directory order.
     entries: Vec<Entry>,
+    /// `mimetype` as read, which a manifest may list.
+    mimetype: Option<Entry>,
     /// The MIME type of each data object `manifest.xml` lists.
     media_types: BTreeMap<String, String>,
     deviations: Vec<Deviation>,

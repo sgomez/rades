@@ -1,5 +1,6 @@
 //! Opening a container of any form.
 
+use super::asic_manifest::AsicManifest;
 use super::list::NAMESPACE;
 use super::{AsicError, Container, Deviation, Form, SignatureFile, SignatureKind, manifest, names};
 use crate::zip::{self, Entry};
@@ -57,6 +58,7 @@ impl Container {
         let mut container = Self {
             form,
             entries,
+            mimetype,
             media_types,
             deviations,
             comment,
@@ -132,7 +134,36 @@ impl Container {
         if self.form == Form::Extended && xades && self.entry(names::MANIFEST).is_none() {
             found.push(Deviation::NoManifest);
         }
+        if self.form == Form::Extended {
+            self.extended_deviations(&files, &mut found);
+        }
         self.deviations.extend(found);
+    }
+
+    /// The deviations only an ASiC-E can have.
+    fn extended_deviations(&self, files: &[SignatureFile<'_>], found: &mut Vec<Deviation>) {
+        let manifests = files
+            .iter()
+            .filter(|f| f.kind() == SignatureKind::AsicManifest);
+        for manifest in manifests {
+            let signature = AsicManifest::read(manifest.bytes())
+                .signature
+                .and_then(|uri| {
+                    self.referenced(&uri)
+                        .and_then(|(name, _)| names::kind(name))
+                });
+            if !matches!(
+                signature,
+                Some(SignatureKind::Cades | SignatureKind::TimeStamp)
+            ) {
+                found.push(Deviation::ManifestWithoutSignature {
+                    name: manifest.name().to_owned(),
+                });
+            }
+        }
+        if self.data_object_entries().next().is_none() {
+            found.push(Deviation::NoDataObject);
+        }
     }
 }
 
