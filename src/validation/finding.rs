@@ -233,6 +233,13 @@ pub enum FormatFault {
     InvalidByteRange,
     /// A signature file of an ASiC-E that no `ASiCManifest` names (EN 319 162-1).
     MissingAsicManifest,
+    /// An `ASiCManifest` that lacks what EN 319 162-1, section A.4, asks for, or lists one file twice.
+    NonconformantAsicManifest {
+        /// The name of the manifest in the container.
+        name: String,
+    },
+    /// Several `ASiCManifest`s that name the same signature file, so which one it signs is ambiguous.
+    SeveralAsicManifests,
     /// A `ds:Reference` to an identifier that several elements have, so which one was signed is not
     /// known.
     RepeatedIdentifier {

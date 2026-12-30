@@ -122,6 +122,13 @@ impl ValidationReport {
         }
     }
 
+    /// Adds to each root of the signer tree the findings at its place in `findings`.
+    pub(crate) fn add_to_each<'f>(&mut self, findings: impl Iterator<Item = &'f [Finding]>) {
+        for (signature, findings) in self.signatures.iter_mut().zip(findings) {
+            signature.findings.extend_from_slice(findings);
+        }
+    }
+
     /// The roots of the signer tree, in encoding order; empty if nothing is signed.
     #[must_use]
     pub fn signatures(&self) -> &[SignatureReport] {

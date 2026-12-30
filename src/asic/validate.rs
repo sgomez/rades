@@ -36,10 +36,13 @@ impl Container {
     /// signature covers is no finding: its [`covered_by`](super::DataObjectEntry::covered_by) is
     /// empty.
     ///
-    /// Not reported yet, in an ASiC-E: whether a manifest conforms or two name one signature, of
-    /// which the first counts; and its digest algorithms, one that rades does not compute being only
-    /// [`NotChecked`](crate::validation::DigestCheck::NotChecked). Its time stamps are not checked
-    /// over their manifest.
+    /// A manifest that does not conform, or lists one file twice, is a format failure, and what can be
+    /// read of it is still checked. So is a signature that several manifests name: each signer is
+    /// judged over the one whose digest it carries, or over the first if it matches none.
+    ///
+    /// Not reported yet, in an ASiC-E: the digest algorithms of a manifest, one that rades does not
+    /// compute being only [`NotChecked`](crate::validation::DigestCheck::NotChecked). Its time stamps
+    /// are not checked over their manifest.
     ///
     /// # Errors
     /// Those of [`cades::decode`](crate::cades::decode) and
@@ -70,13 +73,14 @@ impl Container {
             });
             let report = match file.kind() {
                 SignatureKind::Cades => file.cades().map(|decoded| {
-                    let signed = signed.as_ref().or(naming.first().map(|m| m.content));
-                    let mut report = decoded.validate_over(signed, context);
+                    let mut report = match self.form {
+                        Form::Simple => decoded.validate_over(|_| signed.as_ref(), context),
+                        Form::Extended => {
+                            manifests::validate_cades(&decoded, naming, &manifests, context)
+                        }
+                    };
                     if let Some(finding) = &missing {
                         report.add_to_signatures(finding);
-                    }
-                    for kind in manifests.first().into_iter().flat_map(manifests::faults) {
-                        report.add_to_signatures(&context.finding(kind));
                     }
                     FileReport::Cades(report)
                 }),

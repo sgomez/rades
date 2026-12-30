@@ -4,8 +4,10 @@ use std::collections::HashMap;
 
 use super::super::asic_manifest::{AsicManifest, ObjectReference};
 use super::super::{Container, SignatureFile, SignatureKind, names};
+use crate::cades::{DecodedSignature, Signer};
 use crate::validation::{
-    DigestCheck, Digested, FindingKind, ManifestCoverage, Reached, ReferenceCoverage, SignedObject,
+    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, ManifestCoverage, Reached,
+    ReferenceCoverage, SignedObject, ValidationReport,
 };
 use crate::xades;
 
@@ -45,6 +47,7 @@ impl<'a> Files<'a> {
 /// A manifest that names a signature file.
 pub(super) struct Naming<'f, 'a> {
     name: &'a str,
+    conforms: bool,
     objects: Vec<ObjectReference>,
     /// Its bytes, which the signature is over.
     pub(super) content: &'f Digested<'a>,
@@ -63,10 +66,51 @@ impl Naming<'_, '_> {
             references: references.collect(),
         }
     }
+
+    /// What is wrong with it and with the files it lists, of which `coverage` has the digests.
+    fn faults(&self, coverage: &ManifestCoverage) -> Vec<FindingKind> {
+        let nonconformant = (!self.conforms).then(|| FindingKind::FormatFailure {
+            fault: FormatFault::NonconformantAsicManifest {
+                name: self.name.to_owned(),
+            },
+        });
+        nonconformant.into_iter().chain(faults(coverage)).collect()
+    }
+}
+
+/// Validates each signer over the manifest of `naming` whose digest it carries, or over the first if
+/// it matches none; `coverages` has what each lists.
+pub(super) fn validate_cades(
+    decoded: &DecodedSignature,
+    naming: &[Naming<'_, '_>],
+    coverages: &[ManifestCoverage],
+    context: &Context<'_>,
+) -> ValidationReport {
+    let of = |signer: &Signer| {
+        let carried = |m: &Naming<'_, '_>| signer.carries_digest_of(m.content) == Some(true);
+        naming.iter().position(carried).unwrap_or(0)
+    };
+    let signed = |signer: &Signer| naming.get(of(signer)).map(|m| m.content);
+    let mut report = decoded.validate_over(signed, context);
+    if naming.len() > 1 {
+        let fault = FormatFault::SeveralAsicManifests;
+        report.add_to_signatures(&context.finding(FindingKind::FormatFailure { fault }));
+    }
+    let faults = naming.iter().zip(coverages).map(|(manifest, coverage)| {
+        let kinds = manifest.faults(coverage).into_iter();
+        kinds.map(|kind| context.finding(kind)).collect()
+    });
+    let faults: Vec<Vec<Finding>> = faults.collect();
+    let each = decoded
+        .signers()
+        .iter()
+        .map(|signer| faults.get(of(signer)));
+    report.add_to_each(each.map(|faults| faults.map_or(&[][..], Vec::as_slice)));
+    report
 }
 
 /// What is wrong with the files a manifest lists.
-pub(super) fn faults(coverage: &ManifestCoverage) -> impl Iterator<Item = FindingKind> {
+fn faults(coverage: &ManifestCoverage) -> impl Iterator<Item = FindingKind> {
     coverage.references.iter().filter_map(|reference| {
         let object = || SignedObject::Reference {
             uri: reference.uri.clone().unwrap_or_default(),
@@ -94,6 +138,7 @@ pub(super) fn naming<'f, 'a>(
         if let (Some((signature, _)), Some(content)) = (signature, files.0.get(file.name())) {
             naming.entry(signature).or_default().push(Naming {
                 name: file.name(),
+                conforms: manifest.conforms,
                 objects: manifest.objects,
                 content,
             });
