@@ -10,6 +10,7 @@ pub mod mutation;
 pub mod pades;
 pub mod pdf;
 pub mod plain_xmldsig;
+pub mod revocation;
 pub mod token;
 pub mod tsa;
 pub mod xades;

@@ -80,7 +80,9 @@ fn rades_reads_every_crl_of_the_cases() {
     revoking.sort();
     let expected = [
         "ca-on-hold",
+        "ca-on-hold-before",
         "ca-revoked",
+        "ca-revoked-before",
         "ca-revoked-expired",
         "ca-revoked-later",
         "ca-revoked-old",

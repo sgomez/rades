@@ -20,3 +20,52 @@ crl-of-another-ca bb.p7m root-good.crl,ca-other.crl 2026-12-31T00:00:00Z INDETER
 crl-ca-without-crl-sign bb-no-crl-sign.p7m root-good.crl,ca-no-crl-sign.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
 crl-old-good-new-revoked bb.p7m root-good.crl,ca-good-old.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
 crl-old-revoked-new-good bb.p7m root-good.crl,ca-revoked-old.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -
+
+# Time stamp, B-T
+bt-good bt.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - PASSED
+bt-signer-revoked-after bt.p7m root-good.crl,ca-revoked.crl 2026-12-31T00:00:00Z TOTAL_PASSED INDETERMINATE:REVOKED_NO_POE PASSED
+bt-signer-revoked-before bt.p7m root-good.crl,ca-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
+bt-ca-revoked-after bt.p7m root-ca-revoked.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED INDETERMINATE:REVOKED_CA_NO_POE PASSED
+bt-ca-revoked-before bt.p7m root-ca-revoked-before.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_CA_NO_POE - PASSED
+bt-on-hold-after bt.p7m root-good.crl,ca-on-hold.crl 2026-12-31T00:00:00Z TOTAL_PASSED INDETERMINATE:TRY_LATER PASSED
+bt-on-hold-before bt.p7m root-good.crl,ca-on-hold-before.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - PASSED
+bt-crl-expired-after bt.p7m root-good.crl,ca-expired.crl 2026-12-31T00:00:00Z TOTAL_PASSED INDETERMINATE:TRY_LATER PASSED
+bt-crl-expired-before bt.p7m root-good.crl,ca-expired-early.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - PASSED
+bt-tsa-revoked-after bt.p7m root-tsa-revoked.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - INDETERMINATE:REVOKED_NO_POE
+bt-tsa-revoked-before bt.p7m root-tsa-revoked-before.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - INDETERMINATE:REVOKED_NO_POE
+bt-tsa-unknown-root bt-unknown-tsa.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - INDETERMINATE:NO_CERTIFICATE_CHAIN_FOUND
+bt-tsa-expired bt-expired-tsa.p7m root-keeps-expired.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - INDETERMINATE:OUT_OF_BOUNDS_NOT_REVOKED
+
+# Expired signer
+expired-crl-after bb-signer-expired.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+expired-crl-before bb-signer-expired.p7m root-good.crl,ca-before-expiry.crl 2026-12-31T00:00:00Z INDETERMINATE:OUT_OF_BOUNDS_NOT_REVOKED - -
+expired-keeps-status bb-signer-expired.p7m root-good.crl,ca-keeps-expired.crl 2026-12-31T00:00:00Z INDETERMINATE:OUT_OF_BOUNDS_NOT_REVOKED - -
+expired-revoked bb-signer-expired.p7m root-good.crl,ca-keeps-expired-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+expired-bt bt-signer-expired.p7m root-good.crl,ca-keeps-expired.crl 2026-12-31T00:00:00Z TOTAL_PASSED INDETERMINATE:OUT_OF_BOUNDS_NOT_REVOKED PASSED
+expired-bt-without-extension bt-signer-expired.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - PASSED
+expired-bt-revoked-before bt-signer-expired.p7m root-good.crl,ca-keeps-expired-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
+
+# Broken chain, B-B
+chain-unknown-root bb-unknown-root.p7m root-unknown.crl,ca-unknown.crl 2026-12-31T00:00:00Z INDETERMINATE:NO_CERTIFICATE_CHAIN_FOUND - -
+chain-no-intermediate bb-no-intermediate.p7m root-good.crl,ca-other.crl 2026-12-31T00:00:00Z INDETERMINATE:NO_CERTIFICATE_CHAIN_FOUND - -
+chain-signer-bad-signature bb-signer-bad-signature.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:NO_CERTIFICATE_CHAIN_FOUND - -
+chain-ca-bad-signature bb-ca-bad-signature.p7m root-good.crl,ca-tampered.crl 2026-12-31T00:00:00Z INDETERMINATE:NO_CERTIFICATE_CHAIN_FOUND - -
+chain-ca-not-ca bb-ca-not-ca.p7m root-good.crl,ca-not-ca.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-no-key-cert-sign bb-ca-no-cert-sign.p7m root-good.crl,ca-no-cert-sign.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-path-length bb-path-length.p7m root-good.crl,ca-good.crl,ca-sub.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-name-constraints bb-name-constraints.p7m root-good.crl,ca-name-constraints.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-ca-critical-extension bb-ca-critical.p7m root-good.crl,ca-critical.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-signer-critical-extension bb-signer-critical.p7m root-good.crl,ca-good.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-ca-expired-crl-after bb-ca-lapsed.p7m root-good.crl,ca-lapsed.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -
+chain-ca-expired-crl-before bb-ca-lapsed.p7m root-before-expiry.crl,ca-lapsed-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOCATION_OUT_OF_BOUNDS_NO_POE - -
+chain-ca-expired-bt bt-ca-lapsed.p7m root-before-expiry.crl,ca-lapsed-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOCATION_OUT_OF_BOUNDS_NO_POE - PASSED
+
+# A good and a revoked B-T in each other format
+pades-bt-good bt.pdf root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - PASSED
+pades-bt-revoked bt.pdf root-good.crl,ca-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
+xades-bt-good bt.xml root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - PASSED
+xades-bt-revoked bt.xml root-good.crl,ca-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
+jades-bt-good bt.jws root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - PASSED
+jades-bt-revoked bt.jws root-good.crl,ca-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
+asic-bt-good bt.asics root-good.crl,ca-good.crl 2026-12-31T00:00:00Z TOTAL_PASSED - PASSED
+asic-bt-revoked bt.asics root-good.crl,ca-revoked-before.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - PASSED
