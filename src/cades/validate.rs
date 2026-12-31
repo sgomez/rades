@@ -1,14 +1,13 @@
 //! Basic validation of a decoded signature.
 
 use std::iter;
-use std::time::Duration;
 
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Chains, Context, Digested, FindingKind, FormatFault, HashFunction, InputContext, Material,
-    Nested, ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject,
+    Nested, ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, Terms,
     ValidationReport, Verification, judge_digest, judge_time_stamps, judge_value, signature_scheme,
     verify,
 };
@@ -84,20 +83,20 @@ impl Signer {
         Some((algorithm, self.message_digest()?))
     }
 
-    /// What is wrong at `now` with its signature over `object`, whose octets are `None` if nobody
+    /// What is wrong by `terms` with its signature over `object`, whose octets are `None` if nobody
     /// gave them.
     pub(crate) fn check(
         &self,
         certificate: Option<&Certificate>,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
-        now: Duration,
+        terms: Terms,
     ) -> Vec<FindingKind> {
         check_format(self, object)
             .chain(check_digest(self, object, octets))
             .chain(check_identification(self, certificate))
             .chain(check_value(self, certificate, octets))
-            .chain(judge_algorithms(self, certificate, now))
+            .chain(judge_algorithms(self, certificate, terms))
             .collect()
     }
 
@@ -124,7 +123,7 @@ impl Signer {
         let certificate = self.certificate_in(context);
         summary.signing_certificate = certificate.cloned();
         summary.algorithm = ReadAlgorithm::new(self.scheme(), certificate);
-        let kinds = self.check(certificate, object, octets, context.now());
+        let kinds = self.check(certificate, object, octets, context.terms());
         let chain = context.signer_chain(certificate);
         let value = Digested::new(self.signature_value());
         let value = Some(&value);
@@ -247,16 +246,16 @@ fn check_value(
     }
 }
 
-/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
+/// What the algorithm of each piece of material is worth by `terms`, whether or not it was checked.
 fn judge_algorithms(
     signer: &Signer,
     certificate: Option<&Certificate>,
-    now: Duration,
+    terms: Terms,
 ) -> Vec<FindingKind> {
-    let mut kinds = judge_value(signer.scheme(), certificate, now);
+    let mut kinds = judge_value(signer.scheme(), certificate, terms);
     if signer.signed_attributes_der.is_some() {
         let oid = signer.digest_algorithm().oid();
-        kinds.extend(judge_digest(oid, Material::MessageDigest, now));
+        kinds.extend(judge_digest(oid, Material::MessageDigest, terms));
     }
     let reference = signer
         .signing_certificate()
@@ -266,7 +265,7 @@ fn judge_algorithms(
         kinds.extend(judge_digest(
             oid,
             Material::SigningCertificateReference,
-            now,
+            terms,
         ));
     }
     kinds

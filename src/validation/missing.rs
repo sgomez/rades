@@ -21,7 +21,8 @@ const ID_AD_CA_ISSUERS: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1
 /// `TOTAL-FAILED`, has a revoked certificate in its chain or could not be checked against what it
 /// signs. Data that is stale or was rejected is asked for again. A signing certificate that the
 /// signature does not carry is not asked for: only its
-/// [`NoSigningCertificateFound`](FindingKind::NoSigningCertificateFound) tells.
+/// [`NoSigningCertificateFound`](FindingKind::NoSigningCertificateFound) tells. What a relaxed
+/// constraint forgives is asked for too.
 ///
 /// # Fetching
 ///
@@ -133,7 +134,7 @@ impl Missing {
         if !verdict.may_change() {
             return;
         }
-        for cause in verdict.causes() {
+        for cause in verdict.causes().iter().chain(verdict.waived()) {
             match cause.kind() {
                 FindingKind::NoCertificateChainFound => {
                     for certificate in &gaps.ends {

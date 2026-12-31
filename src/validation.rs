@@ -5,6 +5,7 @@ mod algorithm;
 mod best_signature_time;
 mod chain;
 mod chronology;
+mod constraints;
 mod container;
 mod coverage;
 mod digested;
@@ -23,6 +24,8 @@ mod verify;
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
 pub use best_signature_time::BestSignatureTime;
 pub use chain::{CertificateChain, RevocationData};
+pub(crate) use constraints::Terms;
+pub use constraints::{Constraints, DatedAlgorithm};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
@@ -72,6 +75,7 @@ pub struct Context<'a> {
     tsa_trust_anchors: Option<&'a [Certificate]>,
     material: Option<&'a ValidationMaterial>,
     existed_at: Option<Duration>,
+    constraints: Constraints,
 }
 
 impl<'a> Context<'a> {
@@ -86,6 +90,7 @@ impl<'a> Context<'a> {
             tsa_trust_anchors: None,
             material: None,
             existed_at: None,
+            constraints: Constraints::default(),
         }
     }
 
@@ -145,6 +150,14 @@ impl<'a> Context<'a> {
         self
     }
 
+    /// Sets the constraints that every signature, countersignature and time stamp is held to, instead
+    /// of the strict ones.
+    #[must_use]
+    pub fn constraints(mut self, constraints: Constraints) -> Self {
+        self.constraints = constraints;
+        self
+    }
+
     /// The document named `uri` or, if the signature names no other (`single`), the detached content.
     pub(crate) fn document(&self, uri: Option<&str>, single: bool) -> Option<&'a [u8]> {
         self.references
@@ -164,6 +177,22 @@ impl<'a> Context<'a> {
 
     pub(crate) fn now(&self) -> Duration {
         self.now
+    }
+
+    pub(crate) fn used_constraints(&self) -> Constraints {
+        self.constraints
+    }
+
+    /// To judge now.
+    pub(crate) fn terms(&self) -> Terms {
+        self.terms_at(self.now)
+    }
+
+    pub(crate) fn terms_at(&self, at: Duration) -> Terms {
+        Terms {
+            at,
+            constraints: self.constraints,
+        }
     }
 
     /// A finding of `kind`, judged now.
@@ -194,6 +223,7 @@ pub(crate) fn extend_within(
 pub struct ValidationReport {
     signatures: Vec<SignatureReport>,
     validation_time: Duration,
+    constraints: Constraints,
 }
 
 impl ValidationReport {
@@ -201,6 +231,7 @@ impl ValidationReport {
         Self {
             signatures,
             validation_time: context.now,
+            constraints: context.constraints,
         }
     }
 
@@ -237,6 +268,12 @@ impl ValidationReport {
         self.validation_time
     }
 
+    /// The constraints of the [`Context`] it was validated with.
+    #[must_use]
+    pub fn constraints(&self) -> Constraints {
+        self.constraints
+    }
+
     /// What the caller may fetch to change some verdict, without duplicates: see
     /// [`MissingMaterial`] for the loop. Empty without trust anchors.
     #[must_use]
@@ -265,6 +302,7 @@ pub struct SignatureReport {
     content_time_stamps: Vec<TimeStampReport>,
     signature_time_stamps: Vec<TimeStampReport>,
     document_time_stamps: Vec<Arc<TimeStampReport>>,
+    constraints: Constraints,
     countersignatures: Vec<SignatureReport>,
     coverage: Option<Coverage>,
 }
@@ -309,6 +347,7 @@ impl SignatureReport {
             content_time_stamps: &nested.content_time_stamps,
             signature_time_stamps: &nested.signature_time_stamps,
             document_time_stamps: context.document_time_stamps(),
+            constraints: context.constraints,
         };
         Self {
             verdict: Verdict::derive(&findings, &circumstances),
@@ -320,6 +359,7 @@ impl SignatureReport {
             content_time_stamps: nested.content_time_stamps,
             signature_time_stamps: nested.signature_time_stamps,
             document_time_stamps: context.document_time_stamps().to_vec(),
+            constraints: context.constraints,
             countersignatures: nested.countersignatures,
             coverage: None,
         }
@@ -352,6 +392,7 @@ impl SignatureReport {
             content_time_stamps: &self.content_time_stamps,
             signature_time_stamps: &self.signature_time_stamps,
             document_time_stamps: &self.document_time_stamps,
+            constraints: self.constraints,
         };
         self.verdict = Verdict::derive(&self.findings, &circumstances);
     }

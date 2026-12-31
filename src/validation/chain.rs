@@ -13,6 +13,7 @@ mod result;
 mod revocation;
 mod scope;
 mod signer;
+mod status;
 #[cfg(test)]
 mod tests;
 mod together;
@@ -32,9 +33,13 @@ use self::path::Authority;
 use self::policies::Policies;
 pub(crate) use self::result::JudgedChain;
 pub use self::result::{CertificateChain, RevocationData};
-use self::revocation::{Crls, Status};
+use self::revocation::Crls;
+use self::status::{Role, Status};
 use super::algorithm::certificate_scheme;
-use super::{Context, Digested, FindingKind, PathRule, ValidationMaterial, Verification, verify};
+use super::{
+    Constraints, Context, Digested, FindingKind, PathRule, Terms, ValidationMaterial, Verification,
+    verify,
+};
 use crate::Certificate;
 
 /// What verifying one signature takes of the work limit, apart from the size of the certificates.
@@ -104,9 +109,9 @@ impl Candidate {
             .copied()
     }
 
-    /// What it is worth as that of a CA at `at`, which is the same for a whole input.
-    fn authority(&self, at: Duration) -> &Authority {
-        self.authority.get_or_init(|| Authority::of(self, at))
+    /// What it is worth as that of a CA by `terms`, which are the same for a whole input.
+    fn authority(&self, terms: Terms) -> &Authority {
+        self.authority.get_or_init(|| Authority::of(self, terms))
     }
 
     /// What verifying its signature with the key of `issuer` takes of the work limit.
@@ -170,6 +175,8 @@ enum Accepts {
     Sound(Duration),
     /// Of these, those of which every certificate is known not to be revoked by this time.
     Passing(Duration),
+    /// Of these, those with nothing that a relaxed constraint has to forgive.
+    Clean(Duration),
 }
 
 /// A certificate at the end of a path from that of the signer or the TSA.
@@ -221,6 +228,7 @@ pub(crate) struct Chains {
     verified: RefCell<HashMap<(Id, Id), bool>>,
     left: Cell<usize>,
     now: Duration,
+    constraints: Constraints,
 }
 
 impl Chains {
@@ -237,6 +245,7 @@ impl Chains {
             verified: RefCell::default(),
             left: Cell::new(LIMIT),
             now: context.now(),
+            constraints: context.constraints,
         };
         if chains.has_anchors() {
             let certificates = context.material.map(ValidationMaterial::certificates);
@@ -277,7 +286,9 @@ impl Chains {
             return self.judge(&shortest);
         }
         // Only now, since these may try every path there is.
-        for accepts in [Accepts::Passing(at), Accepts::Sound(at), Accepts::Valid] {
+        let relaxed = (self.constraints != Constraints::default()).then_some(Accepts::Passing(at));
+        let ways = [Accepts::Clean(at)].into_iter().chain(relaxed);
+        for accepts in ways.chain([Accepts::Sound(at), Accepts::Valid]) {
             if let Some(better) = search(accepts)? {
                 return self.judge(&better);
             }
@@ -285,10 +296,17 @@ impl Chains {
         self.judge(&shortest)
     }
 
-    /// Whether every certificate of `path` is known not to be revoked by `at`.
+    fn terms(&self, at: Duration) -> Terms {
+        Terms {
+            at,
+            constraints: self.constraints,
+        }
+    }
+
+    /// Whether every certificate of `path` is known not to be revoked by `at`, with nothing to forgive.
     fn is_unrevoked(&self, path: &[&Candidate], at: Duration) -> Result<bool, FindingKind> {
-        for status in self.statuses_of(path) {
-            if !status?.passes(at) {
+        for (position, status) in self.statuses_of(path).enumerate() {
+            if !status?.is_clean(Role::at(position), &self.terms(at)) {
                 return Ok(false);
             }
         }
@@ -308,8 +326,8 @@ impl Chains {
     fn is_sound(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
         let mut below = 0;
         let are_sound = path[1..path.len() - 1].iter().all(|ca| {
-            let authority = ca.authority(self.now);
-            let sound = authority.weaknesses.is_empty() && authority.is_valid(below);
+            let authority = ca.authority(self.terms(self.now));
+            let sound = authority.weaknesses.kinds.is_empty() && authority.is_valid(below);
             below = authority.count(below);
             sound
         });
@@ -317,7 +335,7 @@ impl Chains {
     }
 
     fn judge(&self, path: &[&Candidate]) -> Result<JudgedChain, FindingKind> {
-        let mut kinds = path::judge(path, self.now);
+        let mut kinds = path::judge(path, self.terms(self.now));
         kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
         let mut dates = Vec::new();
@@ -325,10 +343,11 @@ impl Chains {
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
             gaps.add(path[at], path[at + 1], &status);
-            kinds.extend(status.kinds(path[at].id, at > 0, self.now));
+            let role = Role::at(at);
+            kinds.extend(status.kinds(path[at].id, role, &self.terms(self.now)));
             revocation_data.push(status.data.as_ref().map(|used| used.data.clone()));
             if let Some(used) = &status.data {
-                used.add_dates(path[at].id, &mut dates);
+                used.add_dates(path[at].id, role, &mut dates);
             }
         }
         revocation_data.push(None);
@@ -375,10 +394,13 @@ impl Chains {
                 self.spend(1 + child.length / VERIFICATION)?;
                 let is_new = match accepts {
                     Accepts::Any => !seen.contains(&issuer.id),
-                    Accepts::Valid | Accepts::Sound(_) | Accepts::Passing(_) => {
-                        let authority = issuer.authority(self.now);
+                    Accepts::Valid
+                    | Accepts::Sound(_)
+                    | Accepts::Passing(_)
+                    | Accepts::Clean(_) => {
+                        let authority = issuer.authority(self.terms(self.now));
                         authority.is_valid(child.count)
-                            && (accepts == Accepts::Valid || authority.weaknesses.is_empty())
+                            && self.bears(accepts, authority)
                             && path_to(&reached, position).all(|other| other.id != issuer.id)
                     }
                 };
@@ -397,13 +419,23 @@ impl Chains {
                         candidate: issuer,
                         issued: Some(position),
                         length: child.length + 1,
-                        count: issuer.authority(self.now).count(child.count),
+                        count: issuer.authority(self.terms(self.now)).count(child.count),
                     });
                 }
             }
             position += 1;
         }
         Ok(None)
+    }
+
+    /// Whether `accepts` goes through a CA with what is weak in `authority`.
+    fn bears(&self, accepts: Accepts, authority: &Authority) -> bool {
+        let weaknesses = &authority.weaknesses;
+        match accepts {
+            Accepts::Any | Accepts::Valid => true,
+            Accepts::Sound(_) | Accepts::Passing(_) => !weaknesses.count(&self.constraints),
+            Accepts::Clean(_) => weaknesses.kinds.is_empty(),
+        }
     }
 
     /// Whether the status of `child` by `issuer` is one that `accepts` goes through.
@@ -415,11 +447,13 @@ impl Chains {
         is_anchor: bool,
     ) -> Result<bool, FindingKind> {
         let status = || self.status(child.candidate, issuer, is_anchor);
+        let role = child.issued.map_or(Role::Signer, |_| Role::Ca);
         Ok(match accepts {
             Accepts::Any | Accepts::Valid => true,
             // That of the signer or the TSA is the same in every path.
             Accepts::Sound(at) => child.issued.is_none() || !status()?.is_revoked(at),
-            Accepts::Passing(at) => status()?.passes(at),
+            Accepts::Passing(at) => status()?.passes(role, &self.terms(at)),
+            Accepts::Clean(at) => status()?.is_clean(role, &self.terms(at)),
         })
     }
 

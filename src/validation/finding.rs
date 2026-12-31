@@ -48,6 +48,17 @@ pub enum JudgedAt {
     TimeStamp(Duration),
 }
 
+impl JudgedAt {
+    pub(super) fn time(self) -> Duration {
+        match self {
+            Self::Now(time)
+            | Self::ClaimedSigningTime(time)
+            | Self::BestSignatureTime(time)
+            | Self::TimeStamp(time) => time,
+        }
+    }
+}
+
 /// What a finding says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -83,7 +94,9 @@ pub enum FindingKind {
     },
     /// The revocation data that decides for a certificate of the chain, or for that of the OCSP
     /// responder that told its status, is too old: `nextUpdate` has
-    /// come or, without one, 24 hours have passed. Data that revokes it counts however old it is.
+    /// come or, without one, 24 hours have passed, or it is past the
+    /// [maximum age](super::Constraints::with_maximum_age) of the caller. Data that revokes it counts
+    /// however old it is.
     RevocationDataNotFresh {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate.
         certificate: [u8; 32],
@@ -197,7 +210,8 @@ pub enum FindingKind {
     /// The Ed25519 key of the signing certificate is of small order: values that verify with it can
     /// be made without a private key.
     WeakKey,
-    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
+    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged, or that is
+    /// past an earlier [end date](super::Constraints::with_end_date) of the caller.
     WeakAlgorithm {
         /// What the algorithm protects.
         material: Material,
@@ -206,8 +220,8 @@ pub enum FindingKind {
         /// The length of the RSA modulus in bits, `None` for a hash function. Of the key of a
         /// certificate's issuer only its bytes are known, so it is a multiple of 8.
         key_size: Option<usize>,
-        /// The last day it was reliable, at 00:00 UTC since the Unix epoch; `None` for a key too
-        /// short to have one.
+        /// The last day it was reliable, at 00:00 UTC since the Unix epoch, that of the caller if it is
+        /// the earlier one; `None` for a key too short to have one.
         end_date: Option<Duration>,
     },
     /// An algorithm rades does not compute, so what it protects was not checked.

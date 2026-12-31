@@ -1,14 +1,13 @@
 //! Path validation (RFC 5280, section 6.1) in the shell model.
 
-use std::time::Duration;
-
 use der::asn1::ObjectIdentifier;
 use x509_cert::ext::pkix::{AuthorityInfoAccessSyntax, BasicConstraints, KeyUsage};
 
 use super::Candidate;
+use super::status::Weaknesses;
 use crate::Certificate;
 use crate::validation::acceptance::valid_at;
-use crate::validation::{FindingKind, Material, PathRule, judge_certificate};
+use crate::validation::{FindingKind, Material, PathRule, Terms, judge_certificate};
 
 const ID_CRL_DISTRIBUTION_POINTS: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.31");
 const ID_FRESHEST_CRL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.46");
@@ -40,14 +39,14 @@ pub(super) struct Authority {
     /// The faults that do not depend on what comes below it.
     faults: Vec<FindingKind>,
     /// What is weak in the signature of its issuer.
-    pub(super) weaknesses: Vec<FindingKind>,
+    pub(super) weaknesses: Weaknesses,
     path_length: Option<usize>,
     /// Whether it counts for the path length of those above it.
     counts: bool,
 }
 
 impl Authority {
-    pub(super) fn of(candidate: &Candidate, at: Duration) -> Self {
+    pub(super) fn of(candidate: &Candidate, terms: Terms) -> Self {
         let certificate = &*candidate.certificate;
         let tbs = certificate.inner().tbs_certificate();
         let constraints = tbs.get_extension::<BasicConstraints>().ok().flatten();
@@ -58,7 +57,7 @@ impl Authority {
         };
         let is_ca = constraints.as_ref().is_some_and(|c| c.ca);
         let broken = [
-            (!valid_at(certificate, at), PathRule::CaValidity),
+            (!valid_at(certificate, terms.at), PathRule::CaValidity),
             (!is_ca, PathRule::BasicConstraints),
             (!signs_certificates, PathRule::KeyCertSign),
             (has_no_rev_avail(certificate), PathRule::NoRevAvailInCa),
@@ -75,7 +74,10 @@ impl Authority {
                 .chain(rules_of_any(candidate))
                 .map(|rule| fault(candidate, rule))
                 .collect(),
-            weaknesses: judge_certificate(certificate, material, at),
+            weaknesses: Weaknesses {
+                kinds: judge_certificate(certificate, material, terms),
+                at: terms.at,
+            },
             path_length: constraints.and_then(|c| c.path_len_constraint.map(usize::from)),
             counts: !candidate.is_self_issued,
         }
@@ -98,7 +100,7 @@ impl Authority {
 
 /// What is wrong in `path`, which goes from the certificate of a signer or a TSA to a trust anchor,
 /// of which nothing is asked.
-pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
+pub(super) fn judge(path: &[&Candidate], terms: Terms) -> Vec<FindingKind> {
     let [first, cas @ .., _] = path else {
         return Vec::new();
     };
@@ -109,12 +111,12 @@ pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
     let mut kinds: Vec<_> = rules.map(|rule| fault(first, rule)).collect();
     let mut below = 0;
     for ca in cas {
-        let authority = ca.authority(at);
+        let authority = ca.authority(terms);
         kinds.extend_from_slice(&authority.faults);
         if !authority.allows(below) {
             kinds.push(fault(ca, PathRule::PathLength));
         }
-        kinds.extend_from_slice(&authority.weaknesses);
+        kinds.extend_from_slice(&authority.weaknesses.kinds);
         below = authority.count(below);
     }
     kinds

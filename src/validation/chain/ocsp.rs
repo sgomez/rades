@@ -13,7 +13,8 @@ use x509_cert::ext::pkix::ExtendedKeyUsage;
 
 use super::name::NameKey;
 use super::path::{has, rules_of_any};
-use super::revocation::{OCTETS, Status, verify_data};
+use super::revocation::{OCTETS, verify_data};
+use super::status::{Status, Unproven};
 use super::{Candidate, Chains, Id, VERIFICATION};
 use crate::Certificate;
 use crate::ocsp::{OcspEntry, OcspResponse, OcspStatus, ResponderId};
@@ -154,7 +155,7 @@ impl Chains {
         certificate: &Candidate,
         issuer: &'c Candidate,
         is_anchor: bool,
-        unproven: &mut Vec<(Id, Arc<Certificate>)>,
+        unproven: &mut Unproven,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
         let response = &*answer.response;
         if let Some(fault) = entry_fault(response, entry, &certificate.certificate) {
@@ -240,7 +241,7 @@ impl Chains {
         issuer: &Candidate,
         is_anchor: bool,
         at: Duration,
-        unproven: &mut Vec<(Id, Arc<Certificate>)>,
+        unproven: &mut Unproven,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
         if signer.id == issuer.id {
             let was_valid = is_anchor || valid_at(&issuer.certificate, at);
@@ -263,7 +264,7 @@ impl Chains {
         issuer: &Candidate,
         is_anchor: bool,
         at: Duration,
-        unproven: &mut Vec<(Id, Arc<Certificate>)>,
+        unproven: &mut Unproven,
     ) -> Result<Result<Option<Rc<Status>>, ResponderFault>, FindingKind> {
         let certificate = &*responder.certificate;
         let tbs = Digested::new(certificate.tbs().unwrap_or_default());
@@ -301,11 +302,12 @@ impl Chains {
         let status = self.status(responder, issuer, is_anchor)?;
         Ok(if status.is_revoked(self.now) {
             Err(ResponderFault::Revoked)
-        } else if status.is_known() {
+        } else if status.is_known() || unproven.counts {
             Ok(Some(status))
         } else {
             let own = (responder.id, Arc::clone(&responder.certificate));
-            for needed in std::iter::once(&own).chain(&status.unproven) {
+            let unproven = &mut unproven.certificates;
+            for needed in std::iter::once(&own).chain(&status.unproven.certificates) {
                 if !unproven.iter().any(|(id, _)| *id == needed.0) {
                     unproven.push(needed.clone());
                 }

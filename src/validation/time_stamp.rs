@@ -9,8 +9,9 @@ use super::acceptance::out_of_bounds;
 use super::chronology::Claim;
 use super::verdict::Circumstances;
 use super::{
-    CertificateChain, Context, Digested, Finding, FindingKind, FormatFault, Gaps, HashFunction,
-    Indication, InputContext, JudgedAt, Material, Missing, SignedObject, Verdict, judge_digest,
+    CertificateChain, Constraints, Context, Digested, Finding, FindingKind, FormatFault, Gaps,
+    HashFunction, Indication, InputContext, JudgedAt, Material, Missing, SignedObject, Verdict,
+    judge_digest,
 };
 use crate::ber::Element;
 use crate::cades::{self, DecodedSignature, Signer, TimeStamps};
@@ -34,6 +35,7 @@ pub struct TimeStampReport {
     findings: Vec<Finding>,
     verdict: Verdict,
     judged_at: Duration,
+    constraints: Constraints,
     chain: Option<CertificateChain>,
     gaps: Gaps,
 }
@@ -49,15 +51,20 @@ impl TimeStampReport {
         let chain = context.tsa_chain(certificate);
         findings.extend(chain.kinds.into_iter().map(|kind| context.finding(kind)));
         let judged_at = context.now();
+        let constraints = context.constraints;
         Self {
             gen_time: token.map(TimeStampToken::time),
             tsa_certificate: certificate.cloned(),
             tsa_name: token.and_then(TimeStampToken::tsa_name),
             accuracy: token.map_or(Duration::ZERO, TimeStampToken::accuracy),
             ordering: token.is_some_and(TimeStampToken::ordering),
-            verdict: verdict(&findings, certificate, chain.chain.as_ref(), judged_at),
+            verdict: Verdict::derive(
+                &findings,
+                &circumstances(certificate, chain.chain.as_ref(), judged_at, constraints),
+            ),
             findings,
             judged_at,
+            constraints,
             chain: chain.chain,
             gaps: chain.gaps,
         }
@@ -72,7 +79,8 @@ impl TimeStampReport {
         change(&mut self.findings);
         let certificate = self.tsa_certificate.as_ref();
         let chain = self.chain.as_ref();
-        self.verdict = verdict(&self.findings, certificate, chain, self.judged_at);
+        let circumstances = circumstances(certificate, chain, self.judged_at, self.constraints);
+        self.verdict = Verdict::derive(&self.findings, &circumstances);
     }
 
     /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp
@@ -132,21 +140,21 @@ impl TimeStampReport {
 }
 
 /// A time stamp is judged as a signature with no time stamps of its own.
-fn verdict(
-    findings: &[Finding],
-    certificate: Option<&Certificate>,
-    chain: Option<&CertificateChain>,
+fn circumstances<'a>(
+    certificate: Option<&'a Certificate>,
+    chain: Option<&'a CertificateChain>,
     judged_at: Duration,
-) -> Verdict {
-    let circumstances = Circumstances {
+    constraints: Constraints,
+) -> Circumstances<'a> {
+    Circumstances {
         certificate,
         chain,
         best_signature_time: judged_at,
         content_time_stamps: &[],
         signature_time_stamps: &[],
         document_time_stamps: &[],
-    };
-    Verdict::derive(findings, &circumstances)
+        constraints,
+    }
 }
 
 /// Whether a time stamp with this finding was not shown to hold over what it should.
@@ -297,7 +305,8 @@ fn check_imprint(
         Ok(_) => None,
     };
     let time = token.time();
-    let algorithm = judge_digest(imprint.algorithm(), Material::TimeStampImprint, time)
+    let terms = context.terms_at(time);
+    let algorithm = judge_digest(imprint.algorithm(), Material::TimeStampImprint, terms)
         .map(|kind| Finding::new(kind, JudgedAt::TimeStamp(time)));
     digest
         .map(|kind| context.finding(kind))
@@ -314,7 +323,7 @@ fn check_signer(
 ) -> Vec<Finding> {
     let info = info.map(Digested::new);
     let object = SignedObject::TimeStampInfo;
-    let mut kinds = tsa.check(certificate, &object, info.as_ref(), context.now());
+    let mut kinds = tsa.check(certificate, &object, info.as_ref(), context.terms());
     if certificate.is_some_and(|certificate| !is_for_time_stamping(certificate)) {
         kinds.push(FindingKind::NotTimeStampingCertificate);
     }

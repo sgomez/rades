@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use super::{
-    Context, ManifestCoverage, Missing, MissingMaterial, TimeStampReport, ValidationReport,
+    Constraints, Context, ManifestCoverage, Missing, MissingMaterial, TimeStampReport,
+    ValidationReport,
 };
 
 /// What validation found of each signature file of a container, which has no verdict of its own.
@@ -11,6 +12,7 @@ use super::{
 pub struct ContainerReport {
     files: Vec<SignatureFileReport>,
     validation_time: Duration,
+    constraints: Constraints,
 }
 
 impl ContainerReport {
@@ -18,6 +20,7 @@ impl ContainerReport {
         Self {
             files,
             validation_time: context.now(),
+            constraints: context.constraints,
         }
     }
 
@@ -32,6 +35,12 @@ impl ContainerReport {
     #[must_use]
     pub fn validation_time(&self) -> Duration {
         self.validation_time
+    }
+
+    /// The constraints of the [`Context`](super::Context) it was validated with.
+    #[must_use]
+    pub fn constraints(&self) -> Constraints {
+        self.constraints
     }
 
     /// What the caller may fetch to change some verdict, without duplicates: see

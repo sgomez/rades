@@ -83,6 +83,7 @@ impl Document<'_> {
             signatures,
             document_time_stamps,
             validation_time: context.now(),
+            constraints: context.used_constraints(),
         }
     }
 }
@@ -190,7 +191,7 @@ impl FieldSignature {
             context.finding(FindingKind::FormatFailure { fault })
         });
         let sha1 = Ok::<_, String>(HashFunction::Sha1);
-        let weak = judge_hash(sha1, Material::MessageDigest, context.now());
+        let weak = judge_hash(sha1, Material::MessageDigest, context.terms());
         let weak = weak.filter(|_| over_sha1).map(|kind| context.finding(kind));
         report.amend(|findings| {
             // The signer may use SHA-1 too.

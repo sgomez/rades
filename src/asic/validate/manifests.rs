@@ -1,7 +1,6 @@
 //! The `ASiCManifest`s of an ASiC-E, by the signature file each names.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 
 use super::super::asic_manifest::{AsicManifest, ObjectReference};
 use super::super::{Container, SignatureFile, SignatureKind, names};
@@ -9,7 +8,7 @@ use crate::cades::{DecodedSignature, Signer};
 use crate::time_stamp::TimeStampToken;
 use crate::validation::{
     Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction, InputContext,
-    ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, TimeStampReport,
+    ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, Terms, TimeStampReport,
     ValidationReport, extend_within, judge_hash, judge_other, judge_token,
 };
 use crate::xades;
@@ -115,14 +114,14 @@ pub(super) struct Naming<'f, 'a> {
 }
 
 impl Naming<'_, '_> {
-    /// What is weak at `now` or unsupported in its digest algorithms, each once.
-    fn algorithm_faults(&self, now: Duration) -> impl Iterator<Item = FindingKind> {
+    /// What is weak by `terms` or unsupported in its digest algorithms, each once.
+    fn algorithm_faults(&self, terms: Terms) -> impl Iterator<Item = FindingKind> {
         let mut seen = HashSet::new();
         let algorithms = self.objects.iter().filter_map(|o| o.algorithm.as_deref());
         algorithms
             .filter(move |&uri| seen.insert(uri))
             .filter_map(move |uri| {
-                judge_hash(xades::hash_function(uri), Material::MessageDigest, now)
+                judge_hash(xades::hash_function(uri), Material::MessageDigest, terms)
             })
     }
 
@@ -147,7 +146,7 @@ impl Naming<'_, '_> {
             },
         });
         let kinds = nonconformant.into_iter().chain(faults(coverage));
-        let kinds = kinds.chain(self.algorithm_faults(context.now()));
+        let kinds = kinds.chain(self.algorithm_faults(context.terms()));
         let findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
         Faults {
             octets: findings.iter().map(|f| octets(f.kind())).sum(),

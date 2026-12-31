@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use super::freshness::is_fresh;
 use super::path::is_exempt;
+use super::status::Role;
 use super::{Gaps, Id};
 use crate::ocsp::OcspResponse;
-use crate::validation::FindingKind;
+use crate::validation::{Constraints, FindingKind};
 use crate::{Certificate, Crl};
 
 /// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
@@ -41,8 +42,16 @@ pub struct CertificateChain {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Dates {
     pub(super) certificate: Id,
+    pub(super) role: Role,
     pub(super) this_update: Duration,
     pub(super) next_update: Option<Duration>,
+}
+
+impl Dates {
+    pub(super) fn is_fresh(&self, at: Duration, constraints: &Constraints) -> bool {
+        let maximum = self.role.maximum_age(constraints);
+        is_fresh(self.this_update, self.next_update, maximum, at)
+    }
 }
 
 /// The revocation data of a chain, shared with the report.
@@ -82,11 +91,16 @@ impl CertificateChain {
         })
     }
 
-    /// Whether the revocation data used for `certificate` is fresh at `at`.
-    pub(in crate::validation) fn has_fresh_data(&self, certificate: &Id, at: Duration) -> bool {
+    /// Whether the revocation data used for `certificate` is fresh at `at` by `constraints`.
+    pub(in crate::validation) fn has_fresh_data(
+        &self,
+        certificate: &Id,
+        at: Duration,
+        constraints: &Constraints,
+    ) -> bool {
         let mut dates = self.dates.iter();
         let used = dates.find(|dates| dates.certificate == *certificate);
-        used.is_some_and(|used| is_fresh(used.this_update, used.next_update, at))
+        used.is_some_and(|used| used.is_fresh(at, constraints))
     }
 
     /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding

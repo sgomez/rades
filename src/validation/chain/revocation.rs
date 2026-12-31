@@ -17,13 +17,13 @@ use x509_cert::Version;
 use x509_cert::ext::pkix::KeyUsage;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
-use super::freshness::{fresh_until, is_fresh};
+use super::freshness::fresh_until;
 use super::name::NameKey;
 use super::ocsp::{Answer, Signer};
 use super::path::is_exempt;
-use super::result::{Data, Dates};
+use super::result::Data;
+use super::status::{Responder, Revocation, Status, Used, Weaknesses};
 use super::{Candidate, Chains, Id, VERIFICATION, scope};
-use crate::crl::CrlEntry;
 use crate::ocsp::{OcspEntry, OcspStatus};
 use crate::validation::acceptance::valid_at;
 use crate::validation::algorithm::scheme_of;
@@ -31,7 +31,7 @@ use crate::validation::end_dates::{judge_certificate, judge_signature_by};
 use crate::validation::{
     Digested, FindingKind, Material, RevocationDataFault, Verification, verify,
 };
-use crate::{Certificate, Crl, RevocationReason};
+use crate::{Certificate, Crl};
 
 pub(super) const ID_EXPIRED_CERTS_ON_CRL: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("2.5.29.60");
@@ -101,6 +101,13 @@ impl Acceptable<'_> {
         }
     }
 
+    fn id(&self) -> Id {
+        match self {
+            Self::Crl(listed) => listed.id(),
+            Self::Ocsp(answer, ..) => answer.id(),
+        }
+    }
+
     fn next_update(&self) -> Option<Duration> {
         match self {
             Self::Crl(listed) => listed.crl.next_update(),
@@ -128,159 +135,6 @@ impl Acceptable<'_> {
                 OcspStatus::Good | OcspStatus::Unknown => None,
             },
         }
-    }
-}
-
-/// When a certificate was revoked and why.
-#[derive(Clone, Copy)]
-struct Revocation {
-    time: Duration,
-    reason: Option<RevocationReason>,
-}
-
-impl From<CrlEntry> for Revocation {
-    fn from(entry: CrlEntry) -> Self {
-        Self {
-            time: entry.revocation_date(),
-            reason: entry.reason(),
-        }
-    }
-}
-
-/// The data that decides for a certificate.
-pub(super) struct Used {
-    pub(super) data: Data,
-    id: Id,
-    this_update: Duration,
-    next_update: Option<Duration>,
-    /// The certificate of who issued it, if it is not valid now.
-    issuer_out_of_bounds: Option<Id>,
-    /// The OCSP responder that signed it, if it needs a status.
-    responder: Option<Responder>,
-}
-
-/// The certificate of an OCSP responder and its status.
-struct Responder {
-    id: Id,
-    certificate: Arc<Certificate>,
-    status: Rc<Status>,
-}
-
-impl Used {
-    fn is_fresh(&self, at: Duration) -> bool {
-        is_fresh(self.this_update, self.next_update, at)
-    }
-
-    /// Adds its dates and those of the data of its responders, for `certificate`, which it decides.
-    pub(super) fn add_dates(&self, certificate: Id, dates: &mut Vec<Dates>) {
-        dates.push(Dates {
-            certificate,
-            this_update: self.this_update,
-            next_update: self.next_update,
-        });
-        if let Some(responder) = &self.responder
-            && let Some(used) = &responder.status.data
-        {
-            used.add_dates(responder.id, dates);
-        }
-    }
-
-    /// Whether nothing is against it at `at`.
-    fn passes(&self, at: Duration) -> bool {
-        self.is_fresh(at)
-            && self.issuer_out_of_bounds.is_none()
-            && self.responder.as_ref().is_none_or(|r| r.status.passes(at))
-    }
-}
-
-/// What the revocation data says of a certificate.
-#[derive(Default)]
-pub(super) struct Status {
-    /// Whether the certificate needs none, and then none is read.
-    is_exempt: bool,
-    /// `None` if none is acceptable.
-    pub(super) data: Option<Used>,
-    /// If the certificate was already revoked.
-    revoked: Option<Revocation>,
-    rejected: Vec<(Id, RevocationDataFault)>,
-    /// The certificates of the responders whose answers do not count for want of a status.
-    pub(super) unproven: Vec<(Id, Arc<Certificate>)>,
-    /// What is weak in the signature of `data`.
-    weaknesses: Vec<FindingKind>,
-}
-
-impl Status {
-    /// Whether it is known not to be revoked by `at`, with nothing against what says so.
-    pub(super) fn passes(&self, at: Duration) -> bool {
-        self.is_exempt
-            || self.data.as_ref().is_some_and(|data| data.passes(at))
-                && !self.is_revoked(at)
-                && self.weaknesses.is_empty()
-    }
-
-    pub(super) fn is_revoked(&self, at: Duration) -> bool {
-        self.revoked.is_some_and(|revocation| revocation.time <= at)
-    }
-
-    /// Whether some data says whether it was revoked, or it needs none.
-    pub(super) fn is_known(&self) -> bool {
-        self.is_exempt || self.data.is_some()
-    }
-
-    /// The responder whose own status its data needs.
-    pub(super) fn responder(&self) -> Option<(Id, &Arc<Certificate>, &Self)> {
-        let responder = self.data.as_ref()?.responder.as_ref()?;
-        Some((responder.id, &responder.certificate, &responder.status))
-    }
-
-    /// The findings at `at` about `certificate`, whose status this is.
-    pub(super) fn kinds(&self, certificate: Id, is_ca: bool, at: Duration) -> Vec<FindingKind> {
-        let rejected = self.rejected.iter();
-        let rejected = rejected.map(|&(data, fault)| FindingKind::RevocationDataRejected {
-            certificate,
-            data,
-            fault,
-        });
-        let mut kinds: Vec<_> = rejected.collect();
-        let is_on_hold =
-            |r: Revocation| r.reason == Some(RevocationReason::CertificateHold) && !is_ca;
-        if let Some(used) = &self.data {
-            // Newer data may lift a hold, but never a revocation.
-            let may_change = self.revoked.is_none_or(is_on_hold);
-            if may_change && !used.is_fresh(at) {
-                kinds.push(FindingKind::RevocationDataNotFresh {
-                    certificate,
-                    data: used.id,
-                    next_update: used.next_update,
-                });
-            }
-            kinds.extend(used.issuer_out_of_bounds.map(|issuer| {
-                FindingKind::RevocationIssuerOutsideValidity {
-                    certificate,
-                    data: used.id,
-                    issuer,
-                }
-            }));
-            let responder = used.responder.iter();
-            kinds.extend(responder.flat_map(|r| r.status.kinds(r.id, false, at)));
-        } else if !self.is_exempt {
-            kinds.push(FindingKind::RevocationDataMissing { certificate });
-        }
-        kinds.extend(self.revoked.map(|revocation| {
-            let Revocation { time, reason } = revocation;
-            if is_on_hold(revocation) {
-                let since = time;
-                FindingKind::CertificateOnHold { certificate, since }
-            } else {
-                FindingKind::CertificateRevoked {
-                    certificate,
-                    time,
-                    reason,
-                }
-            }
-        }));
-        kinds.extend_from_slice(&self.weaknesses);
-        kinds
     }
 }
 
@@ -319,11 +173,20 @@ impl Chains {
         if status.is_exempt {
             return Ok(status);
         }
-        let mut acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status)?;
+        let mut acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status, false)?;
+        let is_required = self.constraints.requires_revocation_data();
+        let is_told = acceptable.is_empty() && !status.unproven.certificates.is_empty();
+        if is_told && !is_required {
+            // Not to require the status of a responder does not hide what it revoked.
+            acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status, true)?;
+            let used: Vec<_> = acceptable.iter().map(Acceptable::id).collect();
+            status.rejected.retain(|(id, _)| !used.contains(id));
+        }
         let latest = acceptable.iter().map(Acceptable::this_update).max();
         acceptable.retain(|data| Some(data.this_update()) == latest);
         // Of those as late, the one that is fresh for longer goes first.
-        acceptable.sort_by_key(|data| Reverse(fresh_until(data.this_update(), data.next_update())));
+        acceptable
+            .sort_by_key(|data| Reverse(fresh_until(data.this_update(), data.next_update(), None)));
         for data in acceptable {
             self.spend(1 + data.cost())?;
             let revocation = data.revocation(&certificate.certificate);
@@ -340,13 +203,15 @@ impl Chains {
         Ok(status)
     }
 
-    /// The data that counts for `certificate`; that which does not is noted in `status`.
+    /// The data that counts for `certificate`; that which does not is noted in `status`. With
+    /// `any_revocation`, one told by an OCSP responder of unknown status does.
     fn acceptable<'c>(
         &'c self,
         certificate: &Candidate,
         issuer: &'c Candidate,
         is_anchor: bool,
         status: &mut Status,
+        any_revocation: bool,
     ) -> Result<Vec<Acceptable<'c>>, FindingKind> {
         let mut acceptable = Vec::new();
         let mut reject = |id, fault| {
@@ -367,7 +232,9 @@ impl Chains {
                 .response
                 .entries(&certificate.certificate, &issuer.certificate);
             for entry in entries {
+                let revokes = matches!(entry.status(), OcspStatus::Revoked { .. });
                 let unproven = &mut status.unproven;
+                unproven.counts = any_revocation && revokes;
                 match self.signer(answer, entry, certificate, issuer, is_anchor, unproven)? {
                     Ok(signer) => acceptable.push(Acceptable::Ocsp(answer, entry, signer)),
                     Err(fault) => reject(answer.id(), fault),
@@ -448,7 +315,8 @@ impl Chains {
     }
 
     /// What is weak in the signature of `data` and in that of the certificate of its responder.
-    fn weaknesses(&self, data: &Acceptable<'_>, issuer: &Certificate) -> Vec<FindingKind> {
+    fn weaknesses(&self, data: &Acceptable<'_>, issuer: &Certificate) -> Weaknesses {
+        let terms = self.terms(self.now);
         let (id, algorithm, responder) = match data {
             Acceptable::Crl(listed) => (listed.id(), listed.crl.signature_algorithm(), None),
             Acceptable::Ocsp(answer, _, signer) => {
@@ -464,15 +332,18 @@ impl Chains {
         // One rades does not compute was not verified.
         let mut weaknesses = scheme_of(algorithm).map_or_else(
             |_| Vec::new(),
-            |scheme| judge_signature_by(responder.unwrap_or(issuer), scheme, material, self.now),
+            |scheme| judge_signature_by(responder.unwrap_or(issuer), scheme, material, terms),
         );
-        let certified = responder.map(|r| judge_certificate(r, material, self.now));
+        let certified = responder.map(|r| judge_certificate(r, material, terms));
         for weakness in certified.into_iter().flatten() {
             if !weaknesses.contains(&weakness) {
                 weaknesses.push(weakness);
             }
         }
-        weaknesses
+        Weaknesses {
+            kinds: weaknesses,
+            at: self.now,
+        }
     }
 }
 

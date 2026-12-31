@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use super::acceptance::valid_at;
 use super::chronology::out_of_order;
-use super::end_dates::is_past;
 use super::{
-    CertificateChain, Finding, FindingKind, JudgedAt, Material, SubIndication, TimeStampReport,
+    CertificateChain, Constraints, Finding, FindingKind, JudgedAt, Material, SubIndication,
+    TimeStampReport,
 };
 use crate::Certificate;
 
@@ -41,6 +41,7 @@ impl fmt::Display for Indication {
 pub struct Verdict {
     indication: Indication,
     causes: Vec<Finding>,
+    waived: Vec<Finding>,
     /// Whether every step before that of the chain passes.
     reaches_chain: bool,
 }
@@ -87,6 +88,7 @@ fn order(step: Step, indication: Indication) -> (Step, bool, usize) {
 }
 
 /// What a verdict takes into account besides the findings.
+#[derive(Clone, Copy)]
 pub(super) struct Circumstances<'a> {
     /// That of the signer or the TSA.
     pub(super) certificate: Option<&'a Certificate>,
@@ -97,17 +99,19 @@ pub(super) struct Circumstances<'a> {
     pub(super) signature_time_stamps: &'a [TimeStampReport],
     /// The later ones of its PDF.
     pub(super) document_time_stamps: &'a [Arc<TimeStampReport>],
+    pub(super) constraints: Constraints,
 }
 
 impl Verdict {
     /// The verdict of all the findings, which come from every check, whatever failed before it.
     pub(super) fn derive(findings: &[Finding], circumstances: &Circumstances<'_>) -> Self {
-        let against = findings.iter().filter_map(|finding| {
-            let (step, indication) = circumstances.weigh(finding)?;
-            Some((order(step, indication), indication, finding))
-        });
-        let mut against: Vec<_> = against.collect();
-        against.sort_by_key(|(order, ..)| *order);
+        let strict = Circumstances {
+            constraints: Constraints::default(),
+            ..*circumstances
+        };
+        let forgiven = findings.iter().filter(|f| circumstances.weigh(f).is_none());
+        let waived = strict.against(forgiven);
+        let against = circumstances.against(findings.iter());
         let first = against.first().map(|(_, indication, _)| *indication);
         let reaches_chain = against
             .first()
@@ -116,6 +120,7 @@ impl Verdict {
         Self {
             indication: first.unwrap_or(Indication::TotalPassed),
             causes: causes.collect(),
+            waived: waived.into_iter().map(|(.., f)| f.clone()).collect(),
             reaches_chain,
         }
     }
@@ -142,9 +147,30 @@ impl Verdict {
     pub fn causes(&self) -> &[Finding] {
         &self.causes
     }
+
+    /// The findings that would be causes but for a constraint that the caller relaxed. Never empty
+    /// if that is what makes it [`TotalPassed`](Indication::TotalPassed).
+    #[must_use]
+    pub fn waived(&self) -> &[Finding] {
+        &self.waived
+    }
 }
 
 impl Circumstances<'_> {
+    /// Those of `findings` that are not in favour, in the order of the steps.
+    fn against<'f>(
+        &self,
+        findings: impl Iterator<Item = &'f Finding>,
+    ) -> Vec<((Step, bool, usize), Indication, &'f Finding)> {
+        let against = findings.filter_map(|finding| {
+            let (step, indication) = self.weigh(finding)?;
+            Some((order(step, indication), indication, finding))
+        });
+        let mut against: Vec<_> = against.collect();
+        against.sort_by_key(|(order, ..)| *order);
+        against
+    }
+
     /// The step that `finding` alone would not let pass, and what that step would give; `None` if
     /// it only informs or the best-signature-time makes up for it.
     fn weigh(&self, finding: &Finding) -> Option<(Step, Indication)> {
@@ -186,8 +212,10 @@ impl Circumstances<'_> {
                 (step, Indeterminate(SubIndication::Custom))
             }
             FindingKind::NoCertificateChainFound => x509(SubIndication::NoCertificateChainFound),
-            FindingKind::PathFault { .. } | FindingKind::RevocationDataMissing { .. } => {
-                x509(SubIndication::CertificateChainGeneralFailure)
+            FindingKind::PathFault { .. } => x509(SubIndication::CertificateChainGeneralFailure),
+            FindingKind::RevocationDataMissing { .. } => {
+                let is_required = self.constraints.requires_revocation_data();
+                is_required.then_some(x509(SubIndication::CertificateChainGeneralFailure))?
             }
             FindingKind::CertificateRevoked {
                 certificate, time, ..
@@ -199,8 +227,9 @@ impl Circumstances<'_> {
                 let at = self.best_signature_time;
                 let was_fresh = self
                     .chain
-                    .is_some_and(|c| c.has_fresh_data(certificate, at));
-                (!was_fresh).then_some(x509(SubIndication::TryLater))?
+                    .is_some_and(|c| c.has_fresh_data(certificate, at, &self.constraints));
+                let counts = !was_fresh && self.constraints.requires_revocation_data();
+                counts.then_some(x509(SubIndication::TryLater))?
             }
             FindingKind::RevocationIssuerOutsideValidity { .. } => {
                 x509(SubIndication::RevocationOutOfBoundsNoPoe)
@@ -213,9 +242,9 @@ impl Circumstances<'_> {
             | FindingKind::NotYetValidAtSignatureTimeStamp => {
                 (Step::X509, TotalFailed(self.at_time_stamp(finding)?))
             }
-            FindingKind::WeakAlgorithm {
-                material, end_date, ..
-            } => self.weak_algorithm(*material, *end_date)?,
+            FindingKind::WeakAlgorithm { material, .. } => {
+                self.weak_algorithm(*material, finding)?
+            }
             FindingKind::WeakKey => (
                 Step::Acceptance,
                 Indeterminate(SubIndication::CryptoConstraintsFailure),
@@ -296,25 +325,28 @@ impl Circumstances<'_> {
     /// Certificates and revocation data are judged at the current time, and an imprint at its
     /// `genTime`. A signature made after a content time stamp was made with an algorithm already weak
     /// then.
-    fn weak_algorithm(
-        &self,
-        material: Material,
-        end: Option<Duration>,
-    ) -> Option<(Step, Indication)> {
+    fn weak_algorithm(&self, material: Material, finding: &Finding) -> Option<(Step, Indication)> {
+        let is_weak = |at| self.constraints.is_weak(finding.kind(), at);
         let no_poe = Indication::Indeterminate(SubIndication::CryptoConstraintsFailureNoPoe);
-        if matches!(
-            material,
+        match material {
             Material::SigningCertificateSignature
-                | Material::CaCertificateSignature { .. }
-                | Material::RevocationDataSignature { .. }
-        ) {
-            return Some((Step::X509, no_poe));
+            | Material::CaCertificateSignature { .. }
+            | Material::RevocationDataSignature { .. } => {
+                return is_weak(finding.judged_at().time()).then_some((Step::X509, no_poe));
+            }
+            Material::TimeStampImprint => {
+                return is_weak(finding.judged_at().time()).then_some((Step::Acceptance, no_poe));
+            }
+            Material::SignatureValue
+            | Material::MessageDigest
+            | Material::Transform
+            | Material::SigningCertificateReference => {}
         }
         let mut times =
             passed(self.content_time_stamps.iter()).filter_map(TimeStampReport::gen_time);
-        let indication = if times.any(|time| is_past(end, time)) {
+        let indication = if times.any(is_weak) {
             Indication::Indeterminate(SubIndication::CryptoConstraintsFailure)
-        } else if material == Material::TimeStampImprint || is_past(end, self.best_signature_time) {
+        } else if is_weak(self.best_signature_time) {
             no_poe
         } else {
             return None;
