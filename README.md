@@ -11,18 +11,33 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 ## Conformance
 
-| Format | B-B | B-T | B-LT | B-LTA | Validation |
-| --- | --- | --- | --- | --- | --- |
-| CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — | ✅ |
-| PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | ✅ PDF revisions |
-| XAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — | ✅ |
-| FacturaE | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | — | — | ✅ |
-| JAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | — | — | ✅ |
-| ASiC | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | — | — | ✅ |
+### Signing
+
+| Format | B-B | B-T | B-LT | B-LTA |
+| --- | --- | --- | --- | --- |
+| CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — |
+| PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — |
+| XAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/xades-bb-matrix.md) | — | — |
+| FacturaE | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/facturae-matrix.md) | — | — |
+| JAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/jades-bb-matrix.md) | — | — |
+| ASiC | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/asic-bb-matrix.md) | — | — |
 
 Each level's cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
-Each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives for every signature, countersignature and time stamp its typed findings and one [`Verdict`](https://docs.rs/rades/latest/rades/validation/struct.Verdict.html): EN 319 102-1's indication (`TOTAL-PASSED`, `TOTAL-FAILED` or `INDETERMINATE`) and sub-indication, by the process for signatures with time (§5.5), with the findings that caused it ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). Documents and containers have no verdict, and a signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item.
+### Validation
+
+| Format | B-B | B-T | B-LT | B-LTA |
+| --- | --- | --- | --- | --- |
+| CAdES | ✅ | ✅ | — | — |
+| PAdES | ✅ | ✅ | — | — |
+| XAdES | ✅ | ✅ | — | — |
+| FacturaE | ✅ | ✅ | — | — |
+| JAdES | ✅ | ✅ | — | — |
+| ASiC, ASiC-E with CAdES included | ✅ | ✅ | — | — |
+
+✅ means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item. A B-LT or B-LTA signature is judged as B-T: the revocation data it embeds and its archive time stamps are not used yet.
+
+Each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives for every signature, countersignature and time stamp its typed findings and one [`Verdict`](https://docs.rs/rades/latest/rades/validation/struct.Verdict.html): EN 319 102-1's indication (`TOTAL-PASSED`, `TOTAL-FAILED` or `INDETERMINATE`) and sub-indication, by the process for signatures with time (§5.5), with the findings that caused it ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). Documents and containers have no verdict, and a signature that fails to verify is still read.
 
 **`TOTAL-PASSED` depends on the trust anchors you give**: it says that the chain reaches one of them, not that the signature is qualified or that you should trust whoever signed. Without any, an altered signature is still `TOTAL-FAILED` and an intact one `INDETERMINATE`. rades opens no connection: you give the CRLs and OCSP responses, and [`missing`](https://docs.rs/rades/latest/rades/validation/enum.MissingMaterial.html) lists what to fetch and from where. The [constraints](https://docs.rs/rades/latest/rades/validation/struct.Constraints.html) are strict by default; from 2027-01-01 that makes a chain signed with RSA under 3000 bits `INDETERMINATE` unless you move its end date. The validation data a signature embeds (B-LT), archive time stamps, its signature policy and trusted lists are not judged yet.
 
