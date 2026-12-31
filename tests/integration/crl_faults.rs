@@ -164,7 +164,7 @@ fn a_crl_of_another_distribution_point() {
         (Some(uri(URL)), uri("http://test.invalid/b.crl"), false),
         (Some(uri(URL)), directory(&issuer), false),
         (Some(relative.clone()), full.clone(), true),
-        (Some(full), relative, true),
+        (Some(full.clone()), relative.clone(), true),
         (None, directory(&name(UTF8, "RADES test", "rades test intermediate CA")), true),
         (None, uri(URL), false),
     ] {
@@ -174,6 +174,13 @@ fn a_crl_of_another_distribution_point() {
         let fault = (!covered).then_some(RevocationDataFault::Scope);
         assert_judged(&signer, &ca, &scoped(&tlv(0xa0, &of_crl)), fault);
     }
+    // A relative name is under that of the CRL issuer, if the point has one.
+    let crl_issuer = tlv(0xa2, &tlv(0xa4, &name(UTF8, "rades test", "CRL issuer")));
+    let of_other = [tlv(0xa0, &relative), crl_issuer].concat();
+    let signer = with_points(&tlv(0x30, &tlv(0x30, &of_other)));
+    let of_ca_point = scoped(&tlv(0xa0, &full));
+    assert_judged(&signer, &ca, &of_ca_point, Some(RevocationDataFault::Scope));
+
     // One with no name covers any, whatever the points of the certificate.
     let signer = with_points(&tlv(0x30, &tlv(0x30, &tlv(0xa0, &uri(URL)))));
     assert_judged(&signer, &ca, &of_ca().sign(), None);

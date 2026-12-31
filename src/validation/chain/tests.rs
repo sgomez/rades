@@ -1,5 +1,8 @@
 //! The work limit, which is low here.
 
+mod choice;
+mod work;
+
 use std::time::Duration;
 
 use super::super::{

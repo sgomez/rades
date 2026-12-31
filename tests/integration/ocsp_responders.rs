@@ -91,6 +91,20 @@ fn a_responder_without_the_purpose_is_rejected() {
 }
 
 #[test]
+fn of_several_certificates_of_the_responder_the_first_gives_the_reason() {
+    let without_purpose = issue_der(KEY, "intermediate", |tbs| set_extensions(tbs, &[nocheck()]));
+    let expired = until(b"261214235959Z");
+    let (purpose, validity) = (ResponderFault::Purpose, ResponderFault::Validity);
+    for (first, second, fault) in [
+        (&without_purpose, &expired, purpose),
+        (&expired, &without_purpose, validity),
+    ] {
+        let response = answer(first, &signer()).embedding(second).sign();
+        assert_rejected(&response, &[], RevocationDataFault::Responder { fault });
+    }
+}
+
+#[test]
 fn a_responder_of_another_ca_is_rejected() {
     let of_root = responder(KEY, "root", &[nocheck()]);
     assert_responder(&of_root, ResponderFault::Issuer);

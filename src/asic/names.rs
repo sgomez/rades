@@ -1,6 +1,9 @@
 //! Entry names: what a data object may be called, which are data objects, and what a signature
 //! file is.
 
+#[cfg(test)]
+mod tests;
+
 use std::fmt::Write as _;
 
 use super::{AsicError, SignatureKind};

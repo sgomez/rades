@@ -382,6 +382,23 @@ fn revocation_data_of_a_responder_is_asked_for_unless_it_has_nocheck() {
 }
 
 #[test]
+fn revocation_data_of_each_responder_is_asked_for() {
+    let named = |key, common_name| {
+        let der = issue_der(key, "intermediate", |tbs| {
+            tbs[SUBJECT] = name(UTF8, "rades test", common_name);
+            answers_ocsp(tbs, &[]);
+        });
+        let about = common::certificate_der("signer-rsa");
+        let response = OcspBuilder::by(key, &der, "intermediate", &about);
+        (status(&read(&der), &ca()), response.embedding(&der).sign())
+    };
+    let (one, by_one) = named(RESPONDER_KEY, "one");
+    let (two, by_two) = named("signer-ecdsa-p384", "two");
+    let given = under_ca().responses(&[by_one, by_two]);
+    assert_eq!(given.asks(), [of_signer(), one, two]);
+}
+
+#[test]
 fn a_response_is_asked_for_again_if_its_responder_has_expired_since() {
     let der = issue_der(RESPONDER_KEY, "intermediate", |tbs| {
         let validity = [tlv(0x17, b"261021114038Z"), tlv(0x17, b"261220000000Z")];

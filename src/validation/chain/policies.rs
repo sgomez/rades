@@ -162,8 +162,8 @@ fn lower(counter: &mut usize, limit: Option<usize>) {
 pub(super) fn unfit<'c>(path: &[&'c Candidate]) -> Option<&'c Candidate> {
     let mut valid = HashSet::from([ANY_POLICY]);
     // The state variables of RFC 5280, section 6.1.2.
-    let mut explicit_policy = path.len() + 1;
-    let mut inhibit_any_policy = path.len() + 1;
+    let unlimited = path.len() + 1;
+    let (mut explicit_policy, mut inhibit_any_policy) = (unlimited, unlimited);
     for (left, certificate) in path.iter().enumerate().rev() {
         let is_last = left == 0;
         let policies = certificate.policies();
