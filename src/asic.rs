@@ -10,6 +10,7 @@
 mod add;
 mod asic_manifest;
 mod co_sign;
+mod covered;
 mod create;
 mod error;
 mod list;

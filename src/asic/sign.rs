@@ -122,6 +122,8 @@ impl Container {
     ///   time stamp, and [`AsicError::AlreadySigned`] if it has a signature file.
     /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
     /// - [`AsicError::MimeTypeMismatch`] if `options` give another MIME type.
+    /// - [`AsicError::Covered`] if a signature or time stamp covers a `mimetype` that is not
+    ///   the ETSI media type.
     /// - Those of [`cades::sign`].
     pub fn sign_cades(
         &self,
@@ -137,6 +139,7 @@ impl Container {
             .into());
         }
         let data_object = self.unsigned_data_object()?;
+        self.check_rewrite(names::CADES_S)?;
         let mime_type = cades_mime_type(
             self.media_types.get(&data_object.name).map(String::as_str),
             options,
@@ -174,6 +177,8 @@ impl Container {
     /// - [`AsicError::TimeStamped`] if the ASiC-S holds a time stamp, and
     ///   [`AsicError::AlreadySigned`] if it has a signature file.
     /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
+    /// - [`AsicError::Covered`] if a signature or time stamp covers a `mimetype` that is not
+    ///   the ETSI media type.
     /// - Those of [`xades::sign_detached`].
     pub fn sign_xades(
         &self,
@@ -216,6 +221,7 @@ impl Container {
             }
             Form::Extended => names::next_xades(self.entries.iter().map(|e| e.name.as_str())),
         };
+        self.check_rewrite(&file)?;
         let references: Vec<Detached> = signed
             .iter()
             .map(|(uri, mime_type, content)| Detached::from_bytes(uri, mime_type, content))

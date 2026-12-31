@@ -28,6 +28,8 @@ impl Container {
     ///   [`AsicError::WrongTarget`] if `file` is not CAdES.
     /// - [`AsicError::NotOneDataObject`] if it does not hold one data object.
     /// - [`AsicError::MimeTypeMismatch`] if `options` give another MIME type.
+    /// - [`AsicError::Covered`] if a signature or time stamp covers `file`, or a `mimetype`
+    ///   that is not the ETSI media type.
     /// - Those of [`cades::co_sign`].
     pub fn co_sign_cades(
         &self,
@@ -153,7 +155,10 @@ impl Container {
             .into());
         }
         match self.data_object_entries().collect::<Vec<_>>()[..] {
-            [data_object] => Ok((&entry.content, data_object)),
+            [data_object] => {
+                self.check_rewrite(file)?;
+                Ok((&entry.content, data_object))
+            }
             _ => Err(AsicError::NotOneDataObject.into()),
         }
     }

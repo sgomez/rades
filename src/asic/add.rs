@@ -16,7 +16,7 @@ impl Container {
     /// - [`AsicError::InvalidName`] as in [`Container::new_e`].
     /// - [`AsicError::RepeatedName`] if a name is already an entry of the container or is given
     ///   twice, compared case-insensitively.
-    /// - [`AsicError::ManifestSigned`] if a signature covers `manifest.xml`.
+    /// - [`AsicError::ManifestSigned`] if a signature or time stamp covers `manifest.xml`.
     pub fn add_data_objects(&self, data_objects: Vec<DataObject>) -> Result<Self, Error> {
         if self.form != Form::Extended {
             return Err(AsicError::WrongForm {
@@ -36,16 +36,7 @@ impl Container {
             }
             taken.push(lowercase);
         }
-        let manifest_covered = self
-            .signature_files()
-            .iter()
-            .flat_map(|file| self.covered(file))
-            .any(|(_, covered)| {
-                covered
-                    .iter()
-                    .any(|name| name.eq_ignore_ascii_case(names::MANIFEST))
-            });
-        if manifest_covered {
+        if self.covering(names::MANIFEST).is_some() {
             return Err(AsicError::ManifestSigned.into());
         }
 
