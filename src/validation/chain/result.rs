@@ -96,3 +96,16 @@ impl CertificateChain {
             || self.certificates.first().is_some_and(|c| is_exempt(c))
     }
 }
+
+impl JudgedChain {
+    /// When `certificate` was revoked; `None` if it was not, or is only on hold.
+    pub(in crate::validation) fn revoked(&self, certificate: &Certificate) -> Option<Duration> {
+        let own = certificate.sha256();
+        self.kinds.iter().find_map(|kind| match kind {
+            FindingKind::CertificateRevoked {
+                certificate, time, ..
+            } if *certificate == own => Some(*time),
+            _ => None,
+        })
+    }
+}

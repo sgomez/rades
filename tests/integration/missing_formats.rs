@@ -4,6 +4,7 @@ use crate::cades_validate_chronology::time_stamped;
 use crate::chain::sign;
 use crate::common;
 use crate::missing_material::{NOW, access, points, subject, with};
+use crate::pades_validate_document_time_stamps::{BEFORE, REVOKED_AT, blank, stamped_by};
 
 use std::time::Duration;
 
@@ -84,12 +85,39 @@ fn a_document_time_stamp_and_a_file_that_is_a_time_stamp_ask_too() {
     let report = pades::Document::open(&pdf).unwrap().validate(&context);
     assert_eq!(report.document_time_stamps().len(), 1);
     assert_eq!(report.missing().iter().filter(|entry| is_of_tsa(entry)).count(), 1);
-    let content = common::read("cades/content.txt");
-    let token = Token::over(&content, DECEMBER_20).sign();
+    let signed_bytes = common::read("cades/content.txt");
+    let token = Token::over(&signed_bytes, DECEMBER_20).sign();
     let stamp = ("META-INF/timestamp.tst", token.as_slice());
-    let container = asic_s("content.txt", &content, Some(stamp)).bytes();
+    let container = asic_s("content.txt", &signed_bytes, Some(stamp)).bytes();
     let report = Container::open(&container).unwrap().validate(&context).unwrap();
     assert!(matches!(&report.missing()[..], [only] if is_of_tsa(only)));
+}
+
+#[test]
+fn a_document_time_stamp_that_passes_makes_a_revoked_signer_worth_asking_for() {
+    let anchors = [common::certificate("root"), certificate("root")];
+    let signer = common::certificate("signer-rsa");
+    let revoking = CrlBuilder::of("intermediate").revoking(&signer, REVOKED_AT, Some(1));
+    let original = common::pades::sign(&blank(), &pades::Options::default());
+    let pdf = stamped_by("../revocation/tsa", &original, BEFORE);
+    let document = pades::Document::open(&pdf).unwrap();
+    let mut material = ValidationMaterial::new();
+    material.add_certificate(common::certificate("intermediate"));
+    material.add_crl(revoking.sign());
+    let missing = |material: &ValidationMaterial| -> Vec<_> {
+        let context = Context::new(NOW).trust_anchors(&anchors).material(material);
+        let missing = document.validate(&context).missing().into_iter();
+        let certificates = missing.map(|entry| match entry {
+            MissingMaterial::RevocationData { certificate, .. } => certificate.sha256(),
+            other => panic!("{other:?}"),
+        });
+        certificates.collect()
+    };
+    assert_eq!(missing(&material), [certificate("tsa").sha256()]);
+    material.add_crl(common::crl("revocation/root-good.crl"));
+    assert_eq!(missing(&material), [common::certificate("intermediate").sha256()]);
+    material.add_crl(CrlBuilder::of("root").sign());
+    assert_eq!(missing(&material), [[0; 32]; 0]);
 }
 
 /// The servers of the test CAs: what each URL answers, and of the OCSP one the response to any request.

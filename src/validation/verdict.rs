@@ -1,6 +1,7 @@
 //! The verdict derived from the findings (EN 319 102-1, sections 5.3.4 and 5.5.4).
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::acceptance::valid_at;
@@ -94,6 +95,8 @@ pub(super) struct Circumstances<'a> {
     pub(super) best_signature_time: Duration,
     pub(super) content_time_stamps: &'a [TimeStampReport],
     pub(super) signature_time_stamps: &'a [TimeStampReport],
+    /// The later ones of its PDF.
+    pub(super) document_time_stamps: &'a [Arc<TimeStampReport>],
 }
 
 impl Verdict {
@@ -205,13 +208,10 @@ impl Circumstances<'_> {
             FindingKind::ChainWorkLimitReached => x509(SubIndication::Custom),
             FindingKind::NotTimeStampingCertificate => x509(SubIndication::ChainConstraintsFailure),
             FindingKind::OutsideCertificateValidity => (Step::X509, self.outside_validity()?),
-            FindingKind::ExpiredBeforeContentTimeStamp => {
-                passed_at(self.content_time_stamps, finding)
-                    .then_some((Step::X509, TotalFailed(SubIndication::Expired)))?
-            }
-            FindingKind::NotYetValidAtSignatureTimeStamp => {
-                passed_at(self.signature_time_stamps, finding)
-                    .then_some((Step::X509, TotalFailed(SubIndication::NotYetValid)))?
+            FindingKind::ExpiredBeforeContentTimeStamp
+            | FindingKind::RevokedBeforeContentTimeStamp { .. }
+            | FindingKind::NotYetValidAtSignatureTimeStamp => {
+                (Step::X509, TotalFailed(self.at_time_stamp(finding)?))
             }
             FindingKind::WeakAlgorithm {
                 material, end_date, ..
@@ -230,8 +230,8 @@ impl Circumstances<'_> {
                 (Step::Acceptance, Indeterminate(SubIndication::Custom))
             }
             FindingKind::TimestampOrderFailure { .. } => {
-                let content = passed(self.content_time_stamps);
-                out_of_order(content, passed(self.signature_time_stamps))?;
+                let content = passed(self.content_time_stamps.iter());
+                out_of_order(content, passed(self.later_time_stamps()))?;
                 (
                     Step::TimeStampOrder,
                     Indeterminate(SubIndication::TimestampOrderFailure),
@@ -244,6 +244,30 @@ impl Circumstances<'_> {
             | FindingKind::SeveralSigningCertificateReferences
             | FindingKind::TsaNameMismatch => return None,
         })
+    }
+
+    /// What `finding`, about the certificate at a time stamp, gives if that passed.
+    fn at_time_stamp(&self, finding: &Finding) -> Option<SubIndication> {
+        let content = self.content_time_stamps.iter();
+        let (passed, sub) = match finding.kind() {
+            FindingKind::ExpiredBeforeContentTimeStamp => {
+                (passed_at(content, finding), SubIndication::Expired)
+            }
+            FindingKind::RevokedBeforeContentTimeStamp { .. } => {
+                (passed_at(content, finding), SubIndication::Revoked)
+            }
+            FindingKind::NotYetValidAtSignatureTimeStamp => {
+                let passed = passed_at(self.later_time_stamps(), finding);
+                (passed, SubIndication::NotYetValid)
+            }
+            _ => return None,
+        };
+        passed.then_some(sub)
+    }
+
+    /// The time stamps made after the signature.
+    fn later_time_stamps(&self) -> impl Iterator<Item = &TimeStampReport> {
+        later_time_stamps(self.signature_time_stamps, self.document_time_stamps)
     }
 
     fn revoked(&self, certificate: &[u8; 32]) -> SubIndication {
@@ -286,7 +310,8 @@ impl Circumstances<'_> {
         ) {
             return Some((Step::X509, no_poe));
         }
-        let mut times = passed(self.content_time_stamps).filter_map(TimeStampReport::gen_time);
+        let mut times =
+            passed(self.content_time_stamps.iter()).filter_map(TimeStampReport::gen_time);
         let indication = if times.any(|time| is_past(end, time)) {
             Indication::Indeterminate(SubIndication::CryptoConstraintsFailure)
         } else if material == Material::TimeStampImprint || is_past(end, self.best_signature_time) {
@@ -298,14 +323,25 @@ impl Circumstances<'_> {
     }
 }
 
-pub(super) fn passed(
-    time_stamps: &[TimeStampReport],
-) -> impl Iterator<Item = &TimeStampReport> + Clone {
-    time_stamps.iter().filter(|stamp| stamp.passed())
+/// The time stamps made after a signature: those of its value, then those of its PDF.
+pub(super) fn later_time_stamps<'a>(
+    signature: &'a [TimeStampReport],
+    document: &'a [Arc<TimeStampReport>],
+) -> impl Iterator<Item = &'a TimeStampReport> {
+    signature.iter().chain(document.iter().map(AsRef::as_ref))
+}
+
+pub(super) fn passed<'a>(
+    time_stamps: impl Iterator<Item = &'a TimeStampReport>,
+) -> impl Iterator<Item = &'a TimeStampReport> {
+    time_stamps.filter(|stamp| stamp.passed())
 }
 
 /// Whether one of `time_stamps` that passed is of the time `finding` is judged at.
-fn passed_at(time_stamps: &[TimeStampReport], finding: &Finding) -> bool {
+fn passed_at<'a>(
+    time_stamps: impl Iterator<Item = &'a TimeStampReport>,
+    finding: &Finding,
+) -> bool {
     passed(time_stamps)
         .filter_map(TimeStampReport::gen_time)
         .any(|time| finding.judged_at() == JudgedAt::TimeStamp(time))

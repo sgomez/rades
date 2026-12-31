@@ -307,8 +307,8 @@ fn nothing_is_asked_for_if_what_was_signed_cannot_be_checked() {
     let context = Context::new(NOW).trust_anchors(&anchors);
     let detached = cades::decode(&common::read("cades/bb-detached-rsa-sha256.p7m")).unwrap();
     assert_eq!(asked(&detached.validate(&context).missing()), []);
-    let content = common::read("cades/content.txt");
-    let missing = detached.validate(&context.detached_content(&content)).missing();
+    let signed_bytes = common::read("cades/content.txt");
+    let missing = detached.validate(&context.detached_content(&signed_bytes)).missing();
     assert_eq!(asked(&missing), [issuer(&signer())]);
 }
 
@@ -410,8 +410,8 @@ fn nothing_newer_is_asked_of_a_ca_that_has_expired_since() {
 fn a_signing_certificate_that_the_signature_does_not_carry_is_not_asked_for() {
     let anchors = [common::certificate("root")];
     let context = Context::new(NOW).trust_anchors(&anchors);
-    let content = common::read("cades/content.txt");
-    let context = context.detached_content(&content);
+    let signed_bytes = common::read("cades/content.txt");
+    let context = context.detached_content(&signed_bytes);
     let signature = common::read("cades/bb-detached-rsa-sha256-nocert.p7m");
     let signature = cades::decode(&signature).unwrap();
     assert_eq!(asked(&signature.validate(&context).missing()), []);

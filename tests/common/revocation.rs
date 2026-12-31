@@ -62,10 +62,15 @@ pub fn cades_with_key(key: &str, signer: &str, chain: &[&str]) -> Vec<u8> {
 
 /// The token `tsa` gives for `request` on 2026-06-01, which `openssl ts` cannot date.
 pub fn token(tsa: &str, request: &TimeStampRequest) -> TimeStampToken {
+    token_at(&format!("../revocation/{tsa}"), request, STAMPED_AT)
+}
+
+/// The token of `tsa`, of the test PKI, for `request` at `time`, a `GeneralizedTime`.
+pub fn token_at(tsa: &str, request: &TimeStampRequest, time: &[u8]) -> TimeStampToken {
     // The nonce of `content.tsr` is that of every request made with `rng`.
-    let mut token = Token::of("content", &format!("../revocation/{tsa}"));
+    let mut token = Token::of("content", tsa);
     token.info[IMPRINT] = children(request.as_bytes())[1].clone();
-    token.info[GEN_TIME] = tlv(0x18, STAMPED_AT);
+    token.info[GEN_TIME] = tlv(0x18, time);
     let granted = tlv(0x30, &tlv(0x02, &[0]));
     let response = tlv(0x30, &[granted, token.sign()].concat());
     request.check(&response).unwrap()

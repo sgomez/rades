@@ -108,7 +108,7 @@ impl TimeStampReport {
         &self.verdict
     }
 
-    pub(super) fn passed(&self) -> bool {
+    pub(crate) fn passed(&self) -> bool {
         self.verdict.indication() == Indication::TotalPassed
     }
 
@@ -144,6 +144,7 @@ fn verdict(
         best_signature_time: judged_at,
         content_time_stamps: &[],
         signature_time_stamps: &[],
+        document_time_stamps: &[],
     };
     Verdict::derive(findings, &circumstances)
 }
@@ -188,6 +189,7 @@ fn unproves(kind: &FindingKind) -> bool {
         | FindingKind::TsaNameMismatch
         | FindingKind::TimestampOrderFailure { .. }
         | FindingKind::ExpiredBeforeContentTimeStamp
+        | FindingKind::RevokedBeforeContentTimeStamp { .. }
         | FindingKind::NotYetValidAtSignatureTimeStamp
         | FindingKind::WeakKey
         | FindingKind::WeakAlgorithm { .. }
