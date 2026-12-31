@@ -52,11 +52,12 @@ enum Step {
 
 /// The order of the sub-indications that one step can give (sections 5.2.6.4, 5.2.7.4 and 5.2.8.4);
 /// the others come last.
-const WITHIN_A_STEP: [SubIndication; 9] = [
+const WITHIN_A_STEP: [SubIndication; 10] = [
     SubIndication::HashFailure,
     SubIndication::SigCryptoFailure,
     SubIndication::SignedDataNotFound,
     SubIndication::NoCertificateChainFound,
+    SubIndication::CertificateChainGeneralFailure,
     SubIndication::ChainConstraintsFailure,
     SubIndication::CryptoConstraintsFailure,
     SubIndication::CryptoConstraintsFailureNoPoe,
@@ -144,7 +145,8 @@ impl Circumstances<'_> {
             FindingKind::UnsupportedAlgorithm { material, .. } => {
                 let step = match material {
                     Material::SigningCertificateReference => Step::SigningCertificate,
-                    Material::SigningCertificateSignature => Step::X509,
+                    Material::SigningCertificateSignature
+                    | Material::CaCertificateSignature { .. } => Step::X509,
                     Material::SignatureValue
                     | Material::MessageDigest
                     | Material::Transform
@@ -155,6 +157,10 @@ impl Circumstances<'_> {
             FindingKind::NoCertificateChainFound => (
                 Step::X509,
                 Indeterminate(SubIndication::NoCertificateChainFound),
+            ),
+            FindingKind::PathFault { .. } => (
+                Step::X509,
+                Indeterminate(SubIndication::CertificateChainGeneralFailure),
             ),
             FindingKind::ChainWorkLimitReached => {
                 (Step::X509, Indeterminate(SubIndication::Custom))
@@ -217,7 +223,10 @@ impl Circumstances<'_> {
     /// A signature made after a content time stamp was made with an algorithm already weak then.
     fn weak_algorithm(&self, material: Material, end: Option<Duration>) -> (Step, Indication) {
         let no_poe = Indication::Indeterminate(SubIndication::CryptoConstraintsFailureNoPoe);
-        if material == Material::SigningCertificateSignature {
+        if matches!(
+            material,
+            Material::SigningCertificateSignature | Material::CaCertificateSignature { .. }
+        ) {
             return (Step::X509, no_poe);
         }
         let mut times = passed(self.content_time_stamps).filter_map(TimeStampReport::gen_time);

@@ -46,8 +46,7 @@ impl TimeStampReport {
         context: &InputContext<'_>,
     ) -> Self {
         let chain = context.tsa_chain(certificate);
-        let unchained = chain.as_ref().err().cloned();
-        findings.extend(unchained.map(|kind| context.finding(kind)));
+        findings.extend(chain.kinds.into_iter().map(|kind| context.finding(kind)));
         let judged_at = context.now();
         Self {
             gen_time: token.map(TimeStampToken::time),
@@ -58,7 +57,7 @@ impl TimeStampReport {
             verdict: verdict(&findings, certificate, judged_at),
             findings,
             judged_at,
-            chain: chain.ok(),
+            chain: chain.chain,
         }
     }
 
@@ -106,8 +105,8 @@ impl TimeStampReport {
         self.verdict.indication() == Indication::TotalPassed
     }
 
-    /// The chain of the certificate of the TSA, `None` if no one reaches a trust anchor. Only the
-    /// names and signatures of its certificates were checked.
+    /// The chain of the certificate of the TSA, `None` if no one reaches a trust anchor. What is wrong
+    /// with its certificates is in [`findings`](Self::findings); their revocation was not checked.
     #[must_use]
     pub fn chain(&self) -> Option<&CertificateChain> {
         self.chain.as_ref()
@@ -154,10 +153,13 @@ fn unproves(kind: &FindingKind) -> bool {
             | Material::SignatureValue
             | Material::MessageDigest
             | Material::Transform => true,
-            Material::SigningCertificateReference | Material::SigningCertificateSignature => false,
+            Material::SigningCertificateReference
+            | Material::SigningCertificateSignature
+            | Material::CaCertificateSignature { .. } => false,
         },
         FindingKind::NoCertificateChainFound
         | FindingKind::ChainWorkLimitReached
+        | FindingKind::PathFault { .. }
         | FindingKind::IssuerSerialMismatch
         | FindingKind::KeyIdentifierMismatch
         | FindingKind::NoSigningCertificateReference

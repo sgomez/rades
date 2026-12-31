@@ -1,15 +1,19 @@
 //! Certificates of the test PKI changed and issued again by the P-384 key of one of its CAs.
 
-use rades::Certificate;
+use der::Encode as _;
+use rades::{Certificate, ObjectIdentifier};
 use sha2::Digest as _;
 
 use super::cms::{children, tlv};
 
 /// Positions of fields of a `TBSCertificate`.
 pub const SERIAL: usize = 1;
+const ALGORITHM: usize = 2;
 pub const ISSUER: usize = 3;
 pub const VALIDITY: usize = 4;
 pub const SUBJECT: usize = 5;
+pub const PUBLIC_KEY: usize = 6;
+const EXTENSIONS: usize = 7;
 
 const ORGANIZATION: &[u8] = b"\x06\x03\x55\x04\x0a";
 const COMMON_NAME: &[u8] = b"\x06\x03\x55\x04\x03";
@@ -19,14 +23,55 @@ pub const PRINTABLE: u8 = 0x13;
 /// The certificate `name` with the fields of its `TBSCertificate` edited, signed with the key of
 /// `issuer`, `root` or `intermediate`.
 pub fn issue(name: &str, issuer: &str, edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Certificate {
-    let mut certificate = children(&super::certificate_der(name));
-    let mut tbs = children(&certificate[0]);
+    let digest = |tbs: &[u8]| sha2::Sha384::digest(tbs).to_vec();
+    issue_with(name, issuer, "1.2.840.10045.4.3.3", digest, edit)
+}
+
+/// The same, signed over a SHA-1.
+pub fn issue_with_sha1(
+    name: &str,
+    issuer: &str,
+    edit: impl FnOnce(&mut Vec<Vec<u8>>),
+) -> Certificate {
+    let digest = |tbs: &[u8]| sha1::Sha1::digest(tbs).to_vec();
+    issue_with(name, issuer, "1.2.840.10045.4.1", digest, edit)
+}
+
+fn issue_with(
+    name: &str,
+    issuer: &str,
+    algorithm: &str,
+    digest: impl FnOnce(&[u8]) -> Vec<u8>,
+    edit: impl FnOnce(&mut Vec<Vec<u8>>),
+) -> Certificate {
+    let algorithm = tlv(0x30, &oid(algorithm));
+    let mut tbs = children(&children(&super::certificate_der(name))[0]);
+    tbs[ALGORITHM].clone_from(&algorithm);
     edit(&mut tbs);
-    certificate[0] = tlv(0x30, &tbs.concat());
-    let digest = sha2::Sha384::digest(&certificate[0]);
-    let value = super::sign_ecdsa_prehash(issuer, &digest);
-    certificate[2] = tlv(0x03, &[&[0], &value[..]].concat());
-    Certificate::from_der(&tlv(0x30, &certificate.concat())).unwrap()
+    let tbs = tlv(0x30, &tbs.concat());
+    let value = super::sign_ecdsa_prehash(issuer, &digest(&tbs));
+    let value = tlv(0x03, &[&[0], &value[..]].concat());
+    Certificate::from_der(&tlv(0x30, &[tbs, algorithm, value].concat())).unwrap()
+}
+
+fn oid(id: &str) -> Vec<u8> {
+    ObjectIdentifier::new_unwrap(id).to_der().unwrap()
+}
+
+/// Gives the `TBSCertificate` these extensions in DER, in place of those with their identifiers.
+pub fn set_extensions(tbs: &mut [Vec<u8>], extensions: &[Vec<u8>]) {
+    let kept = children(&children(&tbs[EXTENSIONS])[0]);
+    let id = |extension: &[u8]| children(extension)[0].clone();
+    let is_replaced = |kept: &Vec<u8>| extensions.iter().any(|new| id(new) == id(kept));
+    let kept = kept.into_iter().filter(|kept| !is_replaced(kept));
+    let all: Vec<_> = kept.chain(extensions.iter().cloned()).collect();
+    tbs[EXTENSIONS] = tlv(0xa3, &tlv(0x30, &all.concat()));
+}
+
+/// An `Extension` with `value` in DER.
+pub fn extension(id: &str, is_critical: bool, value: &[u8]) -> Vec<u8> {
+    let critical: &[u8] = if is_critical { b"\x01\x01\xff" } else { b"" };
+    tlv(0x30, &[&oid(id)[..], critical, &tlv(0x04, value)].concat())
 }
 
 /// A `Name` with an organization and a common name in the string type `tag`.

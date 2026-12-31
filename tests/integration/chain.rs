@@ -17,7 +17,7 @@ use rades::{Certificate, DigestAlgorithm, SignatureAlgorithm, SigningTime};
 const TIME: u64 = 1_792_584_000;
 const NOW: Duration = Duration::from_secs(TIME);
 
-fn sign(certificate: &Certificate, embedded: Vec<Certificate>) -> Vec<u8> {
+pub(crate) fn sign(certificate: &Certificate, embedded: Vec<Certificate>) -> Vec<u8> {
     let pending = cades::sign(
         Content::Attached(b"hello"),
         certificate,
@@ -31,7 +31,7 @@ fn sign(certificate: &Certificate, embedded: Vec<Certificate>) -> Vec<u8> {
 }
 
 /// With a signature time stamp of the test TSA.
-fn stamped(signature: &[u8]) -> Vec<u8> {
+pub(crate) fn stamped(signature: &[u8]) -> Vec<u8> {
     let value = cades::decode(signature).unwrap().signers()[0]
         .signature_value()
         .to_vec();
@@ -42,7 +42,7 @@ fn stamped(signature: &[u8]) -> Vec<u8> {
     common::cms::with_signer_infos(signature, &[info])
 }
 
-fn material(certificates: impl IntoIterator<Item = Certificate>) -> ValidationMaterial {
+pub(crate) fn material(certificates: impl IntoIterator<Item = Certificate>) -> ValidationMaterial {
     let mut material = ValidationMaterial::new();
     for certificate in certificates {
         material.add_certificate(certificate);
@@ -50,12 +50,12 @@ fn material(certificates: impl IntoIterator<Item = Certificate>) -> ValidationMa
     material
 }
 
-fn report(signature: &[u8], context: &Context<'_>) -> SignatureReport {
+pub(crate) fn report(signature: &[u8], context: &Context<'_>) -> SignatureReport {
     let report = cades::decode(signature).unwrap().validate(context);
     report.signatures()[0].clone()
 }
 
-fn certificates(chain: Option<&CertificateChain>) -> Vec<Certificate> {
+pub(crate) fn certificates(chain: Option<&CertificateChain>) -> Vec<Certificate> {
     chain.map_or_else(Vec::new, |chain| chain.certificates().cloned().collect())
 }
 

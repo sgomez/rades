@@ -1,0 +1,159 @@
+//! Path validation (RFC 5280, section 6.1) in the shell model.
+
+use std::time::Duration;
+
+use der::asn1::ObjectIdentifier;
+use x509_cert::ext::pkix::{AuthorityInfoAccessSyntax, BasicConstraints, KeyUsage};
+
+use super::Candidate;
+use super::name::NameKey;
+use crate::Certificate;
+use crate::validation::acceptance::valid_at;
+use crate::validation::{FindingKind, Material, PathRule, judge_certificate};
+
+const ID_CRL_DISTRIBUTION_POINTS: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.31");
+const ID_FRESHEST_CRL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.46");
+const ID_NO_REV_AVAIL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.56");
+const ID_AD_OCSP: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.48.1");
+
+/// The extensions that may be critical. Name constraints and policies are not processed.
+const PROCESSED: [ObjectIdentifier; 7] = [
+    // keyUsage, subjectAltName, basicConstraints and extKeyUsage.
+    ObjectIdentifier::new_unwrap("2.5.29.15"),
+    ObjectIdentifier::new_unwrap("2.5.29.17"),
+    ObjectIdentifier::new_unwrap("2.5.29.19"),
+    ObjectIdentifier::new_unwrap("2.5.29.37"),
+    ID_CRL_DISTRIBUTION_POINTS,
+    ID_NO_REV_AVAIL,
+    // qcStatements, which declares and restricts nothing about the path.
+    ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.1.3"),
+];
+
+/// What a certificate of a CA is worth in any chain.
+pub(super) struct Authority {
+    /// The faults that do not depend on what comes below it.
+    faults: Vec<FindingKind>,
+    /// What is weak in the signature of its issuer.
+    pub(super) weaknesses: Vec<FindingKind>,
+    path_length: Option<usize>,
+    /// Whether it counts for the path length of those above it.
+    counts: bool,
+}
+
+impl Authority {
+    pub(super) fn of(candidate: &Candidate, at: Duration) -> Self {
+        let certificate = &*candidate.certificate;
+        let tbs = certificate.inner().tbs_certificate();
+        let constraints = tbs.get_extension::<BasicConstraints>().ok().flatten();
+        let constraints = constraints.map(|(_, constraints)| constraints);
+        let signs_certificates = match tbs.get_extension::<KeyUsage>() {
+            Ok(usage) => usage.is_none_or(|(_, usage)| usage.key_cert_sign()),
+            Err(_) => false,
+        };
+        let is_ca = constraints.as_ref().is_some_and(|c| c.ca);
+        let broken = [
+            (!valid_at(certificate, at), PathRule::CaValidity),
+            (!is_ca, PathRule::BasicConstraints),
+            (!signs_certificates, PathRule::KeyCertSign),
+            (has_no_rev_avail(certificate), PathRule::NoRevAvailInCa),
+        ];
+        let broken = broken
+            .into_iter()
+            .filter_map(|(is_broken, rule)| is_broken.then_some(rule));
+        let material = Material::CaCertificateSignature {
+            certificate: candidate.id,
+        };
+        Self {
+            faults: broken
+                .chain(rules_of_any(certificate))
+                .map(|rule| fault(candidate, rule))
+                .collect(),
+            weaknesses: judge_certificate(certificate, material, at),
+            path_length: constraints.and_then(|c| c.path_len_constraint.map(usize::from)),
+            counts: NameKey::of(tbs.subject()) != candidate.issuer,
+        }
+    }
+
+    /// Whether it breaks no rule with `below` CAs that count between it and the end of the chain.
+    pub(super) fn is_valid(&self, below: usize) -> bool {
+        self.faults.is_empty() && self.allows(below)
+    }
+
+    fn allows(&self, below: usize) -> bool {
+        self.path_length.is_none_or(|allowed| below <= allowed)
+    }
+
+    /// How many CAs count up to it, with `below` that do before it.
+    pub(super) fn count(&self, below: usize) -> usize {
+        below + usize::from(self.counts)
+    }
+}
+
+/// What is wrong in `path`, which goes from the certificate of a signer or a TSA to a trust anchor,
+/// of which nothing is asked.
+pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
+    let [first, cas @ .., _] = path else {
+        return Vec::new();
+    };
+    let certificate = &*first.certificate;
+    let tbs = certificate.inner().tbs_certificate();
+    let constraints = tbs.get_extension::<BasicConstraints>();
+    let is_ca = matches!(constraints, Ok(Some((_, constraints))) if constraints.ca);
+    let contradicts = is_ca && has_no_rev_avail(certificate);
+    let rules = contradicts.then_some(PathRule::NoRevAvailInCa).into_iter();
+    let rules = rules.chain(rules_of_any(certificate));
+    let mut kinds: Vec<_> = rules.map(|rule| fault(first, rule)).collect();
+    let mut below = 0;
+    for ca in cas {
+        let authority = ca.authority(at);
+        kinds.extend_from_slice(&authority.faults);
+        if !authority.allows(below) {
+            kinds.push(fault(ca, PathRule::PathLength));
+        }
+        kinds.extend_from_slice(&authority.weaknesses);
+        below = authority.count(below);
+    }
+    kinds
+}
+
+fn fault(candidate: &Candidate, rule: PathRule) -> FindingKind {
+    let certificate = candidate.id;
+    FindingKind::PathFault { certificate, rule }
+}
+
+/// The rules that `certificate` breaks among those for both CAs and signers.
+fn rules_of_any(certificate: &Certificate) -> impl Iterator<Item = PathRule> {
+    let extensions = certificate.inner().tbs_certificate().extensions();
+    let unknown = extensions
+        .into_iter()
+        .flatten()
+        .filter(|extension| extension.critical && !PROCESSED.contains(&extension.extn_id))
+        .map(|extension| PathRule::CriticalExtension {
+            extension: extension.extn_id,
+        });
+    let contradicts = has_no_rev_avail(certificate) && points_to_revocation_data(certificate);
+    unknown.chain(contradicts.then_some(PathRule::NoRevAvailWithRevocationPointer))
+}
+
+fn has_no_rev_avail(certificate: &Certificate) -> bool {
+    has(certificate, ID_NO_REV_AVAIL)
+}
+
+fn points_to_revocation_data(certificate: &Certificate) -> bool {
+    let tbs = certificate.inner().tbs_certificate();
+    let access = tbs.get_extension::<AuthorityInfoAccessSyntax>();
+    let access = access.ok().flatten();
+    has(certificate, ID_CRL_DISTRIBUTION_POINTS)
+        || has(certificate, ID_FRESHEST_CRL)
+        || access.is_some_and(|(_, access)| access.0.iter().any(|a| a.access_method == ID_AD_OCSP))
+}
+
+fn has(certificate: &Certificate, id: ObjectIdentifier) -> bool {
+    let mut extensions = certificate
+        .inner()
+        .tbs_certificate()
+        .extensions()
+        .into_iter()
+        .flatten();
+    extensions.any(|extension| extension.extn_id == id)
+}

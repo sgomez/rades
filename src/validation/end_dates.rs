@@ -122,13 +122,16 @@ pub(crate) fn judge_value(
     kinds
 }
 
-/// What is weak at `at` in the signature of its issuer on `certificate`, or that rades does not
-/// compute its scheme.
-pub(crate) fn judge_certificate(certificate: &Certificate, at: Duration) -> Vec<FindingKind> {
+/// What is weak at `at` in the signature of its issuer on `certificate`, which is `material`, or that
+/// rades does not compute its scheme.
+pub(super) fn judge_certificate(
+    certificate: &Certificate,
+    material: Material,
+    at: Duration,
+) -> Vec<FindingKind> {
     let scheme = certificate_scheme(certificate);
     // An RSA value is as long as the modulus of its key, which only the issuer's certificate has.
     let key_size = certificate.inner().signature().raw_bytes().len() * 8;
-    let material = Material::SigningCertificateSignature;
     let is_rsa = matches!(scheme, Ok(Scheme::RsaPkcs1v15(_) | Scheme::RsaPss { .. }));
     let mut kinds = judge_scheme(scheme, Some(key_size), material, at);
     // Of the signature value, `verify` says it.

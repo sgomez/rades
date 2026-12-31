@@ -29,6 +29,6 @@ pub(crate) fn out_of_bounds(certificate: &Certificate, context: &Context<'_>) ->
         .then(|| context.finding(FindingKind::OutsideCertificateValidity))
 }
 
-fn valid_at(certificate: &Certificate, time: Duration) -> bool {
+pub(super) fn valid_at(certificate: &Certificate, time: Duration) -> bool {
     (certificate.not_before()..=certificate.not_after()).contains(&time)
 }
