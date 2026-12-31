@@ -1,4 +1,4 @@
-//! rades' findings on every line of the manifests, against the verdict DSS gives in `just oracles`.
+//! rades' verdicts on every line of the manifests, against those DSS gives in `just oracles`.
 
 mod changes;
 mod clean;
@@ -16,16 +16,13 @@ use rades::jades::{Jws, Reference};
 use rades::pades::Document;
 use rades::xades;
 use rades::validation::{
-    CertificateChain, Context, FileReport, Finding, FindingKind, SignatureReport, TimeStampReport, ValidationMaterial,
+    CertificateChain, Context, FileReport, Finding, FindingKind, SignatureReport, TimeStampReport, ValidationMaterial, Verdict,
 };
 
 /// 2026-12-31T00:00:00Z: RSA under 3000 bits is a weak algorithm from the next day.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Its manifest has veraPDF's verdicts.
 const NOT_SIGNATURES: &str = "pdfa";
-
-/// The verdict of a `#rades-verdict` line for an algorithm DSS verifies and rades does not.
-const UNSUPPORTED_ALGORITHM: &str = "UNSUPPORTED_ALGORITHM";
 
 /// What DSS trusts, and the certificates of the test PKI that a signature may lack.
 struct Trust {
@@ -44,7 +41,7 @@ static TRUST: LazyLock<Trust> = LazyLock::new(|| {
     }
 });
 
-fn context<'a>() -> Context<'a> {
+pub(crate) fn context<'a>() -> Context<'a> {
     let context = Context::new(NOW).trust_anchors(&TRUST.anchors);
     context.material(&TRUST.material)
 }
@@ -55,24 +52,18 @@ fn nodes(report: &SignatureReport) -> Vec<&SignatureReport> {
     std::iter::once(report).chain(children).collect()
 }
 
-/// Whether the findings of a signature or a time stamp are what DSS says of it.
-fn agrees(verdict: &str, findings: &[Finding]) -> bool {
-    let kinds = || findings.iter().map(Finding::kind);
-    let mut failures = kinds().filter_map(FindingKind::sub_indication);
-    let unverified = || kinds().any(|k| matches!(k, FindingKind::UnsupportedAlgorithm { .. }));
-    if verdict == UNSUPPORTED_ALGORITHM {
-        return unverified();
-    }
-    match verdict.split_once(':') {
-        Some((_, expected)) => failures.any(|sub| sub.to_string() == expected),
-        None if ["TOTAL_PASSED", "PASSED"].contains(&verdict) => failures.next().is_none() && !unverified(),
-        None => failures.next().is_some(),
-    }
+/// Whether a verdict is the expected one, which DSS names without `TOTAL_` for a time stamp and which
+/// may leave out the sub-indication.
+fn agrees(expected: &str, verdict: &Verdict) -> bool {
+    let expected = expected.strip_prefix("TOTAL_").unwrap_or(expected);
+    let found = verdict.indication().to_string().replace('/', ":");
+    let found = found.strip_prefix("TOTAL-").unwrap_or(&found);
+    found == expected || found.split_once(':').is_some_and(|(main, _)| main == expected)
 }
 
-/// Whether each verdict takes the findings of a distinct signature or time stamp, those with a
+/// Whether each expected verdict takes that of a distinct signature or time stamp, those with a
 /// sub-indication first.
-fn all_agree(mut verdicts: Vec<&str>, mut reports: Vec<&[Finding]>) -> bool {
+fn all_agree(mut verdicts: Vec<&str>, mut reports: Vec<&Verdict>) -> bool {
     verdicts.sort_by_key(|verdict| !verdict.contains(':'));
     verdicts.len() == reports.len()
         && verdicts.into_iter().all(|verdict| {
@@ -133,8 +124,8 @@ fn time_stamps_agree(
                 "CONTENT_TIMESTAMP" => nodes.iter().flat_map(|n| n.content_time_stamps()).collect(),
                 _ => nodes.iter().flat_map(|n| n.signature_time_stamps()).collect(),
             };
-            let findings = stamps.into_iter().map(TimeStampReport::findings);
-            all_agree(verdicts, findings.collect())
+            let found = stamps.into_iter().map(TimeStampReport::verdict);
+            all_agree(verdicts, found.collect())
         })
 }
 
@@ -209,7 +200,7 @@ fn contents<'a>(dir: &Path, column: Option<&&'a str>) -> Vec<(&'a str, Vec<u8>)>
 }
 
 /// The roots of the signer trees of a file and its document or container time stamps.
-type Reports = (Vec<SignatureReport>, Vec<TimeStampReport>);
+pub(crate) type Reports = (Vec<SignatureReport>, Vec<TimeStampReport>);
 
 /// The password of the `#password` line of `file`.
 fn password<'a>(manifest: &'a str, file: &str) -> Option<&'a str> {
@@ -219,7 +210,7 @@ fn password<'a>(manifest: &'a str, file: &str) -> Option<&'a str> {
         .find_map(|(named, password)| (named == file).then_some(password))
 }
 
-fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
+pub(crate) fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
     let document = match password {
         Some(password) => Document::open_with_password(pdf, password),
         None => Document::open(pdf),
@@ -232,7 +223,7 @@ fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
 }
 
 /// The reports of a CMS, JWS, XML or container file.
-fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
+pub(crate) fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
@@ -300,8 +291,8 @@ fn rades_agrees_with_dss_on_every_line() {
                 _ => validate(extension, &signature, &contents(dir, entry.get(3))),
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
-            let findings = nodes.iter().map(|node| node.findings()).collect();
-            if !all_agree(verdicts(&manifest, &entry), findings)
+            let found = nodes.iter().map(|node| node.verdict()).collect();
+            if !all_agree(verdicts(&manifest, &entry), found)
                 || !time_stamps_agree(&manifest, entry[0], &nodes, &document)
                 || !all_chained(&nodes, &document)
             {
@@ -335,36 +326,36 @@ fn dss_judges_the_manifests_at_the_same_time() {
     assert_eq!(seconds.parse(), Ok(NOW.as_secs()));
 }
 
-/// The findings of `cades/bb-attached-rsa-sha256.p7m`, after changing it.
-fn findings(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Vec<Finding> {
+/// The verdict on `cades/bb-attached-rsa-sha256.p7m`, after changing it.
+fn verdict_after(change: impl FnOnce(Vec<u8>) -> Vec<u8>) -> Verdict {
     let signature = change(common::read("cades/bb-attached-rsa-sha256.p7m"));
     let report = cades::decode(&signature).unwrap().validate(&context());
-    report.signatures()[0].findings().to_vec()
+    report.signatures()[0].verdict().clone()
 }
 
 #[test]
-fn an_unsupported_algorithm_agrees_with_no_verdict() {
+fn an_unsupported_algorithm_is_a_custom_verdict() {
     let sha256_with_rsa = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
     let unknown = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x7f";
-    let unsupported = findings(|signature| {
+    let unsupported = verdict_after(|signature| {
         let at = signature.windows(9).rposition(|w| w == sha256_with_rsa);
         let at = at.unwrap();
         [&signature[..at], unknown, &signature[at + 9..]].concat()
     });
-    assert!(
-        unsupported
-            .iter()
-            .any(|f| matches!(f.kind(), FindingKind::UnsupportedAlgorithm { .. }))
-    );
-    for verdict in ["TOTAL_PASSED", "TOTAL_FAILED", "INDETERMINATE"] {
-        assert!(!agrees(verdict, &unsupported), "{verdict}");
+    for (verdict, agreed) in [
+        ("TOTAL_PASSED", false),
+        ("TOTAL_FAILED", false),
+        ("INDETERMINATE:CUSTOM", true),
+        ("INDETERMINATE:CRYPTO_CONSTRAINTS_FAILURE_NO_POE", false),
+    ] {
+        assert_eq!(agrees(verdict, &unsupported), agreed, "{verdict}");
     }
 }
 
 #[test]
-fn a_verdict_agrees_only_with_its_own_findings() {
-    let intact = findings(|signature| signature);
-    let tampered = findings(|signature| {
+fn a_verdict_agrees_only_with_the_same_one() {
+    let intact = verdict_after(|signature| signature);
+    let tampered = verdict_after(|signature| {
         let content = common::read("cades/content.txt");
         let mut other = content.clone();
         other[0] ^= 1;
@@ -375,6 +366,7 @@ fn a_verdict_agrees_only_with_its_own_findings() {
         ("TOTAL_FAILED", false, true),
         ("TOTAL_FAILED:HASH_FAILURE", false, true),
         ("TOTAL_FAILED:SIG_CRYPTO_FAILURE", false, false),
+        ("INDETERMINATE:HASH_FAILURE", false, false),
     ] {
         assert_eq!(agrees(verdict, &intact), of_intact, "{verdict}");
         assert_eq!(agrees(verdict, &tampered), of_tampered, "{verdict}");

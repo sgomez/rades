@@ -1,6 +1,5 @@
-//! The findings of basic validation and the EN 319 102-1 sub-indications they map to.
+//! The findings of validation, from which the verdict is derived.
 
-use std::fmt;
 use std::time::Duration;
 
 use crate::pades::{CertificationLevel, Change, PdfError};
@@ -38,7 +37,8 @@ pub enum JudgedAt {
     Now(Duration),
     /// The time the signer claims to have signed at.
     ClaimedSigningTime(Duration),
-    /// The `genTime` of a time stamp, as claimed by an unverified TSA.
+    /// The `genTime` of a time stamp, which is only a claim unless its own verdict is
+    /// [`TotalPassed`](super::Indication::TotalPassed).
     TimeStamp(Duration),
 }
 
@@ -98,7 +98,7 @@ pub enum FindingKind {
     /// The claimed signing time is outside the validity of the signing certificate.
     ClaimedSigningTimeOutsideCertificate,
     /// The current time is outside the validity of the certificate of the signer or the TSA.
-    OutOfBoundsNoPoe,
+    OutsideCertificateValidity,
     /// The certificate of the TSA is not one for time stamping only: it needs exactly one extended
     /// key usage, critical, `id-kp-timeStamping` (RFC 3161, section 2.3).
     NotTimeStampingCertificate,
@@ -164,44 +164,6 @@ pub enum FindingKind {
         /// What is wrong with the `/Lock` of its field or with its `FieldMDP`.
         error: PdfError,
     },
-}
-
-impl FindingKind {
-    /// The sub-indication EN 319 102-1 gives the fact, `None` if it has none for it.
-    #[must_use]
-    pub fn sub_indication(&self) -> Option<SubIndication> {
-        match self {
-            Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
-            Self::FormatFailure { .. } | Self::ChangeNotAllowed { .. } => {
-                Some(SubIndication::FormatFailure)
-            }
-            Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
-            Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
-            Self::HashFailure { .. } => Some(SubIndication::HashFailure),
-            Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
-            Self::NoClaimedSigningTime | Self::ClaimedSigningTimeOutsideCertificate => {
-                Some(SubIndication::SigConstraintsFailure)
-            }
-            Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
-            Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
-            Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
-            Self::TimestampOrderFailure { .. } => Some(SubIndication::TimestampOrderFailure),
-            Self::ChainWorkLimitReached
-            | Self::ExpiredBeforeContentTimeStamp
-            | Self::NotYetValidAtSignatureTimeStamp
-            | Self::IssuerSerialMismatch
-            | Self::KeyIdentifierMismatch
-            | Self::NoSigningCertificateReference
-            | Self::SeveralSigningCertificateReferences
-            | Self::TsaNameMismatch
-            | Self::WeakKey
-            | Self::LockUnreadable { .. }
-            | Self::WorkLimitReached { .. }
-            | Self::ManifestMemberNotGiven { .. }
-            | Self::RevisionNotAnalysed { .. }
-            | Self::UnsupportedAlgorithm { .. } => None,
-        }
-    }
 }
 
 /// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
@@ -298,50 +260,4 @@ pub enum Material {
     TimeStampImprint,
     /// The signature of its issuer on the signing certificate, which rades does not verify.
     SigningCertificateSignature,
-}
-
-/// A sub-indication of EN 319 102-1; it displays as the standard names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SubIndication {
-    /// `FORMAT_FAILURE`.
-    FormatFailure,
-    /// `NO_CERTIFICATE_CHAIN_FOUND`.
-    NoCertificateChainFound,
-    /// `NO_SIGNING_CERTIFICATE_FOUND`.
-    NoSigningCertificateFound,
-    /// `SIGNED_DATA_NOT_FOUND`.
-    SignedDataNotFound,
-    /// `HASH_FAILURE`.
-    HashFailure,
-    /// `SIG_CRYPTO_FAILURE`.
-    SigCryptoFailure,
-    /// `SIG_CONSTRAINTS_FAILURE`.
-    SigConstraintsFailure,
-    /// `CHAIN_CONSTRAINTS_FAILURE`.
-    ChainConstraintsFailure,
-    /// `OUT_OF_BOUNDS_NO_POE`.
-    OutOfBoundsNoPoe,
-    /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
-    CryptoConstraintsFailureNoPoe,
-    /// `TIMESTAMP_ORDER_FAILURE`.
-    TimestampOrderFailure,
-}
-
-impl fmt::Display for SubIndication {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::FormatFailure => "FORMAT_FAILURE",
-            Self::NoCertificateChainFound => "NO_CERTIFICATE_CHAIN_FOUND",
-            Self::NoSigningCertificateFound => "NO_SIGNING_CERTIFICATE_FOUND",
-            Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",
-            Self::HashFailure => "HASH_FAILURE",
-            Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
-            Self::SigConstraintsFailure => "SIG_CONSTRAINTS_FAILURE",
-            Self::ChainConstraintsFailure => "CHAIN_CONSTRAINTS_FAILURE",
-            Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
-            Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
-            Self::TimestampOrderFailure => "TIMESTAMP_ORDER_FAILURE",
-        })
-    }
 }

@@ -73,7 +73,6 @@ fn a_member_not_given_is_named_and_is_no_failure() {
     let xml = signed(&[member("a", b"a"), member("b", b"b")].concat(), "");
     let found = given(&xml, &[("a", b"a")]);
     assert_eq!(found, [not_given("b")]);
-    assert_eq!(found[0].sub_indication(), None);
     assert_eq!(
         given(&xml, &[]),
         [not_given("a"), not_given("b")]

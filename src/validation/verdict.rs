@@ -1,0 +1,242 @@
+//! The verdict derived from the findings (EN 319 102-1, sections 5.3.4 and 5.5.4).
+
+use std::fmt;
+use std::time::Duration;
+
+use super::chronology::out_of_order;
+use super::end_dates::is_past;
+use super::{Finding, FindingKind, JudgedAt, Material, SubIndication, TimeStampReport};
+use crate::Certificate;
+
+/// The main indication of EN 319 102-1, with its sub-indication; it displays as the standard names
+/// them, separated by a `/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Indication {
+    /// `TOTAL-PASSED`: every check passed, for the trust anchors given.
+    TotalPassed,
+    /// `TOTAL-FAILED`: the signature is wrong, whatever else is known of it.
+    TotalFailed(SubIndication),
+    /// `INDETERMINATE`: what is known does not tell.
+    Indeterminate(SubIndication),
+}
+
+impl fmt::Display for Indication {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TotalPassed => f.write_str("TOTAL-PASSED"),
+            Self::TotalFailed(sub) => write!(f, "TOTAL-FAILED/{sub}"),
+            Self::Indeterminate(sub) => write!(f, "INDETERMINATE/{sub}"),
+        }
+    }
+}
+
+/// What validation concludes of one signature, countersignature or time stamp from its findings.
+///
+/// That of a countersignature or a time stamp never counts in that of its signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Verdict {
+    indication: Indication,
+    causes: Vec<Finding>,
+}
+
+/// The steps of sections 5.3.4 and 5.5.4: the first that does not pass gives the indication.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    Format,
+    SigningCertificate,
+    Cryptographic,
+    X509,
+    Acceptance,
+    TimeStampOrder,
+}
+
+/// The order of the sub-indications that one step can give (sections 5.2.6.4, 5.2.7.4 and 5.2.8.4);
+/// the others come last.
+const WITHIN_A_STEP: [SubIndication; 9] = [
+    SubIndication::HashFailure,
+    SubIndication::SigCryptoFailure,
+    SubIndication::SignedDataNotFound,
+    SubIndication::NoCertificateChainFound,
+    SubIndication::ChainConstraintsFailure,
+    SubIndication::CryptoConstraintsFailure,
+    SubIndication::CryptoConstraintsFailureNoPoe,
+    SubIndication::OutOfBoundsNoPoe,
+    SubIndication::SigConstraintsFailure,
+];
+
+fn order(step: Step, indication: Indication) -> (Step, bool, usize) {
+    let (failed, sub) = match indication {
+        Indication::TotalPassed => (false, None),
+        Indication::TotalFailed(sub) => (true, Some(sub)),
+        Indication::Indeterminate(sub) => (false, Some(sub)),
+    };
+    let place = WITHIN_A_STEP.iter().position(|other| sub == Some(*other));
+    (step, !failed, place.unwrap_or(WITHIN_A_STEP.len()))
+}
+
+/// What a verdict takes into account besides the findings.
+pub(super) struct Circumstances<'a> {
+    /// That of the signer or the TSA.
+    pub(super) certificate: Option<&'a Certificate>,
+    pub(super) best_signature_time: Duration,
+    pub(super) content_time_stamps: &'a [TimeStampReport],
+    pub(super) signature_time_stamps: &'a [TimeStampReport],
+}
+
+impl Verdict {
+    /// The verdict of all the findings, which come from every check, whatever failed before it.
+    pub(super) fn derive(findings: &[Finding], circumstances: &Circumstances<'_>) -> Self {
+        let against = findings.iter().filter_map(|finding| {
+            let (step, indication) = circumstances.weigh(finding)?;
+            Some((order(step, indication), indication, finding))
+        });
+        let mut against: Vec<_> = against.collect();
+        against.sort_by_key(|(order, ..)| *order);
+        let first = against.first().map(|(_, indication, _)| *indication);
+        let causes = against.into_iter().map(|(.., finding)| finding.clone());
+        Self {
+            indication: first.unwrap_or(Indication::TotalPassed),
+            causes: causes.collect(),
+        }
+    }
+
+    /// The indication and its sub-indication.
+    #[must_use]
+    pub fn indication(&self) -> Indication {
+        self.indication
+    }
+
+    /// The findings that keep it from [`TotalPassed`](Indication::TotalPassed), that of the
+    /// indication first. The other findings only inform.
+    #[must_use]
+    pub fn causes(&self) -> &[Finding] {
+        &self.causes
+    }
+}
+
+impl Circumstances<'_> {
+    /// The step that `finding` alone would not let pass, and what that step would give; `None` if
+    /// it only informs.
+    fn weigh(&self, finding: &Finding) -> Option<(Step, Indication)> {
+        use Indication::{Indeterminate, TotalFailed};
+        Some(match finding.kind() {
+            FindingKind::FormatFailure { .. } => {
+                (Step::Format, TotalFailed(SubIndication::FormatFailure))
+            }
+            FindingKind::NoSigningCertificateFound => (
+                Step::SigningCertificate,
+                Indeterminate(SubIndication::NoSigningCertificateFound),
+            ),
+            FindingKind::SignedDataNotFound { .. } => (
+                Step::Cryptographic,
+                Indeterminate(SubIndication::SignedDataNotFound),
+            ),
+            FindingKind::HashFailure { .. } => {
+                (Step::Cryptographic, TotalFailed(SubIndication::HashFailure))
+            }
+            FindingKind::SigCryptoFailure => (
+                Step::Cryptographic,
+                TotalFailed(SubIndication::SigCryptoFailure),
+            ),
+            FindingKind::WorkLimitReached { .. } | FindingKind::ManifestMemberNotGiven { .. } => {
+                (Step::Cryptographic, Indeterminate(SubIndication::Custom))
+            }
+            FindingKind::UnsupportedAlgorithm { material, .. } => {
+                let step = match material {
+                    Material::SigningCertificateReference => Step::SigningCertificate,
+                    Material::SigningCertificateSignature => Step::X509,
+                    Material::SignatureValue
+                    | Material::MessageDigest
+                    | Material::Transform
+                    | Material::TimeStampImprint => Step::Cryptographic,
+                };
+                (step, Indeterminate(SubIndication::Custom))
+            }
+            FindingKind::NoCertificateChainFound => (
+                Step::X509,
+                Indeterminate(SubIndication::NoCertificateChainFound),
+            ),
+            FindingKind::ChainWorkLimitReached => {
+                (Step::X509, Indeterminate(SubIndication::Custom))
+            }
+            FindingKind::NotTimeStampingCertificate => (
+                Step::X509,
+                Indeterminate(SubIndication::ChainConstraintsFailure),
+            ),
+            FindingKind::OutsideCertificateValidity => (Step::X509, self.outside_validity()),
+            FindingKind::ExpiredBeforeContentTimeStamp => {
+                passed_at(self.content_time_stamps, finding)
+                    .then_some((Step::X509, TotalFailed(SubIndication::Expired)))?
+            }
+            FindingKind::NotYetValidAtSignatureTimeStamp => {
+                passed_at(self.signature_time_stamps, finding)
+                    .then_some((Step::X509, TotalFailed(SubIndication::NotYetValid)))?
+            }
+            FindingKind::WeakAlgorithm {
+                material, end_date, ..
+            } => self.weak_algorithm(*material, *end_date),
+            FindingKind::WeakKey => (
+                Step::Acceptance,
+                Indeterminate(SubIndication::CryptoConstraintsFailure),
+            ),
+            FindingKind::NoClaimedSigningTime
+            | FindingKind::ClaimedSigningTimeOutsideCertificate
+            | FindingKind::ChangeNotAllowed { .. } => (
+                Step::Acceptance,
+                Indeterminate(SubIndication::SigConstraintsFailure),
+            ),
+            FindingKind::RevisionNotAnalysed { .. } | FindingKind::LockUnreadable { .. } => {
+                (Step::Acceptance, Indeterminate(SubIndication::Custom))
+            }
+            FindingKind::TimestampOrderFailure { .. } => {
+                let content = passed(self.content_time_stamps);
+                out_of_order(content, passed(self.signature_time_stamps))?;
+                (
+                    Step::TimeStampOrder,
+                    Indeterminate(SubIndication::TimestampOrderFailure),
+                )
+            }
+            FindingKind::IssuerSerialMismatch
+            | FindingKind::KeyIdentifierMismatch
+            | FindingKind::NoSigningCertificateReference
+            | FindingKind::SeveralSigningCertificateReferences
+            | FindingKind::TsaNameMismatch => return None,
+        })
+    }
+
+    /// Nothing says yet whether an expired certificate was revoked.
+    fn outside_validity(&self) -> Indication {
+        let premature = |c: &Certificate| self.best_signature_time < c.not_before();
+        if self.certificate.is_some_and(premature) {
+            Indication::TotalFailed(SubIndication::NotYetValid)
+        } else {
+            Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe)
+        }
+    }
+
+    /// A signature made after a content time stamp was made with an algorithm already weak then.
+    fn weak_algorithm(&self, material: Material, end: Option<Duration>) -> (Step, Indication) {
+        let no_poe = Indication::Indeterminate(SubIndication::CryptoConstraintsFailureNoPoe);
+        if material == Material::SigningCertificateSignature {
+            return (Step::X509, no_poe);
+        }
+        let mut times = passed(self.content_time_stamps).filter_map(TimeStampReport::gen_time);
+        let indication = if times.any(|time| is_past(end, time)) {
+            Indication::Indeterminate(SubIndication::CryptoConstraintsFailure)
+        } else {
+            no_poe
+        };
+        (Step::Acceptance, indication)
+    }
+}
+
+fn passed(time_stamps: &[TimeStampReport]) -> impl Iterator<Item = &TimeStampReport> + Clone {
+    time_stamps.iter().filter(|stamp| stamp.passed())
+}
+
+/// Whether one of `time_stamps` that passed is of the time `finding` is judged at.
+fn passed_at(time_stamps: &[TimeStampReport], finding: &Finding) -> bool {
+    passed(time_stamps)
+        .filter_map(TimeStampReport::gen_time)
+        .any(|time| finding.judged_at() == JudgedAt::TimeStamp(time))
+}

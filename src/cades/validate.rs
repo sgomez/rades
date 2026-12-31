@@ -8,8 +8,8 @@ use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Chains, Context, Digested, FindingKind, FormatFault, HashFunction, InputContext, Material,
-    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport,
-    Verification, acceptance, chronology, judge_certificate, judge_digest, judge_time_stamps,
+    Nested, ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject,
+    ValidationReport, Verification, judge_certificate, judge_digest, judge_time_stamps,
     judge_value, signature_scheme, verify,
 };
 use crate::{Certificate, ObjectIdentifier};
@@ -123,11 +123,8 @@ impl Signer {
         let certificate = self.certificate_in(context);
         summary.signing_certificate = certificate.cloned();
         summary.algorithm = ReadAlgorithm::new(self.scheme(), certificate);
-        let mut kinds = self.check(certificate, object, octets, context.now());
+        let kinds = self.check(certificate, object, octets, context.now());
         let chain = context.signer_chain(certificate);
-        kinds.extend(chain.as_ref().err().cloned());
-        let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
-        findings.extend(acceptance(&summary, context));
         let value = Digested::new(self.signature_value());
         let value = Some(&value);
         let countersigned = SignedObject::CountersignedValue;
@@ -139,16 +136,7 @@ impl Signer {
             value,
             context,
         );
-        findings.extend(chronology(
-            summary.signing_certificate(),
-            &content_time_stamps,
-            &signature_time_stamps,
-        ));
-        SignatureReport {
-            coverage: None,
-            summary,
-            findings,
-            chain: chain.ok(),
+        let nested = Nested {
             content_time_stamps,
             signature_time_stamps,
             countersignatures: self
@@ -156,7 +144,8 @@ impl Signer {
                 .iter()
                 .map(|signer| signer.report(signer.summary(), &countersigned, value, context))
                 .collect(),
-        }
+        };
+        SignatureReport::new(summary, kinds, chain, nested, context)
     }
 
     fn scheme(&self) -> Result<Scheme, ObjectIdentifier> {

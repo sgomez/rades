@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use common::cms::{children, resigned, signer_infos};
 use rades::cades::{self, Certificates, Content, Options};
-use rades::validation::{Context, FindingKind, JudgedAt, SignatureReport, SubIndication};
+use rades::validation::{Context, FindingKind, JudgedAt, SignatureReport};
 use rades::{Certificate, DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 const RSA_SHA256: SignatureAlgorithm = SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256);
@@ -67,7 +67,7 @@ fn claimed_outside(time: Duration) -> (FindingKind, JudgedAt) {
 }
 
 fn out_of_bounds(now: Duration) -> (FindingKind, JudgedAt) {
-    (FindingKind::OutOfBoundsNoPoe, JudgedAt::Now(now))
+    (FindingKind::OutsideCertificateValidity, JudgedAt::Now(now))
 }
 
 fn validity(signer: &str) -> (Duration, Duration) {
@@ -92,10 +92,6 @@ fn a_signature_that_claims_no_time_says_so() {
         findings(&signature, NOW),
         [(FindingKind::NoClaimedSigningTime, JudgedAt::Now(NOW))]
     );
-    assert_eq!(
-        FindingKind::NoClaimedSigningTime.sub_indication(),
-        Some(SubIndication::SigConstraintsFailure)
-    );
     common::assert_golden("cades/bb-attached-rsa-sha256-no-signing-time.p7m", &signature);
 }
 
@@ -103,10 +99,6 @@ fn a_signature_that_claims_no_time_says_so() {
 fn a_claimed_time_outside_the_certificate_is_judged_at_that_time() {
     let signature = sign("signer-rsa", IN_2020);
     assert_eq!(findings(&signature, NOW), [claimed_outside(IN_2020)]);
-    assert_eq!(
-        FindingKind::ClaimedSigningTimeOutsideCertificate.sub_indication(),
-        Some(SubIndication::SigConstraintsFailure)
-    );
     common::assert_golden(
         "cades/bb-attached-rsa-sha256-claimed-before-certificate.p7m",
         &signature,
@@ -132,14 +124,6 @@ fn both_ends_of_the_validity_are_within_it() {
 fn an_expired_certificate_is_out_of_bounds_now() {
     let signature = sign("signer-expired", IN_2020);
     assert_eq!(findings(&signature, NOW), [out_of_bounds(NOW)]);
-    assert_eq!(
-        FindingKind::OutOfBoundsNoPoe.sub_indication(),
-        Some(SubIndication::OutOfBoundsNoPoe)
-    );
-    assert_eq!(
-        SubIndication::OutOfBoundsNoPoe.to_string(),
-        "OUT_OF_BOUNDS_NO_POE"
-    );
     common::assert_golden("cades/bb-attached-rsa-sha256-expired.p7m", &signature);
 }
 

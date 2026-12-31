@@ -16,8 +16,8 @@ use self::documents::Documents;
 use super::{Document, Signature, read};
 use crate::Certificate;
 use crate::validation::{
-    Chains, Context, FindingKind, InputContext, ReadAlgorithm, SignatureReport, SignatureSummary,
-    SignedObject, ValidationReport, acceptance, chronology,
+    Chains, Context, FindingKind, InputContext, Nested, ReadAlgorithm, SignatureReport,
+    SignatureSummary, SignedObject, ValidationReport,
 };
 use crate::xml::{self, DSIG, NodeId};
 
@@ -155,19 +155,8 @@ fn report(
         context.now(),
     ));
     let chain = context.signer_chain(certificate);
-    kinds.extend(chain.as_ref().err().cloned());
-    let mut findings: Vec<_> = kinds
-        .into_iter()
-        .map(|kind| context.finding(kind))
-        .collect();
-    findings.extend(acceptance(&summary, context));
     let content_time_stamps = time_stamp::content(signature, &references, context);
     let signature_time_stamps = time_stamp::signature(xml, signature, node, context, budget);
-    findings.extend(chronology(
-        certificate,
-        &content_time_stamps,
-        &signature_time_stamps,
-    ));
     let countersignatures = signature
         .countersignatures()
         .iter()
@@ -184,15 +173,12 @@ fn report(
             )
         })
         .collect();
-    SignatureReport {
-        summary,
-        findings,
-        chain: chain.ok(),
+    let nested = Nested {
         content_time_stamps,
         signature_time_stamps,
         countersignatures,
-        coverage: Some(coverage),
-    }
+    };
+    SignatureReport::new(summary, kinds, chain, nested, context).with_coverage(coverage)
 }
 
 /// Whether a reference of the signature `node` points at the `ds:SignatureValue` of `parent`.

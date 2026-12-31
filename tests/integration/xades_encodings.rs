@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use common::tsa::stamp_xml;
 use rades::cades::SignerPath;
-use rades::validation::{Context, SubIndication};
+use rades::validation::{Context, Indication, SubIndication};
 use rades::xades::{Canonicalization, CountersignatureForm, Document, EnvelopedForm, Options};
 use rades::{DataToSign, DigestAlgorithm, SignatureAlgorithm, SignatureValue, SigningTime};
 
@@ -91,34 +91,26 @@ fn signing_co_signing_countersigning_and_augmenting_keep_every_byte() {
     }
 }
 
-/// The sub-indications of each signature but the chain, which is never found.
-fn failures(xml: &[u8]) -> Vec<Vec<SubIndication>> {
+/// The verdict on each signature, whose chain is never found.
+fn verdicts(xml: &[u8]) -> Vec<Indication> {
     let context = Context::new(Duration::from_secs(SIGNING_TIME));
     let report = Document::open(xml).unwrap().validate(&context);
     let signatures = report.signatures().iter();
     signatures
-        .map(|signature| {
-            let findings = signature.findings().iter();
-            findings
-                .filter_map(|finding| finding.kind().sub_indication())
-                .filter(|&sub| sub != SubIndication::NoCertificateChainFound)
-                .collect()
-        })
+        .map(|signature| signature.verdict().indication())
         .collect()
 }
 
 #[test]
 fn signatures_and_co_signatures_validate_in_each_encoding() {
+    let intact = Indication::Indeterminate(SubIndication::NoCertificateChainFound);
+    let altered = Indication::TotalFailed(SubIndication::HashFailure);
     for name in ENCODINGS {
         let signed = common::read(&format!("xades/enveloped-{name}.xml"));
-        assert_eq!(failures(&signed), [vec![]], "{name}");
-        assert_eq!(failures(&co_sign(&signed)), [vec![], vec![]], "{name}");
+        assert_eq!(verdicts(&signed), [intact], "{name}");
+        assert_eq!(verdicts(&co_sign(&signed)), [intact, intact], "{name}");
         let tampered = common::read(&format!("xades/enveloped-{name}-tampered.xml"));
-        assert_eq!(
-            failures(&tampered),
-            [vec![SubIndication::HashFailure]],
-            "{name}"
-        );
+        assert_eq!(verdicts(&tampered), [altered], "{name}");
     }
 }
 

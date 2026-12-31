@@ -1,4 +1,4 @@
-//! Basic validation (EN 319 102-1): findings about each signature, never an indication.
+//! Validation (EN 319 102-1, section 5.5): the findings about each signature and its verdict.
 
 mod acceptance;
 mod algorithm;
@@ -12,7 +12,9 @@ mod end_dates;
 mod finding;
 mod hash;
 mod material;
+mod sub_indication;
 mod time_stamp;
+mod verdict;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
@@ -21,18 +23,20 @@ pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
-    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, SubIndication,
+    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject,
 };
 pub use hash::HashFunction;
 pub use material::ValidationMaterial;
+pub use sub_indication::SubIndication;
 pub use time_stamp::TimeStampReport;
+pub use verdict::{Indication, Verdict};
 
 use std::time::Duration;
 
-pub(crate) use acceptance::acceptance;
+use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
 pub(crate) use chain::{Chains, InputContext};
-pub(crate) use chronology::chronology;
+use chronology::chronology;
 pub(crate) use digested::Digested;
 #[cfg(test)]
 pub(crate) use digested::{DIGESTS_READ, HASHED};
@@ -42,6 +46,7 @@ pub(crate) use end_dates::{
 pub(crate) use time_stamp::{
     certificates_of_other, judge_other, judge_time_stamps, judge_token, judge_token_by,
 };
+use verdict::Circumstances;
 pub(crate) use verify::{Scheme, Verification, verify};
 
 use crate::Certificate;
@@ -157,7 +162,8 @@ pub(crate) fn extend_within(
     }
 }
 
-/// What validation found of each signature; it never says that one is valid (ADR-0008).
+/// The report of each signature. There is no verdict for all of them: which signatures are expected is
+/// yours to know (ADR-0008).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationReport {
     signatures: Vec<SignatureReport>,
@@ -171,7 +177,7 @@ impl ValidationReport {
     /// Adds `finding` to every root of the signer tree.
     pub(crate) fn add_to_signatures(&mut self, finding: &Finding) {
         for signature in &mut self.signatures {
-            signature.findings.push(finding.clone());
+            signature.amend(|findings| findings.push(finding.clone()));
         }
     }
 
@@ -184,7 +190,7 @@ impl ValidationReport {
         past: &Finding,
     ) {
         for (signature, (findings, octets)) in self.signatures.iter_mut().zip(each) {
-            extend_within(&mut signature.findings, findings, octets, left, past);
+            signature.amend(|own| extend_within(own, findings, octets, left, past));
         }
     }
 
@@ -195,19 +201,83 @@ impl ValidationReport {
     }
 }
 
-/// A node of the signer tree: what was read of it and its own findings.
+/// A node of the signer tree: what was read of it, its own findings and its verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignatureReport {
-    pub(crate) summary: SignatureSummary,
-    pub(crate) findings: Vec<Finding>,
-    pub(crate) chain: Option<CertificateChain>,
+    summary: SignatureSummary,
+    findings: Vec<Finding>,
+    verdict: Verdict,
+    best_signature_time: Duration,
+    chain: Option<CertificateChain>,
+    content_time_stamps: Vec<TimeStampReport>,
+    signature_time_stamps: Vec<TimeStampReport>,
+    countersignatures: Vec<SignatureReport>,
+    coverage: Option<Coverage>,
+}
+
+/// The reports of what a signature carries.
+#[derive(Default)]
+pub(crate) struct Nested {
     pub(crate) content_time_stamps: Vec<TimeStampReport>,
     pub(crate) signature_time_stamps: Vec<TimeStampReport>,
     pub(crate) countersignatures: Vec<SignatureReport>,
-    pub(crate) coverage: Option<Coverage>,
 }
 
 impl SignatureReport {
+    /// The report of a signature of which its format found `kinds`, with the findings that are the
+    /// same in every format.
+    pub(crate) fn new(
+        summary: SignatureSummary,
+        mut kinds: Vec<FindingKind>,
+        chain: Result<CertificateChain, FindingKind>,
+        nested: Nested,
+        context: &Context<'_>,
+    ) -> Self {
+        kinds.extend(chain.as_ref().err().cloned());
+        let findings = kinds.into_iter().map(|kind| context.finding(kind));
+        let mut findings: Vec<_> = findings.collect();
+        findings.extend(acceptance(&summary, context));
+        findings.extend(chronology(
+            summary.signing_certificate(),
+            &nested.content_time_stamps,
+            &nested.signature_time_stamps,
+        ));
+        let circumstances = Circumstances {
+            certificate: summary.signing_certificate(),
+            best_signature_time: context.now(),
+            content_time_stamps: &nested.content_time_stamps,
+            signature_time_stamps: &nested.signature_time_stamps,
+        };
+        Self {
+            verdict: Verdict::derive(&findings, &circumstances),
+            best_signature_time: context.now(),
+            summary,
+            findings,
+            chain: chain.ok(),
+            content_time_stamps: nested.content_time_stamps,
+            signature_time_stamps: nested.signature_time_stamps,
+            countersignatures: nested.countersignatures,
+            coverage: None,
+        }
+    }
+
+    pub(crate) fn with_coverage(mut self, coverage: Coverage) -> Self {
+        self.coverage = Some(coverage);
+        self
+    }
+
+    /// Changes the findings, and the verdict with them.
+    pub(crate) fn amend(&mut self, change: impl FnOnce(&mut Vec<Finding>)) {
+        change(&mut self.findings);
+        let circumstances = Circumstances {
+            certificate: self.summary.signing_certificate(),
+            best_signature_time: self.best_signature_time,
+            content_time_stamps: &self.content_time_stamps,
+            signature_time_stamps: &self.signature_time_stamps,
+        };
+        self.verdict = Verdict::derive(&self.findings, &circumstances);
+    }
+
     /// What the signature says, unverified.
     #[must_use]
     pub fn summary(&self) -> &SignatureSummary {
@@ -218,6 +288,13 @@ impl SignatureReport {
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
+    }
+
+    /// The verdict on this signature alone, whatever that of its countersignatures. Of its time
+    /// stamps, only those that passed count.
+    #[must_use]
+    pub fn verdict(&self) -> &Verdict {
+        &self.verdict
     }
 
     /// The chain of the signing certificate, `None` if no one reaches a trust anchor. Only the names

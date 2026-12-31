@@ -344,7 +344,7 @@ fn a_signature_outside_the_validity_of_its_certificate_has_findings_about_time()
     let now = Duration::from_secs(1);
     let xml = enveloping();
     let report = Document::open(xml.as_bytes()).unwrap().validate(&Context::new(now));
-    assert_eq!(kinds(&report.signatures()[0]), [FindingKind::OutOfBoundsNoPoe]);
+    assert_eq!(kinds(&report.signatures()[0]), [FindingKind::OutsideCertificateValidity]);
 }
 
 #[test]

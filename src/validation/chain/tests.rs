@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use super::super::{Context, Finding, FindingKind, SignatureReport, ValidationMaterial};
+use super::super::{
+    Context, Finding, FindingKind, Indication, SignatureReport, SubIndication, ValidationMaterial,
+};
 use crate::{Certificate, cades};
 
 /// 2026-10-21T12:00:00Z, within the validity of the test PKI.
@@ -56,9 +58,14 @@ fn chained(decoys: Vec<Certificate>) -> Vec<bool> {
     let reports = validate(decoys);
     let chained = reports.iter().map(|report| {
         let kinds: Vec<_> = report.findings().iter().map(Finding::kind).collect();
-        match report.chain() {
-            Some(chain) => assert!(chain.certificates().len() == 3 && kinds.is_empty()),
-            None => assert_eq!(kinds, [&FindingKind::ChainWorkLimitReached]),
+        let indication = report.verdict().indication();
+        if let Some(chain) = report.chain() {
+            assert!(chain.certificates().len() == 3 && kinds.is_empty());
+            assert_eq!(indication, Indication::TotalPassed);
+        } else {
+            assert_eq!(kinds, [&FindingKind::ChainWorkLimitReached]);
+            let custom = Indication::Indeterminate(SubIndication::Custom);
+            assert_eq!(indication, custom);
         }
         report.chain().is_some()
     });

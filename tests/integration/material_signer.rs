@@ -12,7 +12,7 @@ use common::xades::{HandMade, XADES_132};
 use rades::cades::{self, Certificates, Content};
 use rades::jades::Jws;
 use rades::validation::{
-    Context, Finding, FindingKind, SignatureReport, TimeStampReport, ValidationMaterial,
+    Context, Finding, FindingKind, Indication, SignatureReport, TimeStampReport, ValidationMaterial,
 };
 use rades::xades::Document;
 use rades::{Certificate, SigningTime, pades};
@@ -46,6 +46,7 @@ fn assert_found(validate: impl Fn(&Context<'_>) -> SignatureReport) {
     let signer = common::certificate("signer-rsa");
     assert_eq!(report.summary().signing_certificate(), Some(&signer));
     assert_eq!(chain_length(&report), 3);
+    assert_eq!(report.verdict().indication(), Indication::TotalPassed);
     assert!(!has(&report, &FindingKind::NoSigningCertificateFound));
     assert!(!has(&report, &FindingKind::SigCryptoFailure));
 

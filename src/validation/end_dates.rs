@@ -58,7 +58,8 @@ fn since_epoch((year, month, day): Date) -> Option<Duration> {
     Some(date.unix_duration())
 }
 
-fn is_past(end_date: Option<Duration>, at: Duration) -> bool {
+/// Whether an algorithm that is reliable until `end_date`, never if it has none, is weak at `at`.
+pub(super) fn is_past(end_date: Option<Duration>, at: Duration) -> bool {
     end_date.is_none_or(|last_day| at >= last_day + DAY)
 }
 

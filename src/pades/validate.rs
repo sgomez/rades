@@ -5,8 +5,8 @@ use crate::cades::{DecodedSignature, Signer};
 use crate::pdf::{self, Budget, PdfError};
 use crate::validation::{
     Chains, Context, Digested, DocumentReport, FindingKind, FormatFault, HashFunction,
-    InputContext, Material, ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject,
-    acceptance, certificates_of_other, judge_hash, judge_other, judge_token,
+    InputContext, Material, Nested, ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject,
+    certificates_of_other, judge_hash, judge_other, judge_token,
 };
 
 impl Document<'_> {
@@ -53,8 +53,10 @@ impl Document<'_> {
             let mut stamp = match signature.content() {
                 SignatureContent::Cms(decoded) => {
                     let mut node = signature.report(decoded, covered, context);
-                    node.findings.splice(0..0, bad_range);
-                    node.findings.extend(later);
+                    node.amend(|findings| {
+                        findings.splice(0..0, bad_range);
+                        findings.extend(later);
+                    });
                     report.signatures.push((name, node));
                     continue;
                 }
@@ -72,8 +74,10 @@ impl Document<'_> {
                 }
                 SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
             };
-            stamp.findings.splice(0..0, bad_range);
-            stamp.findings.extend(later);
+            stamp.amend(|findings| {
+                findings.splice(0..0, bad_range);
+                findings.extend(later);
+            });
             report.document_time_stamps.push((name, stamp));
         }
         report
@@ -125,23 +129,27 @@ impl FieldSignature {
         let object = digest.as_deref().or(covered).map(Digested::new);
         let signers = decoded.signers();
         let summary = self.summary_of(signers.first());
-        let mut report = match signers.first() {
-            Some(signer) => {
-                signer.report(summary, &SignedObject::Content, object.as_ref(), context)
-            }
-            None => unsigned(summary, context),
+        let mut report = if let Some(signer) = signers.first() {
+            signer.report(summary, &SignedObject::Content, object.as_ref(), context)
+        } else {
+            // Nobody signs it.
+            let kinds = vec![FindingKind::NoSigningCertificateFound];
+            let chain = context.signer_chain(None);
+            SignatureReport::new(summary, kinds, chain, Nested::default(), context)
         };
-        if signers.len() != 1 {
+        let several = (signers.len() != 1).then(|| {
             let fault = FormatFault::NotOneSigner;
-            let finding = context.finding(FindingKind::FormatFailure { fault });
-            report.findings.insert(0, finding);
-        }
+            context.finding(FindingKind::FormatFailure { fault })
+        });
         let sha1 = Ok::<_, String>(HashFunction::Sha1);
         let weak = judge_hash(sha1, Material::MessageDigest, context.now());
         let weak = weak.filter(|_| over_sha1).map(|kind| context.finding(kind));
-        // The signer may use SHA-1 too.
-        let weak = weak.filter(|finding| !report.findings.contains(finding));
-        report.findings.extend(weak);
+        report.amend(|findings| {
+            // The signer may use SHA-1 too.
+            let weak = weak.filter(|finding| !findings.contains(finding));
+            findings.splice(0..0, several);
+            findings.extend(weak);
+        });
         report
     }
 
@@ -179,23 +187,5 @@ impl FieldSignature {
         let (end, read) = pdf::revision_end(covered);
         budget.spend(read)?;
         Ok(end)
-    }
-}
-
-/// The report of a CMS that nobody signs.
-fn unsigned(summary: SignatureSummary, context: &Context<'_>) -> SignatureReport {
-    let mut findings = vec![
-        context.finding(FindingKind::NoSigningCertificateFound),
-        context.finding(FindingKind::NoCertificateChainFound),
-    ];
-    findings.extend(acceptance(&summary, context));
-    SignatureReport {
-        coverage: None,
-        summary,
-        findings,
-        chain: None,
-        content_time_stamps: Vec::new(),
-        signature_time_stamps: Vec::new(),
-        countersignatures: Vec::new(),
     }
 }
