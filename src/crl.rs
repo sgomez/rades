@@ -5,10 +5,12 @@ mod read;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use der::Decode;
 use der::asn1::{BitString, ObjectIdentifier};
+use sha2::{Digest as _, Sha256};
 use x509_cert::ext::Extension;
 use x509_cert::ext::pkix::{BaseCrlNumber, CrlReason, IssuingDistributionPoint};
 use x509_cert::name::Name;
@@ -28,7 +30,8 @@ const ID_CERTIFICATE_ISSUER: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.
 /// A CRL, v1 or v2, whose signature nobody has verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crl {
-    der: Vec<u8>,
+    /// Shared, since a report keeps the CRLs it used.
+    der: Arc<[u8]>,
     issuer: Name,
     this_update: Duration,
     next_update: Option<Duration>,
@@ -155,7 +158,7 @@ impl Crl {
 
         let signature: BitString = envelope.signature.decode()?;
         Ok(Self {
-            der: input.to_vec(),
+            der: input.into(),
             issuer: envelope.issuer.decode()?,
             this_update: read::time(envelope.this_update)?,
             next_update: envelope.next_update.map(read::time).transpose()?,
@@ -172,6 +175,12 @@ impl Crl {
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         &self.der
+    }
+
+    /// The SHA-256 of the bytes received, by which a finding names the CRL.
+    #[must_use]
+    pub fn sha256(&self) -> [u8; 32] {
+        Sha256::digest(&self.der).into()
     }
 
     /// The issuer, as an RFC 4514 string.
@@ -235,7 +244,6 @@ impl Crl {
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "judging revocation reads them"))]
 impl Crl {
     /// The `TBSCertList` as received, which the signature is over.
     pub(crate) fn signed_part(&self) -> &[u8] {

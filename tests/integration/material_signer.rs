@@ -26,6 +26,9 @@ fn material(names: &[&str]) -> ValidationMaterial {
     for name in names {
         material.add_certificate(common::certificate(name));
     }
+    for crl in common::standing_crls() {
+        material.add_crl(crl);
+    }
     material
 }
 

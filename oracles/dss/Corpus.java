@@ -1,5 +1,10 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //JAVA 17+
+//DEPS eu.europa.ec.joinup.sd-dss:dss-asic-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-asic-xades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-cades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-jades:6.5.1
+//DEPS eu.europa.ec.joinup.sd-dss:dss-xades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-pades-pdfbox:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-validation:6.5.1
@@ -8,15 +13,13 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES Dss.java
 
 import eu.europa.esig.dss.diagnostic.SignatureWrapper;
 import eu.europa.esig.dss.model.FileDocument;
 import eu.europa.esig.dss.pades.validation.PDFDocumentValidator;
 import eu.europa.esig.dss.simplereport.SimpleReport;
-import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
-import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
-import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
 import eu.europa.esig.dss.validation.SignedDocumentValidator;
 import eu.europa.esig.dss.validation.reports.Reports;
 import java.io.File;
@@ -45,7 +48,8 @@ public class Corpus {
             System.exit(2);
         }
         File policy = new File(args[0]);
-        CommonCertificateVerifier verifier = verifier(Path.of(args[1]), Path.of(args[2]));
+        CommonCertificateVerifier verifier = Dss.offlineVerifier(Path.of(args[1]), Path.of(args[2]));
+        List<File> crls = Dss.standingCrls(Path.of(args[1]));
         Map<String, Integer> totals = new TreeMap<>();
         List<Path> inputs;
         try (Stream<Path> all = Files.list(Path.of(args[3]))) {
@@ -54,7 +58,7 @@ public class Corpus {
         for (Path input : inputs) {
             String id = input.getFileName().toString().replace(".in.pdf", "");
             String password = Files.readString(input.resolveSibling(id + ".password"));
-            Map<String, String> before = verdicts(input, password, policy, verifier);
+            Map<String, String> before = verdicts(input, password, policy, verifier, crls);
             for (String kind : List.of("", ".t")) {
                 Path output = input.resolveSibling(id + kind + ".pdf");
                 if (!Files.exists(output)) {
@@ -62,7 +66,7 @@ public class Corpus {
                     continue;
                 }
                 String what = kind.isEmpty() ? "B-B" : "document time stamp";
-                Map<String, String> after = verdicts(output, password, policy, verifier);
+                Map<String, String> after = verdicts(output, password, policy, verifier, crls);
                 totals.merge("files at " + what, 1, Integer::sum);
                 for (Map.Entry<String, String> earlier : before.entrySet()) {
                     String now = after.get(earlier.getKey());
@@ -126,7 +130,8 @@ public class Corpus {
     }
 
     /** Each signature's verdict, level and every warning, by the id DSS gives it; ours starts with the issuer's name. */
-    static Map<String, String> verdicts(Path file, String password, File policy, CommonCertificateVerifier verifier) {
+    static Map<String, String> verdicts(Path file, String password, File policy, CommonCertificateVerifier verifier,
+            List<File> crls) {
         Map<String, String> verdicts = new TreeMap<>();
         SignedDocumentValidator validator;
         try {
@@ -134,7 +139,7 @@ public class Corpus {
         } catch (UnsupportedOperationException e) {
             return verdicts;
         }
-        validator.setCertificateVerifier(verifier);
+        DssVerdict.prepare(validator, verifier, Dss.VALIDATION_TIME, crls);
         if (!password.isEmpty()) {
             ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
         }
@@ -144,8 +149,7 @@ public class Corpus {
             SignatureWrapper signature = reports.getDiagnosticData().getSignatureById(id);
             Set<String> notes = new TreeSet<>();
             report.getAdESValidationErrors(id).forEach(m -> notes.add("E:" + m.getValue()));
-            report.getAdESValidationWarnings(id).stream().map(m -> m.getValue())
-                    .filter(m -> !m.toLowerCase().contains("revocation")).forEach(m -> notes.add("W:" + m));
+            report.getAdESValidationWarnings(id).stream().forEach(m -> notes.add("W:" + m.getValue()));
             String signer = signature.getSigningCertificate() == null ? null : signature.getSigningCertificate().getCommonName();
             String verdict = report.getIndication(id) + " " + report.getSubIndication(id) + " "
                     + report.getSignatureFormat(id) + " " + notes
@@ -154,19 +158,5 @@ public class Corpus {
             verdicts.put(id, (ours ? ISSUER + " " : "") + verdict);
         }
         return verdicts;
-    }
-
-    static CommonCertificateVerifier verifier(Path root, Path intermediate) {
-        CommonTrustedCertificateSource trusted = new CommonTrustedCertificateSource();
-        trusted.addCertificate(DSSUtils.loadCertificate(root.toFile()));
-        CommonCertificateSource adjunct = new CommonCertificateSource();
-        adjunct.addCertificate(DSSUtils.loadCertificate(intermediate.toFile()));
-        CommonCertificateVerifier verifier = new CommonCertificateVerifier();
-        verifier.setTrustedCertSources(trusted);
-        verifier.setAdjunctCertSources(adjunct);
-        verifier.setAIASource(null);
-        verifier.setOcspSource(null);
-        verifier.setCrlSource(null);
-        return verifier;
     }
 }

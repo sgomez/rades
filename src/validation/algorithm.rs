@@ -173,7 +173,11 @@ pub(crate) fn signature_scheme(
 /// The scheme of the signature of its issuer on `certificate`, or the identifier of what rades does
 /// not compute.
 pub(super) fn certificate_scheme(certificate: &Certificate) -> Result<Scheme, ObjectIdentifier> {
-    let algorithm = certificate.inner().signature_algorithm();
+    scheme_of(certificate.inner().signature_algorithm())
+}
+
+/// The scheme of a signature on a certificate or on revocation data.
+pub(super) fn scheme_of(algorithm: &AlgorithmIdentifierOwned) -> Result<Scheme, ObjectIdentifier> {
     if algorithm.oid == ID_ED25519 {
         return Ok(Scheme::Ed25519);
     }

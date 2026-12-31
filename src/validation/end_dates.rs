@@ -141,6 +141,18 @@ pub(super) fn judge_certificate(
     kinds
 }
 
+/// What is weak at `at` in the signature, which is `material`, that the key of `issuer` made with
+/// `scheme`.
+pub(super) fn judge_signature_by(
+    issuer: &Certificate,
+    scheme: Scheme,
+    material: Material,
+    at: Duration,
+) -> Vec<FindingKind> {
+    let scheme = Ok::<_, ObjectIdentifier>(scheme);
+    judge_scheme(scheme, rsa_key_size(issuer), material, at)
+}
+
 fn judge_scheme(
     scheme: Result<Scheme, impl Display>,
     key_size: Option<usize>,

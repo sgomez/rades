@@ -1,5 +1,6 @@
 //! rades' verdicts on every line of the manifests, against those DSS gives in `just oracles`.
 
+mod cases;
 mod changes;
 mod clean;
 
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use rades::Certificate;
+use rades::{Certificate, Crl};
 use rades::asic::Container;
 use rades::cades;
 use rades::jades::{Jws, Reference};
@@ -24,7 +25,7 @@ const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Its manifest has veraPDF's verdicts.
 const NOT_SIGNATURES: &str = "pdfa";
 
-/// What DSS trusts, and the certificates of the test PKI that a signature may lack.
+/// What DSS trusts, and the certificates of the test PKI that a signature may lack, with its CRLs.
 struct Trust {
     anchors: [Certificate; 1],
     material: ValidationMaterial,
@@ -35,6 +36,9 @@ static TRUST: LazyLock<Trust> = LazyLock::new(|| {
     for ca in ["intermediate", "intermediate-ed25519"] {
         material.add_certificate(common::certificate(ca));
     }
+    for crl in common::standing_crls() {
+        material.add_crl(crl);
+    }
     Trust {
         anchors: [common::certificate("root")],
         material,
@@ -42,8 +46,24 @@ static TRUST: LazyLock<Trust> = LazyLock::new(|| {
 });
 
 pub(crate) fn context<'a>() -> Context<'a> {
-    let context = Context::new(NOW).trust_anchors(&TRUST.anchors);
-    context.material(&TRUST.material)
+    context_with(&TRUST.material)
+}
+
+fn context_with(material: &ValidationMaterial) -> Context<'_> {
+    Context::new(NOW).trust_anchors(&TRUST.anchors).material(material)
+}
+
+/// What the `#revocation-data` lines of `file` add to the material of every file.
+fn material(manifest: &str, dir: &Path, file: &str) -> ValidationMaterial {
+    let mut material = TRUST.material.clone();
+    for line in manifest.lines().filter_map(|l| l.strip_prefix("#revocation-data ")) {
+        let (named, crls) = line.split_once(' ').unwrap();
+        for crl in crls.split(',').filter(|_| named == file) {
+            let crl = std::fs::read(dir.join(crl)).unwrap();
+            material.add_crl(Crl::from_der(&crl).unwrap());
+        }
+    }
+    material
 }
 
 /// The report and its countersignatures, all of which the manifests count as signatures.
@@ -210,12 +230,16 @@ fn password<'a>(manifest: &'a str, file: &str) -> Option<&'a str> {
         .find_map(|(named, password)| (named == file).then_some(password))
 }
 
-pub(crate) fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
+pub(crate) fn validate_pdf(
+    pdf: &[u8],
+    password: Option<&str>,
+    context: &Context<'_>,
+) -> Reports {
     let document = match password {
         Some(password) => Document::open_with_password(pdf, password),
         None => Document::open(pdf),
     };
-    let report = document.unwrap().validate(&context());
+    let report = document.unwrap().validate(context);
     let signatures = report.signatures().iter().map(|(_, report)| report.clone());
     let stamps = report.document_time_stamps().iter();
     let stamps = stamps.map(|(_, report)| report.clone());
@@ -223,12 +247,17 @@ pub(crate) fn validate_pdf(pdf: &[u8], password: Option<&str>) -> Reports {
 }
 
 /// The reports of a CMS, JWS, XML or container file.
-pub(crate) fn validate(extension: &str, signature: &[u8], contents: &[(&str, Vec<u8>)]) -> Reports {
+pub(crate) fn validate(
+    extension: &str,
+    signature: &[u8],
+    contents: &[(&str, Vec<u8>)],
+    context: &Context<'_>,
+) -> Reports {
     let references: Vec<_> = contents
         .iter()
         .map(|(name, bytes)| Reference::new(name, bytes))
         .collect();
-    let mut context = context().detached_references(&references);
+    let mut context = context.detached_references(&references);
     if let [(_, only)] = contents {
         context = context.detached_content(only);
     }
@@ -286,9 +315,11 @@ fn rades_agrees_with_dss_on_every_line() {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
+            let material = material(&manifest, dir, entry[0]);
+            let context = context_with(&material);
             let (signatures, document) = match extension {
-                "pdf" => validate_pdf(&signature, password(&manifest, entry[0])),
-                _ => validate(extension, &signature, &contents(dir, entry.get(3))),
+                "pdf" => validate_pdf(&signature, password(&manifest, entry[0]), &context),
+                _ => validate(extension, &signature, &contents(dir, entry.get(3)), &context),
             };
             let nodes: Vec<_> = signatures.iter().flat_map(nodes).collect();
             let found = nodes.iter().map(|node| node.verdict()).collect();
