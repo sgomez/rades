@@ -113,6 +113,32 @@ fn revocation_data_takes_of_the_work_limit() {
 }
 
 #[test]
+fn looking_for_a_better_chain_past_the_work_limit_keeps_the_first() {
+    let anchors = [Certificate::from_pem(ROOT).unwrap()];
+    let co_signed = cades::decode(CO_SIGNED).unwrap();
+    let chained = |decoys_given, vouched: Option<Duration>| {
+        let mut material = ValidationMaterial::new();
+        for certificate in decoys(decoys_given) {
+            material.add_certificate(certificate);
+        }
+        material.add_certificate(Certificate::from_pem(INTERMEDIATE).unwrap());
+        // With no CRL, the first chain has a finding.
+        let context = Context::new(NOW)
+            .trust_anchors(&anchors)
+            .material(&material);
+        let context = vouched.map_or(context, |time| context.existed_at(time));
+        let report = co_signed.validate(&context);
+        report.signatures()[0].chain().is_some()
+    };
+    let earlier = Some(NOW - Duration::from_secs(1));
+    let given = 0..=8;
+    let without: Vec<_> = given.clone().map(|count| chained(count, None)).collect();
+    let with: Vec<_> = given.map(|count| chained(count, earlier)).collect();
+    assert!(without.contains(&true) && without.contains(&false));
+    assert_eq!(with, without);
+}
+
+#[test]
 fn a_certificate_given_many_times_is_tried_once() {
     let decoy = decoys(1).remove(0);
     assert_eq!(chained(vec![decoy; 20]), [true, true]);

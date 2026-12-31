@@ -110,17 +110,18 @@ pub(super) struct Status {
 }
 
 impl Status {
-    /// Whether it is known at `at` not to be revoked, with nothing against what says so.
+    /// Whether it is known not to be revoked by `at`, with nothing against what says so.
     pub(super) fn passes(&self, at: Duration) -> bool {
         let is_known = |data: &Used| data.is_fresh(at) && data.issuer_out_of_bounds.is_none();
         self.is_exempt
             || self.data.as_ref().is_some_and(is_known)
-                && self.revoked.is_none()
+                && !self.is_revoked(at)
                 && self.weaknesses.is_empty()
     }
 
-    pub(super) fn is_revoked(&self) -> bool {
-        self.revoked.is_some()
+    pub(super) fn is_revoked(&self, at: Duration) -> bool {
+        self.revoked
+            .is_some_and(|entry| entry.revocation_date() <= at)
     }
 
     /// The findings at `at` about `certificate`, whose status this is.
