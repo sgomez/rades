@@ -1,16 +1,15 @@
 //! The `ASiCManifest`s of an ASiC-E, by the signature file each names.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
 
 use super::super::asic_manifest::{AsicManifest, ObjectReference};
 use super::super::{Container, SignatureFile, SignatureKind, names};
 use crate::cades::{DecodedSignature, Signer};
 use crate::time_stamp::TimeStampToken;
 use crate::validation::{
-    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction,
-    ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, TimeStampReport,
-    ValidationReport, judge_hash, judge_other, judge_token,
+    Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction, InputContext,
+    ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, Terms, TimeStampReport,
+    ValidationReport, extend_within, judge_hash, judge_other, judge_token,
 };
 use crate::xades;
 
@@ -115,14 +114,14 @@ pub(super) struct Naming<'f, 'a> {
 }
 
 impl Naming<'_, '_> {
-    /// What is weak at `now` or unsupported in its digest algorithms, each once.
-    fn algorithm_faults(&self, now: Duration) -> impl Iterator<Item = FindingKind> {
+    /// What is weak by `terms` or unsupported in its digest algorithms, each once.
+    fn algorithm_faults(&self, terms: Terms) -> impl Iterator<Item = FindingKind> {
         let mut seen = HashSet::new();
         let algorithms = self.objects.iter().filter_map(|o| o.algorithm.as_deref());
         algorithms
             .filter(move |&uri| seen.insert(uri))
             .filter_map(move |uri| {
-                judge_hash(xades::hash_function(uri), Material::MessageDigest, now)
+                judge_hash(xades::hash_function(uri), Material::MessageDigest, terms)
             })
     }
 
@@ -147,7 +146,7 @@ impl Naming<'_, '_> {
             },
         });
         let kinds = nonconformant.into_iter().chain(faults(coverage));
-        let kinds = kinds.chain(self.algorithm_faults(context.now()));
+        let kinds = kinds.chain(self.algorithm_faults(context.terms()));
         let findings: Vec<_> = kinds.map(|kind| context.finding(kind)).collect();
         Faults {
             octets: findings.iter().map(|f| octets(f.kind())).sum(),
@@ -184,7 +183,7 @@ pub(super) fn validate_cades(
     naming: &[Naming<'_, '_>],
     coverages: &[ManifestCoverage],
     left: &mut FindingsLeft,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> ValidationReport {
     let chosen = chosen(decoded.signers(), naming);
     let signed = chosen.iter().map(|&of| naming.get(of).map(|m| m.content));
@@ -220,7 +219,7 @@ pub(super) fn validate_time_stamp(
     naming: &[Naming<'_, '_>],
     coverages: &[ManifestCoverage],
     left: &mut FindingsLeft,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> TimeStampReport {
     let stamped = token.and_then(|t| naming.iter().position(|m| stamps(t, m.content)));
     let of = stamped.unwrap_or(0);
@@ -231,12 +230,20 @@ pub(super) fn validate_time_stamp(
         None => judge_other(bytes, context),
     };
     if let Some(finding) = ambiguity(naming, context) {
-        report.add(finding);
+        report.amend(|findings| findings.push(finding));
     }
     if let Some((manifest, coverage)) = manifest.zip(coverages.get(of)) {
         let faults = manifest.faults(coverage, context);
         let past = past_the_limit(context);
-        report.add_within(&faults.findings, faults.octets, &mut left.0, &past);
+        report.amend(|findings| {
+            extend_within(
+                findings,
+                &faults.findings,
+                faults.octets,
+                &mut left.0,
+                &past,
+            );
+        });
     }
     report
 }

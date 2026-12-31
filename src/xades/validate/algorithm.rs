@@ -1,10 +1,8 @@
 //! The algorithms XML names by URI, and what each is worth at a time.
 
-use std::time::Duration;
-
 use super::certificate;
 use crate::validation::{
-    FindingKind, HashFunction, Material, Scheme, judge_certificate, judge_hash, judge_value,
+    FindingKind, HashFunction, Material, Scheme, Terms, judge_hash, judge_value,
 };
 use crate::xades::{Reference, Signature, uri};
 use crate::{Certificate, DigestAlgorithm, SignatureAlgorithm};
@@ -72,21 +70,21 @@ pub(super) fn scheme(signature: &Signature) -> Result<Scheme, String> {
         .ok_or_else(|| method.to_owned())
 }
 
-/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
+/// What the algorithm of each piece of material is worth by `terms`, whether or not it was checked.
 pub(super) fn judge<'a>(
     signature: &'a Signature,
     members: impl Iterator<Item = &'a Reference>,
     certificate: Option<&Certificate>,
-    now: Duration,
+    terms: Terms,
 ) -> Vec<FindingKind> {
-    let mut kinds = judge_value(scheme(signature), certificate, now);
+    let mut kinds = judge_value(scheme(signature), certificate, terms);
     if signature.canonicalization().is_none() {
         kinds.push(FindingKind::UnsupportedAlgorithm {
             material: Material::SignatureValue,
             algorithm: signature.canonicalization_method().to_owned(),
         });
     }
-    let digest = |method: &str, material| judge_hash(hash_function(method), material, now);
+    let digest = |method: &str, material| judge_hash(hash_function(method), material, terms);
     kinds.extend(
         signature
             .references()
@@ -98,8 +96,5 @@ pub(super) fn judge<'a>(
         let material = Material::SigningCertificateReference;
         digest(reference.digest_method(), material)
     }));
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
-    }
     kinds
 }

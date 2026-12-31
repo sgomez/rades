@@ -1,12 +1,14 @@
 //! Basic validation of the signatures and document time stamps of a PDF.
 
-use super::{Document, FieldSignature, SignatureContent, SignatureKind};
+use std::sync::Arc;
+
+use super::{Document, FieldSignature, SignatureContent, SignatureField, SignatureKind};
 use crate::cades::{DecodedSignature, Signer};
 use crate::pdf::{self, Budget, PdfError};
 use crate::validation::{
-    Context, Digested, DocumentReport, FindingKind, FormatFault, HashFunction, Material,
-    ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject, acceptance, judge_hash,
-    judge_other, judge_token,
+    Chains, Context, Digested, DocumentReport, Finding, FindingKind, FormatFault, HashFunction,
+    InputContext, Material, Nested, ReadAlgorithm, SignatureReport, SignatureSummary, SignedObject,
+    TimeStampReport, certificates_of_other, judge_hash, judge_other, judge_token,
 };
 
 impl Document<'_> {
@@ -21,57 +23,81 @@ impl Document<'_> {
     /// whose changes are not known. In a PDF made to have too many of all these, a signature may
     /// have only the first ones.
     ///
+    /// A document time stamp that passed proves that every signature before it in the file existed by
+    /// then (see [`BestSignatureTime`](crate::validation::BestSignatureTime)).
+    ///
     /// A signature that a later revision removed, or replaced by another, has no report: only
     /// [`revisions_after_signing`](Self::revisions_after_signing) tells of it.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> DocumentReport {
+        let chains = Chains::new(context);
+        let context = &InputContext::new(context, &chains);
         let file = self.pdf.bytes;
         let reader = self.pdf.reader();
         let history = self.history();
-        let mut report = DocumentReport {
-            signatures: Vec::new(),
-            document_time_stamps: Vec::new(),
-        };
-        for field in &self.fields {
-            let Some(signature) = field.signature() else {
-                continue;
-            };
-            let covered = signature.covered(file);
-            let covered = covered.as_deref();
+        let revisions = |field: &SignatureField, signature: &FieldSignature| {
             let offset = field.holder().and_then(|id| reader.offset(id));
             let whole = signature.covered_revision(file, offset, &Budget::default());
-            let bad_range = matches!(whole, Ok(None) | Err(_)).then(|| {
-                context.finding(FindingKind::FormatFailure {
-                    fault: FormatFault::InvalidByteRange,
-                })
-            });
             let later = history.findings(field, signature).into_iter();
-            let later = later.map(|kind| context.finding(kind));
-            let name = field.name().to_owned();
-            let mut stamp = match signature.content() {
-                SignatureContent::Cms(decoded) => {
-                    let mut node = signature.report(decoded, covered, context);
-                    node.findings.splice(0..0, bad_range);
-                    node.findings.extend(later);
-                    report.signatures.push((name, node));
-                    continue;
-                }
-                SignatureContent::TimeStamp(token) => {
-                    let covered = covered.map(Digested::new);
-                    judge_token(token, &SignedObject::Content, covered.as_ref(), context)
-                }
-                SignatureContent::Raw { .. }
-                    if signature.kind() == SignatureKind::DocumentTimeStamp =>
-                {
-                    judge_other(signature.contents(), context)
-                }
-                SignatureContent::Raw { .. } | SignatureContent::Unfilled => continue,
+            Revisions {
+                bad_range: matches!(whole, Ok(None) | Err(_)).then(|| {
+                    context.finding(FindingKind::FormatFailure {
+                        fault: FormatFault::InvalidByteRange,
+                    })
+                }),
+                later: later.map(|kind| context.finding(kind)).collect(),
+            }
+        };
+        let filled = |field| Some((field, SignatureField::signature(field)?));
+        let filled = || self.fields.iter().filter_map(filled);
+
+        let mut document_time_stamps = Vec::new();
+        let mut proofs = Vec::new();
+        for (field, signature) in filled() {
+            let Some(mut stamp) = signature.time_stamp_report(file, context) else {
+                continue;
             };
-            stamp.findings.splice(0..0, bad_range);
-            stamp.findings.extend(later);
-            report.document_time_stamps.push((name, stamp));
+            let revisions = revisions(field, signature);
+            stamp.amend(|findings| revisions.add_to(findings));
+            if stamp.passed() {
+                proofs.push((signature, Arc::new(stamp.clone())));
+            }
+            document_time_stamps.push((field.name().to_owned(), stamp));
         }
-        report
+        let mut signatures = Vec::new();
+        for (field, signature) in filled() {
+            let SignatureContent::Cms(decoded) = signature.content() else {
+                continue;
+            };
+            let revisions = revisions(field, signature);
+            let covers = |stamp| revisions.bad_range.is_none() && signature.is_before(stamp);
+            let proofs = proofs.iter().filter(|(stamp, _)| covers(stamp));
+            let proofs: Vec<_> = proofs.map(|(_, report)| Arc::clone(report)).collect();
+            let covered = signature.covered(file);
+            let context = &context.stamped_by(&proofs);
+            let mut node = signature.report(decoded, covered.as_deref(), context);
+            node.amend(|findings| revisions.add_to(findings));
+            signatures.push((field.name().to_owned(), node));
+        }
+        DocumentReport {
+            signatures,
+            document_time_stamps,
+            validation_time: context.now(),
+            constraints: context.used_constraints(),
+        }
+    }
+}
+
+/// What is found of the revision a signature or document time stamp covers and of those after it.
+struct Revisions {
+    bad_range: Option<Finding>,
+    later: Vec<Finding>,
+}
+
+impl Revisions {
+    fn add_to(self, findings: &mut Vec<Finding>) {
+        findings.splice(0..0, self.bad_range);
+        findings.extend(self.later);
     }
 }
 
@@ -103,13 +129,47 @@ impl FieldSignature {
         summary
     }
 
+    /// The report of a document time stamp, `None` for anything else.
+    fn time_stamp_report(
+        &self,
+        file: &[u8],
+        context: &InputContext<'_>,
+    ) -> Option<TimeStampReport> {
+        match self.content() {
+            SignatureContent::TimeStamp(token) => {
+                let covered = self.covered(file);
+                let covered = covered.as_deref().map(Digested::new);
+                let carried = context.pool(|| token.certificates().to_vec());
+                let context = &context.carrying(&carried);
+                let object = &SignedObject::Content;
+                Some(judge_token(token, object, covered.as_ref(), context))
+            }
+            SignatureContent::Raw { .. } if self.kind() == SignatureKind::DocumentTimeStamp => {
+                let carried = context.pool(|| certificates_of_other(self.contents()));
+                Some(judge_other(self.contents(), &context.carrying(&carried)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether all it covers and its `/Contents` are among the bytes that `stamp`, whose
+    /// `/ByteRange` is whole, covers before its own.
+    fn is_before(&self, stamp: &Self) -> bool {
+        match (self.byte_range(), stamp.byte_range()) {
+            (Ok([.., last]), Ok([first, ..])) => last.end <= first.end,
+            _ => false,
+        }
+    }
+
     /// The report of its first signer, the only one that a PDF signature may have.
     fn report(
         &self,
         decoded: &DecodedSignature,
         covered: Option<&[u8]>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> SignatureReport {
+        let carried = context.pool(|| decoded.carried_certificates());
+        let context = &context.carrying(&carried);
         // Its CMS is over the SHA-1 of the bytes, which it encapsulates.
         let over_sha1 = self.sub_filter() == Some("adbe.pkcs7.sha1");
         let digest = covered
@@ -118,23 +178,27 @@ impl FieldSignature {
         let object = digest.as_deref().or(covered).map(Digested::new);
         let signers = decoded.signers();
         let summary = self.summary_of(signers.first());
-        let mut report = match signers.first() {
-            Some(signer) => {
-                signer.report(summary, &SignedObject::Content, object.as_ref(), context)
-            }
-            None => unsigned(summary, context),
+        let mut report = if let Some(signer) = signers.first() {
+            signer.report(summary, &SignedObject::Content, object.as_ref(), context)
+        } else {
+            // Nobody signs it.
+            let kinds = vec![FindingKind::NoSigningCertificateFound];
+            let chain = context.signer_chain(None);
+            SignatureReport::new(summary, kinds, chain, Nested::default(), context)
         };
-        if signers.len() != 1 {
+        let several = (signers.len() != 1).then(|| {
             let fault = FormatFault::NotOneSigner;
-            let finding = context.finding(FindingKind::FormatFailure { fault });
-            report.findings.insert(0, finding);
-        }
+            context.finding(FindingKind::FormatFailure { fault })
+        });
         let sha1 = Ok::<_, String>(HashFunction::Sha1);
-        let weak = judge_hash(sha1, Material::MessageDigest, context.now());
+        let weak = judge_hash(sha1, Material::MessageDigest, context.terms());
         let weak = weak.filter(|_| over_sha1).map(|kind| context.finding(kind));
-        // The signer may use SHA-1 too.
-        let weak = weak.filter(|finding| !report.findings.contains(finding));
-        report.findings.extend(weak);
+        report.amend(|findings| {
+            // The signer may use SHA-1 too.
+            let weak = weak.filter(|finding| !findings.contains(finding));
+            findings.splice(0..0, several);
+            findings.extend(weak);
+        });
         report
     }
 
@@ -172,22 +236,5 @@ impl FieldSignature {
         let (end, read) = pdf::revision_end(covered);
         budget.spend(read)?;
         Ok(end)
-    }
-}
-
-/// The report of a CMS that nobody signs.
-fn unsigned(summary: SignatureSummary, context: &Context<'_>) -> SignatureReport {
-    let mut findings = vec![
-        context.finding(FindingKind::NoSigningCertificateFound),
-        context.finding(FindingKind::NoCertificateChainFound),
-    ];
-    findings.extend(acceptance(&summary, context));
-    SignatureReport {
-        coverage: None,
-        summary,
-        findings,
-        content_time_stamps: Vec::new(),
-        signature_time_stamps: Vec::new(),
-        countersignatures: Vec::new(),
     }
 }

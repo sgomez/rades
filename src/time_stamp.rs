@@ -4,6 +4,7 @@ mod error;
 mod read;
 
 pub use error::TimeStampError;
+pub(crate) use read::generalized_time;
 
 use std::time::Duration;
 
@@ -158,6 +159,7 @@ pub struct TimeStampToken {
     /// The `TSTInfo` as the TSA signed it.
     info: Vec<u8>,
     signer: Box<Signer>,
+    certificates: Vec<Certificate>,
     defects: Vec<Defect>,
 }
 
@@ -204,6 +206,7 @@ impl TimeStampToken {
             tsa: info.tsa,
             info: content.to_vec(),
             signer: Box::new(signer.clone()),
+            certificates: decoded.certificates().to_vec(),
             defects: decoded.defects().to_vec(),
         };
         Ok(Read {
@@ -276,6 +279,11 @@ impl TimeStampToken {
 
     pub(crate) fn signer(&self) -> &Signer {
         &self.signer
+    }
+
+    /// Every X.509 certificate it carries.
+    pub(crate) fn certificates(&self) -> &[Certificate] {
+        &self.certificates
     }
 
     /// The `ContentInfo` in DER, with every value the TSA signed unchanged.

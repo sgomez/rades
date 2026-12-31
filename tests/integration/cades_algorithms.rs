@@ -9,7 +9,7 @@ use common::legacy::{Hash, Scheme, identifier, oid, resign, sign};
 use rades::cades::{self, Options, SignerPath};
 use rades::validation::{
     Context, EllipticCurve, FindingKind, HashFunction, JudgedAt, Material, ReadAlgorithm,
-    SignatureReport, SubIndication,
+    SignatureReport,
 };
 use rades::{
     DigestAlgorithm, DocSpecification, Error, PolicyDocument, SignatureAlgorithm,
@@ -55,7 +55,7 @@ fn findings(signature: &[u8], now: Duration) -> Vec<FindingKind> {
     });
     let (validity, others): (Vec<_>, Vec<_>) = kinds
         .filter(|kind| *kind != FindingKind::NoCertificateChainFound)
-        .partition(|kind| *kind == FindingKind::OutOfBoundsNoPoe);
+        .partition(|kind| *kind == FindingKind::OutsideCertificateValidity);
     let outside = report
         .summary()
         .signing_certificate()
@@ -145,17 +145,7 @@ fn a_hash_is_weak_from_the_day_after_its_end_date() {
         assert_eq!(findings(&signature, end + LAST_SECOND), []);
         let weak = findings(&signature, next_day);
         assert_eq!(weak, weak_value_and_digest(name, end));
-        for kind in weak {
-            assert_eq!(
-                kind.sub_indication(),
-                Some(SubIndication::CryptoConstraintsFailureNoPoe)
-            );
-        }
     }
-    assert_eq!(
-        SubIndication::CryptoConstraintsFailureNoPoe.to_string(),
-        "CRYPTO_CONSTRAINTS_FAILURE_NO_POE"
-    );
 }
 
 /// `signature` with the modulus of its signer's certificate changed for one of `bits` bits.

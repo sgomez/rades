@@ -10,7 +10,7 @@ use common::pades::sign;
 use common::pdf::{PdfBuilder, one_page};
 use common::token::Token;
 use rades::pades::{CertificationLevel, Change, Document, Options, Routine};
-use rades::validation::{ChangeRule, Context, Finding, FindingKind, SubIndication};
+use rades::validation::{ChangeRule, Context, Finding, FindingKind, Indication};
 
 const FIELD: &str = "/Type /Annot /Subtype /Widget /FT /Sig /T (Other) /Rect [0 0 0 0] /P 3 0 R /F 132";
 const TEXT: &str = "/FT /Tx /T (Other)";
@@ -230,7 +230,7 @@ fn the_information_dictionary_is_routine_under_any_certification() {
 }
 
 #[test]
-fn a_change_not_allowed_is_a_format_failure_and_leaves_the_rest_of_the_report() {
+fn a_change_not_allowed_leaves_the_rest_of_the_report() {
     let pdf = signed("");
     let changed = with(pdf.clone(), &vec![catalog("/Extra 1")]).build();
     let report = |pdf: &[u8]| Document::open(pdf).unwrap().validate(&Context::new(NOW));
@@ -238,7 +238,8 @@ fn a_change_not_allowed_is_a_format_failure_and_leaves_the_rest_of_the_report() 
     let (before, after) = (&before.signatures()[0].1, &after.signatures()[0].1);
     let (added, others) = after.findings().split_last().unwrap();
     assert_eq!(others, before.findings());
-    assert_eq!(added.kind().sub_indication(), Some(SubIndication::FormatFailure));
+    assert!(after.verdict().causes().contains(added));
+    assert!(!matches!(after.verdict().indication(), Indication::TotalFailed(_)));
     assert_eq!(after.summary(), before.summary());
 }
 

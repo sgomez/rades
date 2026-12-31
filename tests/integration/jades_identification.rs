@@ -7,7 +7,7 @@ use crate::jades_validate::{
 
 use base64ct::{Base64, Encoding as _};
 use rades::jades::{self, Jws, Options, Payload, Serialization};
-use rades::validation::{Context, FindingKind, Material, SubIndication};
+use rades::validation::{Context, FindingKind, Material};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 use sha2::Digest as _;
 
@@ -42,10 +42,6 @@ const UNIDENTIFIED: FindingKind = FindingKind::NoSigningCertificateFound;
 fn a_digest_of_another_certificate_leaves_the_signer_unidentified_but_verified() {
     let jws = signed(&[x5t_s256("signer-ecdsa"), x5c(&[RSA])], "");
     assert_eq!(findings(&jws), [UNIDENTIFIED]);
-    assert_eq!(
-        UNIDENTIFIED.sub_indication(),
-        Some(SubIndication::NoSigningCertificateFound)
-    );
     assert_reproduction("other-certificate-digest", &jws);
 }
 
@@ -162,7 +158,6 @@ fn a_kid_of_another_certificate_is_only_a_warning() {
     let certificate = certificate_members(RSA);
     let jws = signed(&[kid.clone(), certificate.clone()], "");
     assert_eq!(findings(&jws), [FindingKind::KeyIdentifierMismatch]);
-    assert_eq!(FindingKind::KeyIdentifierMismatch.sub_indication(), None);
     assert_reproduction("other-kid", &jws);
 
     let opaque = signed(&[r#""kid":"key-1""#.to_owned(), certificate.clone()], "");

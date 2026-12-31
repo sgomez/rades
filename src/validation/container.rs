@@ -1,22 +1,62 @@
 //! The report of an ASiC container: one entry per signature file.
 
-use super::{ManifestCoverage, TimeStampReport, ValidationReport};
+use std::time::Duration;
 
-/// What validation found of each signature file of a container.
+use super::{
+    Constraints, Context, ManifestCoverage, Missing, MissingMaterial, TimeStampReport,
+    ValidationReport,
+};
+
+/// What validation found of each signature file of a container, which has no verdict of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerReport {
     files: Vec<SignatureFileReport>,
+    validation_time: Duration,
+    constraints: Constraints,
 }
 
 impl ContainerReport {
-    pub(crate) fn new(files: Vec<SignatureFileReport>) -> Self {
-        Self { files }
+    pub(crate) fn new(files: Vec<SignatureFileReport>, context: &Context<'_>) -> Self {
+        Self {
+            files,
+            validation_time: context.now(),
+            constraints: context.constraints,
+        }
     }
 
     /// The signature and time stamp files, in archive order; an `ASiCManifest` is neither.
     #[must_use]
     pub fn files(&self) -> &[SignatureFileReport] {
         &self.files
+    }
+
+    /// The current time of the [`Context`](super::Context) it was validated at, since the Unix
+    /// epoch, always by the process for signatures with time (EN 319 102-1, section 5.5).
+    #[must_use]
+    pub fn validation_time(&self) -> Duration {
+        self.validation_time
+    }
+
+    /// The constraints of the [`Context`](super::Context) it was validated with.
+    #[must_use]
+    pub fn constraints(&self) -> Constraints {
+        self.constraints
+    }
+
+    /// What the caller may fetch to change some verdict, without duplicates: see
+    /// [`MissingMaterial`] for the loop. Empty without trust anchors.
+    #[must_use]
+    pub fn missing(&self) -> Vec<MissingMaterial> {
+        let mut missing = Missing::default();
+        for file in &self.files {
+            match &file.report {
+                FileReport::Cades(report) | FileReport::Xades(report) => {
+                    report.add_missing(&mut missing);
+                }
+                FileReport::TimeStamp(report) => report.add_missing(&mut missing),
+            }
+        }
+        missing.entries()
     }
 }
 

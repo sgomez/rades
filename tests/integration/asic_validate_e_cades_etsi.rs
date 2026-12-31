@@ -138,6 +138,6 @@ fn a_certificate_expired_at_its_signature_time_stamp_is_out_of_bounds() {
         let stamp = attribute(&oid(SIGNATURE_TIME_STAMP), &token);
         with_signer_infos(&signature, &[with_unsigned(info, &stamp)])
     });
-    assert_eq!(findings(&report.files()[0]), [[FindingKind::OutOfBoundsNoPoe]]);
+    assert_eq!(findings(&report.files()[0]), [[FindingKind::OutsideCertificateValidity]]);
     assert_eq!(stamps(&report), [[FindingKind::NoCertificateChainFound]]);
 }

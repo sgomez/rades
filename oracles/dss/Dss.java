@@ -13,51 +13,39 @@
 //DEPS eu.europa.ec.joinup.sd-dss:dss-crl-parser-stream:6.5.1
 //DEPS eu.europa.ec.joinup.sd-dss:dss-cms-object:6.5.1
 //DEPS org.slf4j:slf4j-nop:2.0.17
+//SOURCES DssCases.java
 //SOURCES DssChanges.java
+//SOURCES DssVerdict.java
 
 import eu.europa.esig.dss.enumerations.DigestAlgorithm;
-import eu.europa.esig.dss.enumerations.Indication;
-import eu.europa.esig.dss.enumerations.SignatureLevel;
-import eu.europa.esig.dss.enumerations.SubIndication;
-import eu.europa.esig.dss.enumerations.TimestampType;
 import eu.europa.esig.dss.model.DSSDocument;
 import eu.europa.esig.dss.model.DigestDocument;
 import eu.europa.esig.dss.model.FileDocument;
-import eu.europa.esig.dss.pades.validation.PDFDocumentValidator;
-import eu.europa.esig.dss.simplereport.SimpleReport;
 import eu.europa.esig.dss.spi.DSSUtils;
 import eu.europa.esig.dss.spi.validation.CommonCertificateVerifier;
 import eu.europa.esig.dss.spi.x509.CommonCertificateSource;
 import eu.europa.esig.dss.spi.x509.CommonTrustedCertificateSource;
-import eu.europa.esig.dss.validation.SignedDocumentValidator;
-import eu.europa.esig.dss.validation.reports.Reports;
-import eu.europa.esig.dss.xades.validation.XMLDocumentValidator;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
-    /** The messages of what later revisions do to a signature, by the name of their constraint in `policy.xml`. */
-    private static final Map<String, String> PDF_WARNINGS = Map.of(
-            "BBB_FC_ISVADMDPD_ANS", "DocMDP",
-            "BBB_FC_ISVAFMDPD_ANS", "FieldMDP",
-            "BBB_FC_ISVASFLD_ANS", "SigFieldLock",
-            "BBB_FC_DSCNUOM_ANS", "UndefinedChanges",
-            "BBB_FC_DBTOOST_ANS", "ByteRangeCollision",
-            "BBB_FC_IAOD_ANS", "PdfAnnotationOverlap",
-            "BBB_FC_IVDBSFR_ANS", "PdfVisualDifference");
+    /** 2026-12-31T00:00:00Z, the time of `manifest_agreement.rs`: RSA under 3000 bits is a weak algorithm from the next day. */
+    static final Instant VALIDATION_TIME = Instant.ofEpochSecond(1_798_675_200L);
+
+    /** The CRLs of the test PKI, beside its root, given with every signature of a manifest. */
+    private static final List<String> STANDING_CRLS = List.of("root.crl", "intermediate.crl", "intermediate-ed25519.crl");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 4) {
@@ -78,8 +66,16 @@ public class Dss {
         int read = 0;
         int stamped = 0;
         int tokens = 0;
+        int cases = 0;
         for (Path dir : dirs) {
             List<String> lines = manifest(dir);
+            if (lines.isEmpty()) {
+                cases += DssCases.judge(policy, verifier, dir, mismatches);
+                continue;
+            }
+            List<File> standing = standingCrls(root);
+            Map<String, List<File>> crls = new HashMap<>();
+            Map<String, List<String>> basics = new HashMap<>();
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
             Map<String, Map<String, String>> changes = DssChanges.expected(lines);
@@ -97,7 +93,13 @@ public class Dss {
                     }
                 } else if (line.startsWith("#dss-warnings ")) {
                     String[] entry = line.trim().split("\\s+", 4);
-                    warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], sorted(Stream.of(entry[2].split(","))));
+                    warnings.computeIfAbsent(entry[1], file -> new TreeMap<>()).put(entry[3], DssVerdict.sorted(Stream.of(entry[2].split(","))));
+                } else if (line.startsWith("#dss-basic ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    basics.put(entry[1], Stream.of(entry[2].split(",")).sorted().toList());
+                } else if (line.startsWith("#revocation-data ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    crls.put(entry[1], Stream.of(entry[2].split(",")).map(file -> dir.resolve(file).toFile()).toList());
                 } else if (line.startsWith("#password ")) {
                     String[] entry = line.trim().split("\\s+");
                     passwords.put(entry[1], entry[2]);
@@ -129,14 +131,18 @@ public class Dss {
                 }
                 if (lines.contains("#dss-refuses " + entry[0])) {
                     try {
-                        verdict(signature.toFile(), null, content, policy, verifier);
+                        DssVerdict.of(signature.toFile(), null, content, policy, verifier, VALIDATION_TIME, standing);
                         mismatches.add(signature.toString());
                     } catch (IllegalArgumentException e) {
                         System.out.println("ok       " + signature + ": refused, " + e.getMessage());
                     }
                     continue;
                 }
-                Verdict verdict = verdict(signature.toFile(), passwords.get(entry[0]), content, policy, verifier);
+                List<File> revocationData = Stream.concat(standing.stream(),
+                        crls.getOrDefault(entry[0], List.of()).stream()).toList();
+                crls.remove(entry[0]);
+                DssVerdict verdict = DssVerdict.of(signature.toFile(), passwords.get(entry[0]), content, policy, verifier,
+                        VALIDATION_TIME, revocationData);
                 int[] counts = signers.get(entry[0]);
                 if (counts != null && entry[1].contains(":")) {
                     throw new IllegalArgumentException("a `#dss-signatures` file takes no sub-indication: " + line);
@@ -147,6 +153,15 @@ public class Dss {
                                 Collections.nCopies(counts[0], "TOTAL_PASSED " + entry[2]).stream(),
                                 Collections.nCopies(counts[1], "TOTAL_FAILED " + entry[2]).stream()).toList();
                 checked++;
+                List<String> differing = verdict.processes().stream().filter(DssVerdict.Processes::differ)
+                        .map(DssVerdict.Processes::basic).sorted().toList();
+                List<String> basic = basics.getOrDefault(entry[0], List.of());
+                basics.remove(entry[0]);
+                if (!differing.equals(basic)) {
+                    System.out.println("MISMATCH " + signature + ": the basic process of DSS differs with " + differing
+                            + ", expected " + basic);
+                    mismatches.add(signature.toString());
+                }
                 String commitment = commitments.get(entry[0]);
                 if (commitment != null) {
                     read++;
@@ -194,6 +209,12 @@ public class Dss {
                     mismatches.add(signature.toString());
                 }
             }
+            if (!crls.isEmpty()) {
+                throw new IllegalArgumentException("`#revocation-data` names no signature of " + dir + ": " + crls.keySet());
+            }
+            if (!basics.isEmpty()) {
+                throw new IllegalArgumentException("`#dss-basic` names no signature of " + dir + ": " + basics.keySet());
+            }
             if (!timeStamps.isEmpty()) {
                 throw new IllegalArgumentException("`#dss-time-stamp` names no signature of " + dir + ": " + timeStamps.keySet());
             }
@@ -205,9 +226,13 @@ public class Dss {
             System.err.println("DSS disagrees with the manifest on: " + String.join(", ", mismatches));
             return mismatches.size();
         }
-        System.out.println("DSS agrees with the manifest on " + checked + " signatures, on the commitment type of " + read
+        System.out.println("DSS agrees with the manifest on " + checked + " signatures and " + cases + " cases, on the commitment type of " + read
                 + ", on the content time stamp of " + stamped + " and on " + tokens + " time stamps");
         return 0;
+    }
+
+    static List<File> standingCrls(Path root) {
+        return STANDING_CRLS.stream().map(name -> root.resolveSibling(name).toFile()).toList();
     }
 
     static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {
@@ -238,51 +263,6 @@ public class Dss {
         return document;
     }
 
-    private record Verdict(List<String> outcomes, String detail, List<String> commitments, String contentTimeStamp,
-            Map<String, List<String>> timeStamps, Map<String, String> warnings,
-            Map<String, String> changes) {}
-
-    private static Verdict verdict(File signature, String password, List<DSSDocument> content, File policy,
-            CommonCertificateVerifier verifier) {
-        FileDocument document = new FileDocument(signature);
-        // DSS recognizes XML by its first bytes, which in UTF-16 it does not.
-        SignedDocumentValidator validator = signature.getName().endsWith(".xml")
-                ? new XMLDocumentValidator(document) : SignedDocumentValidator.fromDocument(document);
-        validator.setCertificateVerifier(verifier);
-        if (password != null) {
-            ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
-        }
-        if (!content.isEmpty()) {
-            validator.setDetachedContents(content);
-        }
-        Reports reports = validator.validateDocument(policy);
-        SimpleReport report = reports.getSimpleReport();
-        List<String> ids = report.getSignatureIdList();
-        List<String> details = ids.stream().map(id -> report.getSubIndication(id) + ": "
-                + report.getAdESValidationErrors(id).stream().map(m -> m.getValue()).toList()).toList();
-        List<String> commitments = ids.stream()
-                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getCommitmentTypeIndications().stream())
-                .map(c -> c.getIdentifier()).toList();
-        List<Boolean> intact = ids.stream()
-                .flatMap(id -> reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream())
-                .filter(t -> t.getType().isContentTimestamp())
-                .map(t -> t.isMessageImprintDataFound() && t.isMessageImprintDataIntact()).toList();
-        String contentTimeStamp = intact.isEmpty() ? "absent" : intact.contains(false) ? "broken" : "intact";
-        Map<String, List<String>> timeStamps = reports.getDiagnosticData().getTimestampList().stream()
-                .collect(Collectors.groupingBy(t -> t.getType().name(), TreeMap::new, Collectors.mapping(
-                        t -> indication(report, t.getId()), Collectors.toList())));
-        return new Verdict(
-                ids.stream().map(id -> indication(report, id) + " " + level(reports, id)).sorted().toList(),
-                String.join("; ", details), commitments, contentTimeStamp, timeStamps, warnings(reports),
-                DssChanges.found(reports.getDiagnosticData()));
-    }
-
-    /** `INDICATION`, with `:SUB_INDICATION` when DSS gives one. */
-    private static String indication(SimpleReport report, String id) {
-        SubIndication sub = report.getSubIndication(id);
-        return report.getIndication(id) + (sub == null ? "" : ":" + sub);
-    }
-
     /** Whether each expected verdict takes a distinct found one; without a sub-indication it takes any. */
     private static boolean matches(List<String> expected, List<String> found) {
         List<String> left = new ArrayList<>(found);
@@ -292,41 +272,6 @@ public class Dss {
                 .allMatch(verdict -> left.remove(left.stream()
                         .filter(other -> (verdict.contains(":") ? other : other.replaceFirst(":\\S+", "")).equals(verdict))
                         .findFirst().orElse(null)));
-    }
-
-    /** The `PDF_WARNINGS` of each signature that has any, by the name of its field. */
-    private static Map<String, String> warnings(Reports reports) {
-        Map<String, String> warnings = new TreeMap<>();
-        for (String id : reports.getSimpleReport().getSignatureIdList()) {
-            String names = sorted(reports.getSimpleReport().getAdESValidationWarnings(id).stream()
-                    .map(message -> PDF_WARNINGS.get(message.getKey())).filter(Objects::nonNull));
-            if (!names.isEmpty()) {
-                warnings.put(reports.getDiagnosticData().getSignatureById(id).getFirstFieldName(), names);
-            }
-        }
-        return warnings;
-    }
-
-    private static String sorted(Stream<String> names) {
-        return String.join(",", names.distinct().sorted().toList());
-    }
-
-    /** DSS names the level from the attributes alone, so a B-T whose time stamps do not all pass counts as a B-B. */
-    static String level(Reports reports, String id) {
-        SignatureLevel level = reports.getSimpleReport().getSignatureFormat(id);
-        boolean stamped = reports.getDiagnosticData().getSignatureById(id).getTimestampList().stream()
-                .filter(t -> t.getType() == TimestampType.SIGNATURE_TIMESTAMP)
-                .allMatch(t -> reports.getSimpleReport().getIndication(t.getId()) == Indication.PASSED);
-        if (stamped) {
-            return level.toString();
-        }
-        return switch (level) {
-            case CAdES_BASELINE_T -> SignatureLevel.CAdES_BASELINE_B.toString();
-            case PAdES_BASELINE_T -> SignatureLevel.PAdES_BASELINE_B.toString();
-            case XAdES_BASELINE_T -> SignatureLevel.XAdES_BASELINE_B.toString();
-            case JAdES_BASELINE_T -> SignatureLevel.JAdES_BASELINE_B.toString();
-            default -> level.toString();
-        };
     }
 
     /** One verdict for each level; a single indication goes with all of them, or each level has its own. */

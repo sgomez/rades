@@ -73,6 +73,5 @@ fn an_ed25519_key_of_small_order_is_weak_though_its_value_verifies() {
         .iter()
         .find(|finding| *finding.kind() == FindingKind::WeakKey)
         .unwrap();
-    assert_eq!(weak.kind().sub_indication(), None);
     assert_eq!(weak.judged_at(), JudgedAt::Now(NOW));
 }

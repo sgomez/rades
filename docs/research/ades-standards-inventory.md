@@ -491,11 +491,11 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] B-11 Content / data-object time stamps (done for CAdES; XAdES has the all-objects one) — 122-1 §5.2.8; 132-1 §5.2.8; 182-1 `adoTst`
 - [x] B-12 RFC 3161 client (request: nonce, reqPolicy, certReq; response checks) — RFC 3161; RFC 5816; EN 319 422 §4
 - [x] B-13 TST parsing and validation (ESSCertID(v2), accuracy, policy, qualified QC statement) (reading, and validating those of CAdES, PAdES, ASiC and JAdES, are done; accuracy only allows for the order of the tokens, policy and the QC statement are not validated) — EN 319 422 §5, §9; EN 319 102-1 §5.4
-- [ ] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) — RFC 6960; EN 319 142-1 §5.4.2.2
-- [ ] B-15 CRL fetch and parse — RFC 5280 §5
+- [x] B-14 OCSP client and response parsing (OCSPResponse vs BasicOCSPResponse) (done in M16a; the HTTP call is the caller's) — RFC 6960; EN 319 142-1 §5.4.2.2
+- [x] B-15 CRL fetch and parse (parsing done in M16a; the fetch is the caller's; delta, indirect and `onlySomeReasons` CRLs are rejected) — RFC 5280 §5
 - [ ] B-16 OCSP and CRL in CMS `RevocationInfoChoices` — RFC 5940; EN 319 122-1 §5.4
-- [ ] B-17 Certificate path building (AIA fetch, included certs, TL anchors) — RFC 5280 §4.2.2.1; EN 319 122-1 §6.3 (b–d)
-- [ ] B-18 X.509 path validation — RFC 5280 §6; EN 319 102-1 §5.2.6
+- [x] B-17 Certificate path building (AIA fetch, included certs, TL anchors) (done in M16a with the caller's anchors and downloads; trusted-list anchors in M17) — RFC 5280 §4.2.2.1; EN 319 122-1 §6.3 (b–d)
+- [x] B-18 X.509 path validation (done in M16a, without policy mapping and with name constraints of the `directoryName` form only) — RFC 5280 §6; EN 319 102-1 §5.2.6
 - [x] B-19 XML parser preserving the bytes needed for C14N — XMLDSig 1.1
 - [x] B-20 C14N 1.0, C14N 1.1, Exclusive C14N (± comments) — EN 319 132-1 (d)
 - [ ] B-21 Transforms: enveloped-signature, base64, XPath, XPath Filter 2.0, XSLT, OOXML relationship — EN 319 132-1 (g)
@@ -528,7 +528,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [ ] A-09 ML-DSA (pure) verification; creation optional — TS 119 312 §6.2.2.5, Annex A
 - [ ] A-10 SLH-DSA (pure in CMS) verification — TS 119 312 §6.2.2.6, Annex A
 - [ ] A-11 LMS / XMSS verification (TSTs) — TS 119 312 §6.2.2.7, A.9
-- [ ] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) — TS 119 312 §8.4, Tables 1, 3 and 6
+- [x] A-12 Cryptographic constraints by date (RSA < 3000 bits after 2026-12-31; end dates from the main tables) (done in M16a) — TS 119 312 §8.4, Tables 1, 3 and 6
 - [x] A-13 Reject MD5 as a digest — EN 319 122-1 §6.2.1 (and the same clause in the other ENs)
 - [x] A-14 Creation refuses a digest algorithm past its end date unless the consumer allows it in an explicit legacy list; key algorithms and sizes never block creation — TS 119 312 Table 1
 
@@ -536,21 +536,21 @@ Flat list of implementable items. IDs are for roadmap traceability.
 
 - [x] V-01 Format checking per format — EN 319 102-1 §5.2.2
 - [x] V-02 Signing certificate identification — EN 319 102-1 §5.2.3
-- [ ] V-03 Validation context initialization (policy and constraints) — EN 319 102-1 §5.2.4
-- [ ] V-04 Revocation freshness checker — EN 319 102-1 §5.2.5
-- [ ] V-05 X.509 certificate validation — EN 319 102-1 §5.2.6
+- [x] V-03 Validation context initialization (policy and constraints) (done in M16a; signature policies in M16b) — EN 319 102-1 §5.2.4
+- [x] V-04 Revocation freshness checker (done in M16a) — EN 319 102-1 §5.2.5
+- [x] V-05 X.509 certificate validation (done in M16a) — EN 319 102-1 §5.2.6
 - [x] V-06 Cryptographic verification (incl. reference and digest checks) — EN 319 102-1 §5.2.7
 - [x] V-07 Signature acceptance validation (AdES attributes) — EN 319 102-1 §5.2.8
-- [x] V-08 Basic signature validation process (findings with no indication, ADR-0008) — EN 319 102-1 §5.3
-- [ ] V-09 Time-stamp validation building block — EN 319 102-1 §5.4
-- [ ] V-10 Validation of signatures with time and with LT material — EN 319 102-1 §5.5
+- [x] V-08 Basic signature validation process (verdict done in M16a, ADR-0008) — EN 319 102-1 §5.3
+- [x] V-09 Time-stamp validation building block (done in M16a) — EN 319 102-1 §5.4
+- [x] V-10 Validation of signatures with time and with LT material (done in M16a with the material the caller gives; that a signature embeds is read in M14) — EN 319 102-1 §5.5
 - [ ] V-11 Past certificate validation — EN 319 102-1 §5.6.2.1
 - [ ] V-12 Validation time sliding — EN 319 102-1 §5.6.2.2
 - [ ] V-13 POE extraction — EN 319 102-1 §5.6.2.3
 - [ ] V-14 Past signature validation — EN 319 102-1 §5.6.2.4
 - [ ] V-15 LTA validation process — EN 319 102-1 §5.6.3
-- [ ] V-16 Indications TOTAL-PASSED / TOTAL-FAILED / INDETERMINATE and every sub-indication — EN 319 102-1 §5.1.3 Tables 5–6
-- [ ] V-17 Validation constraints model (X.509, cryptographic, signature elements) — EN 319 102-1 §5.1.4; TS 119 172-1 A.4
+- [x] V-16 Indications TOTAL-PASSED / TOTAL-FAILED / INDETERMINATE and every sub-indication (done in M16a but for the sub-indications of past validation, M15, and of signature policies, M16b) — EN 319 102-1 §5.1.3 Tables 5–6
+- [x] V-17 Validation constraints model (X.509, cryptographic, signature elements) (done in M16a as a few typed constraints, with no policy file) — EN 319 102-1 §5.1.4; TS 119 172-1 A.4
 - [ ] V-18 ETSI validation report (XML) — TS 119 102-2 V1.4.1
 - [ ] V-19 Trusted list parsing and XAdES signature verification — TS 119 612 V2.4.1
 - [ ] V-20 LOTL → national TL authentication (pivots, signing-cert announcements) — TS 119 615 §4.1–4.2

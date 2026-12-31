@@ -13,4 +13,4 @@ wrapped-properties-elsewhere.xml	INDETERMINATE	XML-NOT-ETSI
 wrapped-repeated-id.xml	TOTAL_FAILED:FORMAT_FAILURE	XAdES-BASELINE-B
 wrapped-repeated-id-after.xml	TOTAL_FAILED:FORMAT_FAILURE	XAdES-BASELINE-B
 #rades-verdict wrapped-enveloped-content.xml TOTAL_FAILED:HASH_FAILURE DSS applies enveloped-signature to a target inside its own signature as if it left nothing out, where XMLDSig 6.6.4 leaves an empty node set
-#rades-verdict enveloped-general-xpath.xml UNSUPPORTED_ALGORITHM rades has no XPath engine (ADR-0004)
+#rades-verdict enveloped-general-xpath.xml INDETERMINATE:CUSTOM rades has no XPath engine (ADR-0004)

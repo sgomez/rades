@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::reference::References;
 use crate::validation::{
-    Context, FindingKind, HashFunction, Material, SignedObject, TimeStampReport, judge_other,
+    FindingKind, HashFunction, InputContext, Material, SignedObject, TimeStampReport, judge_other,
     judge_token_by,
 };
 use crate::xades::Signature;
@@ -20,7 +20,7 @@ pub(super) fn signature(
     xml: &xml::Document,
     signature: &Signature,
     node: NodeId,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
     budget: &xml::Budget,
 ) -> Vec<TimeStampReport> {
     let object = SignedObject::SignatureValue;
@@ -43,7 +43,7 @@ pub(super) fn signature(
 pub(super) fn content(
     signature: &Signature,
     references: &References<'_>,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> Vec<TimeStampReport> {
     let stamps = signature
         .claims()
@@ -103,7 +103,7 @@ fn digest(
 fn judge(
     stamps: &[TimeStampProperty],
     object: &SignedObject,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
     digest: impl Fn(&Covered, &Canonicalization, Option<HashFunction>) -> Digest,
 ) -> Vec<TimeStampReport> {
     // Many tokens over the same would otherwise evaluate every reference once each.

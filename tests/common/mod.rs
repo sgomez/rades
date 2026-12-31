@@ -2,14 +2,18 @@
 
 pub mod cms;
 pub mod countersign;
+pub mod crl;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;
+pub mod issue;
 pub mod legacy;
 pub mod mutation;
+pub mod ocsp;
 pub mod pades;
 pub mod pdf;
 pub mod plain_xmldsig;
+pub mod revocation;
 pub mod token;
 pub mod tsa;
 pub mod xades;
@@ -18,7 +22,7 @@ pub mod zip;
 
 use std::path::PathBuf;
 
-use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
+use rades::{Certificate, Crl, DataToSign, DigestAlgorithm, SignatureValue};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 
@@ -43,6 +47,15 @@ pub fn certificate(signer: &str) -> Certificate {
 pub fn certificate_der(signer: &str) -> Vec<u8> {
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.crt"))).unwrap();
     der::pem::decode_vec(pem.as_bytes()).unwrap().1
+}
+
+pub fn crl(relative: &str) -> Crl {
+    Crl::from_der(&read(relative)).unwrap()
+}
+
+/// The CRLs of the CAs of the test PKI, which revoke nothing, for every signature under them.
+pub fn standing_crls() -> [Crl; 3] {
+    ["root", "intermediate", "intermediate-ed25519"].map(|ca| crl(&format!("pki/{ca}.crl")))
 }
 
 /// The DER `SubjectPublicKeyInfo` of the signer's certificate.
@@ -125,7 +138,7 @@ pub fn sign_ecdsa_prehash(signer: &str, digest: &[u8]) -> Vec<u8> {
         rfc6979!(bp256::r1, bp256::BrainpoolP256r1, sha2::Sha256, &pem)
     } else if signer.ends_with("brainpool384") {
         rfc6979!(bp384::r1, bp384::BrainpoolP384r1, sha2::Sha384, &pem)
-    } else if signer.ends_with("p384") {
+    } else if signer.ends_with("p384") || ["root", "intermediate"].contains(&signer) {
         rfc6979!(p384, p384::NistP384, sha2::Sha384, &pem)
     } else if signer.ends_with("p521") {
         rfc6979!(p521, p521::NistP521, sha2::Sha512, &pem)

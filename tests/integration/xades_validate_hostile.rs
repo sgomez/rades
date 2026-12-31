@@ -7,7 +7,7 @@ use base64ct::{Base64, Encoding as _};
 use common::plain_xmldsig::{DSIG, ENVELOPED, EXCLUSIVE, reference, report, signature, transform};
 use common::token::Token;
 use common::xades::{XADES_132, property};
-use rades::validation::{Context, Finding, FindingKind, SignatureReport, SignedObject};
+use rades::validation::{Context, Finding, FindingKind, Indication, SignatureReport, SignedObject, SubIndication};
 use rades::xades::Document;
 
 
@@ -72,6 +72,8 @@ fn many_signatures_share_the_limit_of_their_document() {
     });
     let left = left.count();
     assert!((5..=15).contains(&left), "{left} left");
+    let custom = Indication::Indeterminate(SubIndication::Custom);
+    assert_eq!(report.signatures()[19].verdict().indication(), custom);
 }
 
 #[test]

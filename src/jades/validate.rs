@@ -1,7 +1,5 @@
 //! Basic validation of the signatures of a JWS.
 
-use std::time::Duration;
-
 use base64ct::{Base64, Encoding as _};
 use der::Decode;
 
@@ -13,9 +11,9 @@ use crate::certificate::PublicKey;
 use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
-    Context, Digested, FindingKind, HashFunction, Material, ReadAlgorithm, Scheme, SignatureReport,
-    SignatureSummary, SignedObject, ValidationReport, Verification, acceptance, chronology,
-    judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
+    Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, Nested,
+    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, Terms,
+    ValidationReport, Verification, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -26,14 +24,19 @@ impl Jws {
     /// The payload of an `HttpHeaders` `sigD` is the detached content, already built by the caller.
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
+        let chains = Chains::new(context);
+        let context = InputContext::new(context, &chains);
         ValidationReport::new(
             self.signatures()
                 .iter()
                 .map(|signature| {
-                    let payload = SignedPayload::new(signature, self.payload(), context);
-                    report(signature, &SignedObject::Content, payload, context)
+                    let payload = SignedPayload::new(signature, self.payload(), &context);
+                    let carried = context.pool(|| signature.carried_certificates());
+                    let context = context.carrying(&carried);
+                    report(signature, &SignedObject::Content, payload, &context)
                 })
                 .collect(),
+            &context,
         )
     }
 }
@@ -110,6 +113,17 @@ impl Signature {
                 _ => read(entry.get("x509Cert")?.get("val")?),
             }));
         }
+        certificates
+    }
+
+    /// The certificates of the signature, of its time stamps and of its countersignatures.
+    fn carried_certificates(&self) -> Vec<Certificate> {
+        let mut certificates = self.certificates().to_vec();
+        certificates.extend(self.unsigned_certificates());
+        certificates.extend(self.content_time_stamp_values().certificates());
+        certificates.extend(self.signature_time_stamp_values().certificates());
+        let nested = self.countersignatures().iter();
+        certificates.extend(nested.flat_map(Self::carried_certificates));
         certificates
     }
 
@@ -254,22 +268,25 @@ fn report(
     signature: &Signature,
     object: &SignedObject,
     payload: SignedPayload,
-    context: &Context<'_>,
+    context: &InputContext<'_>,
 ) -> SignatureReport {
-    let summary = signature.summary();
-    let certificate = summary.signing_certificate();
+    let mut summary = signature.summary();
+    let reference = signature.certificate_reference();
+    let referenced = reference
+        .as_ref()
+        .and_then(|reference| Some((*reference.hash.as_ref().ok()?, &reference.digest[..])));
+    let certificate = context.signing_certificate(summary.signing_certificate(), referenced);
+    let certificate = certificate.cloned();
+    summary.algorithm = ReadAlgorithm::new(signature.scheme(), certificate.as_ref());
+    summary.signing_certificate.clone_from(&certificate);
+    let certificate = certificate.as_ref();
     let mut kinds = payload.findings;
     kinds.extend(check_identification(signature, certificate));
     if let (Some(certificate), Some(octets)) = (certificate, &payload.octets) {
         kinds.extend(check_value(signature, certificate, octets));
     }
-    kinds.extend(judge_algorithms(signature, certificate, context.now()));
-    kinds.push(FindingKind::NoCertificateChainFound);
-    let mut findings: Vec<_> = kinds
-        .into_iter()
-        .map(|kind| context.finding(kind))
-        .collect();
-    findings.extend(acceptance(&summary, context));
+    kinds.extend(judge_algorithms(signature, certificate, context.terms()));
+    let chain = context.signer_chain(certificate);
     let stamped = payload.stamped.as_deref().map(Digested::new);
     let content_time_stamps = judge_time_stamps(
         &signature.content_time_stamp_values(),
@@ -284,11 +301,6 @@ fn report(
         Some(&Digested::new(covered.as_bytes())),
         context,
     );
-    findings.extend(chronology(
-        certificate,
-        &content_time_stamps,
-        &signature_time_stamps,
-    ));
     let countersignatures = signature
         .countersignatures()
         .iter()
@@ -299,14 +311,12 @@ fn report(
             report(countersignature, &object, payload, context)
         })
         .collect();
-    SignatureReport {
-        coverage: None,
-        summary,
-        findings,
+    let nested = Nested {
         content_time_stamps,
         signature_time_stamps,
         countersignatures,
-    }
+    };
+    SignatureReport::new(summary, kinds, chain, nested, context)
 }
 
 /// The signing certificate against what the protected header says of it.
@@ -382,24 +392,21 @@ fn check_value(
     }
 }
 
-/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
+/// What the algorithm of each piece of material is worth by `terms`, whether or not it was checked.
 fn judge_algorithms(
     signature: &Signature,
     certificate: Option<&Certificate>,
-    now: Duration,
+    terms: Terms,
 ) -> Vec<FindingKind> {
-    let mut kinds = judge_value(signature.scheme(), certificate, now);
+    let mut kinds = judge_value(signature.scheme(), certificate, terms);
     let sig_d = signature.sig_d().filter(|_| signature.is_signed("sigD"));
     if let Some(method) = sig_d.as_ref().and_then(sig_d::SigD::hash_method) {
         let hash = hash_function(method);
-        kinds.extend(judge_hash(hash, Material::MessageDigest, now));
+        kinds.extend(judge_hash(hash, Material::MessageDigest, terms));
     }
     if let Some(reference) = signature.certificate_reference() {
         let material = Material::SigningCertificateReference;
-        kinds.extend(judge_hash(reference.hash, material, now));
-    }
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
+        kinds.extend(judge_hash(reference.hash, material, terms));
     }
     kinds
 }

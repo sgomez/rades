@@ -1,8 +1,11 @@
-//! The findings of basic validation and the EN 319 102-1 sub-indications they map to.
+//! The findings of validation, from which the verdict is derived.
 
-use std::fmt;
 use std::time::Duration;
 
+use der::asn1::ObjectIdentifier;
+
+use super::RevocationDataFault;
+use crate::RevocationReason;
 use crate::pades::{CertificationLevel, Change, PdfError};
 
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
@@ -38,16 +41,99 @@ pub enum JudgedAt {
     Now(Duration),
     /// The time the signer claims to have signed at.
     ClaimedSigningTime(Duration),
-    /// The `genTime` of a time stamp, as claimed by an unverified TSA.
+    /// The [`BestSignatureTime`](super::BestSignatureTime) of the signature.
+    BestSignatureTime(Duration),
+    /// The `genTime` of a time stamp, which is only a claim unless its own verdict is
+    /// [`TotalPassed`](super::Indication::TotalPassed).
     TimeStamp(Duration),
+}
+
+impl JudgedAt {
+    pub(super) fn time(self) -> Duration {
+        match self {
+            Self::Now(time)
+            | Self::ClaimedSigningTime(time)
+            | Self::BestSignatureTime(time)
+            | Self::TimeStamp(time) => time,
+        }
+    }
 }
 
 /// What a finding says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum FindingKind {
-    /// No chain to a trust anchor: rades builds none, so every signature has this finding.
+    /// No chain reaches one of the trust anchors of the context, if it has any.
     NoCertificateChainFound,
+    /// Building the chains and checking their revocation took more than the limit for a whole input,
+    /// so whether one reaches a trust anchor, and which, is not known.
+    ChainWorkLimitReached,
+    /// A certificate of the chain breaks a rule of path validation (RFC 5280, section 6.1).
+    /// Reported only if every chain that reaches a trust anchor has a fault, for the shortest one.
+    PathFault {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The rule.
+        rule: PathRule,
+    },
+    /// No acceptable revocation data says whether a certificate of the chain was revoked. One with
+    /// `noRevAvail` or `valassured-ST-certs` needs none.
+    RevocationDataMissing {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+    },
+    /// Revocation data about a certificate of the chain that counts as if it had not been given.
+    RevocationDataRejected {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
+        data: [u8; 32],
+        /// Why it is not acceptable.
+        fault: RevocationDataFault,
+    },
+    /// The revocation data that decides for a certificate of the chain, or for that of the OCSP
+    /// responder that told its status, is too old: `nextUpdate` has
+    /// come or, without one, 24 hours have passed, or it is past the
+    /// [maximum age](super::Constraints::with_maximum_age) of the caller. Data that revokes it counts
+    /// however old it is.
+    RevocationDataNotFresh {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
+        data: [u8; 32],
+        /// When newer data was due, since the Unix epoch; `None` if the data does not say.
+        next_update: Option<Duration>,
+    },
+    /// The certificate of who issued the revocation data that decides for a certificate of the chain,
+    /// or for that of the OCSP responder that told its status, is not valid at the time judged, though it was when it issued the data.
+    RevocationIssuerOutsideValidity {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of the chain.
+        certificate: [u8; 32],
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
+        data: [u8; 32],
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of its issuer: the CA or
+        /// an OCSP responder.
+        issuer: [u8; 32],
+    },
+    /// A certificate of the chain was revoked by the time judged, or is one of a CA on hold.
+    CertificateRevoked {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// When, since the Unix epoch.
+        time: Duration,
+        /// Why, `None` if the data does not say.
+        reason: Option<RevocationReason>,
+    },
+    /// The certificate of the signer or the TSA is on hold, which may be lifted.
+    CertificateOnHold {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// Since when, since the Unix epoch.
+        since: Duration,
+    },
     /// The signature lacks what verifying it needs.
     FormatFailure {
         /// What it lacks.
@@ -94,29 +180,38 @@ pub enum FindingKind {
     NoClaimedSigningTime,
     /// The claimed signing time is outside the validity of the signing certificate.
     ClaimedSigningTimeOutsideCertificate,
-    /// The current time is outside the validity of the certificate of the signer or the TSA.
-    OutOfBoundsNoPoe,
+    /// The time judged is outside the validity of the certificate of the signer or the TSA: the
+    /// current time or, if the caller vouches for one before that validity, the best-signature-time.
+    OutsideCertificateValidity,
     /// The certificate of the TSA is not one for time stamping only: it needs exactly one extended
     /// key usage, critical, `id-kp-timeStamping` (RFC 3161, section 2.3).
     NotTimeStampingCertificate,
     /// The `tsa` name of the time stamp is not one of its certificate's.
     TsaNameMismatch,
-    /// A content time stamp says it was made after a signature time stamp, by more than their
-    /// accuracies allow (RFC 3161, section 2.4.2); judged at its `genTime`.
+    /// A content time stamp says it was made after a signature time stamp, or after a later document
+    /// time stamp that passed, by more than their accuracies allow (RFC 3161, section 2.4.2); judged
+    /// at its `genTime`.
     TimestampOrderFailure {
-        /// The `genTime` of the signature time stamp.
+        /// The `genTime` of the signature or document time stamp.
         signature_gen_time: Duration,
     },
     /// The signing certificate had expired at the `genTime` of a content time stamp, which is
     /// before the signature.
     ExpiredBeforeContentTimeStamp,
-    /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, which
-    /// is after the signature.
+    /// The signing certificate had been revoked before the `genTime` of a content time stamp, which is
+    /// before the signature.
+    RevokedBeforeContentTimeStamp {
+        /// When it was revoked, since the Unix epoch.
+        revocation_time: Duration,
+    },
+    /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, or of a
+    /// later document time stamp that passed, which is after the signature.
     NotYetValidAtSignatureTimeStamp,
     /// The Ed25519 key of the signing certificate is of small order: values that verify with it can
     /// be made without a private key.
     WeakKey,
-    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged.
+    /// An algorithm or key size that TS 119 312 does not hold reliable at the time judged, or that is
+    /// past an earlier [end date](super::Constraints::with_end_date) of the caller.
     WeakAlgorithm {
         /// What the algorithm protects.
         material: Material,
@@ -125,8 +220,8 @@ pub enum FindingKind {
         /// The length of the RSA modulus in bits, `None` for a hash function. Of the key of a
         /// certificate's issuer only its bytes are known, so it is a multiple of 8.
         key_size: Option<usize>,
-        /// The last day it was reliable, at 00:00 UTC since the Unix epoch; `None` for a key too
-        /// short to have one.
+        /// The last day it was reliable, at 00:00 UTC since the Unix epoch, that of the caller if it is
+        /// the earlier one; `None` for a key too short to have one.
         end_date: Option<Duration>,
     },
     /// An algorithm rades does not compute, so what it protects was not checked.
@@ -163,41 +258,49 @@ pub enum FindingKind {
     },
 }
 
-impl FindingKind {
-    /// The sub-indication EN 319 102-1 gives the fact, `None` if it has none for it.
-    #[must_use]
-    pub fn sub_indication(&self) -> Option<SubIndication> {
-        match self {
-            Self::NoCertificateChainFound => Some(SubIndication::NoCertificateChainFound),
-            Self::FormatFailure { .. } | Self::ChangeNotAllowed { .. } => {
-                Some(SubIndication::FormatFailure)
-            }
-            Self::NoSigningCertificateFound => Some(SubIndication::NoSigningCertificateFound),
-            Self::SignedDataNotFound { .. } => Some(SubIndication::SignedDataNotFound),
-            Self::HashFailure { .. } => Some(SubIndication::HashFailure),
-            Self::SigCryptoFailure => Some(SubIndication::SigCryptoFailure),
-            Self::NoClaimedSigningTime | Self::ClaimedSigningTimeOutsideCertificate => {
-                Some(SubIndication::SigConstraintsFailure)
-            }
-            Self::OutOfBoundsNoPoe => Some(SubIndication::OutOfBoundsNoPoe),
-            Self::NotTimeStampingCertificate => Some(SubIndication::ChainConstraintsFailure),
-            Self::WeakAlgorithm { .. } => Some(SubIndication::CryptoConstraintsFailureNoPoe),
-            Self::TimestampOrderFailure { .. } => Some(SubIndication::TimestampOrderFailure),
-            Self::ExpiredBeforeContentTimeStamp
-            | Self::NotYetValidAtSignatureTimeStamp
-            | Self::IssuerSerialMismatch
-            | Self::KeyIdentifierMismatch
-            | Self::NoSigningCertificateReference
-            | Self::SeveralSigningCertificateReferences
-            | Self::TsaNameMismatch
-            | Self::WeakKey
-            | Self::LockUnreadable { .. }
-            | Self::WorkLimitReached { .. }
-            | Self::ManifestMemberNotGiven { .. }
-            | Self::RevisionNotAnalysed { .. }
-            | Self::UnsupportedAlgorithm { .. } => None,
-        }
-    }
+/// The rule that a [`FindingKind::PathFault`] breaks. None is asked of a trust anchor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PathRule {
+    /// The certificate of a CA is valid at the time judged.
+    CaValidity,
+    /// The certificate of a CA says that it is one, in its `basicConstraints`.
+    BasicConstraints,
+    /// No more CAs come below one than its `pathLenConstraint` allows, not counting
+    /// self-issued certificates.
+    PathLength,
+    /// The `keyUsage` of a CA, if it has one, has `keyCertSign`.
+    KeyCertSign,
+    /// No certificate has a critical extension that rades does not process, nor a critical
+    /// `certificatePolicies` with a qualifier that RFC 5280 does not define.
+    CriticalExtension {
+        /// The one that it has.
+        extension: ObjectIdentifier,
+    },
+    /// An extension about names or policies can be read, and a certificate has it once.
+    MalformedExtension {
+        /// The one that cannot be read.
+        extension: ObjectIdentifier,
+    },
+    /// The directory names of a certificate are all within subtrees that the `nameConstraints` of
+    /// each CA above permits.
+    PermittedNames,
+    /// None of the directory names of a certificate is within a subtree that the `nameConstraints`
+    /// of a CA above excludes.
+    ExcludedNames,
+    /// No CA above a certificate constrains another form of name that it has: rades only processes
+    /// directory names, and those without distances.
+    UnprocessedNameConstraint,
+    /// If a certificate of the chain requires an explicit policy, one is valid for every
+    /// certificate. The one at fault is the first, from the trust anchor, up to which none is.
+    /// Policies are not mapped, so one that a CA maps to another is no longer valid below it.
+    ExplicitPolicy,
+    /// No CA maps `anyPolicy` to a policy nor a policy to it.
+    AnyPolicyMapped,
+    /// The certificate of a CA has no `noRevAvail` (RFC 9608).
+    NoRevAvailInCa,
+    /// No certificate has `noRevAvail` and says where its CRL or OCSP responder is (RFC 9608).
+    NoRevAvailWithRevocationPointer,
 }
 
 /// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
@@ -292,52 +395,19 @@ pub enum Material {
     SigningCertificateReference,
     /// The digest a time stamp is over, judged at its `genTime`.
     TimeStampImprint,
-    /// The signature of its issuer on the signing certificate, which rades does not verify.
+    /// The signature of its issuer on the certificate of the signer or the TSA, unless that is a
+    /// trust anchor.
     SigningCertificateSignature,
-}
-
-/// A sub-indication of EN 319 102-1; it displays as the standard names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SubIndication {
-    /// `FORMAT_FAILURE`.
-    FormatFailure,
-    /// `NO_CERTIFICATE_CHAIN_FOUND`.
-    NoCertificateChainFound,
-    /// `NO_SIGNING_CERTIFICATE_FOUND`.
-    NoSigningCertificateFound,
-    /// `SIGNED_DATA_NOT_FOUND`.
-    SignedDataNotFound,
-    /// `HASH_FAILURE`.
-    HashFailure,
-    /// `SIG_CRYPTO_FAILURE`.
-    SigCryptoFailure,
-    /// `SIG_CONSTRAINTS_FAILURE`.
-    SigConstraintsFailure,
-    /// `CHAIN_CONSTRAINTS_FAILURE`.
-    ChainConstraintsFailure,
-    /// `OUT_OF_BOUNDS_NO_POE`.
-    OutOfBoundsNoPoe,
-    /// `CRYPTO_CONSTRAINTS_FAILURE_NO_POE`.
-    CryptoConstraintsFailureNoPoe,
-    /// `TIMESTAMP_ORDER_FAILURE`.
-    TimestampOrderFailure,
-}
-
-impl fmt::Display for SubIndication {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::FormatFailure => "FORMAT_FAILURE",
-            Self::NoCertificateChainFound => "NO_CERTIFICATE_CHAIN_FOUND",
-            Self::NoSigningCertificateFound => "NO_SIGNING_CERTIFICATE_FOUND",
-            Self::SignedDataNotFound => "SIGNED_DATA_NOT_FOUND",
-            Self::HashFailure => "HASH_FAILURE",
-            Self::SigCryptoFailure => "SIG_CRYPTO_FAILURE",
-            Self::SigConstraintsFailure => "SIG_CONSTRAINTS_FAILURE",
-            Self::ChainConstraintsFailure => "CHAIN_CONSTRAINTS_FAILURE",
-            Self::OutOfBoundsNoPoe => "OUT_OF_BOUNDS_NO_POE",
-            Self::CryptoConstraintsFailureNoPoe => "CRYPTO_CONSTRAINTS_FAILURE_NO_POE",
-            Self::TimestampOrderFailure => "TIMESTAMP_ORDER_FAILURE",
-        })
-    }
+    /// The signature on the revocation data used for a certificate of the chain, or that of the CA on
+    /// the certificate of the OCSP responder that signed it.
+    RevocationDataSignature {
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
+        data: [u8; 32],
+    },
+    /// The signature of its issuer on the certificate of a CA of the chain, except the trust anchor.
+    CaCertificateSignature {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of the CA.
+        certificate: [u8; 32],
+    },
 }

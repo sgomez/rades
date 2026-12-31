@@ -141,7 +141,7 @@ fn read_accuracy(element: Element<'_>) -> ber::Result<Duration> {
 }
 
 /// The time since the Unix epoch; unlike RFC 5280, RFC 3161 allows fractions of a second.
-fn generalized_time(value: &Any) -> der::Result<Duration> {
+pub(crate) fn generalized_time(value: &Any) -> der::Result<Duration> {
     let error = || der::Error::from(Tag::GeneralizedTime.value_error());
     value.tag().assert_eq(Tag::GeneralizedTime)?;
     let text = value.value().strip_suffix(b"Z").ok_or_else(error)?;

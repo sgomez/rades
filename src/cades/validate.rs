@@ -1,15 +1,14 @@
 //! Basic validation of a decoded signature.
 
 use std::iter;
-use std::time::Duration;
 
 use super::{CertId, DecodedSignature, Signer, SigningCertificate};
 use crate::cms::read::ID_SIGNING_CERTIFICATE;
 use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
-    Context, Digested, FindingKind, FormatFault, HashFunction, Material, ReadAlgorithm, Scheme,
-    SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification, acceptance,
-    chronology, judge_certificate, judge_digest, judge_time_stamps, judge_value, signature_scheme,
+    Chains, Context, Digested, FindingKind, FormatFault, HashFunction, InputContext, Material,
+    Nested, ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, Terms,
+    ValidationReport, Verification, judge_digest, judge_time_stamps, judge_value, signature_scheme,
     verify,
 };
 use crate::{Certificate, ObjectIdentifier};
@@ -20,7 +19,9 @@ impl DecodedSignature {
     #[must_use]
     pub fn validate(&self, context: &Context<'_>) -> ValidationReport {
         let signed = self.content().or(context.content()).map(Digested::new);
-        self.validate_over(iter::repeat(signed.as_ref()), context)
+        let chains = Chains::new(context);
+        let context = InputContext::new(context, &chains);
+        self.validate_over(iter::repeat(signed.as_ref()), &context)
     }
 
     /// Validates each signer over what is at its place in `signed`, whatever content the
@@ -28,8 +29,10 @@ impl DecodedSignature {
     pub(crate) fn validate_over<'s, 'a: 's>(
         &self,
         signed: impl Iterator<Item = Option<&'s Digested<'a>>>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> ValidationReport {
+        let carried = context.pool(|| self.carried_certificates());
+        let context = &context.carrying(&carried);
         ValidationReport::new(
             self.signers()
                 .iter()
@@ -38,11 +41,29 @@ impl DecodedSignature {
                     signer.report(signer.summary(), &SignedObject::Content, signed, context)
                 })
                 .collect(),
+            context,
         )
+    }
+
+    /// The certificates of the signature and of its time stamps.
+    pub(crate) fn carried_certificates(&self) -> Vec<Certificate> {
+        let mut certificates = self.certificates().to_vec();
+        for signer in self.signers() {
+            signer.add_time_stamp_certificates(&mut certificates);
+        }
+        certificates
     }
 }
 
 impl Signer {
+    fn add_time_stamp_certificates(&self, certificates: &mut Vec<Certificate>) {
+        certificates.extend(self.content_time_stamps.certificates());
+        certificates.extend(self.signature_time_stamps.certificates());
+        for signer in self.countersignatures() {
+            signer.add_time_stamp_certificates(certificates);
+        }
+    }
+
     /// What the signer says of itself, without verifying it.
     #[must_use]
     pub fn summary(&self) -> SignatureSummary {
@@ -62,34 +83,48 @@ impl Signer {
         Some((algorithm, self.message_digest()?))
     }
 
-    /// What is wrong at `now` with its signature over `object`, whose octets are `None` if nobody
+    /// What is wrong by `terms` with its signature over `object`, whose octets are `None` if nobody
     /// gave them.
     pub(crate) fn check(
         &self,
+        certificate: Option<&Certificate>,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
-        now: Duration,
+        terms: Terms,
     ) -> Vec<FindingKind> {
         check_format(self, object)
             .chain(check_digest(self, object, octets))
-            .chain(check_identification(self))
-            .chain(check_value(self, octets))
-            .chain(judge_algorithms(self, now))
+            .chain(check_identification(self, certificate))
+            .chain(check_value(self, certificate, octets))
+            .chain(judge_algorithms(self, certificate, terms))
             .collect()
+    }
+
+    /// The certificate it identifies, or else the one of the material that it references.
+    pub(crate) fn certificate_in<'c>(
+        &'c self,
+        context: &InputContext<'c>,
+    ) -> Option<&'c Certificate> {
+        let reference = self
+            .signing_certificate()
+            .and_then(SigningCertificate::first)
+            .and_then(CertId::referenced);
+        context.signing_certificate(self.certificate(), reference)
     }
 
     /// Its report as a signer of `object`, whose octets are `None` if nobody gave them.
     pub(crate) fn report(
         &self,
-        summary: SignatureSummary,
+        mut summary: SignatureSummary,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> SignatureReport {
-        let mut kinds = self.check(object, octets, context.now());
-        kinds.push(FindingKind::NoCertificateChainFound);
-        let mut findings: Vec<_> = kinds.into_iter().map(|k| context.finding(k)).collect();
-        findings.extend(acceptance(&summary, context));
+        let certificate = self.certificate_in(context);
+        summary.signing_certificate = certificate.cloned();
+        summary.algorithm = ReadAlgorithm::new(self.scheme(), certificate);
+        let kinds = self.check(certificate, object, octets, context.terms());
+        let chain = context.signer_chain(certificate);
         let value = Digested::new(self.signature_value());
         let value = Some(&value);
         let countersigned = SignedObject::CountersignedValue;
@@ -101,15 +136,7 @@ impl Signer {
             value,
             context,
         );
-        findings.extend(chronology(
-            summary.signing_certificate(),
-            &content_time_stamps,
-            &signature_time_stamps,
-        ));
-        SignatureReport {
-            coverage: None,
-            summary,
-            findings,
+        let nested = Nested {
             content_time_stamps,
             signature_time_stamps,
             countersignatures: self
@@ -117,7 +144,8 @@ impl Signer {
                 .iter()
                 .map(|signer| signer.report(signer.summary(), &countersigned, value, context))
                 .collect(),
-        }
+        };
+        SignatureReport::new(summary, kinds, chain, nested, context)
     }
 
     fn scheme(&self) -> Result<Scheme, ObjectIdentifier> {
@@ -143,7 +171,10 @@ fn check_format(signer: &Signer, object: &SignedObject) -> impl Iterator<Item = 
 }
 
 /// The certificate the signer names against the one its signed attributes reference.
-fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
+fn check_identification(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+) -> impl Iterator<Item = FindingKind> {
     let references = signer
         .signed_attributes()
         .iter()
@@ -153,7 +184,7 @@ fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
     let reference = signer
         .signing_certificate()
         .and_then(SigningCertificate::first);
-    let identified = match (signer.certificate(), reference) {
+    let identified = match (certificate, reference) {
         (None, _) => Some(FindingKind::NoSigningCertificateFound),
         (Some(_), None) => None,
         (Some(certificate), Some(id)) => check_reference(certificate, id),
@@ -196,8 +227,12 @@ fn check_digest(
 }
 
 /// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
-fn check_value(signer: &Signer, octets: Option<&Digested<'_>>) -> Option<FindingKind> {
-    let certificate = signer.certificate()?;
+fn check_value(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+    octets: Option<&Digested<'_>>,
+) -> Option<FindingKind> {
+    let certificate = certificate?;
     let attributes = signer.signed_attributes_der.as_deref().map(Digested::new);
     let covered = attributes.as_ref().or(octets)?;
     let scheme = signer.scheme().ok()?;
@@ -211,13 +246,16 @@ fn check_value(signer: &Signer, octets: Option<&Digested<'_>>) -> Option<Finding
     }
 }
 
-/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
-fn judge_algorithms(signer: &Signer, now: Duration) -> Vec<FindingKind> {
-    let certificate = signer.certificate();
-    let mut kinds = judge_value(signer.scheme(), certificate, now);
+/// What the algorithm of each piece of material is worth by `terms`, whether or not it was checked.
+fn judge_algorithms(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+    terms: Terms,
+) -> Vec<FindingKind> {
+    let mut kinds = judge_value(signer.scheme(), certificate, terms);
     if signer.signed_attributes_der.is_some() {
         let oid = signer.digest_algorithm().oid();
-        kinds.extend(judge_digest(oid, Material::MessageDigest, now));
+        kinds.extend(judge_digest(oid, Material::MessageDigest, terms));
     }
     let reference = signer
         .signing_certificate()
@@ -227,11 +265,8 @@ fn judge_algorithms(signer: &Signer, now: Duration) -> Vec<FindingKind> {
         kinds.extend(judge_digest(
             oid,
             Material::SigningCertificateReference,
-            now,
+            terms,
         ));
-    }
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
     }
     kinds
 }

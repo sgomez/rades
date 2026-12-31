@@ -68,9 +68,9 @@ fn variant(value: &impl std::fmt::Debug) -> String {
 /// Why a signature does not verify over its manifest, if the finding says so.
 fn unverified(kind: &FindingKind) -> Option<String> {
     match kind {
-        // rades builds no chain, and the certificates of DSS expire.
+        // No trust anchors are given, and the certificates of DSS expire.
         FindingKind::NoCertificateChainFound
-        | FindingKind::OutOfBoundsNoPoe
+        | FindingKind::OutsideCertificateValidity
         // About the manifest and the files it lists, not the signature over it.
         | FindingKind::HashFailure {
             object: SignedObject::Reference { .. },

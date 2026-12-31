@@ -13,8 +13,7 @@ use common::token::{
 };
 use rades::cades;
 use rades::validation::{
-    Context, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject,
-    SubIndication, TimeStampReport,
+    Context, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject, TimeStampReport,
 };
 
 const SIGNATURE_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.14";
@@ -241,14 +240,6 @@ fn a_tsa_certificate_needs_time_stamping_as_its_only_and_critical_purpose() {
     assert_eq!(token_findings(&original(TOKEN)), []);
 
     let failure = FindingKind::NotTimeStampingCertificate;
-    assert_eq!(
-        failure.sub_indication(),
-        Some(SubIndication::ChainConstraintsFailure)
-    );
-    assert_eq!(
-        SubIndication::ChainConstraintsFailure.to_string(),
-        "CHAIN_CONSTRAINTS_FAILURE"
-    );
     for wrong in [
         purpose(false, &[time_stamping]),
         purpose(true, &[time_stamping, "1.3.6.1.5.5.7.3.4"]),
@@ -273,7 +264,7 @@ fn an_expired_tsa_certificate_is_out_of_bounds_now_whatever_the_time_it_claims()
         let at_now = Context::new(now).detached_content(&content);
         let stamp = validate(&signature, &at_now).content_time_stamps()[0].clone();
         assert_eq!(stamp.gen_time(), Some(IN_2020_SECONDS));
-        let out = |f: &&Finding| *f.kind() == FindingKind::OutOfBoundsNoPoe;
+        let out = |f: &&Finding| *f.kind() == FindingKind::OutsideCertificateValidity;
         let found: Vec<_> = stamp.findings().iter().filter(out).cloned().collect();
         assert_eq!(stamp_kinds(&stamp).len(), found.len());
         found.iter().map(Finding::judged_at).collect::<Vec<_>>()
@@ -300,7 +291,6 @@ fn a_tsa_name_that_is_not_one_of_its_certificate_is_only_a_warning() {
     let found = report(&stamped(&token.sign()));
     assert_eq!(stamp_kinds(&found), std::slice::from_ref(&mismatch));
     assert_eq!(found.tsa_name(), Some("CN=rades test signer RSA,O=rades test"));
-    assert_eq!(mismatch.sub_indication(), None);
     assert_reproduction("tsa-other-name", &stamped(&token.sign()));
 
     token.info[at] = tlv(TSA, &tlv(0x82, b"tsa.example"));

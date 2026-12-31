@@ -5,12 +5,15 @@ use std::time::Duration;
 use der::asn1::{ObjectIdentifier, UintRef};
 use der::pem::PemLabel;
 use der::{Decode, Document, Sequence};
+use sha2::{Digest as _, Sha256};
 
 mod dn;
-pub(crate) use dn::string as attribute_text;
+pub(crate) use dn::{string as attribute_text, text as directory_text};
 
 use crate::Error;
 use crate::algorithm::ID_ED25519;
+use crate::ber::Element;
+use crate::cms::read::SEQUENCE;
 
 pub(crate) const RSA_ENCRYPTION: ObjectIdentifier =
     ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
@@ -158,6 +161,12 @@ impl Certificate {
         dn::attributes(self.inner.tbs_certificate().issuer())
     }
 
+    /// The SHA-256 of the DER received, by which a finding names the certificate.
+    #[must_use]
+    pub fn sha256(&self) -> [u8; 32] {
+        Sha256::digest(&self.der).into()
+    }
+
     pub(crate) fn decode(der: &[u8]) -> der::Result<Self> {
         let inner = x509_cert::Certificate::from_der(der)?;
         let subject_attributes = dn::attributes(inner.tbs_certificate().subject());
@@ -171,6 +180,12 @@ impl Certificate {
     /// The bytes received.
     pub(crate) fn der(&self) -> &[u8] {
         &self.der
+    }
+
+    /// What its issuer signed, as received.
+    pub(crate) fn tbs(&self) -> Option<&[u8]> {
+        let mut fields = Element::from_ber(&self.der).ok()?.children(SEQUENCE).ok()?;
+        Some(fields.read().ok()?.raw())
     }
 
     pub(crate) fn inner(&self) -> &x509_cert::Certificate {

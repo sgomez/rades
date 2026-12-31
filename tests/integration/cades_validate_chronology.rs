@@ -11,27 +11,27 @@ use common::cms::{
 };
 use common::token::Token;
 use rades::cades::{self, Certificates, Content, Options};
-use rades::validation::{Context, FindingKind, JudgedAt, SubIndication};
+use rades::validation::{Context, FindingKind, JudgedAt};
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 const SIGNATURE_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.14";
-const CONTENT_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.20";
+pub(crate) const CONTENT_TIME_STAMP: &str = "1.2.840.113549.1.9.16.2.20";
 const SIGNATURE_VALUE: usize = 5;
 /// The position of `accuracy` in the `TSTInfo` of `content.tsr`, one second.
 const ACCURACY: usize = 5;
 /// 2026-12-01T00:00:00Z, within the validity of `tsa`.
-const DECEMBER: u64 = 1_796_083_200;
+pub(crate) const DECEMBER: u64 = 1_796_083_200;
 /// 2020-06-01T00:00:00Z, within the validity of `signer-expired`.
-const IN_2020: u64 = 1_590_969_600;
+pub(crate) const IN_2020: u64 = 1_590_969_600;
 
 /// The content of a token: what it stamps, when, and how precise it says it is.
-struct Stamp {
+pub(crate) struct Stamp {
     token: Token,
     signer: &'static str,
 }
 
 /// A token over `data` made `seconds` after `DECEMBER`.
-fn stamp(data: &[u8], seconds: i64) -> Stamp {
+pub(crate) fn stamp(data: &[u8], seconds: i64) -> Stamp {
     stamp_at(data, DECEMBER.checked_add_signed(seconds).unwrap())
 }
 
@@ -54,7 +54,7 @@ impl Stamp {
     }
 
     /// Makes another TSA of the test PKI sign it.
-    fn by(mut self, signer: &'static str) -> Self {
+    pub(crate) fn by(mut self, signer: &'static str) -> Self {
         let tsa = Token::of("content", signer);
         self.token.certificate = tsa.certificate;
         self.token.key = tsa.key;
@@ -62,18 +62,18 @@ impl Stamp {
         self
     }
 
-    fn sign(&self) -> Vec<u8> {
+    pub(crate) fn sign(&self) -> Vec<u8> {
         self.token.sign()
     }
 }
 
-fn content() -> Vec<u8> {
+pub(crate) fn content() -> Vec<u8> {
     common::read("cades/content.txt")
 }
 
 /// A detached signature of `signer` claiming to sign at `claimed`, with `token` as its content
 /// time stamp.
-fn signed(signer: &str, claimed: u64, token: Option<&[u8]>) -> Vec<u8> {
+pub(crate) fn signed(signer: &str, claimed: u64, token: Option<&[u8]>) -> Vec<u8> {
     let chain = vec![common::certificate("intermediate")];
     let options = Options::default().certificates(Certificates::Chain(chain));
     let content = content();
@@ -96,24 +96,29 @@ fn signed(signer: &str, claimed: u64, token: Option<&[u8]>) -> Vec<u8> {
 }
 
 /// 2026-10-21T12:00:00Z, within the validity of `signer-rsa`.
-const CLAIMED: u64 = 1_792_584_000;
+pub(crate) const CLAIMED: u64 = 1_792_584_000;
 
 fn signature_value(signature: &[u8]) -> Vec<u8> {
     children(&signer_infos(signature)[0])[SIGNATURE_VALUE][4..].to_vec()
 }
 
-/// `signature` with the token `stamp` makes of its value as signature time stamp.
-fn time_stamped(signature: &[u8], stamp: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
-    let token = stamp(&signature_value(signature));
-    let attribute = attribute(&oid(SIGNATURE_TIME_STAMP), &token);
-    let info = with_unsigned(&signer_infos(signature)[0], &attribute);
+/// What makes a token over a signature value.
+pub(crate) type Tsa<'a> = &'a dyn Fn(&[u8]) -> Vec<u8>;
+
+/// `signature` with the token each of `stamps` makes of its value as signature time stamps.
+pub(crate) fn time_stamped(signature: &[u8], stamps: &[Tsa<'_>]) -> Vec<u8> {
+    let value = signature_value(signature);
+    let tokens: Vec<_> = stamps.iter().map(|stamp| stamp(&value)).collect();
+    let attributes = tokens.iter().map(|token| attribute(&oid(SIGNATURE_TIME_STAMP), token));
+    let attributes = attributes.collect::<Vec<_>>().concat();
+    let info = with_unsigned(&signer_infos(signature)[0], &attributes);
     with_signer_infos(signature, &[info])
 }
 
 /// A signature of `signer-rsa` with a content time stamp and a signature time stamp.
-fn both(content_stamp: &Stamp, signature_stamp: impl FnOnce(&[u8]) -> Stamp) -> Vec<u8> {
+pub(crate) fn both(content_stamp: &Stamp, signature_stamp: impl Fn(&[u8]) -> Stamp) -> Vec<u8> {
     let signature = signed("signer-rsa", CLAIMED, Some(&content_stamp.sign()));
-    time_stamped(&signature, |value| signature_stamp(value).sign())
+    time_stamped(&signature, &[&|value| signature_stamp(value).sign()])
 }
 
 /// The findings of the signature that are judged at a `genTime`.
@@ -142,15 +147,6 @@ fn out_of_order(content: u64, signature: u64) -> [(FindingKind, JudgedAt); 1] {
 fn a_content_time_stamp_later_than_a_signature_time_stamp_is_out_of_order() {
     let signature = both(&stamp(&content(), 60), |value| stamp(value, 0));
     assert_eq!(at_gen_time(&signature), out_of_order(60, 0));
-    let kind = &out_of_order(60, 0)[0].0;
-    assert_eq!(
-        kind.sub_indication(),
-        Some(SubIndication::TimestampOrderFailure)
-    );
-    assert_eq!(
-        SubIndication::TimestampOrderFailure.to_string(),
-        "TIMESTAMP_ORDER_FAILURE"
-    );
     common::assert_golden("cades/bt-detached-rsa-sha256-timestamp-order.p7m", &signature);
 }
 
@@ -205,14 +201,14 @@ fn a_time_stamp_of_something_else_says_nothing_of_the_order_or_the_certificate()
     let forged_token = with_field(&token, SIGNATURE_VALUE, tlv(0x04, &[1; 384]));
     let signature = time_stamped(
         &signed("signer-rsa", CLAIMED, Some(&stamp(&content(), 60).sign())),
-        |_| forged_token,
+        &[&|_| forged_token.clone()],
     );
     assert_eq!(at_gen_time(&signature), []);
 
     let other = stamp_at(b"other", DECEMBER).sign();
     let expired = signed("signer-expired", IN_2020, Some(&other));
     assert_eq!(at_gen_time(&expired), []);
-    let premature = time_stamped(&signed("signer-not-yet-valid", CLAIMED, None), |_| other);
+    let premature = time_stamped(&signed("signer-not-yet-valid", CLAIMED, None), &[&|_| other.clone()]);
     assert_eq!(at_gen_time(&premature), []);
 }
 
@@ -227,7 +223,6 @@ fn a_certificate_expired_at_a_content_time_stamp_is_judged_at_its_gen_time() {
     let after = not_after + Duration::from_secs(1);
     let expired = FindingKind::ExpiredBeforeContentTimeStamp;
     assert_eq!(judged(after), [(expired.clone(), JudgedAt::TimeStamp(after))]);
-    assert_eq!(expired.sub_indication(), None);
 
     let token = stamp(&content(), 0).sign();
     let signature = signed("signer-expired", IN_2020, Some(&token));
@@ -242,7 +237,7 @@ fn a_certificate_not_yet_valid_at_a_signature_time_stamp_is_judged_at_its_gen_ti
     let not_before = common::certificate("signer-not-yet-valid").not_before();
     let signature = signed("signer-not-yet-valid", CLAIMED, None);
     let judged = |time: Duration| {
-        let stamped = time_stamped(&signature, |value| stamp_at(value, time.as_secs()).sign());
+        let stamped = time_stamped(&signature, &[&|value| stamp_at(value, time.as_secs()).sign()]);
         at_gen_time(&stamped)
     };
     assert_eq!(judged(not_before), []);
@@ -252,8 +247,7 @@ fn a_certificate_not_yet_valid_at_a_signature_time_stamp_is_judged_at_its_gen_ti
         judged(before),
         [(premature.clone(), JudgedAt::TimeStamp(before))]
     );
-    assert_eq!(premature.sub_indication(), None);
 
-    let stamped = time_stamped(&signature, |value| stamp(value, 0).sign());
+    let stamped = time_stamped(&signature, &[&|value| stamp(value, 0).sign()]);
     common::assert_golden("cades/bt-detached-rsa-sha256-not-yet-valid.p7m", &stamped);
 }

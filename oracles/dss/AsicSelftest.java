@@ -183,12 +183,12 @@ class AsicSelftest {
         int failed = 0;
         for (Expected e : expected) {
             SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(e.file().toFile()));
-            validator.setCertificateVerifier(verifier);
+            DssVerdict.prepare(validator, verifier, Dss.VALIDATION_TIME, Dss.standingCrls(pki.resolve("root.crt")));
             Reports reports = validator.validateDocument(policy.toFile());
             SimpleReport report = reports.getSimpleReport();
             String type = String.valueOf(reports.getDiagnosticData().getContainerType());
             List<String> got = report.getSignatureIdList().stream()
-                    .map(id -> report.getIndication(id) + " " + Dss.level(reports, id)).sorted().toList();
+                    .map(id -> report.getIndication(id) + " " + DssVerdict.level(reports, id)).sorted().toList();
             String want = String.join(", ", Collections.nCopies(e.signatures(),
                     "TOTAL_PASSED " + e.format() + "-BASELINE-" + e.level()));
             String wantType = e.file().toString().endsWith(".asics") ? "ASiC-S" : "ASiC-E";

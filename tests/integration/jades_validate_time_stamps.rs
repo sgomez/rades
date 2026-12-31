@@ -302,7 +302,7 @@ fn a_tsa_certificate_without_the_time_stamping_purpose_is_reported() {
 fn an_expired_tsa_certificate_is_out_of_bounds_now() {
     let jws = content_stamped(&by("tsa-expired", PAYLOAD, IN_2020).sign());
     let found = stamp_kinds(&content_report(&jws));
-    assert_eq!(found, [FindingKind::OutOfBoundsNoPoe]);
+    assert_eq!(found, [FindingKind::OutsideCertificateValidity]);
     assert_reproduction("content-time-stamp-tsa-expired", &jws);
 }
 

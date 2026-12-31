@@ -8,7 +8,7 @@ use common::cms::{children, content_info, signed_data, signer_infos, tlv, with_s
 use der::Encode;
 use rades::cades::{self, Certificates, Content, DecodedSignature, Options};
 use rades::validation::{
-    Context, FindingKind, JudgedAt, Material, SignatureReport, SignedObject, SubIndication,
+    Context, FindingKind, JudgedAt, Material, SignatureReport, SignedObject,
 };
 use rades::{DigestAlgorithm, ObjectIdentifier, SignatureAlgorithm, SigningTime};
 use rsa::pkcs8::DecodePrivateKey;
@@ -136,10 +136,6 @@ fn a_correct_signature_of_every_algorithm_only_lacks_its_chain() {
         };
         assert_eq!(finding.kind(), &FindingKind::NoCertificateChainFound);
         assert_eq!(finding.judged_at(), JudgedAt::Now(NOW));
-        assert_eq!(
-            finding.kind().sub_indication(),
-            Some(SubIndication::NoCertificateChainFound)
-        );
 
         // Another signing time, so the content still matches and only the value can tell.
         let mut attributes = signed_bytes(&signature);
@@ -354,13 +350,12 @@ fn pss_parameters_rades_does_not_compute_are_unsupported() {
 }
 
 #[test]
-fn an_algorithm_rades_does_not_compute_is_unsupported_and_has_no_sub_indication() {
+fn an_algorithm_rades_does_not_compute_is_unsupported() {
     let signature = sign(Content::Attached(b"hello"));
     let unknown = tlv(0x30, &oid("1.2.3.4"));
     let value = with_field(&signature, SIGNATURE_ALGORITHM, unknown.clone());
     let expected = unsupported(Material::SignatureValue, "1.2.3.4");
     assert_eq!(findings(&value), std::slice::from_ref(&expected));
-    assert_eq!(expected.sub_indication(), None);
 
     let digest = with_field(&signature, 2, unknown);
     assert_eq!(

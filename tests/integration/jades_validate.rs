@@ -10,7 +10,6 @@ use rades::cades::SignerPath;
 use rades::jades::{self, Jws, Mechanism, Options, Payload, Reference, Serialization};
 use rades::validation::{
     Context, FindingKind, JudgedAt, Material, ReadAlgorithm, SignatureReport, SignedObject,
-    SubIndication,
 };
 use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
@@ -228,7 +227,6 @@ fn a_detached_signature_needs_its_content() {
                 panic!("one finding expected")
             };
             assert_eq!(missing, &content_not_found());
-            assert_eq!(missing.sub_indication(), Some(SubIndication::SignedDataNotFound));
             let context = Context::new(NOW).detached_content(b"hello");
             assert_eq!(kinds(&validate(&jws, &context)), []);
             let context = Context::new(NOW).detached_content(b"jello");

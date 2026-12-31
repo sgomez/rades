@@ -12,8 +12,9 @@ use super::list::xades_uris;
 use super::{Container, Form, SignatureFile, SignatureKind, names};
 use crate::jades::Reference;
 use crate::validation::{
-    ContainerReport, Context, Digested, FileReport, FindingKind, FormatFault, SignatureFileReport,
-    SignedObject, ValidationReport, judge_other, judge_token,
+    Chains, ContainerReport, Context, Digested, FileReport, FindingKind, FormatFault, InputContext,
+    SignatureFileReport, SignedObject, ValidationReport, certificates_of_other, judge_other,
+    judge_token,
 };
 use crate::{Error, xades};
 
@@ -56,6 +57,8 @@ impl Container {
     /// Those of [`cades::decode`](crate::cades::decode) and
     /// [`xades::Document::open`](crate::xades::Document::open), for a file that cannot be read.
     pub fn validate(&self, context: &Context<'_>) -> Result<ContainerReport, Error> {
+        let chains = Chains::new(context);
+        let context = &InputContext::new(context, &chains);
         let mut objects = self.data_object_entries();
         let signed = match (self.form, objects.next(), objects.next()) {
             (Form::Simple, Some(object), None) => Some(Digested::new(&object.content)),
@@ -103,6 +106,11 @@ impl Container {
                 }),
                 SignatureKind::TimeStamp => {
                     let token = file.time_stamp().ok();
+                    let carried = context.pool(|| match &token {
+                        Some(token) => token.certificates().to_vec(),
+                        None => certificates_of_other(file.bytes()),
+                    });
+                    let context = &context.carrying(&carried);
                     let mut report = match self.form {
                         Form::Simple => match &token {
                             Some(token) => {
@@ -121,7 +129,7 @@ impl Container {
                         ),
                     };
                     if let Some(finding) = missing.filter(|_| !archived.contains(file.name())) {
-                        report.add(finding);
+                        report.amend(|findings| findings.push(finding));
                     }
                     Ok(FileReport::TimeStamp(report))
                 }
@@ -133,7 +141,8 @@ impl Container {
             };
             Some(report.map(|report| SignatureFileReport::new(file.name(), manifests, report)))
         });
-        entries.collect::<Result<_, _>>().map(ContainerReport::new)
+        let files = entries.collect::<Result<_, _>>()?;
+        Ok(ContainerReport::new(files, context))
     }
 
     /// What the XAdES files among `files` share.
@@ -156,7 +165,7 @@ impl Container {
         &self,
         file: &SignatureFile<'_>,
         shared: &Shared<'_>,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> Result<ValidationReport, Error> {
         let document = file.xades()?;
         let uris = xades_uris(file.bytes());
@@ -167,7 +176,7 @@ impl Container {
                 Some(Reference::new(uri, bytes))
             })
             .collect();
-        let context = Context::new(context.now()).detached_references(&references);
+        let context = context.with_references(&references);
         let mut report = document.validate_within(&context, &shared.work);
         if self.form == Form::Extended && self.entry(names::MANIFEST).is_none() {
             let fault = FormatFault::MissingManifest;
