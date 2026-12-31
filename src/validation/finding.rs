@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use der::asn1::ObjectIdentifier;
 
+use super::RevocationDataFault;
 use crate::RevocationReason;
 use crate::pades::{CertificationLevel, Change, PdfError};
 
@@ -74,29 +75,34 @@ pub enum FindingKind {
     RevocationDataRejected {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate.
         certificate: [u8; 32],
-        /// The [`sha256`](crate::Crl::sha256) of the data.
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
         data: [u8; 32],
         /// Why it is not acceptable.
         fault: RevocationDataFault,
     },
-    /// The revocation data that decides for a certificate of the chain is too old: `nextUpdate` has
+    /// The revocation data that decides for a certificate of the chain, or for that of the OCSP
+    /// responder that told its status, is too old: `nextUpdate` has
     /// come or, without one, 24 hours have passed. Data that revokes it counts however old it is.
     RevocationDataNotFresh {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate.
         certificate: [u8; 32],
-        /// The [`sha256`](crate::Crl::sha256) of the data.
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
         data: [u8; 32],
         /// When newer data was due, since the Unix epoch; `None` if the data does not say.
         next_update: Option<Duration>,
     },
-    /// The certificate of who issued the revocation data that decides for a certificate of the chain
-    /// is not valid at the time judged, though it was when it issued the data.
+    /// The certificate of who issued the revocation data that decides for a certificate of the chain,
+    /// or for that of the OCSP responder that told its status, is not valid at the time judged, though it was when it issued the data.
     RevocationIssuerOutsideValidity {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate of the chain.
         certificate: [u8; 32],
-        /// The [`sha256`](crate::Crl::sha256) of the data.
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
         data: [u8; 32],
-        /// The [`sha256`](crate::Certificate::sha256) of the certificate of its issuer.
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of its issuer: the CA or
+        /// an OCSP responder.
         issuer: [u8; 32],
     },
     /// A certificate of the chain was revoked by the time judged, or is one of a CA on hold.
@@ -283,39 +289,6 @@ pub enum PathRule {
     NoRevAvailWithRevocationPointer,
 }
 
-/// Why the data of a [`FindingKind::RevocationDataRejected`] is not acceptable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum RevocationDataFault {
-    /// Its signature does not verify with the key that issued the certificate.
-    Signature,
-    /// Its signature is of an algorithm, or with a key, that rades does not compute.
-    UnsupportedAlgorithm {
-        /// The algorithm, or that of the key or its curve.
-        algorithm: ObjectIdentifier,
-    },
-    /// The CA has no `keyUsage` with `cRLSign` (RFC 10007).
-    CrlSign,
-    /// It was issued outside the validity of the certificate of the CA, unless that is a trust anchor.
-    IssuerValidity,
-    /// It was issued after the certificate expired and does not say that it still has its status
-    /// (`expiredCertsOnCRL`).
-    CertificateExpired,
-    /// A delta CRL, which has only the changes since another.
-    Delta,
-    /// An indirect CRL, which may list certificates of other issuers.
-    Indirect,
-    /// A CRL for only some revocation reasons (`onlySomeReasons`).
-    SomeReasons,
-    /// Its issuing distribution point does not cover the certificate.
-    Scope,
-    /// It has a critical extension that rades does not process, in the CRL or in an entry.
-    CriticalExtension {
-        /// The one that it has.
-        extension: ObjectIdentifier,
-    },
-}
-
 /// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -411,9 +384,11 @@ pub enum Material {
     /// The signature of its issuer on the certificate of the signer or the TSA, unless that is a
     /// trust anchor.
     SigningCertificateSignature,
-    /// The signature on the revocation data used for a certificate of the chain.
+    /// The signature on the revocation data used for a certificate of the chain, or that of the CA on
+    /// the certificate of the OCSP responder that signed it.
     RevocationDataSignature {
-        /// The [`sha256`](crate::Crl::sha256) of the data.
+        /// The `sha256` of the [`Crl`](crate::Crl::sha256) or
+        /// [`OcspResponse`](crate::ocsp::OcspResponse::sha256).
         data: [u8; 32],
     },
     /// The signature of its issuer on the certificate of a CA of the chain, except the trust anchor.

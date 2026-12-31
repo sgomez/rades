@@ -132,7 +132,7 @@ pub(super) fn fault(candidate: &Candidate, rule: PathRule) -> FindingKind {
 }
 
 /// The rules that `candidate` breaks among those for both CAs and signers.
-fn rules_of_any(candidate: &Candidate) -> impl Iterator<Item = PathRule> {
+pub(super) fn rules_of_any(candidate: &Candidate) -> impl Iterator<Item = PathRule> {
     let certificate = &*candidate.certificate;
     let extensions = certificate.inner().tbs_certificate().extensions();
     let unknown = extensions
@@ -166,7 +166,7 @@ fn points_to_revocation_data(certificate: &Certificate) -> bool {
         || access.is_some_and(|(_, access)| access.0.iter().any(|a| a.access_method == ID_AD_OCSP))
 }
 
-fn has(certificate: &Certificate, id: ObjectIdentifier) -> bool {
+pub(super) fn has(certificate: &Certificate, id: ObjectIdentifier) -> bool {
     let mut extensions = certificate
         .inner()
         .tbs_certificate()

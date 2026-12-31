@@ -5,6 +5,7 @@ mod read;
 mod response;
 
 pub use error::OcspError;
+pub(crate) use response::ResponderId;
 pub use response::{OcspEntry, OcspResponse, OcspStatus};
 
 use der::asn1::OctetString;
