@@ -6,7 +6,6 @@ use der::asn1::ObjectIdentifier;
 use x509_cert::ext::pkix::{AuthorityInfoAccessSyntax, BasicConstraints, KeyUsage};
 
 use super::Candidate;
-use super::name::NameKey;
 use crate::Certificate;
 use crate::validation::acceptance::valid_at;
 use crate::validation::{FindingKind, Material, PathRule, judge_certificate};
@@ -16,13 +15,19 @@ const ID_FRESHEST_CRL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.4
 const ID_NO_REV_AVAIL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.56");
 const ID_AD_OCSP: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.48.1");
 
-/// The extensions that may be critical. Name constraints and policies are not processed.
-const PROCESSED: [ObjectIdentifier; 7] = [
-    // keyUsage, subjectAltName, basicConstraints and extKeyUsage.
+/// The extensions that may be critical.
+const PROCESSED: [ObjectIdentifier; 12] = [
+    // keyUsage, subjectAltName, basicConstraints, nameConstraints and extKeyUsage.
     ObjectIdentifier::new_unwrap("2.5.29.15"),
     ObjectIdentifier::new_unwrap("2.5.29.17"),
     ObjectIdentifier::new_unwrap("2.5.29.19"),
+    ObjectIdentifier::new_unwrap("2.5.29.30"),
     ObjectIdentifier::new_unwrap("2.5.29.37"),
+    // certificatePolicies, policyMappings, policyConstraints and inhibitAnyPolicy.
+    ObjectIdentifier::new_unwrap("2.5.29.32"),
+    ObjectIdentifier::new_unwrap("2.5.29.33"),
+    ObjectIdentifier::new_unwrap("2.5.29.36"),
+    ObjectIdentifier::new_unwrap("2.5.29.54"),
     ID_CRL_DISTRIBUTION_POINTS,
     ID_NO_REV_AVAIL,
     // qcStatements, which declares and restricts nothing about the path.
@@ -56,6 +61,7 @@ impl Authority {
             (!is_ca, PathRule::BasicConstraints),
             (!signs_certificates, PathRule::KeyCertSign),
             (has_no_rev_avail(certificate), PathRule::NoRevAvailInCa),
+            (candidate.policies().maps_any, PathRule::AnyPolicyMapped),
         ];
         let broken = broken
             .into_iter()
@@ -65,12 +71,12 @@ impl Authority {
         };
         Self {
             faults: broken
-                .chain(rules_of_any(certificate))
+                .chain(rules_of_any(candidate))
                 .map(|rule| fault(candidate, rule))
                 .collect(),
             weaknesses: judge_certificate(certificate, material, at),
             path_length: constraints.and_then(|c| c.path_len_constraint.map(usize::from)),
-            counts: NameKey::of(tbs.subject()) != candidate.issuer,
+            counts: !candidate.is_self_issued,
         }
     }
 
@@ -98,7 +104,7 @@ pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
     let certificate = &*first.certificate;
     let contradicts = is_ca(certificate) && has_no_rev_avail(certificate);
     let rules = contradicts.then_some(PathRule::NoRevAvailInCa).into_iter();
-    let rules = rules.chain(rules_of_any(certificate));
+    let rules = rules.chain(rules_of_any(first));
     let mut kinds: Vec<_> = rules.map(|rule| fault(first, rule)).collect();
     let mut below = 0;
     for ca in cas {
@@ -119,13 +125,14 @@ pub(super) fn is_ca(certificate: &Certificate) -> bool {
     matches!(constraints, Ok(Some((_, constraints))) if constraints.ca)
 }
 
-fn fault(candidate: &Candidate, rule: PathRule) -> FindingKind {
+pub(super) fn fault(candidate: &Candidate, rule: PathRule) -> FindingKind {
     let certificate = candidate.id;
     FindingKind::PathFault { certificate, rule }
 }
 
-/// The rules that `certificate` breaks among those for both CAs and signers.
-fn rules_of_any(certificate: &Certificate) -> impl Iterator<Item = PathRule> {
+/// The rules that `candidate` breaks among those for both CAs and signers.
+fn rules_of_any(candidate: &Candidate) -> impl Iterator<Item = PathRule> {
+    let certificate = &*candidate.certificate;
     let extensions = certificate.inner().tbs_certificate().extensions();
     let unknown = extensions
         .into_iter()
@@ -135,7 +142,9 @@ fn rules_of_any(certificate: &Certificate) -> impl Iterator<Item = PathRule> {
             extension: extension.extn_id,
         });
     let contradicts = has_no_rev_avail(certificate) && points_to_revocation_data(certificate);
-    unknown.chain(contradicts.then_some(PathRule::NoRevAvailWithRevocationPointer))
+    unknown
+        .chain(contradicts.then_some(PathRule::NoRevAvailWithRevocationPointer))
+        .chain(candidate.malformed())
 }
 
 fn has_no_rev_avail(certificate: &Certificate) -> bool {
