@@ -2,6 +2,7 @@
 
 pub mod cms;
 pub mod countersign;
+pub mod crl;
 pub mod deflate;
 pub mod encrypted;
 pub mod foreign;
@@ -20,7 +21,7 @@ pub mod zip;
 
 use std::path::PathBuf;
 
-use rades::{Certificate, DataToSign, DigestAlgorithm, SignatureValue};
+use rades::{Certificate, Crl, DataToSign, DigestAlgorithm, SignatureValue};
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::{Pkcs1v15Sign, PrivateKey, Pss};
 
@@ -45,6 +46,15 @@ pub fn certificate(signer: &str) -> Certificate {
 pub fn certificate_der(signer: &str) -> Vec<u8> {
     let pem = std::fs::read_to_string(path(&format!("pki/{signer}.crt"))).unwrap();
     der::pem::decode_vec(pem.as_bytes()).unwrap().1
+}
+
+pub fn crl(relative: &str) -> Crl {
+    Crl::from_der(&read(relative)).unwrap()
+}
+
+/// The CRLs of the CAs of the test PKI, which revoke nothing, for every signature under them.
+pub fn standing_crls() -> [Crl; 3] {
+    ["root", "intermediate", "intermediate-ed25519"].map(|ca| crl(&format!("pki/{ca}.crl")))
 }
 
 /// The DER `SubjectPublicKeyInfo` of the signer's certificate.

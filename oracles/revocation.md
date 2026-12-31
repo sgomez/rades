@@ -22,11 +22,17 @@ A line `#rades-verdict <case> <verdict> <reason>` gives what rades is to find wh
 
 DSS takes the data as material of the document, so it judges every item and picks the latest acceptable one. As an online source, it would see one item for each certificate and check its issuer by the system's clock.
 
+## Manifests
+
+Every signature of a manifest is judged with the CRLs of the three CAs of `tests/pki`, `root.crl`, `intermediate.crl` and `intermediate-ed25519.crl`, which revoke nothing. A line `#revocation-data <file> <crl>[,<crl>]` adds others for one file, relative to the manifest: DSS rejects a CRL older than the certificate, so the signatures of `signer-not-yet-valid` need `intermediate-2090.crl`.
+
+`manifest_agreement.rs` gives rades the same CRLs, and `manifest_agreement/cases.rs` the data of each case.
+
 ## Policy
 
-`tests/revocation` is judged by `dss/strict-policy.xml`. It differs from `policy.xml` in this:
+`dss/policy.xml` differs from DSS's default in this, besides `EdDSA`:
 
-- `FAIL` for missing or unacceptable revocation data, name constraints, policy tree, unknown critical extensions and expired algorithms.
+- `FAIL` for name constraints, policy tree, unknown critical extensions and expired algorithms.
 - Freshness by `nextUpdate`, which DSS's default does not judge.
 
-The other directories keep `policy.xml` until rades judges revocation.
+Missing or unacceptable revocation data is a `FAIL`, as in the default.

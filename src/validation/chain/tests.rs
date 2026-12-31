@@ -5,12 +5,15 @@ use std::time::Duration;
 use super::super::{
     Context, Finding, FindingKind, Indication, SignatureReport, SubIndication, ValidationMaterial,
 };
-use crate::{Certificate, cades};
+use crate::{Certificate, Crl, cades};
 
 /// 2026-10-21T12:00:00Z, within the validity of the test PKI.
 const NOW: Duration = Duration::from_secs(1_792_584_000);
 const INTERMEDIATE: &str = include_str!("../../../tests/pki/intermediate.crt");
 const ROOT: &str = include_str!("../../../tests/pki/root.crt");
+/// Issued on 2026-12-01, which is no fault.
+const INTERMEDIATE_CRL: &[u8] = include_bytes!("../../../tests/pki/intermediate.crl");
+const ROOT_CRL: &[u8] = include_bytes!("../../../tests/pki/root.crl");
 /// Signed by `signer-rsa` and `signer-ecdsa`.
 const CO_SIGNED: &[u8] = include_bytes!("../../../tests/cades/bb-attached-rsa-cosign-ecdsa.p7m");
 
@@ -39,12 +42,26 @@ fn decoys(count: u8) -> Vec<Certificate> {
     (1..=count).map(decoy).collect()
 }
 
-fn validate(decoys: Vec<Certificate>) -> Vec<SignatureReport> {
+/// `count` CRLs of the intermediate CA with another signature each.
+fn forged_crls(count: u8) -> Vec<Crl> {
+    let forged = |by| {
+        let mut der = INTERMEDIATE_CRL.to_vec();
+        *der.last_mut().unwrap() ^= by;
+        Crl::from_der(&der).unwrap()
+    };
+    (1..=count).map(forged).collect()
+}
+
+fn validate(decoys: Vec<Certificate>, crls: Vec<Crl>) -> Vec<SignatureReport> {
     let mut material = ValidationMaterial::new();
     for decoy in decoys {
         material.add_certificate(decoy);
     }
     material.add_certificate(Certificate::from_pem(INTERMEDIATE).unwrap());
+    let standing = [INTERMEDIATE_CRL, ROOT_CRL].map(|der| Crl::from_der(der).unwrap());
+    for crl in crls.into_iter().chain(standing) {
+        material.add_crl(crl);
+    }
     let anchors = [Certificate::from_pem(ROOT).unwrap()];
     let context = Context::new(NOW)
         .trust_anchors(&anchors)
@@ -55,7 +72,7 @@ fn validate(decoys: Vec<Certificate>) -> Vec<SignatureReport> {
 
 /// Whether each signature has a chain or, if not, only reached the work limit.
 fn chained(decoys: Vec<Certificate>) -> Vec<bool> {
-    let reports = validate(decoys);
+    let reports = validate(decoys, Vec::new());
     let chained = reports.iter().map(|report| {
         let kinds: Vec<_> = report.findings().iter().map(Finding::kind).collect();
         let indication = report.verdict().indication();
@@ -80,7 +97,19 @@ fn a_work_limit_reached_is_a_finding() {
 
 #[test]
 fn the_signatures_of_an_input_share_the_work_limit() {
-    assert_eq!(chained(decoys(4)), [true, false]);
+    assert_eq!(chained(decoys(2)), [true, false]);
+}
+
+#[test]
+fn revocation_data_takes_of_the_work_limit() {
+    let has_chain = |crls| {
+        let reports = validate(Vec::new(), forged_crls(crls));
+        let has_chain = |report: &SignatureReport| report.chain().is_some();
+        reports.iter().map(has_chain).collect::<Vec<_>>()
+    };
+    // The second signer needs nothing verified again.
+    assert_eq!(has_chain(2), [true, true]);
+    assert_eq!(has_chain(8), [false, false]);
 }
 
 #[test]

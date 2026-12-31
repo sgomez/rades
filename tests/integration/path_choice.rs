@@ -6,8 +6,9 @@ use crate::common;
 use std::time::Duration;
 
 use common::cms::{children, tlv};
+use common::crl::CrlBuilder;
 use common::issue::{ISSUER, PUBLIC_KEY, SUBJECT, UTF8, extension, issue, issue_with_sha1, name, set_extensions};
-use rades::Certificate;
+use rades::{Certificate, Crl};
 use rades::asic::Container;
 use rades::jades::Jws;
 use rades::pades;
@@ -63,8 +64,16 @@ fn kinds(report: &SignatureReport) -> Vec<&FindingKind> {
 
 /// The report of a signature by `signer`, under the root and with `cas` as material.
 fn under_root(signer: &Certificate, cas: &[Certificate]) -> SignatureReport {
+    under_root_with(signer, cas, &[])
+}
+
+/// The same with more CRLs than those of the test PKI.
+fn under_root_with(signer: &Certificate, cas: &[Certificate], crls: &[Crl]) -> SignatureReport {
     let anchors = [common::certificate("root")];
-    let material = material(cas.to_vec());
+    let mut material = material(cas.to_vec());
+    for crl in crls {
+        material.add_crl(crl.clone());
+    }
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     report(&sign(signer, Vec::new()), &context)
 }
@@ -74,10 +83,13 @@ fn verdict(report: &SignatureReport) -> String {
 }
 
 /// Asserts that a signature by `signer-rsa` passes through `through`, the positions of the CAs.
-fn assert_passes(cas: &[Certificate], through: &[usize]) {
+fn assert_passes(cas: &[Certificate], crls: &[Crl], through: &[usize]) {
     let signer = common::certificate("signer-rsa");
-    let report = under_root(&signer, cas);
-    assert_eq!(kinds(&report), [] as [&FindingKind; 0]);
+    let report = under_root_with(&signer, cas, crls);
+    let mut kinds = kinds(&report);
+    // Two CAs of one name have a CRL each, which only counts for its own certificates.
+    kinds.retain(|kind| !matches!(kind, FindingKind::RevocationDataRejected { .. }));
+    assert_eq!(kinds, [] as [&FindingKind; 0]);
     assert_eq!(verdict(&report), PASSED);
     let cas = through.iter().map(|at| cas[*at].clone());
     let chain: Vec<_> = [signer].into_iter().chain(cas).chain([common::certificate("root")]).collect();
@@ -105,8 +117,8 @@ fn weak_signature(certificate: &Certificate) -> FindingKind {
 fn a_path_that_passes_is_chosen_before_one_that_fails() {
     let good = common::certificate("intermediate");
     for other in [faulty(), weak()] {
-        assert_passes(&[other.clone(), good.clone()], &[1]);
-        assert_passes(&[good.clone(), other], &[0]);
+        assert_passes(&[other.clone(), good.clone()], &[], &[1]);
+        assert_passes(&[good.clone(), other], &[], &[0]);
     }
 }
 
@@ -128,7 +140,8 @@ fn a_longer_path_that_passes_is_chosen_before_a_shorter_one_that_fails() {
         signed_by: "root",
         path_length: 1,
     };
-    assert_passes(&[faulty(), crossed.issue(), above.issue()], &[1, 2]);
+    let crl = CrlBuilder::named(&cross, "intermediate").sign();
+    assert_passes(&[faulty(), crossed.issue(), above.issue()], &[crl], &[1, 2]);
 }
 
 #[test]
@@ -148,7 +161,9 @@ fn a_ca_reached_by_two_ways_is_tried_with_each() {
         ca(&x, "intermediate", &y, "intermediate", 2),
         ca(&y, "intermediate", &root, "root", 2),
     ];
-    assert_passes(&cas, &[2, 3, 4, 5]);
+    let crls = [(&r, "root"), (&q, "intermediate"), (&x, "intermediate"), (&y, "intermediate")];
+    let crls = crls.map(|(issuer, key)| CrlBuilder::named(issuer, key).sign());
+    assert_passes(&cas, &crls, &[2, 3, 4, 5]);
 }
 
 #[test]
@@ -185,7 +200,8 @@ fn nothing_is_asked_of_an_anchor() {
         })
     };
     let anchors = [weak_and_faulty("root", "root"), weak_and_faulty("signer-rsa", "intermediate")];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let crls = material([]);
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
     for (signer, cas) in [
         (common::certificate("signer-rsa"), vec![common::certificate("intermediate")]),
         (anchors[1].clone(), Vec::new()),

@@ -54,7 +54,7 @@ impl TimeStampReport {
             tsa_name: token.and_then(TimeStampToken::tsa_name),
             accuracy: token.map_or(Duration::ZERO, TimeStampToken::accuracy),
             ordering: token.is_some_and(TimeStampToken::ordering),
-            verdict: verdict(&findings, certificate, judged_at),
+            verdict: verdict(&findings, certificate, chain.chain.as_ref(), judged_at),
             findings,
             judged_at,
             chain: chain.chain,
@@ -65,7 +65,8 @@ impl TimeStampReport {
     pub(crate) fn amend(&mut self, change: impl FnOnce(&mut Vec<Finding>)) {
         change(&mut self.findings);
         let certificate = self.tsa_certificate.as_ref();
-        self.verdict = verdict(&self.findings, certificate, self.judged_at);
+        let chain = self.chain.as_ref();
+        self.verdict = verdict(&self.findings, certificate, chain, self.judged_at);
     }
 
     /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp
@@ -106,7 +107,7 @@ impl TimeStampReport {
     }
 
     /// The chain of the certificate of the TSA, `None` if no one reaches a trust anchor. What is wrong
-    /// with its certificates is in [`findings`](Self::findings); their revocation was not checked.
+    /// with its certificates is in [`findings`](Self::findings).
     #[must_use]
     pub fn chain(&self) -> Option<&CertificateChain> {
         self.chain.as_ref()
@@ -128,10 +129,12 @@ impl TimeStampReport {
 fn verdict(
     findings: &[Finding],
     certificate: Option<&Certificate>,
+    chain: Option<&CertificateChain>,
     judged_at: Duration,
 ) -> Verdict {
     let circumstances = Circumstances {
         certificate,
+        chain,
         best_signature_time: judged_at,
         content_time_stamps: &[],
         signature_time_stamps: &[],
@@ -155,11 +158,16 @@ fn unproves(kind: &FindingKind) -> bool {
             | Material::Transform => true,
             Material::SigningCertificateReference
             | Material::SigningCertificateSignature
-            | Material::CaCertificateSignature { .. } => false,
+            | Material::CaCertificateSignature { .. }
+            | Material::RevocationDataSignature { .. } => false,
         },
         FindingKind::NoCertificateChainFound
         | FindingKind::ChainWorkLimitReached
         | FindingKind::PathFault { .. }
+        | FindingKind::RevocationDataMissing { .. }
+        | FindingKind::RevocationDataRejected { .. }
+        | FindingKind::CertificateRevoked { .. }
+        | FindingKind::CertificateOnHold { .. }
         | FindingKind::IssuerSerialMismatch
         | FindingKind::KeyIdentifierMismatch
         | FindingKind::NoSigningCertificateReference

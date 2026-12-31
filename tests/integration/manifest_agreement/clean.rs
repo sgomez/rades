@@ -1,6 +1,6 @@
 //! A XAdES signature or time stamp with no failure has no finding at all.
 
-use super::{contents, manifests, nodes, rades_verdicts, validate};
+use super::{contents, context, manifests, nodes, rades_verdicts, validate};
 
 use std::path::Path;
 
@@ -21,7 +21,8 @@ fn every_xades_signature_that_passes_has_no_finding() {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
-            let (signatures, _) = validate(extension, &signature, &contents(dir, entry.get(3)));
+            let contents = contents(dir, entry.get(3));
+            let (signatures, _) = validate(extension, &signature, &contents, &context());
             for node in signatures.iter().flat_map(nodes) {
                 let stamps = node.content_time_stamps().iter();
                 let stamps = stamps.chain(node.signature_time_stamps());

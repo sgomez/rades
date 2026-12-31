@@ -1,7 +1,7 @@
 //! The verdict that `validate` derives from each finding, whatever the format.
 
 use crate::common;
-use crate::manifest_agreement::{validate, validate_pdf};
+use crate::manifest_agreement::{context, validate, validate_pdf};
 
 use std::path::Path;
 use std::time::Duration;
@@ -23,8 +23,8 @@ fn reports(file: &str) -> (Vec<SignatureReport>, Vec<TimeStampReport>) {
     let extension = Path::new(file).extension().unwrap().to_str().unwrap();
     let detached = file.contains("detached").then(|| ("content.txt", common::read(DETACHED)));
     match extension {
-        "pdf" => validate_pdf(&bytes, None),
-        _ => validate(extension, &bytes, detached.as_slice()),
+        "pdf" => validate_pdf(&bytes, None, &context()),
+        _ => validate(extension, &bytes, detached.as_slice(), &context()),
     }
 }
 
@@ -68,7 +68,7 @@ fn each_finding_of_a_signature_gives_its_verdict() {
         ),
         (
             "cades/bb-attached-rsa-sha256-expired.p7m",
-            "INDETERMINATE/OUT_OF_BOUNDS_NO_POE",
+            "INDETERMINATE/OUT_OF_BOUNDS_NOT_REVOKED",
             &["OutsideCertificateValidity"],
         ),
         (

@@ -5,7 +5,7 @@
 
 use der::Encode;
 use der::asn1::ObjectIdentifier;
-use x509_cert::name::Name;
+use x509_cert::name::{Name, RelativeDistinguishedName};
 
 use crate::certificate::directory_text;
 
@@ -22,7 +22,11 @@ enum Value {
 
 impl NameKey {
     pub(super) fn of(name: &Name) -> Self {
-        let rdns = name.iter_rdn().map(|rdn| {
+        Self::of_rdns(name.iter_rdn())
+    }
+
+    pub(super) fn of_rdns<'a>(rdns: impl Iterator<Item = &'a RelativeDistinguishedName>) -> Self {
+        let rdns = rdns.map(|rdn| {
             let attributes = rdn.iter().map(|attribute| {
                 let value = match directory_text(&attribute.value) {
                     Some(text) => Value::Text(prepare(&text)),

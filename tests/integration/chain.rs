@@ -5,13 +5,14 @@ use crate::common;
 use std::time::Duration;
 
 use common::cms::{children, tlv};
+use common::crl::CrlBuilder;
 use common::issue::{ISSUER, PRINTABLE, SERIAL, SUBJECT, UTF8, VALIDITY, issue, name};
 use common::token::Token;
 use rades::cades::{self, Certificates, Content, SignerPath};
 use rades::validation::{
     CertificateChain, Context, Finding, FindingKind, SignatureReport, TimeStampReport, ValidationMaterial,
 };
-use rades::{Certificate, DigestAlgorithm, SignatureAlgorithm, SigningTime};
+use rades::{Certificate, Crl, DigestAlgorithm, SignatureAlgorithm, SigningTime};
 
 /// 2026-10-21T12:00:00Z, within the validity of the test PKI.
 const TIME: u64 = 1_792_584_000;
@@ -42,10 +43,14 @@ pub(crate) fn stamped(signature: &[u8]) -> Vec<u8> {
     common::cms::with_signer_infos(signature, &[info])
 }
 
+/// With the CRLs of the test PKI.
 pub(crate) fn material(certificates: impl IntoIterator<Item = Certificate>) -> ValidationMaterial {
     let mut material = ValidationMaterial::new();
     for certificate in certificates {
         material.add_certificate(certificate);
+    }
+    for crl in common::standing_crls() {
+        material.add_crl(crl);
     }
     material
 }
@@ -84,8 +89,21 @@ fn assert_stamp_chain(stamp: &TimeStampReport, chain: &[Certificate]) {
 
 /// Checks the chain of a signature with `signer`, given the root and `intermediates` as material.
 fn assert_reaches_root(signer: &Certificate, intermediates: &[Certificate], through: usize) {
+    assert_reaches_root_with(signer, intermediates, through, None);
+}
+
+/// The same with one more CRL.
+fn assert_reaches_root_with(
+    signer: &Certificate,
+    intermediates: &[Certificate],
+    through: usize,
+    crl: Option<Crl>,
+) {
     let anchors = pki(["root"]);
-    let material = material(intermediates.to_vec());
+    let mut material = material(intermediates.to_vec());
+    if let Some(crl) = crl {
+        material.add_crl(crl);
+    }
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     let [root] = anchors.clone();
     let chain = [signer.clone(), intermediates[through].clone(), root];
@@ -94,11 +112,12 @@ fn assert_reaches_root(signer: &Certificate, intermediates: &[Certificate], thro
 
 #[test]
 fn a_chain_goes_through_the_material_or_the_certificates_of_the_signature() {
+    let crls = material([]);
     let [signer, intermediate, root] = pki(["signer-rsa", "intermediate", "root"]);
     assert_reaches_root(&signer, std::slice::from_ref(&intermediate), 0);
 
     let anchors = [root.clone()];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
     let chain = [signer.clone(), intermediate.clone(), root];
     let embedding = sign(&signer, vec![intermediate]);
     assert_chain(&report(&embedding, &context), &chain);
@@ -136,6 +155,7 @@ fn a_countersignature_and_a_time_stamp_have_their_own_chains() {
 
 #[test]
 fn a_signature_uses_the_certificates_of_its_time_stamps() {
+    let crls = material([]);
     let [signer, intermediate, root] = pki(["signer-rsa", "intermediate", "root"]);
     let signature = stamped(&sign(&signer, Vec::new()));
     let tsa = common::certificate_der("tsa");
@@ -144,7 +164,7 @@ fn a_signature_uses_the_certificates_of_its_time_stamps() {
     assert!(found > 0);
     let with_intermediate = common::substitute(&signature, &tlv(0xa0, &tsa), &tlv(0xa0, &both));
     let anchors = [root.clone()];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
     assert_chain(&report(&signature, &context), &[]);
     let chain = [signer, intermediate, root];
     assert_chain(&report(&with_intermediate, &context), &chain);
@@ -152,13 +172,14 @@ fn a_signature_uses_the_certificates_of_its_time_stamps() {
 
 #[test]
 fn the_anchors_of_the_tsas_replace_the_others_for_time_stamps() {
+    let crls = material([]);
     let [signer, tsa, intermediate, root] = pki(["signer-rsa", "tsa", "intermediate", "root"]);
     let signature = stamped(&sign(&signer, vec![intermediate.clone()]));
     let anchors = [root.clone()];
     let of_signer = [signer, intermediate.clone(), root];
     let of_tsa = [tsa, intermediate.clone()];
     let tsa_anchors = [intermediate];
-    let context = Context::new(NOW);
+    let context = Context::new(NOW).material(&crls);
 
     let both = context.trust_anchors(&anchors).tsa_trust_anchors(&tsa_anchors);
     let found = report(&signature, &both);
@@ -178,16 +199,17 @@ fn the_anchors_of_the_tsas_replace_the_others_for_time_stamps() {
 
 #[test]
 fn an_intermediate_ca_or_the_signing_certificate_can_be_the_anchor() {
+    let crls = material([]);
     let [signer, intermediate] = pki(["signer-rsa", "intermediate"]);
     let signature = sign(&signer, Vec::new());
     let anchors = [intermediate.clone()];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
     assert_chain(
         &report(&signature, &context),
         &[signer.clone(), intermediate],
     );
     let anchors = [signer.clone()];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
     assert_chain(&report(&signature, &context), &[signer]);
 }
 
@@ -239,6 +261,7 @@ fn named(issuer: &[u8], subject: &[u8]) -> (Certificate, Certificate) {
 #[test]
 fn names_match_whatever_their_string_type_case_and_spacing() {
     let subject = name(UTF8, "rades test", "The test CA");
+    let crl = CrlBuilder::named(&subject, "intermediate").sign();
     for issuer in [
         name(PRINTABLE, "rades test", "The test CA"),
         name(UTF8, "RADES Test", "the TEST ca"),
@@ -246,10 +269,12 @@ fn names_match_whatever_their_string_type_case_and_spacing() {
         name(UTF8, "rades\u{a0}test", "The te\u{ad}st CA"),
     ] {
         let (signer, ca) = named(&issuer, &subject);
-        assert_reaches_root(&signer, &[ca], 0);
+        assert_reaches_root_with(&signer, &[ca], 0, Some(crl.clone()));
     }
-    let (signer, ca) = named(&name(UTF8, "STRASSE", "ÑANDÚ"), &name(UTF8, "straße", "ñandú"));
-    assert_reaches_root(&signer, &[ca], 0);
+    let subject = name(UTF8, "straße", "ñandú");
+    let crl = CrlBuilder::named(&name(UTF8, "Strasse", "Ñandú"), "intermediate").sign();
+    let (signer, ca) = named(&name(UTF8, "STRASSE", "ÑANDÚ"), &subject);
+    assert_reaches_root_with(&signer, &[ca], 0, Some(crl));
 }
 
 #[test]
