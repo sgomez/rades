@@ -10,7 +10,7 @@ use crate::time_stamp::TimeStampToken;
 use crate::validation::{
     Context, DigestCheck, Digested, Finding, FindingKind, FormatFault, HashFunction, InputContext,
     ManifestCoverage, Material, Reached, ReferenceCoverage, SignedObject, TimeStampReport,
-    ValidationReport, judge_hash, judge_other, judge_token,
+    ValidationReport, extend_within, judge_hash, judge_other, judge_token,
 };
 use crate::xades;
 
@@ -231,12 +231,20 @@ pub(super) fn validate_time_stamp(
         None => judge_other(bytes, context),
     };
     if let Some(finding) = ambiguity(naming, context) {
-        report.add(finding);
+        report.amend(|findings| findings.push(finding));
     }
     if let Some((manifest, coverage)) = manifest.zip(coverages.get(of)) {
         let faults = manifest.faults(coverage, context);
         let past = past_the_limit(context);
-        report.add_within(&faults.findings, faults.octets, &mut left.0, &past);
+        report.amend(|findings| {
+            extend_within(
+                findings,
+                &faults.findings,
+                faults.octets,
+                &mut left.0,
+                &past,
+            );
+        });
     }
     report
 }

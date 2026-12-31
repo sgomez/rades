@@ -129,7 +129,7 @@ impl Container {
                         ),
                     };
                     if let Some(finding) = missing.filter(|_| !archived.contains(file.name())) {
-                        report.add(finding);
+                        report.amend(|findings| findings.push(finding));
                     }
                     Ok(FileReport::TimeStamp(report))
                 }

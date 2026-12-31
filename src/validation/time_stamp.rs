@@ -7,9 +7,10 @@ use x509_cert::ext::pkix::{ExtendedKeyUsage, SubjectAltName};
 
 use super::acceptance::out_of_bounds;
 use super::chronology::Claim;
+use super::verdict::Circumstances;
 use super::{
     CertificateChain, Context, Digested, Finding, FindingKind, FormatFault, HashFunction,
-    InputContext, JudgedAt, Material, SignedObject, extend_within, judge_digest,
+    Indication, InputContext, JudgedAt, Material, SignedObject, Verdict, judge_digest,
 };
 use crate::ber::Element;
 use crate::cades::{self, DecodedSignature, Signer, TimeStamps};
@@ -18,9 +19,11 @@ use crate::{Certificate, ObjectIdentifier};
 
 const ID_KP_TIME_STAMPING: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.8");
 
-/// What was read of a time stamp and its own findings, which are not those of its signature.
+/// What was read of a time stamp, its own findings, which are not those of its signature, and its
+/// verdict.
 ///
-/// Its time is what an unverified TSA claims, never a proof of existence.
+/// Its time is only what someone claims unless the verdict is
+/// [`TotalPassed`](super::Indication::TotalPassed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimeStampReport {
     gen_time: Option<Duration>,
@@ -28,24 +31,42 @@ pub struct TimeStampReport {
     tsa_name: Option<String>,
     accuracy: Duration,
     ordering: bool,
-    pub(crate) findings: Vec<Finding>,
+    findings: Vec<Finding>,
+    verdict: Verdict,
+    judged_at: Duration,
     chain: Option<CertificateChain>,
 }
 
 impl TimeStampReport {
-    pub(crate) fn add(&mut self, finding: Finding) {
-        self.findings.push(finding);
+    /// The report of `token`, or of what is not one, signed with `certificate`.
+    fn new(
+        token: Option<&TimeStampToken>,
+        certificate: Option<&Certificate>,
+        mut findings: Vec<Finding>,
+        context: &InputContext<'_>,
+    ) -> Self {
+        let chain = context.tsa_chain(certificate);
+        let unchained = chain.as_ref().err().cloned();
+        findings.extend(unchained.map(|kind| context.finding(kind)));
+        let judged_at = context.now();
+        Self {
+            gen_time: token.map(TimeStampToken::time),
+            tsa_certificate: certificate.cloned(),
+            tsa_name: token.and_then(TimeStampToken::tsa_name),
+            accuracy: token.map_or(Duration::ZERO, TimeStampToken::accuracy),
+            ordering: token.is_some_and(TimeStampToken::ordering),
+            verdict: verdict(&findings, certificate, judged_at),
+            findings,
+            judged_at,
+            chain: chain.ok(),
+        }
     }
 
-    /// [`extend_within`] its findings.
-    pub(crate) fn add_within(
-        &mut self,
-        findings: &[Finding],
-        octets: usize,
-        left: &mut usize,
-        past: &Finding,
-    ) {
-        extend_within(&mut self.findings, findings, octets, left, past);
+    /// Changes the findings, and the verdict with them.
+    pub(crate) fn amend(&mut self, change: impl FnOnce(&mut Vec<Finding>)) {
+        change(&mut self.findings);
+        let certificate = self.tsa_certificate.as_ref();
+        self.verdict = verdict(&self.findings, certificate, self.judged_at);
     }
 
     /// When the TSA claims to have stamped, since the Unix epoch; `None` if it is not a time-stamp
@@ -73,6 +94,17 @@ impl TimeStampReport {
         &self.findings
     }
 
+    /// The verdict on this time stamp, which its signature does not share. Only one that is
+    /// [`TotalPassed`](super::Indication::TotalPassed) proves its time.
+    #[must_use]
+    pub fn verdict(&self) -> &Verdict {
+        &self.verdict
+    }
+
+    pub(super) fn passed(&self) -> bool {
+        self.verdict.indication() == Indication::TotalPassed
+    }
+
     /// The chain of the certificate of the TSA, `None` if no one reaches a trust anchor. Only the
     /// names and signatures of its certificates were checked.
     #[must_use]
@@ -90,6 +122,21 @@ impl TimeStampReport {
             tsa: self.tsa_certificate.as_ref(),
         })
     }
+}
+
+/// A time stamp is judged as a signature with no time stamps of its own.
+fn verdict(
+    findings: &[Finding],
+    certificate: Option<&Certificate>,
+    judged_at: Duration,
+) -> Verdict {
+    let circumstances = Circumstances {
+        certificate,
+        best_signature_time: judged_at,
+        content_time_stamps: &[],
+        signature_time_stamps: &[],
+    };
+    Verdict::derive(findings, &circumstances)
 }
 
 /// Whether a time stamp with this finding was not shown to hold over what it should.
@@ -117,7 +164,7 @@ fn unproves(kind: &FindingKind) -> bool {
         | FindingKind::ManifestMemberNotGiven { .. }
         | FindingKind::NoClaimedSigningTime
         | FindingKind::ClaimedSigningTimeOutsideCertificate
-        | FindingKind::OutOfBoundsNoPoe
+        | FindingKind::OutsideCertificateValidity
         | FindingKind::NotTimeStampingCertificate
         | FindingKind::TsaNameMismatch
         | FindingKind::TimestampOrderFailure { .. }
@@ -178,22 +225,7 @@ pub(crate) fn judge_token_by(
         .zip(token.tsa())
         .is_some_and(|(certificate, name)| !name.is_ok_and(|name| names(&name, certificate)));
     findings.extend(misnamed.then(|| context.finding(FindingKind::TsaNameMismatch)));
-    let chain = context.tsa_chain(certificate);
-    findings.extend(
-        chain
-            .as_ref()
-            .err()
-            .map(|kind| context.finding(kind.clone())),
-    );
-    TimeStampReport {
-        gen_time: Some(token.time()),
-        tsa_certificate: certificate.cloned(),
-        tsa_name: token.tsa_name(),
-        accuracy: token.accuracy(),
-        ordering: token.ordering(),
-        findings,
-        chain: chain.ok(),
-    }
+    TimeStampReport::new(Some(token), certificate, findings, context)
 }
 
 /// The CMS in the value of a time-stamp attribute that is not a time-stamp token, whatever follows it.
@@ -223,22 +255,7 @@ pub(crate) fn judge_other(value: &[u8], context: &InputContext<'_>) -> TimeStamp
         Some(signer)
     });
     let certificate = signer.and_then(Signer::certificate);
-    let chain = context.tsa_chain(certificate);
-    findings.extend(
-        chain
-            .as_ref()
-            .err()
-            .map(|kind| context.finding(kind.clone())),
-    );
-    TimeStampReport {
-        gen_time: None,
-        tsa_certificate: certificate.cloned(),
-        tsa_name: None,
-        accuracy: Duration::ZERO,
-        ordering: false,
-        findings,
-        chain: chain.ok(),
-    }
+    TimeStampReport::new(None, certificate, findings, context)
 }
 
 /// The digest `token` is over against that of `object`, its algorithm judged at the `genTime`

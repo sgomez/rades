@@ -10,7 +10,7 @@ use crate::pades_warnings::{BYTE_RANGE, SPACE, fill};
 use common::pdf::{PdfBuilder, one_page};
 use common::token::Token;
 use rades::pades::{CertificationLevel, Change, Document, Edit, PdfError};
-use rades::validation::{ChangeRule, Context, FindingKind};
+use rades::validation::{ChangeRule, Context, FindingKind, Indication, SubIndication};
 
 pub const FIELDS: &str = "<< /Fields [4 0 R 6 0 R 7 0 R 9 0 R] /SigFlags 3 >>";
 pub const PAGE: &str = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>";
@@ -204,12 +204,14 @@ fn a_lock_that_cannot_be_read_is_a_finding_of_its_own() {
         for pdf in [alone, changed] {
             let pdf = pdf.build();
             let document = Document::open(&pdf).unwrap();
-            let report = document.validate(&Context::new(NOW));
+            let anchors = [common::certificate("signer-rsa")];
+            let report = document.validate(&Context::new(NOW).trust_anchors(&anchors));
             let findings = report.signatures()[0].1.findings();
             let kind = FindingKind::LockUnreadable { error: error.clone() };
             let found = findings.iter().filter(|finding| *finding.kind() == kind);
             assert_eq!(found.count(), 1, "{field}{signature}: {findings:?}");
-            assert_eq!(kind.sub_indication(), None);
+            let custom = Indication::Indeterminate(SubIndication::Custom);
+            assert_eq!(report.signatures()[0].1.verdict().indication(), custom);
         }
     }
     // The lock of the revision of the signature, whatever a later one wrote.

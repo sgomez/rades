@@ -13,9 +13,9 @@ use crate::certificate::PublicKey;
 use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
-    Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, ReadAlgorithm,
-    Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport, Verification,
-    acceptance, chronology, judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
+    Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, Nested,
+    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport,
+    Verification, judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -280,12 +280,6 @@ fn report(
     }
     kinds.extend(judge_algorithms(signature, certificate, context.now()));
     let chain = context.signer_chain(certificate);
-    kinds.extend(chain.as_ref().err().cloned());
-    let mut findings: Vec<_> = kinds
-        .into_iter()
-        .map(|kind| context.finding(kind))
-        .collect();
-    findings.extend(acceptance(&summary, context));
     let stamped = payload.stamped.as_deref().map(Digested::new);
     let content_time_stamps = judge_time_stamps(
         &signature.content_time_stamp_values(),
@@ -300,11 +294,6 @@ fn report(
         Some(&Digested::new(covered.as_bytes())),
         context,
     );
-    findings.extend(chronology(
-        certificate,
-        &content_time_stamps,
-        &signature_time_stamps,
-    ));
     let countersignatures = signature
         .countersignatures()
         .iter()
@@ -315,15 +304,12 @@ fn report(
             report(countersignature, &object, payload, context)
         })
         .collect();
-    SignatureReport {
-        coverage: None,
-        summary,
-        findings,
-        chain: chain.ok(),
+    let nested = Nested {
         content_time_stamps,
         signature_time_stamps,
         countersignatures,
-    }
+    };
+    SignatureReport::new(summary, kinds, chain, nested, context)
 }
 
 /// The signing certificate against what the protected header says of it.

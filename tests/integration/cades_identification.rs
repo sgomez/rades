@@ -7,7 +7,7 @@ use crate::common;
 
 use common::cms::{attribute, children, resigned, tlv};
 use rades::cades::Content;
-use rades::validation::{Context, FindingKind, FormatFault, Material, SubIndication};
+use rades::validation::{Context, FindingKind, FormatFault, Material};
 use sha2::Digest;
 
 const CONTENT_TYPE: &str = "1.2.840.113549.1.9.3";
@@ -108,7 +108,6 @@ fn a_mismatched_issuer_serial_is_only_a_warning() {
     *other.last_mut().unwrap() ^= 1;
     let signature = with_reference(&signature(), |a| common::replace(a, serial, &other));
     assert_eq!(findings(&signature), [FindingKind::IssuerSerialMismatch]);
-    assert_eq!(FindingKind::IssuerSerialMismatch.sub_indication(), None);
     assert_reproduction("issuer-serial", &signature);
 }
 
@@ -117,7 +116,6 @@ fn a_signature_that_binds_no_certificate_is_reported() {
     let signature = without(&signature(), SIGNING_CERTIFICATE_V2);
     let missing = FindingKind::NoSigningCertificateReference;
     assert_eq!(findings(&signature), std::slice::from_ref(&missing));
-    assert_eq!(missing.sub_indication(), None);
     assert_reproduction("no-signing-certificate", &signature);
 }
 
@@ -126,7 +124,6 @@ fn a_repeated_signing_certificate_reference_is_reported() {
     let signature = resigned(&signature(), |attributes| attributes.push(sha1_reference()));
     let several = FindingKind::SeveralSigningCertificateReferences;
     assert_eq!(findings(&signature), std::slice::from_ref(&several));
-    assert_eq!(several.sub_indication(), None);
     assert_reproduction("two-signing-certificates", &signature);
 }
 
@@ -137,10 +134,6 @@ fn signed_attributes_without_a_message_digest_are_a_format_failure() {
         fault: FormatFault::MissingMessageDigest,
     };
     assert_eq!(findings(&signature), std::slice::from_ref(&failure));
-    assert_eq!(
-        failure.sub_indication(),
-        Some(SubIndication::FormatFailure)
-    );
     assert_reproduction("no-message-digest", &signature);
 
     let forged = with_field(&signature, SIGNATURE_VALUE, tlv(0x04, &[1; 256]));

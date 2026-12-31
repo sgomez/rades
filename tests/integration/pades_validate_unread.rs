@@ -90,12 +90,11 @@ fn a_damaged_revision_in_the_middle_hides_neither_itself_nor_the_next() {
 }
 
 #[test]
-fn a_damaged_revision_at_the_end_is_a_finding_without_a_sub_indication() {
+fn a_damaged_revision_at_the_end_is_a_finding() {
     let pdf = paged(&[DAMAGED]).build();
     golden("end", &pdf);
     assert_eq!(listed(&pdf, NOT_CLOSED), [None]);
     assert_eq!(about_revisions(&pdf)[0].1, [unread(0)]);
-    assert_eq!(unread(0).sub_indication(), None);
 }
 
 #[test]

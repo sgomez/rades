@@ -70,7 +70,7 @@ fn unverified(kind: &FindingKind) -> Option<String> {
     match kind {
         // rades builds no chain, and the certificates of DSS expire.
         FindingKind::NoCertificateChainFound
-        | FindingKind::OutOfBoundsNoPoe
+        | FindingKind::OutsideCertificateValidity
         // About the manifest and the files it lists, not the signature over it.
         | FindingKind::HashFailure {
             object: SignedObject::Reference { .. },

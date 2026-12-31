@@ -25,7 +25,8 @@ pub(crate) fn acceptance(summary: &SignatureSummary, context: &Context<'_>) -> V
 
 /// The finding of the certificate of a signer or a TSA that is not valid now.
 pub(crate) fn out_of_bounds(certificate: &Certificate, context: &Context<'_>) -> Option<Finding> {
-    (!valid_at(certificate, context.now)).then(|| context.finding(FindingKind::OutOfBoundsNoPoe))
+    (!valid_at(certificate, context.now))
+        .then(|| context.finding(FindingKind::OutsideCertificateValidity))
 }
 
 fn valid_at(certificate: &Certificate, time: Duration) -> bool {

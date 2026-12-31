@@ -3,7 +3,8 @@
 use super::{SignatureReport, TimeStampReport};
 
 /// What validation found in a PDF, each signature and document time stamp with the full name of
-/// its field; it never says that one is valid (ADR-0008).
+/// its field and its own verdict. The PDF has none: which signatures it should have is yours to know
+/// (ADR-0008).
 ///
 /// A field whose `/Contents` are empty, or no CMS and no document time stamp, is in neither list:
 /// [`FieldSignature::content`](crate::pades::FieldSignature::content) says why.

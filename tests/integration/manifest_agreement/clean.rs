@@ -4,11 +4,7 @@ use super::{contents, manifests, nodes, rades_verdicts, validate};
 
 use std::path::Path;
 
-use rades::validation::{Finding, TimeStampReport};
-
-fn fails(findings: &[Finding]) -> bool {
-    findings.iter().any(|f| f.kind().sub_indication().is_some())
-}
+use rades::validation::Indication;
 
 #[test]
 fn every_xades_signature_that_passes_has_no_finding() {
@@ -29,8 +25,10 @@ fn every_xades_signature_that_passes_has_no_finding() {
             for node in signatures.iter().flat_map(nodes) {
                 let stamps = node.content_time_stamps().iter();
                 let stamps = stamps.chain(node.signature_time_stamps());
-                let reports = stamps.map(TimeStampReport::findings).chain([node.findings()]);
-                for findings in reports.filter(|f| !fails(f) && !f.is_empty()) {
+                let stamps = stamps.map(|stamp| (stamp.verdict(), stamp.findings()));
+                let reports = stamps.chain([(node.verdict(), node.findings())]);
+                let passed = reports.filter(|(v, _)| v.indication() == Indication::TotalPassed);
+                for (_, findings) in passed.filter(|(_, findings)| !findings.is_empty()) {
                     unexplained.push(format!("{}: {findings:?}", entry[0]));
                 }
             }

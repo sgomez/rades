@@ -11,7 +11,7 @@ use rades::cades::{self, Content, SignerPath};
 use rades::jades::{self, Payload, Serialization};
 use rades::pades::Document;
 use rades::time_stamp::TimeStampRequest;
-use rades::validation::{Context, FindingKind, HashFunction, Material, SubIndication};
+use rades::validation::{Context, FindingKind, HashFunction, Material};
 use rades::xades::{self, CountersignatureForm};
 use rades::{
     DataToSign, DigestAlgorithm, Error, Pending, SignatureAlgorithm, SignatureValue, SigningTime,
@@ -119,10 +119,6 @@ fn a_sha1_cades_from_the_legacy_list_is_weak_and_nothing_else() {
             kinds,
             [weak(Material::SignatureValue), weak(Material::MessageDigest)],
             "{algorithm}"
-        );
-        assert_eq!(
-            kinds[0].sub_indication(),
-            Some(SubIndication::CryptoConstraintsFailureNoPoe)
         );
     }
 }

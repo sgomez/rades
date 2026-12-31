@@ -19,5 +19,5 @@ foreign/dss-e-cades-no-reference.asice	TOTAL_PASSED	CAdES-BASELINE-B
 foreign/dss-e-cades-two-manifests.asice	TOTAL_PASSED	CAdES-BASELINE-B
 #rades-verdict foreign/dss-e-cades-no-data-object.asice TOTAL_PASSED no data object outside META-INF/ is a deviation, not a finding
 foreign/dss-e-cades-no-data-object.asice	TOTAL_FAILED:FORMAT_FAILURE	CAdES-BASELINE-B
-#rades-verdict foreign/dss-e-cades-unknown-digest.asice UNSUPPORTED_ALGORITHM rades names the algorithm it does not compute, where DSS only misses the data
+#rades-verdict foreign/dss-e-cades-unknown-digest.asice INDETERMINATE:CUSTOM rades names the algorithm it does not compute, where DSS only misses the data
 foreign/dss-e-cades-unknown-digest.asice	INDETERMINATE:SIGNED_DATA_NOT_FOUND	CAdES-BASELINE-B

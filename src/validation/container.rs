@@ -2,7 +2,7 @@
 
 use super::{ManifestCoverage, TimeStampReport, ValidationReport};
 
-/// What validation found of each signature file of a container.
+/// What validation found of each signature file of a container, which has no verdict of its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContainerReport {
     files: Vec<SignatureFileReport>,
