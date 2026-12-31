@@ -141,7 +141,8 @@ impl Container {
             };
             Some(report.map(|report| SignatureFileReport::new(file.name(), manifests, report)))
         });
-        entries.collect::<Result<_, _>>().map(ContainerReport::new)
+        let files = entries.collect::<Result<_, _>>()?;
+        Ok(ContainerReport::new(files, context))
     }
 
     /// What the XAdES files among `files` share.

@@ -146,7 +146,7 @@ impl Proving {
 
 impl Chains {
     /// Who signed what `answer` says in `entry` of `certificate`, which `issuer` issued, or why it
-    /// does not count.
+    /// does not count; if for want of the status of a responder, its certificate goes to `unproven`.
     pub(super) fn signer<'c>(
         &'c self,
         answer: &'c Answer,
@@ -154,6 +154,7 @@ impl Chains {
         certificate: &Candidate,
         issuer: &'c Candidate,
         is_anchor: bool,
+        unproven: &mut Vec<(Id, Arc<Certificate>)>,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
         let response = &*answer.response;
         if let Some(fault) = entry_fault(response, entry, &certificate.certificate) {
@@ -170,7 +171,10 @@ impl Chains {
                 continue;
             }
             let authorized = match self.verify_answer(answer, signer)? {
-                Ok(()) => self.authorize(signer, issuer, is_anchor, response.produced_at())?,
+                Ok(()) => {
+                    let at = response.produced_at();
+                    self.authorize(signer, issuer, is_anchor, at, unproven)?
+                }
                 Err(unverified) => {
                     if !is_signed {
                         fault = unverified;
@@ -236,13 +240,14 @@ impl Chains {
         issuer: &Candidate,
         is_anchor: bool,
         at: Duration,
+        unproven: &mut Vec<(Id, Arc<Certificate>)>,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
         if signer.id == issuer.id {
             let was_valid = is_anchor || valid_at(&issuer.certificate, at);
             let signer = was_valid.then_some(Signer::Ca);
             return Ok(signer.ok_or(RevocationDataFault::IssuerValidity));
         }
-        let status = self.responder_status(signer, issuer, is_anchor, at)?;
+        let status = self.responder_status(signer, issuer, is_anchor, at, unproven)?;
         Ok(status
             .map(|status| Signer::Responder {
                 candidate: signer,
@@ -258,6 +263,7 @@ impl Chains {
         issuer: &Candidate,
         is_anchor: bool,
         at: Duration,
+        unproven: &mut Vec<(Id, Arc<Certificate>)>,
     ) -> Result<Result<Option<Rc<Status>>, ResponderFault>, FindingKind> {
         let certificate = &*responder.certificate;
         let tbs = Digested::new(certificate.tbs().unwrap_or_default());
@@ -298,6 +304,12 @@ impl Chains {
         } else if status.is_known() {
             Ok(Some(status))
         } else {
+            let own = (responder.id, Arc::clone(&responder.certificate));
+            for needed in std::iter::once(&own).chain(&status.unproven) {
+                if !unproven.iter().any(|(id, _)| *id == needed.0) {
+                    unproven.push(needed.clone());
+                }
+            }
             Err(ResponderFault::StatusUnknown)
         })
     }

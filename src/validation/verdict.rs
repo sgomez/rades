@@ -40,6 +40,8 @@ impl fmt::Display for Indication {
 pub struct Verdict {
     indication: Indication,
     causes: Vec<Finding>,
+    /// Whether every step before that of the chain passes.
+    reaches_chain: bool,
 }
 
 /// The steps of sections 5.3.4 and 5.5.4: the first that does not pass gives the indication.
@@ -104,11 +106,24 @@ impl Verdict {
         let mut against: Vec<_> = against.collect();
         against.sort_by_key(|(order, ..)| *order);
         let first = against.first().map(|(_, indication, _)| *indication);
+        let reaches_chain = against
+            .first()
+            .is_none_or(|(order, ..)| order.0 >= Step::X509);
         let causes = against.into_iter().map(|(.., finding)| finding.clone());
         Self {
             indication: first.unwrap_or(Indication::TotalPassed),
             causes: causes.collect(),
+            reaches_chain,
         }
+    }
+
+    /// Whether other certificates or revocation data may change it.
+    pub(super) fn may_change(&self) -> bool {
+        let is_revoked =
+            |cause: &Finding| matches!(cause.kind(), FindingKind::CertificateRevoked { .. });
+        self.reaches_chain
+            && !matches!(self.indication, Indication::TotalFailed(_))
+            && !self.causes.iter().any(is_revoked)
     }
 
     /// The indication and its sub-indication.

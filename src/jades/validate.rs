@@ -38,6 +38,7 @@ impl Jws {
                     report(signature, &SignedObject::Content, payload, &context)
                 })
                 .collect(),
+            &context,
         )
     }
 }

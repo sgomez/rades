@@ -33,6 +33,7 @@ impl Document<'_> {
         let mut report = DocumentReport {
             signatures: Vec::new(),
             document_time_stamps: Vec::new(),
+            validation_time: context.now(),
         };
         for field in &self.fields {
             let Some(signature) = field.signature() else {
