@@ -73,6 +73,11 @@ c14n-vectors dir:
     scripts/c14n-vectors.sh {{ dir }}
     RADES_C14N_VECTORS={{ dir }} cargo test --quiet --lib xml::tests::vectors -- --ignored --nocapture
 
+# Runs NIST's PKITS against path validation, fetched into `dir`; prints the totals and the reason of each exclusion.
+pkits dir:
+    scripts/pkits.sh {{ dir }}
+    RADES_PKITS={{ dir }}/data cargo test --release --test integration -- pkits:: --ignored --nocapture
+
 # Opens and signs the PDFs of a DSS checkout, then has DSS judge them; needs OpenSSL, JBang and Java 17+.
 dss-pdfs checkout out:
     RADES_DSS_PDFS={{ checkout }} RADES_DSS_OUT={{ out }} cargo test --release --test integration -- dss_pdfs:: --ignored --nocapture
