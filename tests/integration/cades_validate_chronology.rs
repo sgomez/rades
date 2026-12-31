@@ -102,8 +102,11 @@ fn signature_value(signature: &[u8]) -> Vec<u8> {
     children(&signer_infos(signature)[0])[SIGNATURE_VALUE][4..].to_vec()
 }
 
+/// What makes a token over a signature value.
+pub(crate) type Tsa<'a> = &'a dyn Fn(&[u8]) -> Vec<u8>;
+
 /// `signature` with the token each of `stamps` makes of its value as signature time stamps.
-pub(crate) fn time_stamped(signature: &[u8], stamps: &[&dyn Fn(&[u8]) -> Vec<u8>]) -> Vec<u8> {
+pub(crate) fn time_stamped(signature: &[u8], stamps: &[Tsa<'_>]) -> Vec<u8> {
     let value = signature_value(signature);
     let tokens: Vec<_> = stamps.iter().map(|stamp| stamp(&value)).collect();
     let attributes = tokens.iter().map(|token| attribute(&oid(SIGNATURE_TIME_STAMP), token));

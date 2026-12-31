@@ -87,28 +87,44 @@ impl Signer {
     /// gave them.
     pub(crate) fn check(
         &self,
+        certificate: Option<&Certificate>,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
         now: Duration,
     ) -> Vec<FindingKind> {
         check_format(self, object)
             .chain(check_digest(self, object, octets))
-            .chain(check_identification(self))
-            .chain(check_value(self, octets))
-            .chain(judge_algorithms(self, now))
+            .chain(check_identification(self, certificate))
+            .chain(check_value(self, certificate, octets))
+            .chain(judge_algorithms(self, certificate, now))
             .collect()
+    }
+
+    /// The certificate it identifies, or else the one of the material that it references.
+    pub(crate) fn certificate_in<'c>(
+        &'c self,
+        context: &InputContext<'c>,
+    ) -> Option<&'c Certificate> {
+        let reference = self
+            .signing_certificate()
+            .and_then(SigningCertificate::first)
+            .and_then(CertId::referenced);
+        context.signing_certificate(self.certificate(), reference)
     }
 
     /// Its report as a signer of `object`, whose octets are `None` if nobody gave them.
     pub(crate) fn report(
         &self,
-        summary: SignatureSummary,
+        mut summary: SignatureSummary,
         object: &SignedObject,
         octets: Option<&Digested<'_>>,
         context: &InputContext<'_>,
     ) -> SignatureReport {
-        let kinds = self.check(object, octets, context.now());
-        let chain = context.signer_chain(self.certificate());
+        let certificate = self.certificate_in(context);
+        summary.signing_certificate = certificate.cloned();
+        summary.algorithm = ReadAlgorithm::new(self.scheme(), certificate);
+        let kinds = self.check(certificate, object, octets, context.now());
+        let chain = context.signer_chain(certificate);
         let value = Digested::new(self.signature_value());
         let value = Some(&value);
         let countersigned = SignedObject::CountersignedValue;
@@ -155,7 +171,10 @@ fn check_format(signer: &Signer, object: &SignedObject) -> impl Iterator<Item = 
 }
 
 /// The certificate the signer names against the one its signed attributes reference.
-fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
+fn check_identification(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+) -> impl Iterator<Item = FindingKind> {
     let references = signer
         .signed_attributes()
         .iter()
@@ -165,7 +184,7 @@ fn check_identification(signer: &Signer) -> impl Iterator<Item = FindingKind> {
     let reference = signer
         .signing_certificate()
         .and_then(SigningCertificate::first);
-    let identified = match (signer.certificate(), reference) {
+    let identified = match (certificate, reference) {
         (None, _) => Some(FindingKind::NoSigningCertificateFound),
         (Some(_), None) => None,
         (Some(certificate), Some(id)) => check_reference(certificate, id),
@@ -208,8 +227,12 @@ fn check_digest(
 }
 
 /// Without a scheme rades computes there is nothing to verify with: [`judge_algorithms`] says so.
-fn check_value(signer: &Signer, octets: Option<&Digested<'_>>) -> Option<FindingKind> {
-    let certificate = signer.certificate()?;
+fn check_value(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+    octets: Option<&Digested<'_>>,
+) -> Option<FindingKind> {
+    let certificate = certificate?;
     let attributes = signer.signed_attributes_der.as_deref().map(Digested::new);
     let covered = attributes.as_ref().or(octets)?;
     let scheme = signer.scheme().ok()?;
@@ -224,8 +247,11 @@ fn check_value(signer: &Signer, octets: Option<&Digested<'_>>) -> Option<Finding
 }
 
 /// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
-fn judge_algorithms(signer: &Signer, now: Duration) -> Vec<FindingKind> {
-    let certificate = signer.certificate();
+fn judge_algorithms(
+    signer: &Signer,
+    certificate: Option<&Certificate>,
+    now: Duration,
+) -> Vec<FindingKind> {
     let mut kinds = judge_value(signer.scheme(), certificate, now);
     if signer.signed_attributes_der.is_some() {
         let oid = signer.digest_algorithm().oid();

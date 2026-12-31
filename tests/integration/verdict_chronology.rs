@@ -20,9 +20,9 @@ const PASSED: Indication = Indication::TotalPassed;
 fn judged(signature: &[u8], now: Duration) -> [SignatureReport; 2] {
     let content = content();
     let anchors = [common::certificate("intermediate")];
-    let context = Context::new(now).detached_content(&content).trust_anchors(&anchors);
-    let trusted = validate(signature, &context);
-    let untrusted = validate(signature, &context.tsa_trust_anchors(&[]));
+    let both = Context::new(now).detached_content(&content).trust_anchors(&anchors);
+    let trusted = validate(signature, &both);
+    let untrusted = validate(signature, &both.tsa_trust_anchors(&[]));
     assert_eq!(trusted.findings(), untrusted.findings());
     [trusted, untrusted]
 }

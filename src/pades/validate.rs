@@ -129,16 +129,13 @@ impl FieldSignature {
         let object = digest.as_deref().or(covered).map(Digested::new);
         let signers = decoded.signers();
         let summary = self.summary_of(signers.first());
-        let mut report = match signers.first() {
-            Some(signer) => {
-                signer.report(summary, &SignedObject::Content, object.as_ref(), context)
-            }
+        let mut report = if let Some(signer) = signers.first() {
+            signer.report(summary, &SignedObject::Content, object.as_ref(), context)
+        } else {
             // Nobody signs it.
-            None => {
-                let kinds = vec![FindingKind::NoSigningCertificateFound];
-                let chain = context.signer_chain(None);
-                SignatureReport::new(summary, kinds, chain, Nested::default(), context)
-            }
+            let kinds = vec![FindingKind::NoSigningCertificateFound];
+            let chain = context.signer_chain(None);
+            SignatureReport::new(summary, kinds, chain, Nested::default(), context)
         };
         let several = (signers.len() != 1).then(|| {
             let fault = FormatFault::NotOneSigner;

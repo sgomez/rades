@@ -132,8 +132,11 @@ fn report(
 ) -> SignatureReport {
     let node = located.node;
     let xml = elements.xml();
-    let summary = signature.summary();
-    let certificate = summary.signing_certificate();
+    let mut summary = signature.summary();
+    let carried = certificate::signer(signature);
+    let certificate = context.signing_certificate(carried, certificate::referenced(signature));
+    summary.signing_certificate = certificate.cloned();
+    summary.algorithm = ReadAlgorithm::new(algorithm::scheme(signature), certificate);
     let references = reference::References::new(xml, signature, node, documents, budget);
     let (mut kinds, coverage) = references.check(elements);
     if parent.is_some_and(|parent| !countersigns(xml, node, parent)) {

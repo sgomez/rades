@@ -111,7 +111,8 @@ impl<'a> Context<'a> {
         self
     }
 
-    /// Gives certificates to build chains through besides those the signature carries.
+    /// Gives certificates to build chains through besides those the signature carries, and among
+    /// which a signing certificate it does not carry is found by its signed digest.
     #[must_use]
     pub fn material(mut self, material: &'a ValidationMaterial) -> Self {
         self.material = Some(material);
@@ -341,7 +342,8 @@ pub struct SignatureSummary {
 }
 
 impl SignatureSummary {
-    /// The certificate the signature identifies as the signer's, `None` if it does not carry it.
+    /// The certificate the signature identifies as the signer's, `None` if it does not carry it
+    /// nor, in a report, has the material the one it references.
     #[must_use]
     pub fn signing_certificate(&self) -> Option<&Certificate> {
         self.signing_certificate.as_ref()
