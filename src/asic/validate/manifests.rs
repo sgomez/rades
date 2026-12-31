@@ -1,5 +1,8 @@
 //! The `ASiCManifest`s of an ASiC-E, by the signature file each names.
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::{HashMap, HashSet};
 
 use super::super::asic_manifest::{AsicManifest, ObjectReference};

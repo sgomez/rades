@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rades::validation::ValidationMaterial;
 use rades::{Crl, Error, RevocationReason};
+use sha2::{Digest as _, Sha256};
 
 use crate::common;
 
@@ -33,6 +34,7 @@ fn a_crl_states_its_issuer_and_dates_and_keeps_its_bytes() {
     assert_eq!(crl.this_update(), THIS_UPDATE);
     assert_eq!(crl.next_update(), Some(NEXT_UPDATE));
     assert_eq!(crl.as_bytes(), der);
+    assert_eq!(crl.sha256()[..], Sha256::digest(&der)[..]);
 }
 
 #[test]

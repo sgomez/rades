@@ -55,6 +55,24 @@ const KEY_VALUE: &str = "<ds:KeyValue><ds:RSAKeyValue><ds:Modulus>AQAB</ds:Modul
                          <ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue>";
 
 #[test]
+fn a_chain_goes_through_the_certificates_of_the_signature() {
+    let anchors = [common::certificate("root")];
+    let context = Context::new(NOW).trust_anchors(&anchors);
+    let length = |signers: &[&str]| {
+        let signature = HandMade {
+            key_info: x509_data(signers),
+            ..HandMade::new(XADES_132)
+        };
+        let document = Document::open(signature.build().as_bytes()).unwrap();
+        let report = document.validate(&context);
+        let chain = report.signatures()[0].chain();
+        chain.map(|chain| chain.certificates().len())
+    };
+    assert_eq!(length(&["signer-rsa"]), None);
+    assert_eq!(length(&["signer-rsa", "intermediate"]), Some(3));
+}
+
+#[test]
 fn a_certificate_only_in_the_certificate_values_is_found_through_the_signed_digest() {
     let signature = HandMade {
         key_info: KEY_VALUE.to_owned(),

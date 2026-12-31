@@ -1,5 +1,7 @@
 //! The verdict that `validate` derives from each finding, whatever the format.
 
+use crate::best_signature_time::expiring;
+use crate::chain::{material, report, sign};
 use crate::common;
 use crate::manifest_agreement::{context, validate, validate_pdf};
 
@@ -218,4 +220,15 @@ fn an_imprint_weak_at_its_own_time_counts_even_if_it_is_reliable_now() {
     let report = cades::decode(&signature).unwrap().validate(&context);
     let stamp = &report.signatures()[0].signature_time_stamps()[0];
     assert!(names(stamp.verdict().causes()).contains(&"WeakAlgorithm".to_owned()));
+}
+
+#[test]
+fn a_certificate_is_valid_from_its_first_second() {
+    let expired = expiring("signer-rsa", "intermediate", b"261220000000Z");
+    let anchors = [common::certificate("root")];
+    let material = material([common::certificate("intermediate")]);
+    let context = Context::new(NOW).trust_anchors(&anchors);
+    let context = context.material(&material).existed_at(expired.not_before());
+    let report = report(&sign(&expired, Vec::new()), &context);
+    assert_eq!(report.verdict().indication(), Indication::TotalPassed);
 }

@@ -126,6 +126,22 @@ fn a_chain_goes_through_the_material_or_the_certificates_of_the_signature() {
 }
 
 #[test]
+fn a_chain_goes_through_the_certificates_of_what_is_no_time_stamp_token() {
+    let crls = material([]);
+    let [signer, intermediate, root] = pki(["signer-rsa", "intermediate", "root"]);
+    let no_token = sign(&signer, vec![intermediate.clone()]);
+    let oid = b"\x06\x0b\x2a\x86\x48\x86\xf7\x0d\x01\x09\x10\x02\x0e";
+    let signature = sign(&signer, Vec::new());
+    let info = common::cms::signer_infos(&signature).remove(0);
+    let info = common::cms::with_unsigned(&info, &common::cms::attribute(oid, &no_token));
+    let signature = common::cms::with_signer_infos(&signature, &[info]);
+
+    let anchors = [root.clone()];
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&crls);
+    assert_chain(&report(&signature, &context), &[signer, intermediate, root]);
+}
+
+#[test]
 fn a_countersignature_and_a_time_stamp_have_their_own_chains() {
     let [signer, countersigner, tsa] = pki(["signer-rsa", "signer-ecdsa", "tsa"]);
     let [intermediate, root] = pki(["intermediate", "root"]);

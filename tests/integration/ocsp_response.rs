@@ -5,8 +5,10 @@ use std::time::Duration;
 use rades::ocsp::{OcspError, OcspResponse, OcspStatus};
 use rades::validation::ValidationMaterial;
 use rades::{Error, RevocationReason};
+use sha2::{Digest as _, Sha256};
 
 use crate::common;
+use crate::common::cms::{children, tlv};
 
 fn read(name: &str) -> Vec<u8> {
     common::read(&format!("ocsp/{name}.ocsp"))
@@ -49,6 +51,57 @@ fn a_response_by_key_hash_with_a_certificate_and_a_sha256_cert_id_is_read() {
         status(&response, "signer-rsa", "intermediate"),
         Some(OcspStatus::Good)
     );
+}
+
+#[test]
+fn a_response_is_named_by_the_digest_of_its_bytes() {
+    let der = read("good");
+    let response = OcspResponse::from_der(&der).unwrap();
+
+    assert_eq!(response.sha256()[..], Sha256::digest(&der)[..]);
+}
+
+/// `good` with the fields of its `ResponseData` edited, which breaks its signature.
+fn edited(edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    let response = children(&read("good"));
+    let bytes = children(&children(&response[1])[0]);
+    let mut basic = children(&children(&bytes[1])[0]);
+    let mut data = children(&basic[0]);
+    edit(&mut data);
+    basic[0] = tlv(0x30, &data.concat());
+    let basic = tlv(0x04, &tlv(0x30, &basic.concat()));
+    let bytes = tlv(0x30, &[&bytes[0][..], &basic].concat());
+    tlv(0x30, &[&response[0][..], &tlv(0xa0, &bytes)].concat())
+}
+
+#[test]
+fn only_version_1_is_read() {
+    let of_version = |version| edited(|data| data.insert(0, tlv(0xa0, &[0x02, 1, version])));
+
+    assert!(OcspResponse::from_der(&of_version(0)).is_ok());
+    assert!(rejected(&of_version(1)));
+}
+
+#[test]
+fn a_status_with_no_details_has_to_be_empty() {
+    let with_status = |tag, contents: &[u8]| {
+        edited(|data| {
+            let mut single = children(&children(&data[2])[0]);
+            single[1] = tlv(tag, contents);
+            data[2] = tlv(0x30, &tlv(0x30, &single.concat()));
+        })
+    };
+
+    for tag in [0x80, 0x82] {
+        assert!(OcspResponse::from_der(&with_status(tag, b"")).is_ok());
+        assert!(rejected(&with_status(tag, b"\x00")));
+    }
+}
+
+#[test]
+fn an_error_says_what_is_wrong() {
+    let error = OcspError::Refused { status: 6 };
+    assert_eq!(error.to_string(), "ocsp request refused with status 6");
 }
 
 fn rejected(der: &[u8]) -> bool {
