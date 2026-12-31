@@ -11,6 +11,8 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 ## Conformance
 
+On GitHub this README describes `main`, which may be ahead of the last release: [crates.io](https://crates.io/crates/rades) shows the README of each published version.
+
 ### Signing
 
 | Format | B-B | B-T | B-LT | B-LTA |
