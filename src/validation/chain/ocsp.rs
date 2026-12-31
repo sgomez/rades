@@ -198,11 +198,11 @@ impl Chains {
     /// The certificates of the material that may be of the responder `id`.
     fn responders(&self, id: &ResponderId) -> Result<Vec<&Candidate>, FindingKind> {
         match id {
-            ResponderId::Name(name) => Ok(self
-                .material
-                .of_subject(&NameKey::of(name))
-                .iter()
-                .collect()),
+            ResponderId::Name(name) => {
+                let named = self.material.of_subject(&NameKey::of(name));
+                self.spend(named.len())?;
+                Ok(named.iter().collect())
+            }
             ResponderId::KeyHash(_) => {
                 self.spend(self.material.ids.len())?;
                 let all = self.material.by_subject.values().flatten();

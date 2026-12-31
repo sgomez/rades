@@ -8,12 +8,12 @@ use std::time::Duration;
 
 use common::cms::tlv;
 use common::crl::CrlBuilder;
-use common::issue::{VALIDITY, extension, issue, set_extensions};
-use common::ocsp::OcspBuilder;
+use common::issue::{SERIAL, VALIDITY, extension, issue, set_extensions};
+use common::ocsp::{OcspBuilder, responder};
 use common::token::Token;
 use rades::ocsp::OcspResponse;
 use rades::validation::{
-    BestSignatureTime, Constraints, Context, FindingKind, SignatureReport, ValidationMaterial,
+    BestSignatureTime, Constraints, Context, Finding, FindingKind, SignatureReport, ValidationMaterial,
 };
 use rades::{Certificate, Crl};
 
@@ -177,4 +177,52 @@ fn later_data_lifts_a_hold_that_another_certificate_of_the_ca_shows() {
             assert_eq!(verdict(&report), PASSED, "{:?}", report.findings());
         }
     }
+}
+
+/// A response about `signer-rsa` by a responder that needs a status, with its certificate.
+fn answer_of_responder() -> (Vec<u8>, OcspResponse) {
+    let responder = responder("signer-ecdsa", "intermediate", &[]);
+    let signer = common::certificate_der("signer-rsa");
+    let answer = OcspBuilder::by("signer-ecdsa", &responder, "intermediate", &signer);
+    let answer = answer.embedding(&responder).sign();
+    (responder, answer)
+}
+
+#[test]
+fn a_revoked_responder_is_revoked_by_any_certificate_of_its_ca() {
+    let (responder, answer) = answer_of_responder();
+    let of_responder = OcspBuilder::of("intermediate", &responder);
+    let good = of_responder.clone().issued("20261212000000Z").produced("20261219000000Z").sign();
+    let revoking = of_responder.revoking("20261210000000Z", 1).sign();
+    let signature = sign(&common::certificate("signer-rsa"), Vec::new());
+    let root = [common::certificate("root")];
+    let (ca, [later, _]) = (ca(), others());
+    for cas in [[&ca, &later], [&later, &ca]] {
+        let judged = |responses: &[OcspResponse]| {
+            let [strict, _] = both(&signature, &root, &material(&cas, &[], responses));
+            verdict(&strict)
+        };
+        assert_eq!(judged(&[answer.clone(), good.clone()]), PASSED);
+        let all = [answer.clone(), good.clone(), revoking.clone()];
+        assert_eq!(judged(&all), "INDETERMINATE/CERTIFICATE_CHAIN_GENERAL_FAILURE");
+    }
+}
+
+#[test]
+fn many_certificates_of_one_ca_take_of_the_work_limit() {
+    let (_, answer) = answer_of_responder();
+    let ca = common::certificate_der("intermediate");
+    let copies = (0..600_u16).map(|n| {
+        let [high, low] = n.to_be_bytes();
+        let serial = tlv(0x02, &[1, high, low]);
+        issue("intermediate", "root", |tbs| tbs[SERIAL] = serial)
+    });
+    let signature = sign(&common::certificate("signer-rsa"), copies.collect());
+    let anchors = [Certificate::from_der(&ca).unwrap()];
+    // The first path is good, so only the status of the responder by each copy takes that much.
+    let responses = [older_answer("signer-rsa"), answer];
+    let material = material(&[], &[], &responses);
+    let report = report(&signature, &Context::new(NOW).trust_anchors(&anchors).material(&material));
+    let kinds: Vec<_> = report.findings().iter().map(Finding::kind).collect();
+    assert_eq!(kinds, [&FindingKind::ChainWorkLimitReached]);
 }

@@ -167,7 +167,10 @@ impl Chains {
     ) -> Result<Status, FindingKind> {
         let mut status = self.status_by(certificate, issuer)?;
         if !status.is_exempt {
+            // Each reads the certificate again, even if no data is about it.
+            let work = 1 + certificate.certificate.der().len() / super::OCTETS;
             for other in issuer.others() {
+                self.spend(work)?;
                 status.count_revocation(self.status_by(certificate, &other)?);
             }
         }

@@ -116,12 +116,10 @@ impl Candidate {
         self.authority.get_or_init(|| Authority::of(self, terms))
     }
 
-    fn has_key_of(&self, other: &Self) -> bool {
-        let [own, other] = [self, other].map(|candidate| {
-            let tbs = candidate.certificate.inner().tbs_certificate();
-            &tbs.subject_public_key_info().subject_public_key
-        });
-        own == other
+    fn key(&self) -> &[u8] {
+        let tbs = self.certificate.inner().tbs_certificate();
+        let key = &tbs.subject_public_key_info().subject_public_key;
+        key.raw_bytes()
     }
 
     /// What verifying its signature with the key of `issuer` takes of the work limit.
@@ -282,7 +280,7 @@ impl Chains {
         at: Duration,
     ) -> Result<JudgedChain, FindingKind> {
         let first = Candidate::new(certificate);
-        let given = Given { anchors, carried };
+        let given = &Given::new(anchors, carried);
         if anchors.ids.contains(&first.id) {
             return self.judge(&[&first], given);
         }
@@ -315,10 +313,10 @@ impl Chains {
     }
 
     /// Whether every certificate of `path` is known not to be revoked by `at`, with nothing to forgive.
-    fn is_unrevoked(
-        &self,
-        path: &[&Candidate],
-        given: Given<'_>,
+    fn is_unrevoked<'c>(
+        &'c self,
+        path: &[&'c Candidate],
+        given: &Given<'c>,
         at: Duration,
     ) -> Result<bool, FindingKind> {
         for (position, status) in self.statuses_of(path, given).enumerate() {
@@ -330,10 +328,10 @@ impl Chains {
     }
 
     /// The status of each certificate of `path` but the trust anchor.
-    fn statuses_of(
-        &self,
-        path: &[&Candidate],
-        given: Given<'_>,
+    fn statuses_of<'c>(
+        &'c self,
+        path: &[&'c Candidate],
+        given: &Given<'c>,
     ) -> impl Iterator<Item = Result<Rc<Status>, FindingKind>> {
         let pairs = path.windows(2).enumerate();
         pairs.map(move |(at, pair)| {
@@ -354,7 +352,11 @@ impl Chains {
         Ok(are_sound && self.broken_together(path)?.is_empty())
     }
 
-    fn judge(&self, path: &[&Candidate], given: Given<'_>) -> Result<JudgedChain, FindingKind> {
+    fn judge<'c>(
+        &'c self,
+        path: &[&'c Candidate],
+        given: &Given<'c>,
+    ) -> Result<JudgedChain, FindingKind> {
         let mut kinds = path::judge(path, self.terms(self.now));
         kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
@@ -388,7 +390,7 @@ impl Chains {
     fn search<'c>(
         &'c self,
         first: &'c Candidate,
-        given: Given<'c>,
+        given: &Given<'c>,
         accepts: Accepts,
     ) -> Result<Option<Vec<&'c Candidate>>, FindingKind> {
         let mut seen = HashSet::from([first.id]);
@@ -460,13 +462,13 @@ impl Chains {
     }
 
     /// Whether the status of `child` by `issuer` is one that `accepts` goes through.
-    fn allows(
-        &self,
+    fn allows<'c>(
+        &'c self,
         accepts: Accepts,
         child: &Reached<'_>,
-        issuer: &Candidate,
+        issuer: &'c Candidate,
         is_anchor: bool,
-        given: Given<'_>,
+        given: &Given<'c>,
     ) -> Result<bool, FindingKind> {
         let status = || self.status(child.candidate, &self.issuer(issuer, is_anchor, given)?);
         let role = child.issued.map_or(Role::Signer, |_| Role::Ca);
