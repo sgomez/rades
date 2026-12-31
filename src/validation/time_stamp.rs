@@ -9,8 +9,8 @@ use super::acceptance::out_of_bounds;
 use super::chronology::Claim;
 use super::verdict::Circumstances;
 use super::{
-    CertificateChain, Context, Digested, Finding, FindingKind, FormatFault, HashFunction,
-    Indication, InputContext, JudgedAt, Material, SignedObject, Verdict, judge_digest,
+    CertificateChain, Context, Digested, Finding, FindingKind, FormatFault, Gaps, HashFunction,
+    Indication, InputContext, JudgedAt, Material, Missing, SignedObject, Verdict, judge_digest,
 };
 use crate::ber::Element;
 use crate::cades::{self, DecodedSignature, Signer, TimeStamps};
@@ -35,6 +35,7 @@ pub struct TimeStampReport {
     verdict: Verdict,
     judged_at: Duration,
     chain: Option<CertificateChain>,
+    gaps: Gaps,
 }
 
 impl TimeStampReport {
@@ -58,7 +59,12 @@ impl TimeStampReport {
             findings,
             judged_at,
             chain: chain.chain,
+            gaps: chain.gaps,
         }
+    }
+
+    pub(super) fn add_missing(&self, missing: &mut Missing) {
+        missing.add(&self.verdict, &self.gaps);
     }
 
     /// Changes the findings, and the verdict with them.

@@ -5,10 +5,28 @@ use std::time::Duration;
 
 use super::freshness::is_fresh;
 use super::path::is_exempt;
-use super::{Id, JudgedChain};
+use super::{Gaps, Id};
 use crate::ocsp::OcspResponse;
 use crate::validation::FindingKind;
 use crate::{Certificate, Crl};
+
+/// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
+pub(crate) struct JudgedChain {
+    pub(in crate::validation) chain: Option<CertificateChain>,
+    pub(in crate::validation) kinds: Vec<FindingKind>,
+    pub(in crate::validation) gaps: Gaps,
+}
+
+impl JudgedChain {
+    /// That there is none, with the certificates whose issuers are missing.
+    pub(super) fn none(ends: Vec<Arc<Certificate>>) -> Self {
+        Self {
+            chain: None,
+            kinds: vec![FindingKind::NoCertificateChainFound],
+            gaps: Gaps::of_ends(ends),
+        }
+    }
+}
 
 /// The certificates from that of a signer or a TSA to a trust anchor, both included.
 #[derive(Debug, Clone, PartialEq, Eq)]

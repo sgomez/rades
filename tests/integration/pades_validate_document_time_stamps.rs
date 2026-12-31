@@ -19,8 +19,8 @@ use rades::{DigestAlgorithm, SignatureAlgorithm, SigningTime};
 /// 2026-12-31T00:00:00Z.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// When the certificate of the signer was revoked, and the second before.
-const REVOKED_AT: &str = "20261220000000Z";
-const BEFORE: &str = "20261219235959Z";
+pub(crate) const REVOKED_AT: &str = "20261220000000Z";
+pub(crate) const BEFORE: &str = "20261219235959Z";
 const JUST_BEFORE: Duration = Duration::from_secs(1_797_724_799);
 /// 2026-12-10T00:00:00Z.
 const DECEMBER_10: Duration = Duration::from_secs(1_796_860_800);
@@ -29,7 +29,7 @@ const REVOKED: &str = "INDETERMINATE/REVOKED_NO_POE";
 /// Room for a token.
 const RESERVED: usize = 4096;
 
-fn blank() -> Vec<u8> {
+pub(crate) fn blank() -> Vec<u8> {
     one_page("", &[]).build()
 }
 
@@ -38,7 +38,7 @@ fn roomy() -> Options {
 }
 
 /// `pdf` with a document time stamp of `tsa` at `time`.
-fn stamped_by(tsa: &str, pdf: &[u8], time: &str) -> Vec<u8> {
+pub(crate) fn stamped_by(tsa: &str, pdf: &[u8], time: &str) -> Vec<u8> {
     let document = Document::open(pdf).unwrap();
     let pending = document.document_time_stamp(DigestAlgorithm::Sha256, RESERVED, &mut rng()).unwrap();
     let token = token_at(tsa, pending.request(), time.as_bytes());

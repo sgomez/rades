@@ -82,6 +82,7 @@ impl Document<'_> {
         DocumentReport {
             signatures,
             document_time_stamps,
+            validation_time: context.now(),
         }
     }
 }

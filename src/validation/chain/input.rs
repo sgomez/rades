@@ -5,7 +5,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Chains, JudgedChain, Pool};
+use super::{Chains, Gaps, JudgedChain, Pool};
 use crate::Certificate;
 use crate::jades::Reference;
 use crate::validation::{Context, FindingKind, Material, TimeStampReport, judge_certificate};
@@ -114,6 +114,7 @@ impl<'a> InputContext<'a> {
         let mut judged = built.unwrap_or_else(|kind| JudgedChain {
             chain: None,
             kinds: vec![kind],
+            gaps: Gaps::default(),
         });
         if let Some(certificate) = certificate.filter(|c| !anchors.ids.contains(&c.sha256())) {
             let material = Material::SigningCertificateSignature;

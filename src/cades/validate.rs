@@ -42,6 +42,7 @@ impl DecodedSignature {
                     signer.report(signer.summary(), &SignedObject::Content, signed, context)
                 })
                 .collect(),
+            context,
         )
     }
 

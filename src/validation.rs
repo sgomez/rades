@@ -13,6 +13,7 @@ mod end_dates;
 mod finding;
 mod hash;
 mod material;
+mod missing;
 mod revocation_fault;
 mod sub_indication;
 mod time_stamp;
@@ -30,6 +31,7 @@ pub use finding::{
 };
 pub use hash::HashFunction;
 pub use material::ValidationMaterial;
+pub use missing::MissingMaterial;
 pub use revocation_fault::{ResponderFault, RevocationDataFault};
 pub use sub_indication::SubIndication;
 pub use time_stamp::TimeStampReport;
@@ -41,6 +43,7 @@ use std::time::Duration;
 use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
 use best_signature_time::chain_at;
+use chain::Gaps;
 pub(crate) use chain::{Chains, InputContext, JudgedChain};
 use chronology::chronology;
 pub(crate) use digested::Digested;
@@ -48,6 +51,7 @@ pub(crate) use digested::Digested;
 pub(crate) use digested::{DIGESTS_READ, HASHED};
 use end_dates::judge_certificate;
 pub(crate) use end_dates::{has_end_date, judge_digest, judge_hash, judge_value};
+use missing::Missing;
 pub(crate) use time_stamp::{
     certificates_of_other, judge_other, judge_time_stamps, judge_token, judge_token_by,
 };
@@ -189,11 +193,15 @@ pub(crate) fn extend_within(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationReport {
     signatures: Vec<SignatureReport>,
+    validation_time: Duration,
 }
 
 impl ValidationReport {
-    pub(crate) fn new(signatures: Vec<SignatureReport>) -> Self {
-        Self { signatures }
+    pub(crate) fn new(signatures: Vec<SignatureReport>, context: &Context<'_>) -> Self {
+        Self {
+            signatures,
+            validation_time: context.now,
+        }
     }
 
     /// Adds `finding` to every root of the signer tree.
@@ -221,6 +229,28 @@ impl ValidationReport {
     pub fn signatures(&self) -> &[SignatureReport] {
         &self.signatures
     }
+
+    /// The current time of the [`Context`] it was validated at, since the Unix
+    /// epoch, always by the process for signatures with time (EN 319 102-1, section 5.5).
+    #[must_use]
+    pub fn validation_time(&self) -> Duration {
+        self.validation_time
+    }
+
+    /// What the caller may fetch to change some verdict, without duplicates: see
+    /// [`MissingMaterial`] for the loop. Empty without trust anchors.
+    #[must_use]
+    pub fn missing(&self) -> Vec<MissingMaterial> {
+        let mut missing = Missing::default();
+        self.add_missing(&mut missing);
+        missing.entries()
+    }
+
+    fn add_missing(&self, missing: &mut Missing) {
+        for signature in &self.signatures {
+            signature.add_missing(missing);
+        }
+    }
 }
 
 /// A node of the signer tree: what was read of it, its own findings and its verdict.
@@ -231,6 +261,7 @@ pub struct SignatureReport {
     verdict: Verdict,
     best_signature_time: BestSignatureTime,
     chain: Option<CertificateChain>,
+    gaps: Gaps,
     content_time_stamps: Vec<TimeStampReport>,
     signature_time_stamps: Vec<TimeStampReport>,
     document_time_stamps: Vec<Arc<TimeStampReport>>,
@@ -285,11 +316,24 @@ impl SignatureReport {
             summary,
             findings,
             chain: judged.chain,
+            gaps: judged.gaps,
             content_time_stamps: nested.content_time_stamps,
             signature_time_stamps: nested.signature_time_stamps,
             document_time_stamps: context.document_time_stamps().to_vec(),
             countersignatures: nested.countersignatures,
             coverage: None,
+        }
+    }
+
+    /// Adds what it lacks, and what each node below it does.
+    fn add_missing(&self, missing: &mut Missing) {
+        missing.add(&self.verdict, &self.gaps);
+        let stamps = self.content_time_stamps.iter();
+        for stamp in stamps.chain(&self.signature_time_stamps) {
+            stamp.add_missing(missing);
+        }
+        for countersignature in &self.countersignatures {
+            countersignature.add_missing(missing);
         }
     }
 

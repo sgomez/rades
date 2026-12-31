@@ -155,8 +155,15 @@ pub(super) struct Used {
     next_update: Option<Duration>,
     /// The certificate of who issued it, if it is not valid now.
     issuer_out_of_bounds: Option<Id>,
-    /// The certificate of the OCSP responder that signed it and its status, if it needs one.
-    responder: Option<(Id, Rc<Status>)>,
+    /// The OCSP responder that signed it, if it needs a status.
+    responder: Option<Responder>,
+}
+
+/// The certificate of an OCSP responder and its status.
+struct Responder {
+    id: Id,
+    certificate: Arc<Certificate>,
+    status: Rc<Status>,
 }
 
 impl Used {
@@ -171,10 +178,10 @@ impl Used {
             this_update: self.this_update,
             next_update: self.next_update,
         });
-        if let Some((responder, status)) = &self.responder
-            && let Some(used) = &status.data
+        if let Some(responder) = &self.responder
+            && let Some(used) = &responder.status.data
         {
-            used.add_dates(*responder, dates);
+            used.add_dates(responder.id, dates);
         }
     }
 
@@ -182,7 +189,7 @@ impl Used {
     fn passes(&self, at: Duration) -> bool {
         self.is_fresh(at)
             && self.issuer_out_of_bounds.is_none()
-            && self.responder.as_ref().is_none_or(|(_, s)| s.passes(at))
+            && self.responder.as_ref().is_none_or(|r| r.status.passes(at))
     }
 }
 
@@ -196,6 +203,8 @@ pub(super) struct Status {
     /// If the certificate was already revoked.
     revoked: Option<Revocation>,
     rejected: Vec<(Id, RevocationDataFault)>,
+    /// The certificates of the responders whose answers do not count for want of a status.
+    pub(super) unproven: Vec<(Id, Arc<Certificate>)>,
     /// What is weak in the signature of `data`.
     weaknesses: Vec<FindingKind>,
 }
@@ -216,6 +225,12 @@ impl Status {
     /// Whether some data says whether it was revoked, or it needs none.
     pub(super) fn is_known(&self) -> bool {
         self.is_exempt || self.data.is_some()
+    }
+
+    /// The responder whose own status its data needs.
+    pub(super) fn responder(&self) -> Option<(Id, &Arc<Certificate>, &Self)> {
+        let responder = self.data.as_ref()?.responder.as_ref()?;
+        Some((responder.id, &responder.certificate, &responder.status))
     }
 
     /// The findings at `at` about `certificate`, whose status this is.
@@ -247,7 +262,7 @@ impl Status {
                 }
             }));
             let responder = used.responder.iter();
-            kinds.extend(responder.flat_map(|(id, status)| status.kinds(*id, false, at)));
+            kinds.extend(responder.flat_map(|r| r.status.kinds(r.id, false, at)));
         } else if !self.is_exempt {
             kinds.push(FindingKind::RevocationDataMissing { certificate });
         }
@@ -304,8 +319,7 @@ impl Chains {
         if status.is_exempt {
             return Ok(status);
         }
-        let mut acceptable =
-            self.acceptable(certificate, issuer, is_anchor, &mut status.rejected)?;
+        let mut acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status)?;
         let latest = acceptable.iter().map(Acceptable::this_update).max();
         acceptable.retain(|data| Some(data.this_update()) == latest);
         // Of those as late, the one that is fresh for longer goes first.
@@ -326,18 +340,18 @@ impl Chains {
         Ok(status)
     }
 
-    /// The data that counts for `certificate`; that which does not goes to `rejected`.
+    /// The data that counts for `certificate`; that which does not is noted in `status`.
     fn acceptable<'c>(
         &'c self,
         certificate: &Candidate,
         issuer: &'c Candidate,
         is_anchor: bool,
-        rejected: &mut Vec<(Id, RevocationDataFault)>,
+        status: &mut Status,
     ) -> Result<Vec<Acceptable<'c>>, FindingKind> {
         let mut acceptable = Vec::new();
         let mut reject = |id, fault| {
-            if !rejected.contains(&(id, fault)) {
-                rejected.push((id, fault));
+            if !status.rejected.contains(&(id, fault)) {
+                status.rejected.push((id, fault));
             }
         };
         for listed in self.crls.about(certificate) {
@@ -353,7 +367,8 @@ impl Chains {
                 .response
                 .entries(&certificate.certificate, &issuer.certificate);
             for entry in entries {
-                match self.signer(answer, entry, certificate, issuer, is_anchor)? {
+                let unproven = &mut status.unproven;
+                match self.signer(answer, entry, certificate, issuer, is_anchor, unproven)? {
                     Ok(signer) => acceptable.push(Acceptable::Ocsp(answer, entry, signer)),
                     Err(fault) => reject(answer.id(), fault),
                 }
@@ -379,8 +394,12 @@ impl Chains {
                 match signer {
                     Signer::Ca => (data, answer.id(), of_ca, None),
                     Signer::Responder { candidate, status } => {
-                        let status = status.map(|status| (candidate.id, status));
-                        (data, answer.id(), outside(candidate), status)
+                        let responder = status.map(|status| Responder {
+                            id: candidate.id,
+                            certificate: Arc::clone(&candidate.certificate),
+                            status,
+                        });
+                        (data, answer.id(), outside(candidate), responder)
                     }
                 }
             }

@@ -2,6 +2,7 @@
 
 mod extension;
 mod freshness;
+mod gaps;
 mod input;
 mod name;
 mod names;
@@ -22,12 +23,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(super) use self::gaps::Gaps;
 pub(crate) use self::input::InputContext;
 use self::name::NameKey;
 use self::names::{NameConstraints, Names};
 use self::ocsp::{Answers, Proving};
 use self::path::Authority;
 use self::policies::Policies;
+pub(crate) use self::result::JudgedChain;
 pub use self::result::{CertificateChain, RevocationData};
 use self::revocation::{Crls, Status};
 use super::algorithm::certificate_scheme;
@@ -40,12 +43,6 @@ const VERIFICATION: usize = 64;
 const OCTETS: usize = 1024;
 /// The work that building the chains of a whole input may take.
 const LIMIT: usize = VERIFICATION * if cfg!(test) { 8 } else { 4096 };
-
-/// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
-pub(crate) struct JudgedChain {
-    pub(super) chain: Option<CertificateChain>,
-    pub(super) kinds: Vec<FindingKind>,
-}
 
 /// The SHA-256 of the bytes of a certificate.
 type Id = [u8; 32];
@@ -270,7 +267,12 @@ impl Chains {
             return self.judge(&[&first]);
         }
         let search = |accepts| self.search(&first, anchors, carried, accepts);
-        let shortest = search(Accepts::Any)?.ok_or(FindingKind::NoCertificateChainFound)?;
+        let Some(shortest) = search(Accepts::Any)? else {
+            // Past the work limit, nothing more would help.
+            return Ok(JudgedChain::none(
+                self.ends(&first, carried).unwrap_or_default(),
+            ));
+        };
         if self.is_sound(&shortest)? && self.is_unrevoked(&shortest, at)? {
             return self.judge(&shortest);
         }
@@ -319,8 +321,10 @@ impl Chains {
         kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
         let mut dates = Vec::new();
+        let mut gaps = Gaps::default();
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
+            gaps.add(path[at], path[at + 1], &status);
             kinds.extend(status.kinds(path[at].id, at > 0, self.now));
             revocation_data.push(status.data.as_ref().map(|used| used.data.clone()));
             if let Some(used) = &status.data {
@@ -337,6 +341,7 @@ impl Chains {
         Ok(JudgedChain {
             chain: Some(chain),
             kinds,
+            gaps,
         })
     }
 
