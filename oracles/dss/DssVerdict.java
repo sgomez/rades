@@ -54,15 +54,7 @@ record DssVerdict(List<String> outcomes, List<Processes> processes, String detai
         // DSS recognizes XML by its first bytes, which in UTF-16 it does not.
         SignedDocumentValidator validator = signature.getName().endsWith(".xml")
                 ? new XMLDocumentValidator(document) : SignedDocumentValidator.fromDocument(document);
-        validator.setCertificateVerifier(verifier);
-        validator.setValidationTime(Date.from(time));
-        validator.setValidationLevel(ValidationLevel.LONG_TERM_DATA);
-        // As online sources, DSS would judge one item per certificate and check its issuer by the system's clock.
-        validator.setValidationContextExecutor(context -> {
-            context.addDocumentCRLSource(new ExternalResourcesCRLSource(documents(revocationData, ".crl")));
-            context.addDocumentOCSPSource(new ExternalResourcesOCSPSource(documents(revocationData, ".ocsp")));
-            context.validate();
-        });
+        prepare(validator, verifier, time, revocationData);
         if (password != null) {
             ((PDFDocumentValidator) validator).setPasswordProtection(password.toCharArray());
         }
@@ -90,6 +82,20 @@ record DssVerdict(List<String> outcomes, List<Processes> processes, String detai
                 ids.stream().map(id -> new Processes(indication(report, id), basic(reports.getDetailedReport(), id))).toList(),
                 String.join("; ", details), commitments, contentTimeStamp, timeStamps, warnings(reports),
                 DssChanges.found(reports.getDiagnosticData()));
+    }
+
+    /** Makes `validator` judge at `time`, with `revocationData` as if the document carried it. */
+    static void prepare(SignedDocumentValidator validator, CommonCertificateVerifier verifier, Instant time,
+            List<File> revocationData) {
+        validator.setCertificateVerifier(verifier);
+        validator.setValidationTime(Date.from(time));
+        validator.setValidationLevel(ValidationLevel.LONG_TERM_DATA);
+        // As online sources, DSS would judge one item per certificate and check its issuer by the system's clock.
+        validator.setValidationContextExecutor(context -> {
+            context.addDocumentCRLSource(new ExternalResourcesCRLSource(documents(revocationData, ".crl")));
+            context.addDocumentOCSPSource(new ExternalResourcesOCSPSource(documents(revocationData, ".ocsp")));
+            context.validate();
+        });
     }
 
     private static DSSDocument[] documents(List<File> files, String extension) {

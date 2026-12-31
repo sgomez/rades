@@ -42,7 +42,10 @@ import java.util.stream.Stream;
 /** Validates every signature in a manifest with DSS and fails on any verdict the manifest does not expect. */
 public class Dss {
     /** 2026-12-31T00:00:00Z, the time of `manifest_agreement.rs`: RSA under 3000 bits is a weak algorithm from the next day. */
-    private static final Instant VALIDATION_TIME = Instant.ofEpochSecond(1_798_675_200L);
+    static final Instant VALIDATION_TIME = Instant.ofEpochSecond(1_798_675_200L);
+
+    /** The CRLs of the test PKI, beside its root, given with every signature of a manifest. */
+    private static final List<String> STANDING_CRLS = List.of("root.crl", "intermediate.crl", "intermediate-ed25519.crl");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 4) {
@@ -70,6 +73,8 @@ public class Dss {
                 cases += DssCases.judge(policy, verifier, dir, mismatches);
                 continue;
             }
+            List<File> standing = standingCrls(root);
+            Map<String, List<File>> crls = new HashMap<>();
             Map<String, List<String>> basics = new HashMap<>();
             Map<String, String> commitments = new HashMap<>();
             Map<String, int[]> signers = new HashMap<>();
@@ -92,6 +97,9 @@ public class Dss {
                 } else if (line.startsWith("#dss-basic ")) {
                     String[] entry = line.trim().split("\\s+");
                     basics.put(entry[1], Stream.of(entry[2].split(",")).sorted().toList());
+                } else if (line.startsWith("#revocation-data ")) {
+                    String[] entry = line.trim().split("\\s+");
+                    crls.put(entry[1], Stream.of(entry[2].split(",")).map(file -> dir.resolve(file).toFile()).toList());
                 } else if (line.startsWith("#password ")) {
                     String[] entry = line.trim().split("\\s+");
                     passwords.put(entry[1], entry[2]);
@@ -123,15 +131,18 @@ public class Dss {
                 }
                 if (lines.contains("#dss-refuses " + entry[0])) {
                     try {
-                        DssVerdict.of(signature.toFile(), null, content, policy, verifier, VALIDATION_TIME, List.of());
+                        DssVerdict.of(signature.toFile(), null, content, policy, verifier, VALIDATION_TIME, standing);
                         mismatches.add(signature.toString());
                     } catch (IllegalArgumentException e) {
                         System.out.println("ok       " + signature + ": refused, " + e.getMessage());
                     }
                     continue;
                 }
+                List<File> revocationData = Stream.concat(standing.stream(),
+                        crls.getOrDefault(entry[0], List.of()).stream()).toList();
+                crls.remove(entry[0]);
                 DssVerdict verdict = DssVerdict.of(signature.toFile(), passwords.get(entry[0]), content, policy, verifier,
-                        VALIDATION_TIME, List.of());
+                        VALIDATION_TIME, revocationData);
                 int[] counts = signers.get(entry[0]);
                 if (counts != null && entry[1].contains(":")) {
                     throw new IllegalArgumentException("a `#dss-signatures` file takes no sub-indication: " + line);
@@ -198,6 +209,9 @@ public class Dss {
                     mismatches.add(signature.toString());
                 }
             }
+            if (!crls.isEmpty()) {
+                throw new IllegalArgumentException("`#revocation-data` names no signature of " + dir + ": " + crls.keySet());
+            }
             if (!basics.isEmpty()) {
                 throw new IllegalArgumentException("`#dss-basic` names no signature of " + dir + ": " + basics.keySet());
             }
@@ -215,6 +229,10 @@ public class Dss {
         System.out.println("DSS agrees with the manifest on " + checked + " signatures and " + cases + " cases, on the commitment type of " + read
                 + ", on the content time stamp of " + stamped + " and on " + tokens + " time stamps");
         return 0;
+    }
+
+    static List<File> standingCrls(Path root) {
+        return STANDING_CRLS.stream().map(name -> root.resolveSibling(name).toFile()).toList();
     }
 
     static CommonCertificateVerifier offlineVerifier(Path root, Path intermediate) {

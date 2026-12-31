@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates whatever is missing of the test PKI and the third-party CAdES B-B fixture next to this script,
+# Creates whatever is missing of the test PKI, its CRLs and the third-party CAdES B-B fixture next to this script,
 # and the responses of its TSA to the requests in ../tsa, keeping every existing key and certificate; `--fresh` deletes them all first.
 # Everything here is fictitious; no test uses a real certificate.
 set -euo pipefail
@@ -12,7 +12,7 @@ SUBJECT_BASE="/O=rades test"
 
 case "${1:-}" in
   "") ;;
-  --fresh) rm -f ./*.crt ./*.key ./*.p12 ./*.p7m ./content.txt ../tsa/*.tsr ;;
+  --fresh) rm -f ./*.crt ./*.key ./*.p12 ./*.crl ./*.p7m ./content.txt ../tsa/*.tsr ;;
   *) echo "usage: $0 [--fresh]" >&2; exit 2 ;;
 esac
 
@@ -153,6 +153,30 @@ openssl verify -x509_strict -CAfile root.crt -untrusted intermediate-ed25519.crt
 for signer in signer-expired signer-not-yet-valid tsa-expired; do
   openssl verify -x509_strict -no_check_time -CAfile root.crt -untrusted intermediate.crt "$signer.crt" >/dev/null ||
     { echo "chain of $signer does not verify up to the root" >&2; exit 1; }
+done
+
+# Of the validity of the signers, whatever the clock says, and of that of `signer-not-yet-valid`.
+crl() { # name issuer this-update
+  [[ -e "$1.crl" ]] && return
+  : >"$work/index"
+  # `expiredCertsOnCRL`, since 2020-01-01: they still say the status of the expired signer and TSA.
+  printf '[ca]\ndefault_ca=ca\ndatabase=%s\ndefault_md=%s\n[crl]\nauthorityKeyIdentifier=keyid\n2.5.29.60=DER:180f32303230303130313030303030305a\n' \
+    "$work/index" "${4:-sha384}" >"$work/crl.cnf"
+  openssl ca -gencrl -config "$work/crl.cnf" -crlexts crl -cert "$2.crt" -keyfile "$2.key" \
+    -crl_lastupdate "$3" -crl_nextupdate 21260101000000Z -out "$work/crl.pem" 2>/dev/null
+  openssl crl -in "$work/crl.pem" -outform DER -out "$1.crl"
+}
+
+crl root root 20261201000000Z
+crl intermediate intermediate 20261201000000Z
+crl intermediate-ed25519 intermediate-ed25519 20261201000000Z default
+crl intermediate-2090 intermediate 20900601000000Z
+
+for crl in *.crl; do
+  issuer=${crl%.crl}
+  issuer=${issuer%-2090}
+  verified=$(openssl crl -inform DER -in "$crl" -noout -CAfile "$issuer.crt" 2>&1)
+  [[ "$verified" == *"verify OK"* ]] || { echo "$crl does not verify" >&2; exit 1; }
 done
 
 [[ -e content.txt ]] || printf 'rades test content\n' >content.txt

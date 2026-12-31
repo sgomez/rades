@@ -5,14 +5,19 @@ mod name;
 mod names;
 mod path;
 mod policies;
+mod result;
+mod revocation;
+mod scope;
 mod signer;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use std::borrow::Borrow;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +25,8 @@ use self::name::NameKey;
 use self::names::{NameConstraints, Names};
 use self::path::Authority;
 use self::policies::Policies;
+pub use self::result::{CertificateChain, RevocationData};
+use self::revocation::{Crls, Status};
 use super::algorithm::certificate_scheme;
 use super::{
     Context, Digested, FindingKind, Material, PathRule, ValidationMaterial, Verification,
@@ -34,20 +41,6 @@ const VERIFICATION: usize = 64;
 const OCTETS: usize = 1024;
 /// The work that building the chains of a whole input may take.
 const LIMIT: usize = VERIFICATION * if cfg!(test) { 8 } else { 4096 };
-
-/// The certificates from that of a signer or a TSA to a trust anchor, both included.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CertificateChain {
-    certificates: Vec<Arc<Certificate>>,
-}
-
-impl CertificateChain {
-    /// Each certificate before the one of its issuer, the trust anchor last; it is the only one if
-    /// the signer's or the TSA's is itself an anchor.
-    pub fn certificates(&self) -> impl ExactSizeIterator<Item = &Certificate> {
-        self.certificates.iter().map(AsRef::as_ref)
-    }
-}
 
 /// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
 pub(crate) struct JudgedChain {
@@ -174,8 +167,10 @@ enum Accepts {
     Any,
     /// Every one whose CAs break no rule.
     Valid,
-    /// Of these, those with no weak algorithm on a CA either.
+    /// Of these, those with no weak algorithm on a CA nor one known to be revoked.
     Sound,
+    /// Of these, those of which every certificate is known not to be revoked.
+    Passing,
 }
 
 /// A certificate at the end of a path from that of the signer or the TSA.
@@ -216,6 +211,9 @@ pub(crate) struct Chains {
     /// `None` if those of the signers serve the TSAs too.
     tsa_anchors: Option<Pool>,
     material: Pool,
+    crls: Crls,
+    /// The status of the first certificate by the second, and whether that is a trust anchor.
+    statuses: RefCell<HashMap<(Id, Id, bool), Rc<Status>>>,
     /// Filled when a signature first references a certificate it does not carry.
     digests: RefCell<signer::Digests>,
     /// Whether the key of the second certificate made the signature of the first, by their ids.
@@ -230,6 +228,8 @@ impl Chains {
             anchors: Pool::of(context.trust_anchors),
             tsa_anchors: context.tsa_trust_anchors.map(Pool::of),
             material: Pool::default(),
+            crls: Crls::default(),
+            statuses: RefCell::default(),
             digests: RefCell::default(),
             verified: RefCell::default(),
             left: Cell::new(LIMIT),
@@ -238,6 +238,7 @@ impl Chains {
         if chains.has_anchors() {
             let certificates = context.material.map(ValidationMaterial::certificates);
             chains.material = Pool::of(certificates.unwrap_or_default());
+            chains.crls = Crls::of(context.material.map_or(&[], ValidationMaterial::crls));
         }
         chains
     }
@@ -260,15 +261,35 @@ impl Chains {
         }
         let search = |accepts| self.search(&first, anchors, carried, accepts);
         let shortest = search(Accepts::Any)?.ok_or(FindingKind::NoCertificateChainFound)?;
-        if self.is_sound(&shortest)? {
+        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest)? {
             return self.judge(&shortest);
         }
         // Only now, since these may try every path there is.
-        let better = match search(Accepts::Sound)? {
-            None => search(Accepts::Valid)?,
-            sound => sound,
-        };
-        self.judge(&better.unwrap_or(shortest))
+        for accepts in [Accepts::Passing, Accepts::Sound, Accepts::Valid] {
+            if let Some(better) = search(accepts)? {
+                return self.judge(&better);
+            }
+        }
+        self.judge(&shortest)
+    }
+
+    /// Whether every certificate of `path` is known not to be revoked.
+    fn is_unrevoked(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
+        for status in self.statuses_of(path) {
+            if !status?.passes() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The status of each certificate of `path` but the trust anchor.
+    fn statuses_of(
+        &self,
+        path: &[&Candidate],
+    ) -> impl Iterator<Item = Result<Rc<Status>, FindingKind>> {
+        let pairs = path.windows(2).enumerate();
+        pairs.map(|(at, pair)| self.status(pair[0], pair[1], at + 2 == path.len()))
     }
 
     /// Whether nothing is wrong above the certificate of the signer or the TSA, which is in every path.
@@ -284,69 +305,24 @@ impl Chains {
     }
 
     fn judge(&self, path: &[&Candidate]) -> Result<JudgedChain, FindingKind> {
-        let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
         let mut kinds = path::judge(path, self.now);
         kinds.extend(self.broken_together(path)?);
+        let mut revocation_data = Vec::new();
+        for (at, status) in self.statuses_of(path).enumerate() {
+            let status = status?;
+            kinds.extend(status.kinds(path[at].id, at > 0));
+            revocation_data.push(status.data.clone());
+        }
+        revocation_data.push(None);
+        let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
+        let chain = CertificateChain {
+            certificates,
+            revocation_data,
+        };
         Ok(JudgedChain {
-            chain: Some(CertificateChain { certificates }),
+            chain: Some(chain),
             kinds,
         })
-    }
-
-    /// The faults of the certificates of `path` because of those above them, except the anchor.
-    fn broken_together(&self, path: &[&Candidate]) -> Result<Vec<FindingKind>, FindingKind> {
-        let path = &path[..path.len() - 1];
-        let mut faults = Vec::new();
-        for (position, certificate) in path.iter().enumerate() {
-            let mut rules = Vec::new();
-            for ca in &path[position + 1..] {
-                for rule in self.broken_names(ca, certificate, position == 0)? {
-                    if !rules.contains(&rule) {
-                        rules.push(rule);
-                    }
-                }
-            }
-            faults.extend(rules.into_iter().map(|rule| path::fault(certificate, rule)));
-        }
-        let unfit = self.without_policy(path)?;
-        faults.extend(unfit.map(|unfit| path::fault(unfit, PathRule::ExplicitPolicy)));
-        Ok(faults)
-    }
-
-    /// Whether `path`, which breaks no rule up to its last CA, goes on that way with it.
-    fn can_end(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
-        if let [below @ .., ca] = path {
-            for (position, certificate) in below.iter().enumerate() {
-                if !self
-                    .broken_names(ca, certificate, position == 0)?
-                    .is_empty()
-                {
-                    return Ok(false);
-                }
-            }
-        }
-        // A policy that the signer lacks whatever is above says nothing about this path.
-        Ok(self.without_policy(path)?.is_none() || policies::unfit(&path[..1]).is_some())
-    }
-
-    /// The rules that the names of `below` break among those that `ca` sets.
-    fn broken_names(
-        &self,
-        ca: &Candidate,
-        below: &Candidate,
-        is_last: bool,
-    ) -> Result<Vec<PathRule>, FindingKind> {
-        self.spend(names::cost(ca, below))?;
-        Ok(names::broken(ca, below, is_last))
-    }
-
-    /// The certificate of `path`, without its anchor, at which a required policy is missing.
-    fn without_policy<'c>(
-        &self,
-        path: &[&'c Candidate],
-    ) -> Result<Option<&'c Candidate>, FindingKind> {
-        self.spend(policies::cost(path))?;
-        Ok(policies::unfit(path))
     }
 
     /// The shortest chain of `first` among those that `accepts` says.
@@ -364,7 +340,9 @@ impl Chains {
         while let Some(&child) = reached.get(position) {
             let tbs = Digested::new(child.candidate.certificate.tbs().unwrap_or_default());
             for anchor in anchors.issuers(child.candidate) {
-                if self.is_issuer(anchor, child.candidate, &tbs)? {
+                if self.is_issuer(anchor, child.candidate, &tbs)?
+                    && self.allows(accepts, &child, anchor, true)?
+                {
                     let mut path: Vec<_> = path_to(&reached, position).collect();
                     path.reverse();
                     path.push(anchor);
@@ -377,22 +355,23 @@ impl Chains {
                 self.spend(1 + child.length / VERIFICATION)?;
                 let is_new = match accepts {
                     Accepts::Any => !seen.contains(&issuer.id),
-                    Accepts::Valid | Accepts::Sound => {
+                    Accepts::Valid | Accepts::Sound | Accepts::Passing => {
                         let authority = issuer.authority(self.now);
                         authority.is_valid(child.count)
                             && (accepts == Accepts::Valid || authority.weaknesses.is_empty())
                             && path_to(&reached, position).all(|other| other.id != issuer.id)
                     }
                 };
-                if is_new && self.is_issuer(issuer, child.candidate, &tbs)? {
-                    if accepts != Accepts::Any {
+                if is_new
+                    && self.is_issuer(issuer, child.candidate, &tbs)?
+                    && (accepts == Accepts::Any || {
                         let mut path: Vec<_> = path_to(&reached, position).collect();
                         path.reverse();
                         path.push(issuer);
-                        if !self.can_end(&path)? {
-                            continue;
-                        }
-                    }
+                        self.can_end(&path)?
+                    })
+                    && self.allows(accepts, &child, issuer, false)?
+                {
                     seen.insert(issuer.id);
                     reached.push(Reached {
                         candidate: issuer,
@@ -405,6 +384,23 @@ impl Chains {
             position += 1;
         }
         Ok(None)
+    }
+
+    /// Whether the status of `child` by `issuer` is one that `accepts` goes through.
+    fn allows(
+        &self,
+        accepts: Accepts,
+        child: &Reached<'_>,
+        issuer: &Candidate,
+        is_anchor: bool,
+    ) -> Result<bool, FindingKind> {
+        let status = || self.status(child.candidate, issuer, is_anchor);
+        Ok(match accepts {
+            Accepts::Any | Accepts::Valid => true,
+            // That of the signer or the TSA is the same in every path.
+            Accepts::Sound => child.issued.is_none() || !status()?.is_revoked(),
+            Accepts::Passing => status()?.passes(),
+        })
     }
 
     /// Whether the key of `issuer` made the signature of `child`, which is over `tbs`.

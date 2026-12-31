@@ -2,7 +2,7 @@
 
 use crate::chain::sign;
 use crate::common;
-use crate::path_validation::{assert_fault, kinds, under_root};
+use crate::path_validation::{assert_fault, kinds, under_root_listing as under_root};
 
 use common::cms::tlv;
 use common::issue::{SUBJECT, UTF8, chain, extension, name, set_extensions};

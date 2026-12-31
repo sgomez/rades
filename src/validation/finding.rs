@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use der::asn1::ObjectIdentifier;
 
+use crate::RevocationReason;
 use crate::pades::{CertificationLevel, Change, PdfError};
 
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
@@ -50,8 +51,8 @@ pub enum JudgedAt {
 pub enum FindingKind {
     /// No chain reaches one of the trust anchors of the context, if it has any.
     NoCertificateChainFound,
-    /// Building the chains took more than the limit for a whole input, so whether one reaches a
-    /// trust anchor is not known.
+    /// Building the chains and checking their revocation took more than the limit for a whole input,
+    /// so whether one reaches a trust anchor, and which, is not known.
     ChainWorkLimitReached,
     /// A certificate of the chain breaks a rule of path validation (RFC 5280, section 6.1).
     /// Reported only if every chain that reaches a trust anchor has a fault, for the shortest one.
@@ -60,6 +61,36 @@ pub enum FindingKind {
         certificate: [u8; 32],
         /// The rule.
         rule: PathRule,
+    },
+    /// No acceptable revocation data says whether a certificate of the chain was revoked.
+    RevocationDataMissing {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+    },
+    /// Revocation data about a certificate of the chain that counts as if it had not been given.
+    RevocationDataRejected {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The [`sha256`](crate::Crl::sha256) of the data.
+        data: [u8; 32],
+        /// Why it is not acceptable.
+        fault: RevocationDataFault,
+    },
+    /// A certificate of the chain was revoked by the time judged, or is one of a CA on hold.
+    CertificateRevoked {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// When, since the Unix epoch.
+        time: Duration,
+        /// Why, `None` if the data does not say.
+        reason: Option<RevocationReason>,
+    },
+    /// The certificate of the signer or the TSA is on hold, which may be lifted.
+    CertificateOnHold {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// Since when, since the Unix epoch.
+        since: Duration,
     },
     /// The signature lacks what verifying it needs.
     FormatFailure {
@@ -221,6 +252,39 @@ pub enum PathRule {
     NoRevAvailWithRevocationPointer,
 }
 
+/// Why the data of a [`FindingKind::RevocationDataRejected`] is not acceptable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RevocationDataFault {
+    /// Its signature does not verify with the key that issued the certificate.
+    Signature,
+    /// Its signature is of an algorithm, or with a key, that rades does not compute.
+    UnsupportedAlgorithm {
+        /// The algorithm, or that of the key or its curve.
+        algorithm: ObjectIdentifier,
+    },
+    /// The CA has no `keyUsage` with `cRLSign` (RFC 10007).
+    CrlSign,
+    /// It was issued outside the validity of the certificate of the CA, unless that is a trust anchor.
+    IssuerValidity,
+    /// It was issued after the certificate expired and does not say that it still has its status
+    /// (`expiredCertsOnCRL`).
+    CertificateExpired,
+    /// A delta CRL, which has only the changes since another.
+    Delta,
+    /// An indirect CRL, which may list certificates of other issuers.
+    Indirect,
+    /// A CRL for only some revocation reasons (`onlySomeReasons`).
+    SomeReasons,
+    /// Its issuing distribution point does not cover the certificate.
+    Scope,
+    /// It has a critical extension that rades does not process, in the CRL or in an entry.
+    CriticalExtension {
+        /// The one that it has.
+        extension: ObjectIdentifier,
+    },
+}
+
 /// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -316,6 +380,11 @@ pub enum Material {
     /// The signature of its issuer on the certificate of the signer or the TSA, unless that is a
     /// trust anchor.
     SigningCertificateSignature,
+    /// The signature on the revocation data used for a certificate of the chain.
+    RevocationDataSignature {
+        /// The [`sha256`](crate::Crl::sha256) of the data.
+        data: [u8; 32],
+    },
     /// The signature of its issuer on the certificate of a CA of the chain, except the trust anchor.
     CaCertificateSignature {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate of the CA.

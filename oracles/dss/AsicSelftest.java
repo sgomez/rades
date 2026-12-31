@@ -183,7 +183,7 @@ class AsicSelftest {
         int failed = 0;
         for (Expected e : expected) {
             SignedDocumentValidator validator = SignedDocumentValidator.fromDocument(new FileDocument(e.file().toFile()));
-            validator.setCertificateVerifier(verifier);
+            DssVerdict.prepare(validator, verifier, Dss.VALIDATION_TIME, Dss.standingCrls(pki.resolve("root.crt")));
             Reports reports = validator.validateDocument(policy.toFile());
             SimpleReport report = reports.getSimpleReport();
             String type = String.valueOf(reports.getDiagnosticData().getContainerType());

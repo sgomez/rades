@@ -6,9 +6,10 @@ use crate::common;
 use std::time::Duration;
 
 use common::cms::tlv;
-use common::issue::{VALIDITY, extension, issue, set_extensions};
+use common::crl::CrlBuilder;
+use common::issue::{UTF8, VALIDITY, extension, issue, name, set_extensions};
 use rades::validation::{
-    Context, Finding, FindingKind, PathRule, SignatureReport, Verdict,
+    Context, Finding, FindingKind, PathRule, SignatureReport, ValidationMaterial, Verdict,
 };
 use rades::{Certificate, ObjectIdentifier};
 
@@ -30,6 +31,19 @@ pub(crate) fn under_root(signature: &[u8], cas: &[Certificate]) -> SignatureRepo
     report(signature, &context)
 }
 
+/// The same with a CRL of each of `cas`, which [`common::issue::chain`] generated.
+pub(crate) fn under_root_listing(signature: &[u8], cas: &[Certificate]) -> SignatureReport {
+    let anchors = [common::certificate("root")];
+    let mut material = material(cas.to_vec());
+    for ca in cas {
+        let common_name = &ca.subject_attributes().last().unwrap().1;
+        let subject = name(UTF8, "rades test", common_name);
+        material.add_crl(CrlBuilder::named(&subject, "intermediate").sign());
+    }
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
+    report(signature, &context)
+}
+
 pub(crate) fn kinds(findings: &[Finding]) -> Vec<&FindingKind> {
     findings.iter().map(Finding::kind).collect()
 }
@@ -47,10 +61,13 @@ pub(crate) fn assert_fault(findings: &[Finding], verdict: &Verdict, certificate:
     assert_eq!(verdict.indication().to_string(), GENERAL_FAILURE);
 }
 
-/// Checks a signature of `tests/revocation`, which has the certificates of its CAs.
-pub(crate) fn assert_case(file: &str, at_fault: &str, rule: PathRule) {
+/// Checks a signature of `tests/revocation`, which has the certificates of its CAs, with `crls`.
+pub(crate) fn assert_case(file: &str, crls: &[&str], at_fault: &str, rule: PathRule) {
     let anchors = [common::revocation::certificate("root")];
-    let context = Context::new(NOW).trust_anchors(&anchors);
+    let mut material = ValidationMaterial::new();
+    let crls = crls.iter().map(|crl| common::crl(&format!("revocation/{crl}.crl")));
+    crls.for_each(|crl| material.add_crl(crl));
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     let report = report(&common::read(&format!("revocation/{file}.p7m")), &context);
     let certificate = common::revocation::certificate(at_fault);
     assert_fault(report.findings(), report.verdict(), &certificate, rule);
@@ -79,17 +96,24 @@ fn no_rev_avail() -> Vec<u8> {
 
 #[test]
 fn a_ca_out_of_its_validity() {
-    assert_case("bb-ca-lapsed", "ca-lapsed", PathRule::CaValidity);
+    let before = ["root-before-expiry", "ca-lapsed-before"];
+    assert_case("bb-ca-lapsed", &before, "ca-lapsed", PathRule::CaValidity);
     let early = issue("intermediate", "root", |tbs| {
         let validity = [tlv(0x17, b"270101000000Z"), tlv(0x17, b"280101000000Z")];
         tbs[VALIDITY] = tlv(0x30, &validity.concat());
     });
-    assert_ca_fault(early, PathRule::CaValidity);
+    // The CRL of the test PKI is older than this certificate of its issuer.
+    let mut material = material([early.clone()]);
+    material.add_crl(CrlBuilder::of("intermediate").issued("20270601000000Z").sign());
+    let anchors = [common::certificate("root")];
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
+    let report = report(&common::read(SIGNATURE), &context);
+    assert_eq!(kinds(report.verdict().causes()), [&fault(&early, PathRule::CaValidity)]);
 }
 
 #[test]
 fn an_issuer_that_is_no_ca() {
-    assert_case("bb-ca-not-ca", "ca-not-ca", PathRule::BasicConstraints);
+    assert_case("bb-ca-not-ca", &["root-good", "ca-not-ca"], "ca-not-ca", PathRule::BasicConstraints);
     // Without `cA`, and with a value that is not one.
     for value in [&b"\x30\x00"[..], NULL] {
         let ca = intermediate(&[extension(BASIC_CONSTRAINTS, true, value)]);
@@ -99,18 +123,19 @@ fn an_issuer_that_is_no_ca() {
 
 #[test]
 fn a_path_longer_than_a_ca_allows() {
-    assert_case("bb-path-length", "ca", PathRule::PathLength);
+    assert_case("bb-path-length", &["root-good", "ca-good", "ca-sub"], "ca", PathRule::PathLength);
 }
 
 #[test]
 fn a_ca_without_key_cert_sign() {
-    assert_case("bb-ca-no-cert-sign", "ca-no-cert-sign", PathRule::KeyCertSign);
+    let crls = ["root-good", "ca-no-cert-sign"];
+    assert_case("bb-ca-no-cert-sign", &crls, "ca-no-cert-sign", PathRule::KeyCertSign);
 }
 
 #[test]
 fn an_unknown_critical_extension_in_a_ca_or_the_signer() {
-    assert_case("bb-ca-critical", "ca-critical", unknown("1.2.3.4.5"));
-    assert_case("bb-signer-critical", "signer-critical", unknown("1.2.3.4.5"));
+    assert_case("bb-ca-critical", &["root-good", "ca-critical"], "ca-critical", unknown("1.2.3.4.5"));
+    assert_case("bb-signer-critical", &["root-good", "ca-good"], "signer-critical", unknown("1.2.3.4.5"));
     let known = intermediate(&[extension("1.2.3.4.5", false, NULL)]);
     let report = under_root(&common::read(SIGNATURE), &[known]);
     assert_eq!(kinds(report.findings()), [] as [&FindingKind; 0]);

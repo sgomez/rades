@@ -2,7 +2,7 @@
 
 use crate::chain::sign;
 use crate::common;
-use crate::path_validation::{assert_case, assert_fault, kinds, under_root};
+use crate::path_validation::{assert_case, assert_fault, kinds, under_root_listing as under_root};
 
 use common::cms::tlv;
 use common::issue::{PRINTABLE, SUBJECT, UTF8, chain, extension, name, set_extensions};
@@ -81,7 +81,8 @@ fn signer_name() -> Vec<u8> {
 #[test]
 fn a_subject_outside_the_permitted_subtrees() {
     let rule = PathRule::PermittedNames;
-    assert_case("bb-name-constraints", "signer-ca-name-constraints", rule);
+    let crls = ["root-good", "ca-name-constraints"];
+    assert_case("bb-name-constraints", &crls, "signer-ca-name-constraints", rule);
     let permits = |organization_name| [constraint(PERMITTED, &organization(UTF8, organization_name))];
     assert_signer(&permits("rades test"), &signer_name(), &[], None);
     assert_signer(&permits("rades"), &signer_name(), &[], Some(rule));

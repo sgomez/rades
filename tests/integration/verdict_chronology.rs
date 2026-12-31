@@ -4,6 +4,7 @@ use crate::cades_validate::{NOW, oid, validate};
 use crate::cades_validate_chronology::{
     CLAIMED, CONTENT_TIME_STAMP, DECEMBER, IN_2020, both, content, signed, stamp, time_stamped,
 };
+use crate::chain::material;
 use crate::common;
 
 use std::time::Duration;
@@ -20,7 +21,8 @@ const PASSED: Indication = Indication::TotalPassed;
 fn judged(signature: &[u8], now: Duration) -> [SignatureReport; 2] {
     let content = content();
     let anchors = [common::certificate("intermediate")];
-    let both = Context::new(now).detached_content(&content).trust_anchors(&anchors);
+    let crls = material([]);
+    let both = Context::new(now).material(&crls).detached_content(&content).trust_anchors(&anchors);
     let trusted = validate(signature, &both);
     let untrusted = validate(signature, &both.tsa_trust_anchors(&[]));
     assert_eq!(trusted.findings(), untrusted.findings());
@@ -62,7 +64,9 @@ fn a_time_stamp_that_does_not_pass_neither_makes_nor_hides_a_failure_of_the_orde
         let signature = time_stamped(&signed, &[&earlier, &|value| stamp(value, seconds).sign()]);
         let content = content();
         let anchors = [common::certificate("intermediate")];
-        validate(&signature, &Context::new(NOW).detached_content(&content).trust_anchors(&anchors))
+        let crls = material([]);
+        let trusting = Context::new(NOW).trust_anchors(&anchors).material(&crls);
+        validate(&signature, &trusting.detached_content(&content))
     };
     let in_order = with(120);
     assert_eq!(in_order.verdict().indication(), PASSED);
@@ -80,7 +84,7 @@ fn a_certificate_expired_before_a_content_time_stamp_fails_if_it_passes() {
     let token = stamp(&content(), 0).sign();
     let reports = judged(&signed("signer-expired", IN_2020, Some(&token)), NOW);
     let expired = Indication::TotalFailed(SubIndication::Expired);
-    let unproven = Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe);
+    let unproven = Indication::Indeterminate(SubIndication::OutOfBoundsNotRevoked);
     assert_eq!(indications(&reports), [expired, unproven]);
     let of = |kind: &FindingKind| *kind == FindingKind::ExpiredBeforeContentTimeStamp;
     assert_eq!(is_cause(&reports, of), [true, false]);

@@ -18,12 +18,13 @@ mod verdict;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
-pub use chain::CertificateChain;
+pub use chain::{CertificateChain, RevocationData};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
-    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, PathRule, SignedObject,
+    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, PathRule,
+    RevocationDataFault, SignedObject,
 };
 pub use hash::HashFunction;
 pub use material::ValidationMaterial;
@@ -112,7 +113,8 @@ impl<'a> Context<'a> {
     }
 
     /// Gives certificates to build chains through besides those the signature carries, and among
-    /// which a signing certificate it does not carry is found by its signed digest.
+    /// which a signing certificate it does not carry is found by its signed digest; and the
+    /// revocation data without which no certificate but a trust anchor is known not to be revoked.
     #[must_use]
     pub fn material(mut self, material: &'a ValidationMaterial) -> Self {
         self.material = Some(material);
@@ -244,6 +246,7 @@ impl SignatureReport {
         ));
         let circumstances = Circumstances {
             certificate: summary.signing_certificate(),
+            chain: judged.chain.as_ref(),
             best_signature_time: context.now(),
             content_time_stamps: &nested.content_time_stamps,
             signature_time_stamps: &nested.signature_time_stamps,
@@ -271,6 +274,7 @@ impl SignatureReport {
         change(&mut self.findings);
         let circumstances = Circumstances {
             certificate: self.summary.signing_certificate(),
+            chain: self.chain.as_ref(),
             best_signature_time: self.best_signature_time,
             content_time_stamps: &self.content_time_stamps,
             signature_time_stamps: &self.signature_time_stamps,
@@ -298,7 +302,7 @@ impl SignatureReport {
     }
 
     /// The chain of the signing certificate, `None` if no one reaches a trust anchor. What is wrong
-    /// with its certificates is in [`findings`](Self::findings); their revocation was not checked.
+    /// with its certificates is in [`findings`](Self::findings).
     #[must_use]
     pub fn chain(&self) -> Option<&CertificateChain> {
         self.chain.as_ref()

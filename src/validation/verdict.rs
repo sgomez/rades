@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use super::chronology::out_of_order;
 use super::end_dates::is_past;
-use super::{Finding, FindingKind, JudgedAt, Material, SubIndication, TimeStampReport};
+use super::{
+    CertificateChain, Finding, FindingKind, JudgedAt, Material, SubIndication, TimeStampReport,
+};
 use crate::Certificate;
 
 /// The main indication of EN 319 102-1, with its sub-indication; it displays as the standard names
@@ -52,15 +54,19 @@ enum Step {
 
 /// The order of the sub-indications that one step can give (sections 5.2.6.4, 5.2.7.4 and 5.2.8.4);
 /// the others come last.
-const WITHIN_A_STEP: [SubIndication; 10] = [
+const WITHIN_A_STEP: [SubIndication; 14] = [
     SubIndication::HashFailure,
     SubIndication::SigCryptoFailure,
     SubIndication::SignedDataNotFound,
     SubIndication::NoCertificateChainFound,
+    SubIndication::RevokedNoPoe,
+    SubIndication::TryLater,
+    SubIndication::RevokedCaNoPoe,
     SubIndication::CertificateChainGeneralFailure,
     SubIndication::ChainConstraintsFailure,
     SubIndication::CryptoConstraintsFailure,
     SubIndication::CryptoConstraintsFailureNoPoe,
+    SubIndication::OutOfBoundsNotRevoked,
     SubIndication::OutOfBoundsNoPoe,
     SubIndication::SigConstraintsFailure,
 ];
@@ -79,6 +85,8 @@ fn order(step: Step, indication: Indication) -> (Step, bool, usize) {
 pub(super) struct Circumstances<'a> {
     /// That of the signer or the TSA.
     pub(super) certificate: Option<&'a Certificate>,
+    /// That of the certificate, if it has one.
+    pub(super) chain: Option<&'a CertificateChain>,
     pub(super) best_signature_time: Duration,
     pub(super) content_time_stamps: &'a [TimeStampReport],
     pub(super) signature_time_stamps: &'a [TimeStampReport],
@@ -146,7 +154,8 @@ impl Circumstances<'_> {
                 let step = match material {
                     Material::SigningCertificateReference => Step::SigningCertificate,
                     Material::SigningCertificateSignature
-                    | Material::CaCertificateSignature { .. } => Step::X509,
+                    | Material::CaCertificateSignature { .. }
+                    | Material::RevocationDataSignature { .. } => Step::X509,
                     Material::SignatureValue
                     | Material::MessageDigest
                     | Material::Transform
@@ -158,10 +167,16 @@ impl Circumstances<'_> {
                 Step::X509,
                 Indeterminate(SubIndication::NoCertificateChainFound),
             ),
-            FindingKind::PathFault { .. } => (
+            FindingKind::PathFault { .. } | FindingKind::RevocationDataMissing { .. } => (
                 Step::X509,
                 Indeterminate(SubIndication::CertificateChainGeneralFailure),
             ),
+            FindingKind::CertificateRevoked { certificate, .. } => {
+                (Step::X509, Indeterminate(self.revoked(certificate)))
+            }
+            FindingKind::CertificateOnHold { .. } => {
+                (Step::X509, Indeterminate(SubIndication::TryLater))
+            }
             FindingKind::ChainWorkLimitReached => {
                 (Step::X509, Indeterminate(SubIndication::Custom))
             }
@@ -202,7 +217,8 @@ impl Circumstances<'_> {
                     Indeterminate(SubIndication::TimestampOrderFailure),
                 )
             }
-            FindingKind::IssuerSerialMismatch
+            FindingKind::RevocationDataRejected { .. }
+            | FindingKind::IssuerSerialMismatch
             | FindingKind::KeyIdentifierMismatch
             | FindingKind::NoSigningCertificateReference
             | FindingKind::SeveralSigningCertificateReferences
@@ -210,11 +226,25 @@ impl Circumstances<'_> {
         })
     }
 
-    /// Nothing says yet whether an expired certificate was revoked.
+    fn revoked(&self, certificate: &[u8; 32]) -> SubIndication {
+        let is_revoked = |own: &Certificate| own.sha256() == *certificate;
+        if self.certificate.is_some_and(is_revoked) {
+            SubIndication::RevokedNoPoe
+        } else {
+            SubIndication::RevokedCaNoPoe
+        }
+    }
+
+    /// A certificate known to be revoked has that indication, which is before in the order of the step.
     fn outside_validity(&self) -> Indication {
         let premature = |c: &Certificate| self.best_signature_time < c.not_before();
         if self.certificate.is_some_and(premature) {
             Indication::TotalFailed(SubIndication::NotYetValid)
+        } else if self
+            .chain
+            .is_some_and(CertificateChain::has_own_revocation_data)
+        {
+            Indication::Indeterminate(SubIndication::OutOfBoundsNotRevoked)
         } else {
             Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe)
         }
@@ -225,7 +255,9 @@ impl Circumstances<'_> {
         let no_poe = Indication::Indeterminate(SubIndication::CryptoConstraintsFailureNoPoe);
         if matches!(
             material,
-            Material::SigningCertificateSignature | Material::CaCertificateSignature { .. }
+            Material::SigningCertificateSignature
+                | Material::CaCertificateSignature { .. }
+                | Material::RevocationDataSignature { .. }
         ) {
             return (Step::X509, no_poe);
         }

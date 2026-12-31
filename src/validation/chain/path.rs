@@ -102,10 +102,7 @@ pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
         return Vec::new();
     };
     let certificate = &*first.certificate;
-    let tbs = certificate.inner().tbs_certificate();
-    let constraints = tbs.get_extension::<BasicConstraints>();
-    let is_ca = matches!(constraints, Ok(Some((_, constraints))) if constraints.ca);
-    let contradicts = is_ca && has_no_rev_avail(certificate);
+    let contradicts = is_ca(certificate) && has_no_rev_avail(certificate);
     let rules = contradicts.then_some(PathRule::NoRevAvailInCa).into_iter();
     let rules = rules.chain(rules_of_any(first));
     let mut kinds: Vec<_> = rules.map(|rule| fault(first, rule)).collect();
@@ -120,6 +117,12 @@ pub(super) fn judge(path: &[&Candidate], at: Duration) -> Vec<FindingKind> {
         below = authority.count(below);
     }
     kinds
+}
+
+pub(super) fn is_ca(certificate: &Certificate) -> bool {
+    let tbs = certificate.inner().tbs_certificate();
+    let constraints = tbs.get_extension::<BasicConstraints>();
+    matches!(constraints, Ok(Some((_, constraints))) if constraints.ca)
 }
 
 pub(super) fn fault(candidate: &Candidate, rule: PathRule) -> FindingKind {
