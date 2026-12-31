@@ -30,8 +30,8 @@ pub use self::result::{CertificateChain, RevocationData};
 use self::revocation::{Crls, Status};
 use super::algorithm::certificate_scheme;
 use super::{
-    Context, Digested, FindingKind, Material, PathRule, ValidationMaterial, Verification,
-    judge_certificate, verify,
+    Context, Digested, FindingKind, Material, PathRule, TimeStampReport, ValidationMaterial,
+    Verification, judge_certificate, verify,
 };
 use crate::Certificate;
 use crate::jades::Reference;
@@ -439,6 +439,7 @@ pub(crate) struct InputContext<'a> {
     chains: &'a Chains,
     /// The certificates of the signature or time stamp being validated.
     carried: Option<&'a Pool>,
+    document_time_stamps: &'a [Arc<TimeStampReport>],
 }
 
 impl<'a> InputContext<'a> {
@@ -447,6 +448,7 @@ impl<'a> InputContext<'a> {
             context: *context,
             chains,
             carried: None,
+            document_time_stamps: &[],
         }
     }
 
@@ -481,6 +483,21 @@ impl<'a> InputContext<'a> {
             carried: Some(certificates),
             ..*self
         }
+    }
+
+    /// The same for a signature with these document time stamps after it, which passed.
+    pub(crate) fn stamped_by<'b>(
+        &'b self,
+        document_time_stamps: &'b [Arc<TimeStampReport>],
+    ) -> InputContext<'b> {
+        InputContext {
+            document_time_stamps,
+            ..*self
+        }
+    }
+
+    pub(super) fn document_time_stamps(&self) -> &'a [Arc<TimeStampReport>] {
+        self.document_time_stamps
     }
 
     /// The chain of the certificate of a signer.

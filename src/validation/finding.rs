@@ -169,17 +169,24 @@ pub enum FindingKind {
     NotTimeStampingCertificate,
     /// The `tsa` name of the time stamp is not one of its certificate's.
     TsaNameMismatch,
-    /// A content time stamp says it was made after a signature time stamp, by more than their
-    /// accuracies allow (RFC 3161, section 2.4.2); judged at its `genTime`.
+    /// A content time stamp says it was made after a signature time stamp, or after a later document
+    /// time stamp that passed, by more than their accuracies allow (RFC 3161, section 2.4.2); judged
+    /// at its `genTime`.
     TimestampOrderFailure {
-        /// The `genTime` of the signature time stamp.
+        /// The `genTime` of the signature or document time stamp.
         signature_gen_time: Duration,
     },
     /// The signing certificate had expired at the `genTime` of a content time stamp, which is
     /// before the signature.
     ExpiredBeforeContentTimeStamp,
-    /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, which
-    /// is after the signature.
+    /// The signing certificate had been revoked before the `genTime` of a content time stamp, which is
+    /// before the signature.
+    RevokedBeforeContentTimeStamp {
+        /// When it was revoked, since the Unix epoch.
+        revocation_time: Duration,
+    },
+    /// The signing certificate was not yet valid at the `genTime` of a signature time stamp, or of a
+    /// later document time stamp that passed, which is after the signature.
     NotYetValidAtSignatureTimeStamp,
     /// The Ed25519 key of the signing certificate is of small order: values that verify with it can
     /// be made without a private key.
