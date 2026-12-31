@@ -10,12 +10,14 @@ use der::DateTime;
 use rades::validation::{Context, SignatureReport, TimeStampReport, ValidationMaterial};
 
 /// The sections rades is to agree on whole.
-const SECTIONS: [&str; 2] = [
+const SECTIONS: [&str; 4] = [
     "# CRL, B-B",
+    "# Expired signer",
+    "# Broken chain, B-B",
     "# A good and a revoked B-T in each other format",
 ];
-/// Those of them that need the freshness of the revocation data, which rades does not judge (#617).
-const FRESHNESS: [&str; 3] = ["crl-expired", "crl-no-next-update", "crl-signer-revoked-root-expired"];
+/// Those of them that need a best-signature-time from the time stamp, which rades does not judge (#621).
+const BEST_SIGNATURE_TIME: [&str; 1] = ["expired-bt"];
 
 /// What rades finds of a case with the root of the cases as its anchor.
 fn judged(entry: &[&str]) -> (Vec<SignatureReport>, Vec<TimeStampReport>) {
@@ -63,10 +65,10 @@ fn rades_agrees_with_dss_on_the_cases_of_revocation() {
         let entry: Vec<_> = line.split_whitespace().collect();
         judged += 1;
         // One that agrees no longer needs to be left out.
-        if agrees(&cases, &entry) == FRESHNESS.contains(&entry[0]) {
+        if agrees(&cases, &entry) == BEST_SIGNATURE_TIME.contains(&entry[0]) {
             mismatches.push(line);
         }
     }
-    assert!(judged > FRESHNESS.len());
+    assert!(judged > BEST_SIGNATURE_TIME.len());
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }

@@ -62,7 +62,8 @@ pub enum FindingKind {
         /// The rule.
         rule: PathRule,
     },
-    /// No acceptable revocation data says whether a certificate of the chain was revoked.
+    /// No acceptable revocation data says whether a certificate of the chain was revoked. One with
+    /// `noRevAvail` or `valassured-ST-certs` needs none.
     RevocationDataMissing {
         /// The [`sha256`](crate::Certificate::sha256) of the certificate.
         certificate: [u8; 32],
@@ -75,6 +76,26 @@ pub enum FindingKind {
         data: [u8; 32],
         /// Why it is not acceptable.
         fault: RevocationDataFault,
+    },
+    /// The revocation data that decides for a certificate of the chain is too old: `nextUpdate` has
+    /// come or, without one, 24 hours have passed. Data that revokes it counts however old it is.
+    RevocationDataNotFresh {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The [`sha256`](crate::Crl::sha256) of the data.
+        data: [u8; 32],
+        /// When newer data was due, since the Unix epoch; `None` if the data does not say.
+        next_update: Option<Duration>,
+    },
+    /// The certificate of who issued the revocation data that decides for a certificate of the chain
+    /// is not valid at the time judged, though it was when it issued the data.
+    RevocationIssuerOutsideValidity {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of the chain.
+        certificate: [u8; 32],
+        /// The [`sha256`](crate::Crl::sha256) of the data.
+        data: [u8; 32],
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of its issuer.
+        issuer: [u8; 32],
     },
     /// A certificate of the chain was revoked by the time judged, or is one of a CA on hold.
     CertificateRevoked {

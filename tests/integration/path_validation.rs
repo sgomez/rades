@@ -83,19 +83,28 @@ fn no_rev_avail() -> Vec<u8> {
 
 #[test]
 fn a_ca_out_of_its_validity() {
-    let before = ["root-before-expiry", "ca-lapsed-before"];
-    assert_case("bb-ca-lapsed", &before, "ca-lapsed", PathRule::CaValidity);
-    let early = issue("intermediate", "root", |tbs| {
-        let validity = [tlv(0x17, b"270101000000Z"), tlv(0x17, b"280101000000Z")];
-        tbs[VALIDITY] = tlv(0x30, &validity.concat());
-    });
-    // The CRL of the test PKI is older than this certificate of its issuer.
-    let mut material = material([early.clone()]);
-    material.add_crl(CrlBuilder::of("intermediate").issued("20270601000000Z").sign());
-    let anchors = [common::certificate("root")];
-    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
-    let report = report(&common::read(SIGNATURE), &context);
-    assert_eq!(kinds(report.verdict().causes()), [&fault(&early, PathRule::CaValidity)]);
+    // Its validity, and when it issued a CRL within it.
+    for (validity, issued) in [
+        ([b"261021114038Z", b"261220000000Z"], "20261215000000Z"),
+        ([b"270101000000Z", b"280101000000Z"], "20270601000000Z"),
+    ] {
+        let ca = issue("intermediate", "root", |tbs| {
+            tbs[VALIDITY] = tlv(0x30, &validity.map(|time| tlv(0x17, time)).concat());
+        });
+        let crl = CrlBuilder::of("intermediate").issued(issued).next_update(Some("20271201000000Z")).sign();
+        let mut material = material([ca.clone()]);
+        material.add_crl(crl.clone());
+        let anchors = [common::certificate("root")];
+        let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
+        let report = report(&common::read(SIGNATURE), &context);
+        let issuer_outside = FindingKind::RevocationIssuerOutsideValidity {
+            certificate: report.summary().signing_certificate().unwrap().sha256(),
+            data: crl.sha256(),
+            issuer: ca.sha256(),
+        };
+        let causes = kinds(report.verdict().causes());
+        assert_eq!(causes, [&issuer_outside, &fault(&ca, PathRule::CaValidity)]);
+    }
 }
 
 #[test]

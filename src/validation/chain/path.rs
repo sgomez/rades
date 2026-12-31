@@ -14,6 +14,7 @@ use crate::validation::{FindingKind, Material, PathRule, judge_certificate};
 const ID_CRL_DISTRIBUTION_POINTS: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.31");
 const ID_FRESHEST_CRL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.46");
 const ID_NO_REV_AVAIL: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.56");
+const ID_VALASSURED_ST_CERTS: ObjectIdentifier = ObjectIdentifier::new_unwrap("0.4.0.194121.2.1");
 const ID_AD_OCSP: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.48.1");
 
 /// The extensions that may be critical. Name constraints and policies are not processed.
@@ -140,6 +141,11 @@ fn rules_of_any(certificate: &Certificate) -> impl Iterator<Item = PathRule> {
 
 fn has_no_rev_avail(certificate: &Certificate) -> bool {
     has(certificate, ID_NO_REV_AVAIL)
+}
+
+/// Whether it says that no revocation data is needed (RFC 9608, section 4; EN 319 412-1).
+pub(super) fn is_exempt(certificate: &Certificate) -> bool {
+    has_no_rev_avail(certificate) || has(certificate, ID_VALASSURED_ST_CERTS)
 }
 
 fn points_to_revocation_data(certificate: &Certificate) -> bool {

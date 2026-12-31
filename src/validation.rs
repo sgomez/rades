@@ -114,7 +114,8 @@ impl<'a> Context<'a> {
 
     /// Gives certificates to build chains through besides those the signature carries, and among
     /// which a signing certificate it does not carry is found by its signed digest; and the
-    /// revocation data without which no certificate but a trust anchor is known not to be revoked.
+    /// revocation data without which no certificate is known not to be revoked, but a trust anchor or
+    /// one with `noRevAvail` or `valassured-ST-certs`.
     #[must_use]
     pub fn material(mut self, material: &'a ValidationMaterial) -> Self {
         self.material = Some(material);

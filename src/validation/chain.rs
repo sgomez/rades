@@ -1,5 +1,6 @@
 //! Chains from a certificate to a trust anchor: how they are found and which one is chosen.
 
+mod freshness;
 mod name;
 mod path;
 mod revocation;
@@ -17,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use self::name::NameKey;
-use self::path::Authority;
+use self::path::{Authority, is_exempt};
 use self::revocation::{Crls, Status};
 use super::algorithm::certificate_scheme;
 use super::{
@@ -58,15 +59,18 @@ impl CertificateChain {
     }
 
     /// The revocation data that decided for each of [`certificates`](Self::certificates), in their
-    /// order: the latest acceptable one. `None` without any, as for the trust anchor.
+    /// order: the latest acceptable one. `None` without any, as for the trust anchor or a certificate
+    /// that needs none.
     pub fn revocation_data(&self) -> impl ExactSizeIterator<Item = Option<RevocationData<'_>>> {
         let data = self.revocation_data.iter();
         data.map(|crl| crl.as_ref().map(RevocationData::Crl))
     }
 
-    /// Whether there is any for the certificate of the signer or the TSA.
-    pub(super) fn has_own_revocation_data(&self) -> bool {
+    /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding
+    /// says that it is: from revocation data, or because it needs none.
+    pub(super) fn has_own_status(&self) -> bool {
         self.revocation_data.first().is_some_and(Option::is_some)
+            || self.certificates.first().is_some_and(|c| is_exempt(c))
     }
 }
 
@@ -265,7 +269,7 @@ impl Chains {
     /// Whether every certificate of `path` is known not to be revoked.
     fn is_unrevoked(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
         for status in self.statuses_of(path) {
-            if !status?.passes() {
+            if !status?.passes(self.now) {
                 return Ok(false);
             }
         }
@@ -297,8 +301,8 @@ impl Chains {
         let mut revocation_data = Vec::new();
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
-            kinds.extend(status.kinds(path[at].id, at > 0));
-            revocation_data.push(status.data.clone());
+            kinds.extend(status.kinds(path[at].id, at > 0, self.now));
+            revocation_data.push(status.data.as_ref().map(|data| data.crl.clone()));
         }
         revocation_data.push(None);
         let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
@@ -380,7 +384,7 @@ impl Chains {
             Accepts::Any | Accepts::Valid => true,
             // That of the signer or the TSA is the same in every path.
             Accepts::Sound => child.issued.is_none() || !status()?.is_revoked(),
-            Accepts::Passing => status()?.passes(),
+            Accepts::Passing => status()?.passes(self.now),
         })
     }
 

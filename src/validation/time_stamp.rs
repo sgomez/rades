@@ -166,6 +166,8 @@ fn unproves(kind: &FindingKind) -> bool {
         | FindingKind::PathFault { .. }
         | FindingKind::RevocationDataMissing { .. }
         | FindingKind::RevocationDataRejected { .. }
+        | FindingKind::RevocationDataNotFresh { .. }
+        | FindingKind::RevocationIssuerOutsideValidity { .. }
         | FindingKind::CertificateRevoked { .. }
         | FindingKind::CertificateOnHold { .. }
         | FindingKind::IssuerSerialMismatch
