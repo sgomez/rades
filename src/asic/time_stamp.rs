@@ -60,6 +60,8 @@ impl Container {
     ///   an `ASiCManifest`.
     /// - [`AsicError::UnknownSignature`] if no XAdES signature of `file` has the `Id`, and
     ///   [`AsicError::UnknownSigner`] if no CAdES signer of `file` has the signature value.
+    /// - [`AsicError::Covered`] if a signature or time stamp covers `file`, or a `mimetype`
+    ///   that is not the ETSI media type.
     /// - Those of [`cades::add_signature_time_stamp`] or
     ///   [`xades::Document::add_signature_time_stamp`].
     pub fn add_signature_time_stamp(
@@ -87,24 +89,28 @@ impl Container {
             .ok_or_else(|| AsicError::UnknownSignatureFile {
                 name: file.to_owned(),
             })?;
-        match (names::kind(file), target) {
+        let stamped = match (names::kind(file), target) {
             (Some(SignatureKind::Cades), Target::Cades(value)) => {
                 let decoded = cades::decode(&entry.content)?;
                 let path =
                     signer_of(decoded.signers(), value, None).ok_or(AsicError::UnknownSigner)?;
-                Ok(Stamped::Cades(&entry.content, path))
+                Stamped::Cades(&entry.content, path)
             }
             (Some(SignatureKind::Xades), Target::Xades(id)) => {
                 let document = xades::Document::open(&entry.content)?;
                 let path = path_of(document.signatures(), id, None)
                     .ok_or_else(|| AsicError::UnknownSignature { id: id.clone() })?;
-                Ok(Stamped::Xades(document, path))
+                Stamped::Xades(document, path)
             }
-            _ => Err(AsicError::WrongTarget {
-                name: file.to_owned(),
+            _ => {
+                return Err(AsicError::WrongTarget {
+                    name: file.to_owned(),
+                }
+                .into());
             }
-            .into()),
-        }
+        };
+        self.check_rewrite(file)?;
+        Ok(stamped)
     }
 }
 

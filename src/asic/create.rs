@@ -106,16 +106,20 @@ impl Container {
         })
     }
 
+    /// What rades writes in `mimetype`.
+    pub(super) fn media_type(&self) -> &'static str {
+        match self.form {
+            Form::Simple => MIMETYPE_S,
+            Form::Extended => MIMETYPE_E,
+        }
+    }
+
     /// The whole container: `mimetype` first and stored, each entry read copied, every new one
     /// deflated, the new ones dated `time`, and the archive comment last.
     pub(super) fn write(&self, time: DateTime) -> Result<Vec<u8>, Error> {
-        let mimetype = match self.form {
-            Form::Simple => MIMETYPE_S,
-            Form::Extended => MIMETYPE_E,
-        };
         let entries: Vec<NewEntry> = std::iter::once(NewEntry::Made {
             name: names::MIMETYPE,
-            content: mimetype.as_bytes(),
+            content: self.media_type().as_bytes(),
             method: Method::Stored,
         })
         .chain(self.entries.iter().map(|e| match &e.raw {

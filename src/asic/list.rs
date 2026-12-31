@@ -148,23 +148,26 @@ impl Container {
                 let names = uris.iter().filter_map(|uri| names::from_uri(uri));
                 vec![(file.name, names.collect())]
             }
-            (SignatureKind::AsicManifest, _) => {
-                let manifest = AsicManifest::read(file.bytes);
-                let uris = manifest.objects.iter().map(|o| o.uri.as_str());
-                let objects: Vec<_> = uris.filter_map(names::from_uri).collect();
-                let mut covered = vec![(file.name, objects.clone())];
-                let signature = manifest.signature.and_then(|uri| self.referenced(&uri));
-                if let Some((signature, _)) = signature {
-                    covered.push((signature, objects));
-                }
-                covered
-            }
+            (SignatureKind::AsicManifest, _) => self.listed(file.name, file.bytes),
             (_, Form::Simple) => vec![(
                 file.name,
                 self.data_object_entries().map(|e| e.name.clone()).collect(),
             )],
             (_, Form::Extended) => Vec::new(),
         }
+    }
+
+    /// The names the manifest `name` lists, by it and then by the signature file it names.
+    pub(super) fn listed<'a>(&'a self, name: &'a str, bytes: &[u8]) -> Vec<(&'a str, Vec<String>)> {
+        let manifest = AsicManifest::read(bytes);
+        let uris = manifest.objects.iter().map(|o| o.uri.as_str());
+        let objects: Vec<_> = uris.filter_map(names::from_uri).collect();
+        let mut listed = vec![(name, objects.clone())];
+        let signature = manifest.signature.and_then(|uri| self.referenced(&uri));
+        if let Some((signature, _)) = signature {
+            listed.push((signature, objects));
+        }
+        listed
     }
 }
 
