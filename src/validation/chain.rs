@@ -1,21 +1,25 @@
-//! Chains from a certificate to a trust anchor, by the names and the signatures of the certificates.
+//! Chains from a certificate to a trust anchor: how they are found and which one is chosen.
 
 mod name;
+mod path;
 mod signer;
 #[cfg(test)]
 mod tests;
 
 use std::borrow::Borrow;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 use std::sync::Arc;
-
-use sha2::{Digest as _, Sha256};
+use std::time::Duration;
 
 use self::name::NameKey;
+use self::path::Authority;
 use super::algorithm::certificate_scheme;
-use super::{Context, Digested, FindingKind, ValidationMaterial, Verification, verify};
+use super::{
+    Context, Digested, FindingKind, Material, ValidationMaterial, Verification, judge_certificate,
+    verify,
+};
 use crate::Certificate;
 use crate::jades::Reference;
 
@@ -40,6 +44,12 @@ impl CertificateChain {
     }
 }
 
+/// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
+pub(crate) struct JudgedChain {
+    pub(super) chain: Option<CertificateChain>,
+    pub(super) kinds: Vec<FindingKind>,
+}
+
 /// The SHA-256 of the bytes of a certificate.
 type Id = [u8; 32];
 
@@ -48,15 +58,22 @@ struct Candidate {
     certificate: Arc<Certificate>,
     id: Id,
     issuer: NameKey,
+    authority: OnceCell<Authority>,
 }
 
 impl Candidate {
     fn new(certificate: &Certificate) -> Self {
         Self {
-            id: Sha256::digest(certificate.der()).into(),
+            id: certificate.sha256(),
             issuer: NameKey::of(certificate.inner().tbs_certificate().issuer()),
             certificate: Arc::new(certificate.clone()),
+            authority: OnceCell::new(),
         }
+    }
+
+    /// What it is worth as that of a CA at `at`, which is the same for a whole input.
+    fn authority(&self, at: Duration) -> &Authority {
+        self.authority.get_or_init(|| Authority::of(self, at))
     }
 
     /// What verifying its signature with the key of `issuer` takes of the work limit.
@@ -106,6 +123,49 @@ impl Pool {
     }
 }
 
+/// Which paths a search goes through.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Accepts {
+    /// Those that say whether there is a chain: one to each certificate.
+    Any,
+    /// Every one whose CAs break no rule.
+    Valid,
+    /// Of these, those with no weak algorithm on a CA either.
+    Sound,
+}
+
+/// A certificate at the end of a path from that of the signer or the TSA.
+#[derive(Clone, Copy)]
+struct Reached<'c> {
+    candidate: &'c Candidate,
+    /// The position of the one before it.
+    issued: Option<usize>,
+    length: usize,
+    /// How many CAs of the path count for the length of those above.
+    count: usize,
+}
+
+impl<'c> Reached<'c> {
+    fn first(candidate: &'c Candidate) -> Self {
+        Self {
+            candidate,
+            issued: None,
+            length: 1,
+            count: 0,
+        }
+    }
+}
+
+/// The path to the one at `position`, from its end.
+fn path_to<'c>(reached: &[Reached<'c>], position: usize) -> impl Iterator<Item = &'c Candidate> {
+    let mut next = Some(position);
+    std::iter::from_fn(move || {
+        let end = reached[next?];
+        next = end.issued;
+        Some(end.candidate)
+    })
+}
+
 /// What building the chains of one input shares: the work limit and what was already verified.
 pub(crate) struct Chains {
     anchors: Pool,
@@ -117,6 +177,7 @@ pub(crate) struct Chains {
     /// Whether the key of the second certificate made the signature of the first, by their ids.
     verified: RefCell<HashMap<(Id, Id), bool>>,
     left: Cell<usize>,
+    now: Duration,
 }
 
 impl Chains {
@@ -128,6 +189,7 @@ impl Chains {
             digests: RefCell::default(),
             verified: RefCell::default(),
             left: Cell::new(LIMIT),
+            now: context.now(),
         };
         if chains.has_anchors() {
             let certificates = context.material.map(ValidationMaterial::certificates);
@@ -141,40 +203,97 @@ impl Chains {
         !self.anchors.is_empty() || self.tsa_anchors.as_ref().is_some_and(|a| !a.is_empty())
     }
 
-    /// The shortest chain of `certificate` to one of `anchors`, through `carried` and the material.
+    /// The chain of `certificate` to one of `anchors`, through `carried` and the material.
     fn build(
         &self,
         certificate: &Certificate,
         anchors: &Pool,
         carried: Option<&Pool>,
-    ) -> Result<CertificateChain, FindingKind> {
+    ) -> Result<JudgedChain, FindingKind> {
         let first = Candidate::new(certificate);
         if anchors.ids.contains(&first.id) {
-            let certificates = vec![first.certificate];
-            return Ok(CertificateChain { certificates });
+            return Ok(self.judge(&[&first]));
         }
+        let search = |accepts| self.search(&first, anchors, carried, accepts);
+        let shortest = search(Accepts::Any)?.ok_or(FindingKind::NoCertificateChainFound)?;
+        if self.is_sound(&shortest) {
+            return Ok(self.judge(&shortest));
+        }
+        // Only now, since these may try every path there is.
+        let better = match search(Accepts::Sound)? {
+            None => search(Accepts::Valid)?,
+            sound => sound,
+        };
+        Ok(self.judge(&better.unwrap_or(shortest)))
+    }
+
+    /// Whether nothing is wrong above the certificate of the signer or the TSA, which is in every path.
+    fn is_sound(&self, path: &[&Candidate]) -> bool {
+        let mut below = 0;
+        path[1..path.len() - 1].iter().all(|ca| {
+            let authority = ca.authority(self.now);
+            let sound = authority.weaknesses.is_empty() && authority.is_valid(below);
+            below = authority.count(below);
+            sound
+        })
+    }
+
+    fn judge(&self, path: &[&Candidate]) -> JudgedChain {
+        let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
+        JudgedChain {
+            chain: Some(CertificateChain { certificates }),
+            kinds: path::judge(path, self.now),
+        }
+    }
+
+    /// The shortest chain of `first` among those that `accepts` says.
+    fn search<'c>(
+        &'c self,
+        first: &'c Candidate,
+        anchors: &'c Pool,
+        carried: Option<&'c Pool>,
+        accepts: Accepts,
+    ) -> Result<Option<Vec<&'c Candidate>>, FindingKind> {
         let mut seen = HashSet::from([first.id]);
-        // Each with the position of the one it issued, so that those of a same length come together.
-        let mut reached = vec![(&first, None)];
+        // In order of length.
+        let mut reached = vec![Reached::first(first)];
         let mut position = 0;
-        while let Some(&(child, _)) = reached.get(position) {
-            let tbs = Digested::new(child.certificate.tbs().unwrap_or_default());
-            for anchor in anchors.issuers(child) {
-                if self.is_issuer(anchor, child, &tbs)? {
-                    return Ok(chain(&reached, position, anchor));
+        while let Some(&child) = reached.get(position) {
+            let tbs = Digested::new(child.candidate.certificate.tbs().unwrap_or_default());
+            for anchor in anchors.issuers(child.candidate) {
+                if self.is_issuer(anchor, child.candidate, &tbs)? {
+                    let mut path: Vec<_> = path_to(&reached, position).collect();
+                    path.reverse();
+                    path.push(anchor);
+                    return Ok(Some(path));
                 }
             }
-            let carried = carried.map_or(&[][..], |carried| carried.issuers(child));
-            for issuer in carried.iter().chain(self.material.issuers(child)) {
-                self.spend(1)?;
-                if !seen.contains(&issuer.id) && self.is_issuer(issuer, child, &tbs)? {
+            let carried = carried.map_or(&[][..], |carried| carried.issuers(child.candidate));
+            for issuer in carried.iter().chain(self.material.issuers(child.candidate)) {
+                // Going back over a path costs too.
+                self.spend(1 + child.length / VERIFICATION)?;
+                let is_new = match accepts {
+                    Accepts::Any => !seen.contains(&issuer.id),
+                    Accepts::Valid | Accepts::Sound => {
+                        let authority = issuer.authority(self.now);
+                        authority.is_valid(child.count)
+                            && (accepts == Accepts::Valid || authority.weaknesses.is_empty())
+                            && path_to(&reached, position).all(|other| other.id != issuer.id)
+                    }
+                };
+                if is_new && self.is_issuer(issuer, child.candidate, &tbs)? {
                     seen.insert(issuer.id);
-                    reached.push((issuer, Some(position)));
+                    reached.push(Reached {
+                        candidate: issuer,
+                        issued: Some(position),
+                        length: child.length + 1,
+                        count: issuer.authority(self.now).count(child.count),
+                    });
                 }
             }
             position += 1;
         }
-        Err(FindingKind::NoCertificateChainFound)
+        Ok(None)
     }
 
     /// Whether the key of `issuer` made the signature of `child`, which is over `tbs`.
@@ -201,22 +320,6 @@ impl Chains {
         self.left.set(left.unwrap_or_default());
         left.map(drop).ok_or(FindingKind::ChainWorkLimitReached)
     }
-}
-
-/// The chain that goes from the first certificate `reached` to the one at `position` and `anchor`.
-fn chain(
-    reached: &[(&Candidate, Option<usize>)],
-    position: usize,
-    anchor: &Candidate,
-) -> CertificateChain {
-    let mut certificates = vec![Arc::clone(&anchor.certificate)];
-    let mut next = Some(position);
-    while let Some((candidate, issued)) = next.map(|position| reached[position]) {
-        certificates.push(Arc::clone(&candidate.certificate));
-        next = issued;
-    }
-    certificates.reverse();
-    CertificateChain { certificates }
 }
 
 /// A [`Context`] with what validating one input shares.
@@ -270,34 +373,34 @@ impl<'a> InputContext<'a> {
         }
     }
 
-    /// The chain of the certificate of a signer, or the finding that says there is none.
-    pub(crate) fn signer_chain(
-        &self,
-        certificate: Option<&Certificate>,
-    ) -> Result<CertificateChain, FindingKind> {
+    /// The chain of the certificate of a signer.
+    pub(crate) fn signer_chain(&self, certificate: Option<&Certificate>) -> JudgedChain {
         self.chain(certificate, &self.chains.anchors)
     }
 
     /// The same of the certificate of a TSA.
-    pub(crate) fn tsa_chain(
-        &self,
-        certificate: Option<&Certificate>,
-    ) -> Result<CertificateChain, FindingKind> {
+    pub(crate) fn tsa_chain(&self, certificate: Option<&Certificate>) -> JudgedChain {
         let anchors = self.chains.tsa_anchors.as_ref();
         self.chain(certificate, anchors.unwrap_or(&self.chains.anchors))
     }
 
-    fn chain(
-        &self,
-        certificate: Option<&Certificate>,
-        anchors: &Pool,
-    ) -> Result<CertificateChain, FindingKind> {
-        match certificate {
+    fn chain(&self, certificate: Option<&Certificate>, anchors: &Pool) -> JudgedChain {
+        let built = match certificate {
             Some(certificate) if !anchors.is_empty() => {
                 self.chains.build(certificate, anchors, self.carried)
             }
             _ => Err(FindingKind::NoCertificateChainFound),
+        };
+        let mut judged = built.unwrap_or_else(|kind| JudgedChain {
+            chain: None,
+            kinds: vec![kind],
+        });
+        if let Some(certificate) = certificate.filter(|c| !anchors.ids.contains(&c.sha256())) {
+            let material = Material::SigningCertificateSignature;
+            let weak = judge_certificate(certificate, material, self.now());
+            judged.kinds.splice(..0, weak);
         }
+        judged
     }
 }
 

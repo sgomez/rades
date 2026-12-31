@@ -3,9 +3,7 @@
 use std::time::Duration;
 
 use super::certificate;
-use crate::validation::{
-    FindingKind, HashFunction, Material, Scheme, judge_certificate, judge_hash, judge_value,
-};
+use crate::validation::{FindingKind, HashFunction, Material, Scheme, judge_hash, judge_value};
 use crate::xades::{Reference, Signature, uri};
 use crate::{Certificate, DigestAlgorithm, SignatureAlgorithm};
 
@@ -98,8 +96,5 @@ pub(super) fn judge<'a>(
         let material = Material::SigningCertificateReference;
         digest(reference.digest_method(), material)
     }));
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
-    }
     kinds
 }

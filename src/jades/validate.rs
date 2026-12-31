@@ -15,7 +15,7 @@ use crate::json::{self, Value, base64url};
 use crate::validation::{
     Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, Nested,
     ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport,
-    Verification, judge_certificate, judge_hash, judge_time_stamps, judge_value, verify,
+    Verification, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -408,9 +408,6 @@ fn judge_algorithms(
     if let Some(reference) = signature.certificate_reference() {
         let material = Material::SigningCertificateReference;
         kinds.extend(judge_hash(reference.hash, material, now));
-    }
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
     }
     kinds
 }

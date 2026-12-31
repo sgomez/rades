@@ -23,7 +23,7 @@ pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
-    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, SignedObject,
+    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, PathRule, SignedObject,
 };
 pub use hash::HashFunction;
 pub use material::ValidationMaterial;
@@ -35,14 +35,13 @@ use std::time::Duration;
 
 use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
-pub(crate) use chain::{Chains, InputContext};
+pub(crate) use chain::{Chains, InputContext, JudgedChain};
 use chronology::chronology;
 pub(crate) use digested::Digested;
 #[cfg(test)]
 pub(crate) use digested::{DIGESTS_READ, HASHED};
-pub(crate) use end_dates::{
-    has_end_date, judge_certificate, judge_digest, judge_hash, judge_value,
-};
+use end_dates::judge_certificate;
+pub(crate) use end_dates::{has_end_date, judge_digest, judge_hash, judge_value};
 pub(crate) use time_stamp::{
     certificates_of_other, judge_other, judge_time_stamps, judge_token, judge_token_by,
 };
@@ -97,6 +96,7 @@ impl<'a> Context<'a> {
 
     /// Gives the certificates the caller trusts without further proof, where every chain has to end:
     /// root or intermediate CAs, or signing certificates themselves. Without any, none is found.
+    /// They break no rule of path validation, whatever their extensions and dates say.
     #[must_use]
     pub fn trust_anchors(mut self, anchors: &'a [Certificate]) -> Self {
         self.trust_anchors = anchors;
@@ -229,11 +229,11 @@ impl SignatureReport {
     pub(crate) fn new(
         summary: SignatureSummary,
         mut kinds: Vec<FindingKind>,
-        chain: Result<CertificateChain, FindingKind>,
+        judged: JudgedChain,
         nested: Nested,
         context: &Context<'_>,
     ) -> Self {
-        kinds.extend(chain.as_ref().err().cloned());
+        kinds.extend(judged.kinds);
         let findings = kinds.into_iter().map(|kind| context.finding(kind));
         let mut findings: Vec<_> = findings.collect();
         findings.extend(acceptance(&summary, context));
@@ -253,7 +253,7 @@ impl SignatureReport {
             best_signature_time: context.now(),
             summary,
             findings,
-            chain: chain.ok(),
+            chain: judged.chain,
             content_time_stamps: nested.content_time_stamps,
             signature_time_stamps: nested.signature_time_stamps,
             countersignatures: nested.countersignatures,
@@ -297,8 +297,8 @@ impl SignatureReport {
         &self.verdict
     }
 
-    /// The chain of the signing certificate, `None` if no one reaches a trust anchor. Only the names
-    /// and signatures of its certificates were checked.
+    /// The chain of the signing certificate, `None` if no one reaches a trust anchor. What is wrong
+    /// with its certificates is in [`findings`](Self::findings); their revocation was not checked.
     #[must_use]
     pub fn chain(&self) -> Option<&CertificateChain> {
         self.chain.as_ref()

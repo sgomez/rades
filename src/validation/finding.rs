@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use der::asn1::ObjectIdentifier;
+
 use crate::pades::{CertificationLevel, Change, PdfError};
 
 /// A fact about one signature, countersignature or time stamp, judged at a stated time.
@@ -51,6 +53,14 @@ pub enum FindingKind {
     /// Building the chains took more than the limit for a whole input, so whether one reaches a
     /// trust anchor is not known.
     ChainWorkLimitReached,
+    /// A certificate of the chain breaks a rule of path validation (RFC 5280, section 6.1).
+    /// Reported only if every chain that reaches a trust anchor has a fault, for the shortest one.
+    PathFault {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate.
+        certificate: [u8; 32],
+        /// The rule.
+        rule: PathRule,
+    },
     /// The signature lacks what verifying it needs.
     FormatFailure {
         /// What it lacks.
@@ -166,6 +176,30 @@ pub enum FindingKind {
     },
 }
 
+/// The rule that a [`FindingKind::PathFault`] breaks. None is asked of a trust anchor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PathRule {
+    /// The certificate of a CA is valid at the time judged.
+    CaValidity,
+    /// The certificate of a CA says that it is one, in its `basicConstraints`.
+    BasicConstraints,
+    /// No more CAs come below one than its `pathLenConstraint` allows, not counting
+    /// self-issued certificates.
+    PathLength,
+    /// The `keyUsage` of a CA, if it has one, has `keyCertSign`.
+    KeyCertSign,
+    /// No certificate has a critical extension that rades does not process.
+    CriticalExtension {
+        /// The one that it has.
+        extension: ObjectIdentifier,
+    },
+    /// The certificate of a CA has no `noRevAvail` (RFC 9608).
+    NoRevAvailInCa,
+    /// No certificate has `noRevAvail` and says where its CRL or OCSP responder is (RFC 9608).
+    NoRevAvailWithRevocationPointer,
+}
+
 /// The rule that a [`FindingKind::ChangeNotAllowed`] breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -258,6 +292,12 @@ pub enum Material {
     SigningCertificateReference,
     /// The digest a time stamp is over, judged at its `genTime`.
     TimeStampImprint,
-    /// The signature of its issuer on the signing certificate, which rades does not verify.
+    /// The signature of its issuer on the certificate of the signer or the TSA, unless that is a
+    /// trust anchor.
     SigningCertificateSignature,
+    /// The signature of its issuer on the certificate of a CA of the chain, except the trust anchor.
+    CaCertificateSignature {
+        /// The [`sha256`](crate::Certificate::sha256) of the certificate of the CA.
+        certificate: [u8; 32],
+    },
 }

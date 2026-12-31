@@ -5,6 +5,7 @@ use std::time::Duration;
 use der::asn1::{ObjectIdentifier, UintRef};
 use der::pem::PemLabel;
 use der::{Decode, Document, Sequence};
+use sha2::{Digest as _, Sha256};
 
 mod dn;
 pub(crate) use dn::{string as attribute_text, text as directory_text};
@@ -158,6 +159,12 @@ impl Certificate {
     /// The issuer's attributes in DN order, as [`Self::subject_attributes`].
     pub(crate) fn issuer_attributes(&self) -> Vec<(ObjectIdentifier, String)> {
         dn::attributes(self.inner.tbs_certificate().issuer())
+    }
+
+    /// The SHA-256 of the DER received, by which a finding names the certificate.
+    #[must_use]
+    pub fn sha256(&self) -> [u8; 32] {
+        Sha256::digest(&self.der).into()
     }
 
     pub(crate) fn decode(der: &[u8]) -> der::Result<Self> {

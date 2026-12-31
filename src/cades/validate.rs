@@ -9,8 +9,8 @@ use crate::cms::{ID_CONTENT_TYPE, ID_SIGNING_CERTIFICATE_V2};
 use crate::validation::{
     Chains, Context, Digested, FindingKind, FormatFault, HashFunction, InputContext, Material,
     Nested, ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject,
-    ValidationReport, Verification, judge_certificate, judge_digest, judge_time_stamps,
-    judge_value, signature_scheme, verify,
+    ValidationReport, Verification, judge_digest, judge_time_stamps, judge_value, signature_scheme,
+    verify,
 };
 use crate::{Certificate, ObjectIdentifier};
 
@@ -267,9 +267,6 @@ fn judge_algorithms(
             Material::SigningCertificateReference,
             now,
         ));
-    }
-    if let Some(certificate) = certificate {
-        kinds.extend(judge_certificate(certificate, now));
     }
     kinds
 }
