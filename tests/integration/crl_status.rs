@@ -258,11 +258,11 @@ fn an_expired_certificate_is_known_not_to_be_revoked_only_with_data_that_counts(
 }
 
 #[test]
-fn an_expired_certificate_without_revocation_data_is_out_of_bounds_with_no_proof() {
+fn an_expired_certificate_that_is_an_anchor_counts_as_not_revoked() {
     let anchors = [expired()];
     let context = Context::new(NOW).trust_anchors(&anchors);
     let report = report(&sign(&expired(), Vec::new()), &context);
-    assert_eq!(verdict(&report), "INDETERMINATE/OUT_OF_BOUNDS_NO_POE");
+    assert_eq!(verdict(&report), "INDETERMINATE/OUT_OF_BOUNDS_NOT_REVOKED");
     assert_eq!(certificates(report.chain()), anchors);
 }
 

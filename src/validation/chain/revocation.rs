@@ -18,6 +18,7 @@ use x509_cert::ext::pkix::KeyUsage;
 use x509_cert::spki::AlgorithmIdentifierOwned;
 
 use super::freshness::fresh_until;
+use super::issuer::Issuer;
 use super::name::NameKey;
 use super::ocsp::{Answer, Signer};
 use super::path::is_exempt;
@@ -139,20 +140,19 @@ impl Acceptable<'_> {
 }
 
 impl Chains {
-    /// The status of `certificate`, which `issuer` issued; nothing is asked of the validity of a
-    /// trust anchor.
+    /// The status of `certificate`, which `issuer` issued. That it was revoked counts whichever
+    /// certificate of that CA shows it, unless there is later data by `issuer`.
     pub(super) fn status(
         &self,
         certificate: &Candidate,
-        issuer: &Candidate,
-        is_anchor: bool,
+        issuer: &Issuer<'_>,
     ) -> Result<Rc<Status>, FindingKind> {
-        let key = (certificate.id, issuer.id, is_anchor);
+        let key = (certificate.id, issuer.key());
         if let Some(status) = self.statuses.borrow().get(&key) {
             return Ok(Rc::clone(status));
         }
         self.proving.borrow_mut().start(certificate.id);
-        let status = Rc::new(self.find_status(certificate, issuer, is_anchor)?);
+        let status = Rc::new(self.find_status(certificate, issuer)?);
         if self.proving.borrow_mut().finish() {
             let mut statuses = self.statuses.borrow_mut();
             statuses.insert(key, Rc::clone(&status));
@@ -163,8 +163,23 @@ impl Chains {
     fn find_status(
         &self,
         certificate: &Candidate,
-        issuer: &Candidate,
-        is_anchor: bool,
+        issuer: &Issuer<'_>,
+    ) -> Result<Status, FindingKind> {
+        let mut status = self.status_by(certificate, issuer)?;
+        if !status.is_exempt {
+            for other in issuer.others() {
+                status.count_revocation(self.status_by(certificate, &other)?);
+            }
+        }
+        Ok(status)
+    }
+
+    /// The status by one certificate of the CA alone; nothing is asked of the validity of a trust
+    /// anchor.
+    fn status_by(
+        &self,
+        certificate: &Candidate,
+        issuer: &Issuer<'_>,
     ) -> Result<Status, FindingKind> {
         let mut status = Status {
             is_exempt: is_exempt(&certificate.certificate),
@@ -173,12 +188,12 @@ impl Chains {
         if status.is_exempt {
             return Ok(status);
         }
-        let mut acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status, false)?;
+        let mut acceptable = self.acceptable(certificate, issuer, &mut status, false)?;
         let is_required = self.constraints.requires_revocation_data();
         let is_told = acceptable.is_empty() && !status.unproven.certificates.is_empty();
         if is_told && !is_required {
             // Not to require the status of a responder does not hide what it revoked.
-            acceptable = self.acceptable(certificate, issuer, is_anchor, &mut status, true)?;
+            acceptable = self.acceptable(certificate, issuer, &mut status, true)?;
             let used: Vec<_> = acceptable.iter().map(Acceptable::id).collect();
             status.rejected.retain(|(id, _)| !used.contains(id));
         }
@@ -192,8 +207,8 @@ impl Chains {
             let revocation = data.revocation(&certificate.certificate);
             let revoked = revocation.filter(|revocation| revocation.time <= self.now);
             if status.data.is_none() || revoked.is_some() {
-                status.weaknesses = self.weaknesses(&data, &issuer.certificate);
-                status.data = Some(self.used(data, issuer, is_anchor));
+                status.weaknesses = self.weaknesses(&data, &issuer.candidate.certificate);
+                status.data = Some(self.used(data, issuer));
                 status.revoked = revoked;
             }
             if revoked.is_some() {
@@ -208,8 +223,7 @@ impl Chains {
     fn acceptable<'c>(
         &'c self,
         certificate: &Candidate,
-        issuer: &'c Candidate,
-        is_anchor: bool,
+        issuer: &'c Issuer<'c>,
         status: &mut Status,
         any_revocation: bool,
     ) -> Result<Vec<Acceptable<'c>>, FindingKind> {
@@ -221,7 +235,7 @@ impl Chains {
         };
         for listed in self.crls.about(certificate) {
             self.spend(1)?;
-            match self.fault(listed, certificate, issuer, is_anchor)? {
+            match self.fault(listed, certificate, issuer)? {
                 None => acceptable.push(Acceptable::Crl(listed)),
                 Some(fault) => reject(listed.id(), fault),
             }
@@ -230,12 +244,12 @@ impl Chains {
             self.spend(1 + answer.cost())?;
             let entries = answer
                 .response
-                .entries(&certificate.certificate, &issuer.certificate);
+                .entries(&certificate.certificate, &issuer.candidate.certificate);
             for entry in entries {
                 let revokes = matches!(entry.status(), OcspStatus::Revoked { .. });
                 let unproven = &mut status.unproven;
                 unproven.counts = any_revocation && revokes;
-                match self.signer(answer, entry, certificate, issuer, is_anchor, unproven)? {
+                match self.signer(answer, entry, certificate, issuer, unproven)? {
                     Ok(signer) => acceptable.push(Acceptable::Ocsp(answer, entry, signer)),
                     Err(fault) => reject(answer.id(), fault),
                 }
@@ -245,10 +259,14 @@ impl Chains {
     }
 
     /// `data` as what decides for a certificate of `issuer`.
-    fn used(&self, data: Acceptable<'_>, issuer: &Candidate, is_anchor: bool) -> Used {
+    fn used(&self, data: Acceptable<'_>, issuer: &Issuer<'_>) -> Used {
         let (this_update, next_update) = (data.this_update(), data.next_update());
         let outside = |by: &Candidate| (!valid_at(&by.certificate, self.now)).then_some(by.id);
-        let of_ca = if is_anchor { None } else { outside(issuer) };
+        let of_ca = if issuer.is_anchor {
+            None
+        } else {
+            outside(issuer.candidate)
+        };
         let (data, id, issuer_out_of_bounds, responder) = match data {
             Acceptable::Crl(listed) => (
                 Data::Crl(Box::new(listed.crl.clone())),
@@ -286,10 +304,10 @@ impl Chains {
         &self,
         listed: &Listed,
         certificate: &Candidate,
-        issuer: &Candidate,
-        is_anchor: bool,
+        issuer: &Issuer<'_>,
     ) -> Result<Option<RevocationDataFault>, FindingKind> {
         let crl = &listed.crl;
+        let (issuer, is_anchor) = (issuer.candidate, issuer.is_anchor);
         let certificate = &*certificate.certificate;
         if let Some(fault) = scope::fault(crl, certificate) {
             return Ok(Some(fault));

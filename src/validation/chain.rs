@@ -4,6 +4,7 @@ mod extension;
 mod freshness;
 mod gaps;
 mod input;
+mod issuer;
 mod name;
 mod names;
 mod ocsp;
@@ -26,6 +27,7 @@ use std::time::Duration;
 
 pub(super) use self::gaps::Gaps;
 pub(crate) use self::input::InputContext;
+use self::issuer::{Given, IssuerKey};
 use self::name::NameKey;
 use self::names::{NameConstraints, Names};
 use self::ocsp::{Answers, Proving};
@@ -112,6 +114,14 @@ impl Candidate {
     /// What it is worth as that of a CA by `terms`, which are the same for a whole input.
     fn authority(&self, terms: Terms) -> &Authority {
         self.authority.get_or_init(|| Authority::of(self, terms))
+    }
+
+    fn has_key_of(&self, other: &Self) -> bool {
+        let [own, other] = [self, other].map(|candidate| {
+            let tbs = candidate.certificate.inner().tbs_certificate();
+            &tbs.subject_public_key_info().subject_public_key
+        });
+        own == other
     }
 
     /// What verifying its signature with the key of `issuer` takes of the work limit.
@@ -220,8 +230,8 @@ pub(crate) struct Chains {
     crls: Crls,
     answers: Answers,
     proving: RefCell<Proving>,
-    /// The status of the first certificate by the second, and whether that is a trust anchor.
-    statuses: RefCell<HashMap<(Id, Id, bool), Rc<Status>>>,
+    /// The status of each certificate by its issuer.
+    statuses: RefCell<HashMap<(Id, IssuerKey), Rc<Status>>>,
     /// Filled when a signature first references a certificate it does not carry.
     digests: RefCell<signer::Digests>,
     /// Whether the key of the second certificate made the signature of the first, by their ids.
@@ -272,28 +282,29 @@ impl Chains {
         at: Duration,
     ) -> Result<JudgedChain, FindingKind> {
         let first = Candidate::new(certificate);
+        let given = Given { anchors, carried };
         if anchors.ids.contains(&first.id) {
-            return self.judge(&[&first]);
+            return self.judge(&[&first], given);
         }
-        let search = |accepts| self.search(&first, anchors, carried, accepts);
+        let search = |accepts| self.search(&first, given, accepts);
         let Some(shortest) = search(Accepts::Any)? else {
             // Past the work limit, nothing more would help.
             return Ok(JudgedChain::none(
                 self.ends(&first, carried).unwrap_or_default(),
             ));
         };
-        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest, at)? {
-            return self.judge(&shortest);
+        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest, given, at)? {
+            return self.judge(&shortest, given);
         }
         // Only now, since these may try every path there is.
         let relaxed = (self.constraints != Constraints::default()).then_some(Accepts::Passing(at));
         let ways = [Accepts::Clean(at)].into_iter().chain(relaxed);
         for accepts in ways.chain([Accepts::Sound(at), Accepts::Valid]) {
             if let Some(better) = search(accepts)? {
-                return self.judge(&better);
+                return self.judge(&better, given);
             }
         }
-        self.judge(&shortest)
+        self.judge(&shortest, given)
     }
 
     fn terms(&self, at: Duration) -> Terms {
@@ -304,8 +315,13 @@ impl Chains {
     }
 
     /// Whether every certificate of `path` is known not to be revoked by `at`, with nothing to forgive.
-    fn is_unrevoked(&self, path: &[&Candidate], at: Duration) -> Result<bool, FindingKind> {
-        for (position, status) in self.statuses_of(path).enumerate() {
+    fn is_unrevoked(
+        &self,
+        path: &[&Candidate],
+        given: Given<'_>,
+        at: Duration,
+    ) -> Result<bool, FindingKind> {
+        for (position, status) in self.statuses_of(path, given).enumerate() {
             if !status?.is_clean(Role::at(position), &self.terms(at)) {
                 return Ok(false);
             }
@@ -317,9 +333,13 @@ impl Chains {
     fn statuses_of(
         &self,
         path: &[&Candidate],
+        given: Given<'_>,
     ) -> impl Iterator<Item = Result<Rc<Status>, FindingKind>> {
         let pairs = path.windows(2).enumerate();
-        pairs.map(|(at, pair)| self.status(pair[0], pair[1], at + 2 == path.len()))
+        pairs.map(move |(at, pair)| {
+            let issuer = self.issuer(pair[1], at + 2 == path.len(), given)?;
+            self.status(pair[0], &issuer)
+        })
     }
 
     /// Whether nothing is wrong above the certificate of the signer or the TSA, which is in every path.
@@ -334,13 +354,13 @@ impl Chains {
         Ok(are_sound && self.broken_together(path)?.is_empty())
     }
 
-    fn judge(&self, path: &[&Candidate]) -> Result<JudgedChain, FindingKind> {
+    fn judge(&self, path: &[&Candidate], given: Given<'_>) -> Result<JudgedChain, FindingKind> {
         let mut kinds = path::judge(path, self.terms(self.now));
         kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
         let mut dates = Vec::new();
         let mut gaps = Gaps::default();
-        for (at, status) in self.statuses_of(path).enumerate() {
+        for (at, status) in self.statuses_of(path, given).enumerate() {
             let status = status?;
             gaps.add(path[at], path[at + 1], &status);
             let role = Role::at(at);
@@ -368,8 +388,7 @@ impl Chains {
     fn search<'c>(
         &'c self,
         first: &'c Candidate,
-        anchors: &'c Pool,
-        carried: Option<&'c Pool>,
+        given: Given<'c>,
         accepts: Accepts,
     ) -> Result<Option<Vec<&'c Candidate>>, FindingKind> {
         let mut seen = HashSet::from([first.id]);
@@ -378,9 +397,9 @@ impl Chains {
         let mut position = 0;
         while let Some(&child) = reached.get(position) {
             let tbs = Digested::new(child.candidate.certificate.tbs().unwrap_or_default());
-            for anchor in anchors.issuers(child.candidate) {
+            for anchor in given.anchors.issuers(child.candidate) {
                 if self.is_issuer(anchor, child.candidate, &tbs)?
-                    && self.allows(accepts, &child, anchor, true)?
+                    && self.allows(accepts, &child, anchor, true, given)?
                 {
                     let mut path: Vec<_> = path_to(&reached, position).collect();
                     path.reverse();
@@ -388,7 +407,9 @@ impl Chains {
                     return Ok(Some(path));
                 }
             }
-            let carried = carried.map_or(&[][..], |carried| carried.issuers(child.candidate));
+            let carried = given
+                .carried
+                .map_or(&[][..], |carried| carried.issuers(child.candidate));
             for issuer in carried.iter().chain(self.material.issuers(child.candidate)) {
                 // Going back over a path costs too.
                 self.spend(1 + child.length / VERIFICATION)?;
@@ -412,7 +433,7 @@ impl Chains {
                         path.push(issuer);
                         self.can_end(&path)?
                     })
-                    && self.allows(accepts, &child, issuer, false)?
+                    && self.allows(accepts, &child, issuer, false, given)?
                 {
                     seen.insert(issuer.id);
                     reached.push(Reached {
@@ -445,12 +466,13 @@ impl Chains {
         child: &Reached<'_>,
         issuer: &Candidate,
         is_anchor: bool,
+        given: Given<'_>,
     ) -> Result<bool, FindingKind> {
-        let status = || self.status(child.candidate, issuer, is_anchor);
+        let status = || self.status(child.candidate, &self.issuer(issuer, is_anchor, given)?);
         let role = child.issued.map_or(Role::Signer, |_| Role::Ca);
         Ok(match accepts {
             Accepts::Any | Accepts::Valid => true,
-            // That of the signer or the TSA is the same in every path.
+            // That the signer or the TSA was revoked counts in every path.
             Accepts::Sound(at) => child.issued.is_none() || !status()?.is_revoked(at),
             Accepts::Passing(at) => status()?.passes(role, &self.terms(at)),
             Accepts::Clean(at) => status()?.is_clean(role, &self.terms(at)),

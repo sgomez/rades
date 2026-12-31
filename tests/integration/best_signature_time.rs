@@ -79,7 +79,7 @@ fn material(cas: &[Certificate], crls: &[Crl]) -> ValidationMaterial {
 }
 
 /// `signature` with a time stamp of the test TSA for each of `times`.
-fn stamped_at(signature: &[u8], times: &[Duration]) -> Vec<u8> {
+pub(crate) fn stamped_at(signature: &[u8], times: &[Duration]) -> Vec<u8> {
     let stamps: Vec<_> = times
         .iter()
         .map(|time| move |value: &[u8]| Token::over(value, time.as_secs()).sign())
@@ -129,7 +129,7 @@ fn assert_stays(signer: &Certificate, ca: &Certificate, crls: &[Crl], time: Dura
     assert_eq!(verdict(&proven), indication);
 }
 
-fn expiring(name: &str, issuer: &str, not_after: &[u8]) -> Certificate {
+pub(crate) fn expiring(name: &str, issuer: &str, not_after: &[u8]) -> Certificate {
     issue(name, issuer, |tbs| {
         let validity = [tlv(0x17, b"261021114038Z"), tlv(0x17, not_after)];
         tbs[VALIDITY] = tlv(0x30, &validity.concat());

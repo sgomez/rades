@@ -541,7 +541,7 @@ Flat list of implementable items. IDs are for roadmap traceability.
 - [x] V-05 X.509 certificate validation (done in M16a) — EN 319 102-1 §5.2.6
 - [x] V-06 Cryptographic verification (incl. reference and digest checks) — EN 319 102-1 §5.2.7
 - [x] V-07 Signature acceptance validation (AdES attributes) — EN 319 102-1 §5.2.8
-- [x] V-08 Basic signature validation process (findings with no indication, ADR-0008) — EN 319 102-1 §5.3
+- [x] V-08 Basic signature validation process (verdict done in M16a, ADR-0008) — EN 319 102-1 §5.3
 - [x] V-09 Time-stamp validation building block (done in M16a) — EN 319 102-1 §5.4
 - [x] V-10 Validation of signatures with time and with LT material (done in M16a with the material the caller gives; that a signature embeds is read in M14) — EN 319 102-1 §5.5
 - [ ] V-11 Past certificate validation — EN 319 102-1 §5.6.2.1

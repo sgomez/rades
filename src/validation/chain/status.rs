@@ -1,5 +1,6 @@
 //! What the revocation data says of a certificate, and whether that is enough.
 
+use std::cmp::Ordering;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -165,6 +166,24 @@ impl Status {
 
     pub(super) fn is_revoked(&self, at: Duration) -> bool {
         self.revoked.is_some_and(|revocation| revocation.time <= at)
+    }
+
+    /// Takes from `other`, the status of the same certificate, that it was revoked, if it is not
+    /// older than what is known here.
+    pub(super) fn count_revocation(&mut self, other: Self) {
+        let updated = |status: &Self| status.data.as_ref().map(|used| used.this_update);
+        let is_newer = match updated(&other).cmp(&updated(self)) {
+            Ordering::Less => false,
+            Ordering::Equal => self.revoked.is_none(),
+            Ordering::Greater => true,
+        };
+        if other.revoked.is_some() && is_newer {
+            let used = other.data.as_ref().map(|used| used.id);
+            self.rejected.retain(|(id, _)| Some(*id) != used);
+            self.data = other.data;
+            self.revoked = other.revoked;
+            self.weaknesses = other.weaknesses;
+        }
     }
 
     /// Whether some data says whether it was revoked, or it needs none.

@@ -104,9 +104,10 @@ impl CertificateChain {
     }
 
     /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding
-    /// says that it is: from revocation data, or because it needs none.
+    /// says that it is: from revocation data, or because it needs none, as a trust anchor.
     pub(in crate::validation) fn has_own_status(&self) -> bool {
-        self.revocation_data.first().is_some_and(Option::is_some)
+        self.certificates.len() == 1
+            || self.revocation_data.first().is_some_and(Option::is_some)
             || self.certificates.first().is_some_and(|c| is_exempt(c))
     }
 }

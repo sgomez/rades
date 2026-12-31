@@ -11,6 +11,7 @@ use der::asn1::{Any, ObjectIdentifier};
 use sha1::{Digest as _, Sha1};
 use x509_cert::ext::pkix::ExtendedKeyUsage;
 
+use super::issuer::Issuer;
 use super::name::NameKey;
 use super::path::{has, rules_of_any};
 use super::revocation::{OCTETS, verify_data};
@@ -153,8 +154,7 @@ impl Chains {
         answer: &'c Answer,
         entry: &OcspEntry,
         certificate: &Candidate,
-        issuer: &'c Candidate,
-        is_anchor: bool,
+        issuer: &'c Issuer<'c>,
         unproven: &mut Unproven,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
         let response = &*answer.response;
@@ -166,15 +166,15 @@ impl Chains {
         let id = response.responder();
         let given = answer.certificates().iter().chain(self.responders(id)?);
         self.spend(answer.certificates().len())?;
-        let given = given.filter(|other| other.id != issuer.id);
-        for signer in std::iter::once(issuer).chain(given) {
+        let given = given.filter(|other| other.id != issuer.candidate.id);
+        for signer in std::iter::once(issuer.candidate).chain(given) {
             if !is_named(signer, id) {
                 continue;
             }
             let authorized = match self.verify_answer(answer, signer)? {
                 Ok(()) => {
                     let at = response.produced_at();
-                    self.authorize(signer, issuer, is_anchor, at, unproven)?
+                    self.authorize(signer, issuer, at, unproven)?
                 }
                 Err(unverified) => {
                     if !is_signed {
@@ -238,17 +238,16 @@ impl Chains {
     fn authorize<'c>(
         &self,
         signer: &'c Candidate,
-        issuer: &Candidate,
-        is_anchor: bool,
+        issuer: &Issuer<'_>,
         at: Duration,
         unproven: &mut Unproven,
     ) -> Result<Result<Signer<'c>, RevocationDataFault>, FindingKind> {
-        if signer.id == issuer.id {
-            let was_valid = is_anchor || valid_at(&issuer.certificate, at);
+        if signer.id == issuer.candidate.id {
+            let was_valid = issuer.is_anchor || valid_at(&issuer.candidate.certificate, at);
             let signer = was_valid.then_some(Signer::Ca);
             return Ok(signer.ok_or(RevocationDataFault::IssuerValidity));
         }
-        let status = self.responder_status(signer, issuer, is_anchor, at, unproven)?;
+        let status = self.responder_status(signer, issuer, at, unproven)?;
         Ok(status
             .map(|status| Signer::Responder {
                 candidate: signer,
@@ -261,14 +260,15 @@ impl Chains {
     fn responder_status(
         &self,
         responder: &Candidate,
-        issuer: &Candidate,
-        is_anchor: bool,
+        issuer: &Issuer<'_>,
         at: Duration,
         unproven: &mut Unproven,
     ) -> Result<Result<Option<Rc<Status>>, ResponderFault>, FindingKind> {
         let certificate = &*responder.certificate;
         let tbs = Digested::new(certificate.tbs().unwrap_or_default());
-        if responder.issuer != issuer.subject || !self.is_issuer(issuer, responder, &tbs)? {
+        if responder.issuer != issuer.candidate.subject
+            || !self.is_issuer(issuer.candidate, responder, &tbs)?
+        {
             return Ok(Err(ResponderFault::Issuer));
         }
         if !signs_responses(certificate) {
@@ -278,7 +278,7 @@ impl Chains {
             extension: ID_OCSP_NOCHECK,
         };
         let own = rules_of_any(responder).find(|rule| *rule != nocheck);
-        let names = self.broken_names(issuer, responder, true)?;
+        let names = self.broken_names(issuer.candidate, responder, true)?;
         if let Some(rule) = own.or(names.first().copied()) {
             return Ok(Err(ResponderFault::Path { rule }));
         }
@@ -299,7 +299,7 @@ impl Chains {
             return Ok(Err(ResponderFault::StatusUnknown));
         }
         drop(proving);
-        let status = self.status(responder, issuer, is_anchor)?;
+        let status = self.status(responder, issuer)?;
         Ok(if status.is_revoked(self.now) {
             Err(ResponderFault::Revoked)
         } else if status.is_known() || unproven.counts {
