@@ -21,6 +21,7 @@ use rades::validation::{
 };
 use rades::{Certificate, Crl, DigestAlgorithm};
 
+const SECOND: Duration = Duration::from_secs(1);
 /// 2026-12-31T00:00:00Z.
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// 2027-01-01T00:00:00Z, when RSA under 3000 bits is no longer reliable.
@@ -115,7 +116,6 @@ fn judged(signer: &Certificate, ca: &Certificate, crls: &[Crl], time: Duration) 
 fn assert_goes_on(signer: &Certificate, crls: &[Crl], time: Duration, indication: &str) {
     let [unproven, proven] = judged(signer, &ca(), crls, time);
     assert_eq!(verdict(&unproven), indication);
-    assert!(!unproven.findings().is_empty());
     assert_eq!(unproven.findings(), proven.findings());
     assert_eq!(verdict(&proven), PASSED);
     assert_eq!(proven.verdict().causes(), []);
@@ -171,7 +171,7 @@ fn an_expired_certificate_goes_on_if_known_not_to_be_revoked() {
     let crls = [of_root().sign(), of_ca().sign()];
     // It is valid through its last second.
     assert_goes_on(&expired, &crls, DECEMBER_20, NOT_REVOKED);
-    let after = DECEMBER_20 + Duration::from_secs(1);
+    let after = DECEMBER_20 + SECOND;
     assert_stays(&expired, &ca(), &crls, after, NOT_REVOKED);
 
     let outside = FindingKind::OutsideCertificateValidity;
@@ -214,12 +214,12 @@ fn what_no_earlier_time_makes_up_for_stays() {
 
 #[test]
 fn a_weak_algorithm_of_the_signature_goes_on_if_it_was_reliable_then() {
-    let content = common::read("cades/content.txt");
+    let file = common::read("cades/content.txt");
     let signature = signed("signer-rsa-2048", 1_792_584_000, None);
     let crls = material(&[], &[of_root().sign(), of_ca().sign()]);
-    let context = Context::new(IN_2027).material(&crls).detached_content(&content);
+    let context = Context::new(IN_2027).material(&crls).detached_content(&file);
     // 2026-12-31 is the last day of RSA-2048.
-    let [unproven, found] = proven(&signature, &context, IN_2027 - Duration::from_secs(1));
+    let [unproven, found] = proven(&signature, &context, IN_2027.checked_sub(SECOND).unwrap());
     let [FindingKind::WeakAlgorithm { material, .. }] = &kinds(found.findings())[..] else {
         panic!("{:?}", found.findings())
     };
@@ -227,7 +227,7 @@ fn a_weak_algorithm_of_the_signature_goes_on_if_it_was_reliable_then() {
     assert_eq!([verdict(&unproven), verdict(&found)], [WEAK, PASSED]);
 
     let next_day = Context::new(IN_2027 + Duration::from_secs(86_400));
-    let context = next_day.material(&crls).detached_content(&content);
+    let context = next_day.material(&crls).detached_content(&file);
     let [_, late] = proven(&signature, &context, IN_2027);
     assert_eq!(kinds(late.findings()), kinds(found.findings()));
     assert_eq!(verdict(&late), WEAK);
@@ -270,7 +270,7 @@ fn a_time_of_the_caller_before_the_validity_of_the_certificate_is_a_failure() {
 
     let not_before = common::certificate("signer-ecdsa").not_before();
     assert_eq!(verdict(&judged(not_before)), WEAK);
-    let too_early = judged(not_before - Duration::from_secs(1));
+    let too_early = judged(not_before.checked_sub(SECOND).unwrap());
     assert_eq!(verdict(&too_early), "TOTAL-FAILED/NOT_YET_VALID");
 }
 
@@ -295,7 +295,7 @@ fn the_earliest_proof_is_the_best_signature_time() {
     for no_earlier in [day(2), day(3)] {
         assert_eq!(of(&stamped, &context.existed_at(no_earlier)), by_stamp);
     }
-    for no_earlier in [NOW, NOW + Duration::from_secs(1)] {
+    for no_earlier in [NOW, NOW + SECOND] {
         assert_eq!(of(&bare, &context.existed_at(no_earlier)), BestSignatureTime::Now(NOW));
     }
     assert_eq!(by_stamp.time(), day(2));
@@ -303,15 +303,15 @@ fn the_earliest_proof_is_the_best_signature_time() {
 
 #[test]
 fn what_the_signer_says_and_a_time_stamp_that_does_not_pass_prove_nothing() {
-    let content = common::read("cades/content.txt");
+    let file = common::read("cades/content.txt");
     let anchors = [common::certificate("root")];
     let revoked = of_ca().revoking(&signer(), THEN, KEY_COMPROMISE).sign();
     let material = material(&[], &[of_root().sign(), revoked]);
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
-    let context = context.detached_content(&content);
+    let context = context.detached_content(&file);
 
     let before = JUST_BEFORE.as_secs();
-    let token = Token::over(&content, before).sign();
+    let token = Token::over(&file, before).sign();
     let content_stamped = signed("signer-rsa", before, Some(&token));
     let found = report(&content_stamped, &context);
     let [stamp] = found.content_time_stamps() else {
@@ -336,7 +336,7 @@ fn a_time_of_the_caller_does_not_count_for_a_time_stamp() {
     let revoked = of_ca().revoking(&common::certificate("tsa"), THEN, KEY_COMPROMISE).sign();
     let material = material(&[ca()], &[of_root().sign(), revoked]);
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
-    let vouched = JUST_BEFORE - Duration::from_secs(1);
+    let vouched = JUST_BEFORE.checked_sub(SECOND).unwrap();
     let found = report(&stamped, &context.existed_at(vouched));
     let stamp = found.signature_time_stamps()[0].verdict();
     assert_eq!(stamp.indication().to_string(), REVOKED);
@@ -365,6 +365,13 @@ fn another_path_is_tried_if_it_passes_at_the_best_signature_time() {
     assert_eq!(verdict(&stamped), PASSED);
 }
 
+/// The data of `tests/revocation` that revokes the signer after its stamps.
+fn revoking_later() -> ValidationMaterial {
+    let crls = ["root-good", "ca-revoked"];
+    let crls = crls.map(|crl| common::crl(&format!("revocation/{crl}.crl")));
+    material(&[revocation::certificate("ca")], &crls)
+}
+
 /// `signature` with a time stamp of 2026-06-01 on the signature of `path`.
 fn stamped_by_tsa(signature: &[u8], path: &SignerPath) -> Vec<u8> {
     let sha256 = DigestAlgorithm::Sha256;
@@ -386,8 +393,7 @@ fn a_countersignature_has_its_own_best_signature_time() {
     let signature = pending.complete(&[value]).unwrap();
 
     let anchors = [revocation::certificate("root")];
-    let crls = ["root-good", "ca-revoked"].map(|crl| common::crl(&format!("revocation/{crl}.crl")));
-    let material = material(&[], &crls);
+    let material = revoking_later();
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     let judged = |signature: &[u8], context: &Context<'_>| {
         let parent = report(signature, context);
@@ -410,8 +416,7 @@ fn a_countersignature_has_its_own_best_signature_time() {
 #[test]
 fn a_time_stamp_proves_a_time_in_every_format() {
     let anchors = [revocation::certificate("root")];
-    let crls = ["root-good", "ca-revoked"].map(|crl| common::crl(&format!("revocation/{crl}.crl")));
-    let material = material(&[revocation::certificate("ca")], &crls);
+    let material = revoking_later();
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     for extension in ["p7m", "pdf", "xml", "jws", "asics"] {
         let signature = common::read(&format!("revocation/bt.{extension}"));

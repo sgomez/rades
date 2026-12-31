@@ -130,7 +130,7 @@ fn looking_for_a_better_chain_past_the_work_limit_keeps_the_first() {
         let report = co_signed.validate(&context);
         report.signatures()[0].chain().is_some()
     };
-    let earlier = Some(NOW - Duration::from_secs(1));
+    let earlier = NOW.checked_sub(Duration::from_secs(1));
     let given = 0..=8;
     let without: Vec<_> = given.clone().map(|count| chained(count, None)).collect();
     let with: Vec<_> = given.map(|count| chained(count, earlier)).collect();
