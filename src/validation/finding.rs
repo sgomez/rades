@@ -189,11 +189,32 @@ pub enum PathRule {
     PathLength,
     /// The `keyUsage` of a CA, if it has one, has `keyCertSign`.
     KeyCertSign,
-    /// No certificate has a critical extension that rades does not process.
+    /// No certificate has a critical extension that rades does not process, nor a critical
+    /// `certificatePolicies` with a qualifier that RFC 5280 does not define.
     CriticalExtension {
         /// The one that it has.
         extension: ObjectIdentifier,
     },
+    /// An extension about names or policies can be read, and a certificate has it once.
+    MalformedExtension {
+        /// The one that cannot be read.
+        extension: ObjectIdentifier,
+    },
+    /// The directory names of a certificate are all within subtrees that the `nameConstraints` of
+    /// each CA above permits.
+    PermittedNames,
+    /// None of the directory names of a certificate is within a subtree that the `nameConstraints`
+    /// of a CA above excludes.
+    ExcludedNames,
+    /// No CA above a certificate constrains another form of name that it has: rades only processes
+    /// directory names, and those without distances.
+    UnprocessedNameConstraint,
+    /// If a certificate of the chain requires an explicit policy, one is valid for every
+    /// certificate. The one at fault is the first, from the trust anchor, up to which none is.
+    /// Policies are not mapped, so one that a CA maps to another is no longer valid below it.
+    ExplicitPolicy,
+    /// No CA maps `anyPolicy` to a policy nor a policy to it.
+    AnyPolicyMapped,
     /// The certificate of a CA has no `noRevAvail` (RFC 9608).
     NoRevAvailInCa,
     /// No certificate has `noRevAvail` and says where its CRL or OCSP responder is (RFC 9608).

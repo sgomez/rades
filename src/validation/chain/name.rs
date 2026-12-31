@@ -10,10 +10,10 @@ use x509_cert::name::Name;
 use crate::certificate::directory_text;
 
 /// Equal for two names that match, whatever their string types, case and spacing.
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct NameKey(Vec<Vec<(ObjectIdentifier, Value)>>);
 
-#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Value {
     Text(String),
     /// The DER of what is not text.
@@ -36,6 +36,11 @@ impl NameKey {
             attributes
         });
         Self(rdns.collect())
+    }
+
+    /// Whether it is `subtree` or a name below it.
+    pub(super) fn is_within(&self, subtree: &Self) -> bool {
+        self.0.starts_with(&subtree.0)
     }
 }
 
