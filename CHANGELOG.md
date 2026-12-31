@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1](https://github.com/sgomez/rades/compare/v0.5.0...v0.5.1) - 2026-12-31
+
+### Fixed
+
+- *(asic)* refuse to change a file that a signature or time stamp covers
+
 ## [0.5.0](https://github.com/sgomez/rades/compare/v0.4.0...v0.5.0) - 2026-12-31
 
 ### Added
