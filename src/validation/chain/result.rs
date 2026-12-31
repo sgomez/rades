@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::Id;
 use super::freshness::is_fresh;
 use super::path::is_exempt;
+use super::{Id, JudgedChain};
 use crate::ocsp::OcspResponse;
+use crate::validation::FindingKind;
 use crate::{Certificate, Crl};
 
 /// The certificates from that of a signer or a TSA to a trust anchor, both included.
@@ -75,5 +76,18 @@ impl CertificateChain {
     pub(in crate::validation) fn has_own_status(&self) -> bool {
         self.revocation_data.first().is_some_and(Option::is_some)
             || self.certificates.first().is_some_and(|c| is_exempt(c))
+    }
+}
+
+impl JudgedChain {
+    /// When `certificate` was revoked; `None` if it was not, or is only on hold.
+    pub(in crate::validation) fn revoked(&self, certificate: &Certificate) -> Option<Duration> {
+        let own = certificate.sha256();
+        self.kinds.iter().find_map(|kind| match kind {
+            FindingKind::CertificateRevoked {
+                certificate, time, ..
+            } if *certificate == own => Some(*time),
+            _ => None,
+        })
     }
 }

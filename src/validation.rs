@@ -35,6 +35,7 @@ pub use sub_indication::SubIndication;
 pub use time_stamp::TimeStampReport;
 pub use verdict::{Indication, Verdict};
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use acceptance::acceptance;
@@ -232,6 +233,7 @@ pub struct SignatureReport {
     chain: Option<CertificateChain>,
     content_time_stamps: Vec<TimeStampReport>,
     signature_time_stamps: Vec<TimeStampReport>,
+    document_time_stamps: Vec<Arc<TimeStampReport>>,
     countersignatures: Vec<SignatureReport>,
     coverage: Option<Coverage>,
 }
@@ -257,14 +259,17 @@ impl SignatureReport {
         let best_signature_time = BestSignatureTime::of(&nested.signature_time_stamps, context);
         let certificate = summary.signing_certificate();
         let judged = chain_at(judged, certificate, best_signature_time.time(), context);
+        let revoked = certificate.and_then(|certificate| judged.revoked(certificate));
         kinds.extend(judged.kinds);
         let findings = kinds.into_iter().map(|kind| context.finding(kind));
         let mut findings: Vec<_> = findings.collect();
         findings.extend(acceptance(&summary, best_signature_time, context));
         findings.extend(chronology(
-            summary.signing_certificate(),
+            certificate,
+            revoked,
             &nested.content_time_stamps,
             &nested.signature_time_stamps,
+            context.document_time_stamps(),
         ));
         let circumstances = Circumstances {
             certificate: summary.signing_certificate(),
@@ -272,6 +277,7 @@ impl SignatureReport {
             best_signature_time: best_signature_time.time(),
             content_time_stamps: &nested.content_time_stamps,
             signature_time_stamps: &nested.signature_time_stamps,
+            document_time_stamps: context.document_time_stamps(),
         };
         Self {
             verdict: Verdict::derive(&findings, &circumstances),
@@ -281,6 +287,7 @@ impl SignatureReport {
             chain: judged.chain,
             content_time_stamps: nested.content_time_stamps,
             signature_time_stamps: nested.signature_time_stamps,
+            document_time_stamps: context.document_time_stamps().to_vec(),
             countersignatures: nested.countersignatures,
             coverage: None,
         }
@@ -300,6 +307,7 @@ impl SignatureReport {
             best_signature_time: self.best_signature_time.time(),
             content_time_stamps: &self.content_time_stamps,
             signature_time_stamps: &self.signature_time_stamps,
+            document_time_stamps: &self.document_time_stamps,
         };
         self.verdict = Verdict::derive(&self.findings, &circumstances);
     }
