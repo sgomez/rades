@@ -271,8 +271,16 @@ fn report(
     payload: SignedPayload,
     context: &InputContext<'_>,
 ) -> SignatureReport {
-    let summary = signature.summary();
-    let certificate = summary.signing_certificate();
+    let mut summary = signature.summary();
+    let reference = signature.certificate_reference();
+    let referenced = reference
+        .as_ref()
+        .and_then(|reference| Some((*reference.hash.as_ref().ok()?, &reference.digest[..])));
+    let certificate = context.signing_certificate(summary.signing_certificate(), referenced);
+    let certificate = certificate.cloned();
+    summary.algorithm = ReadAlgorithm::new(signature.scheme(), certificate.as_ref());
+    summary.signing_certificate.clone_from(&certificate);
+    let certificate = certificate.as_ref();
     let mut kinds = payload.findings;
     kinds.extend(check_identification(signature, certificate));
     if let (Some(certificate), Some(octets)) = (certificate, &payload.octets) {
