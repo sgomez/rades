@@ -53,8 +53,8 @@ enum Step {
 }
 
 /// The order of the sub-indications that one step can give (sections 5.2.6.4, 5.2.7.4 and 5.2.8.4);
-/// the others come last.
-const WITHIN_A_STEP: [SubIndication; 14] = [
+/// the others come last. That of an expired CA whose CRL was in time goes before that of its path fault.
+const WITHIN_A_STEP: [SubIndication; 15] = [
     SubIndication::HashFailure,
     SubIndication::SigCryptoFailure,
     SubIndication::SignedDataNotFound,
@@ -62,6 +62,7 @@ const WITHIN_A_STEP: [SubIndication; 14] = [
     SubIndication::RevokedNoPoe,
     SubIndication::TryLater,
     SubIndication::RevokedCaNoPoe,
+    SubIndication::RevocationOutOfBoundsNoPoe,
     SubIndication::CertificateChainGeneralFailure,
     SubIndication::ChainConstraintsFailure,
     SubIndication::CryptoConstraintsFailure,
@@ -128,6 +129,7 @@ impl Circumstances<'_> {
     /// it only informs.
     fn weigh(&self, finding: &Finding) -> Option<(Step, Indication)> {
         use Indication::{Indeterminate, TotalFailed};
+        let x509 = |sub| (Step::X509, Indeterminate(sub));
         Some(match finding.kind() {
             FindingKind::FormatFailure { .. } => {
                 (Step::Format, TotalFailed(SubIndication::FormatFailure))
@@ -163,27 +165,19 @@ impl Circumstances<'_> {
                 };
                 (step, Indeterminate(SubIndication::Custom))
             }
-            FindingKind::NoCertificateChainFound => (
-                Step::X509,
-                Indeterminate(SubIndication::NoCertificateChainFound),
-            ),
-            FindingKind::PathFault { .. } | FindingKind::RevocationDataMissing { .. } => (
-                Step::X509,
-                Indeterminate(SubIndication::CertificateChainGeneralFailure),
-            ),
-            FindingKind::CertificateRevoked { certificate, .. } => {
-                (Step::X509, Indeterminate(self.revoked(certificate)))
+            FindingKind::NoCertificateChainFound => x509(SubIndication::NoCertificateChainFound),
+            FindingKind::PathFault { .. } | FindingKind::RevocationDataMissing { .. } => {
+                x509(SubIndication::CertificateChainGeneralFailure)
             }
-            FindingKind::CertificateOnHold { .. } => {
-                (Step::X509, Indeterminate(SubIndication::TryLater))
+            FindingKind::CertificateRevoked { certificate, .. } => x509(self.revoked(certificate)),
+            FindingKind::RevocationDataNotFresh { .. } | FindingKind::CertificateOnHold { .. } => {
+                x509(SubIndication::TryLater)
             }
-            FindingKind::ChainWorkLimitReached => {
-                (Step::X509, Indeterminate(SubIndication::Custom))
+            FindingKind::RevocationIssuerOutsideValidity { .. } => {
+                x509(SubIndication::RevocationOutOfBoundsNoPoe)
             }
-            FindingKind::NotTimeStampingCertificate => (
-                Step::X509,
-                Indeterminate(SubIndication::ChainConstraintsFailure),
-            ),
+            FindingKind::ChainWorkLimitReached => x509(SubIndication::Custom),
+            FindingKind::NotTimeStampingCertificate => x509(SubIndication::ChainConstraintsFailure),
             FindingKind::OutsideCertificateValidity => (Step::X509, self.outside_validity()),
             FindingKind::ExpiredBeforeContentTimeStamp => {
                 passed_at(self.content_time_stamps, finding)
@@ -240,10 +234,7 @@ impl Circumstances<'_> {
         let premature = |c: &Certificate| self.best_signature_time < c.not_before();
         if self.certificate.is_some_and(premature) {
             Indication::TotalFailed(SubIndication::NotYetValid)
-        } else if self
-            .chain
-            .is_some_and(CertificateChain::has_own_revocation_data)
-        {
+        } else if self.chain.is_some_and(CertificateChain::has_own_status) {
             Indication::Indeterminate(SubIndication::OutOfBoundsNotRevoked)
         } else {
             Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe)

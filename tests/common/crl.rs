@@ -17,6 +17,7 @@ pub struct CrlBuilder<'a> {
     issuer: Vec<u8>,
     key: &'a str,
     issued: &'a str,
+    next_update: Option<&'a str>,
     revoked: Vec<Vec<u8>>,
     extensions: Vec<Vec<u8>>,
 }
@@ -34,6 +35,7 @@ impl<'a> CrlBuilder<'a> {
             issuer: issuer.to_vec(),
             key,
             issued: "20261215000000Z",
+            next_update: Some("20270601000000Z"),
             revoked: Vec::new(),
             extensions: Vec::new(),
         }
@@ -42,6 +44,12 @@ impl<'a> CrlBuilder<'a> {
     /// Sets its `thisUpdate`, a `GeneralizedTime`.
     pub fn issued(mut self, time: &'a str) -> Self {
         self.issued = time;
+        self
+    }
+
+    /// Sets its `nextUpdate`, a `GeneralizedTime`, or leaves it out.
+    pub fn next_update(mut self, time: Option<&'a str>) -> Self {
+        self.next_update = time;
         self
     }
 
@@ -94,7 +102,9 @@ impl<'a> CrlBuilder<'a> {
         let algorithm = tlv(0x30, &oid);
         let mut tbs = [tlv(0x02, &[1]), algorithm.clone(), self.issuer.clone()].concat();
         tbs.extend(tlv(GENERALIZED_TIME, self.issued.as_bytes()));
-        tbs.extend(tlv(GENERALIZED_TIME, b"20270601000000Z"));
+        if let Some(time) = self.next_update {
+            tbs.extend(tlv(GENERALIZED_TIME, time.as_bytes()));
+        }
         if !self.revoked.is_empty() {
             tbs.extend(tlv(0x30, &self.revoked.concat()));
         }

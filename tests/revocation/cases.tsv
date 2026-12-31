@@ -13,6 +13,7 @@ crl-signer-and-ca-revoked bb.p7m root-ca-revoked.crl,ca-revoked.crl 2026-12-31T0
 crl-expired bb.p7m root-good.crl,ca-expired.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - -
 crl-no-next-update bb.p7m root-good.crl,ca-no-next-update.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER - -
 crl-expired-revoked bb.p7m root-good.crl,ca-revoked-expired.crl 2026-12-31T00:00:00Z INDETERMINATE:REVOKED_NO_POE - -
+#rades-verdict crl-signer-revoked-root-expired INDETERMINATE:REVOKED_NO_POE EN 319 102-1 §5.5.4 4) a) keeps the revocation that the basic process finds, and newer data about the CA cannot undo it
 crl-signer-revoked-root-expired bb.p7m root-expired.crl,ca-revoked.crl 2026-12-31T00:00:00Z INDETERMINATE:TRY_LATER INDETERMINATE:REVOKED_NO_POE -
 crl-future bb.p7m root-good.crl,ca-future.crl 2026-12-31T00:00:00Z TOTAL_PASSED - -
 crl-bad-signature bb.p7m root-good.crl,ca-bad-signature.crl 2026-12-31T00:00:00Z INDETERMINATE:CERTIFICATE_CHAIN_GENERAL_FAILURE - -

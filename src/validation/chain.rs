@@ -1,6 +1,7 @@
 //! Chains from a certificate to a trust anchor: how they are found and which one is chosen.
 
 mod extension;
+mod freshness;
 mod name;
 mod names;
 mod path;
@@ -276,7 +277,7 @@ impl Chains {
     /// Whether every certificate of `path` is known not to be revoked.
     fn is_unrevoked(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
         for status in self.statuses_of(path) {
-            if !status?.passes() {
+            if !status?.passes(self.now) {
                 return Ok(false);
             }
         }
@@ -310,8 +311,8 @@ impl Chains {
         let mut revocation_data = Vec::new();
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
-            kinds.extend(status.kinds(path[at].id, at > 0));
-            revocation_data.push(status.data.clone());
+            kinds.extend(status.kinds(path[at].id, at > 0, self.now));
+            revocation_data.push(status.data.as_ref().map(|data| data.crl.clone()));
         }
         revocation_data.push(None);
         let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
@@ -399,7 +400,7 @@ impl Chains {
             Accepts::Any | Accepts::Valid => true,
             // That of the signer or the TSA is the same in every path.
             Accepts::Sound => child.issued.is_none() || !status()?.is_revoked(),
-            Accepts::Passing => status()?.passes(),
+            Accepts::Passing => status()?.passes(self.now),
         })
     }
 
