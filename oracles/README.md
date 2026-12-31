@@ -4,7 +4,7 @@ Java programs, run with JBang outside the crate, that judge rades' signatures wi
 
 The seam is a directory of signatures with a `manifest.tsv` (and any `manifest-*.tsv` beside it, read as one): one line per signature, `file indication level [content]`, the verdict as DSS's simple report names it (`TOTAL_PASSED CAdES-BASELINE-B`) and, for a detached signature, the file it signs, relative to the manifest (`digest:SHA-256:<file>` makes DSS validate through a `DigestDocument` of that file's digest; AutoFirma reads the file). A suffix, `TOTAL_FAILED:HASH_FAILURE`, pins DSS's sub-indication. A line `#dss-signatures <file> <passed> <failed>` says how many signatures DSS finds in the file, countersignatures included, and how many of them pass and fail; without it there must be exactly one. Its file takes no suffix. When its signatures have different levels, the level column lists one for each (`CAdES-BASELINE-B,CAdES-BASELINE-T`) and that line is left out; if their indications differ too, the indication column lists one for each, in the same order (`TOTAL_FAILED,TOTAL_PASSED` over `PDF-NOT-ETSI,PAdES-BASELINE-B`), and AutoFirma drops suffixes and expects the file to fail if any is `TOTAL_FAILED`. A line `#dss-commitment <file> <oid>[,<oid>]` makes DSS also report those commitment types for the file. A line `#dss-content-time-stamp <file> intact|broken` says whether DSS finds the imprint of the file's content time stamp to be that of the content; a file without one is neither. A line `#dss-time-stamp <file> <type> <indication>[:<sub-indication>]` gives a token's verdict, with DSS's name for its type (`SIGNATURE_TIMESTAMP`); those of one file and type cover every such token, or `absent` if DSS reads none. A line `#dss-refuses <file>` says that DSS throws instead of giving a verdict, and only the other checkers read the verdict of its line. A line `#password <file> <password>` gives the password that opens an encrypted PDF: `Dss.java` and `AutoFirma.java` open the file with it, and `ComparePades.java` also has DSS sign with it. Those in `tests/pades` are the owner's, since DSS needs the permission to sign. A line `#rades-verdict <file> <verdict> <reason>` gives what rades finds where it differs from DSS on purpose, with a verdict for each signature, separated by commas, if there are several, and `#rades-time-stamp <file> <type> <verdict> <reason>` of a token. Each oracle checks every entry of every directory and fails naming each signature whose verdict differs. A new directory is one more argument in the `oracles` recipe.
 
-`cargo test` validates with rades every line of the manifests, XAdES documents and containers included, against the same verdict (`tests/integration/manifest_agreement.rs`). A XAdES signature or time stamp with no failure has no finding but the missing chain (`manifest_agreement/clean.rs`), unless a `#rades-verdict` line says why.
+`cargo test` validates with rades every line of the manifests, XAdES documents and containers included, against the same verdict (`tests/integration/manifest_agreement.rs`). A signature or time stamp that passes has no finding but one that only informs (`manifest_agreement/clean.rs`), unless a `#rades-verdict` line says why.
 
 ## DSS
 
@@ -33,6 +33,12 @@ Run by hand, outside `just oracles`: `dss/GenerateXades.java` makes the XAdES si
 `just dss-revisions <DSS checkout>` is another corpus recipe outside `just oracles`: it needs neither Java nor DSS, only its files. It validates with rades the PDFs that `just dss-cms` lists and prints the totals, each finding about changes and each revision that could not be analysed. Each of these needs a line in `tests/integration/dss_revisions/reasons.tsv`: the file, the finding as printed and the reason, separated by tabs. A finding with no line fails, and so does a line no longer needed. A finding that is a fault of rades is fixed there, with a test on a PDF of our own, not listed.
 
 `just dss-xades <DSS checkout>` is a corpus recipe outside `just oracles` over the XML files of DSS's XAdES tests. It prints how many rades opens and how many signatures match, both with a floor, then validates every signature with rades and prints the totals of each finding. `dss/CorpusXades.java` says which signatures DSS verifies, offline: the value and every reference DSS is given, a manifest member it does not find aside. A file with a signature DSS verifies and rades does not needs a line in `tests/integration/dss_xades/reasons.tsv`: the file and the reason, separated by a tab. A file with no line fails, and so does a line no longer needed. As with `dss-revisions`, a fault of rades is fixed with a test of our own, not listed.
+
+## Revocation and time
+
+[`revocation.md`](revocation.md) has the time and the process DSS judges by, the CRLs each manifest is judged with and the policy: DSS's default, which fails on missing or unacceptable revocation data, made stricter with a `FAIL` for name constraints, the policy tree, unknown critical extensions and expired algorithms, and with freshness by `nextUpdate`.
+
+[`tests/revocation`](../tests/revocation/README.md) holds a CA of its own, signatures under it, CRLs and OCSP responses. Each line of its `cases.tsv` gives one signature one set of them and the verdicts DSS is to reach, long-term, basic and of each token, which `manifest_agreement/cases.rs` holds rades to.
 
 ## DSS and ASiC
 
@@ -76,13 +82,9 @@ It also verifies the XAdES signatures of `tests/xades`, every signature of each 
 
 `autofirma/Generate.java` makes the CAdES fixtures in `tests/autofirma`, `autofirma/GenerateXades.java` its XAdES ones and `autofirma/GeneratePdf.java` its PDFs. In `tests/pades` it verifies every PDF the manifest lets it judge, rades' own and rades' over AutoFirma's; a file it cannot read is listed with `#autofirma-skip` and the reason, and an exception of its own counts as a disagreement.
 
-## Encrypted PDFs
+## PAdES and encrypted PDFs
 
-`pdfbox/Encrypt.java` judges nothing: it makes the inputs of `tests/encrypted` with PDFBox and OpenPDF, so that rades does not judge its own encryption.
-
-`ComparePades.java` signs with DSS every encrypted PDF of the manifest of `tests/pades`, but the tampered ones and those that leave strings in clear (`-clear-strings`, `-attachments`): PDFBox, under DSS, encrypts strings there although `/StrF` is `Identity`. PDFBox also reads RC4 of revision 4 with keys of 128 bits only, so `v4-rc4-64` has no golden vector. `/Extensions` differs because the header of these files says 1.4 and their catalog 1.7.
-
-AutoFirma's validator takes no password, so `AutoFirma.java` checks an encrypted PDF with AutoFirma's own PDF reader and signature classes, as the validator does: of a document time stamp, only the validity dates of the certificate. The manifest names the encryptions that this reader cannot open.
+See [`pades.md`](pades.md).
 
 ## Human run
 
@@ -94,9 +96,3 @@ What no oracle judges, such as the look of a stamp, is for a person. `just human
 ## ETSI Signatures Conformance Checker
 
 A manual step, run by hand when a format closes: the procedure and every run are in [`etsi-checker.md`](etsi-checker.md).
-
-In `ComparePades.java`, an existing field is signed by its full name (`existing`). DSS makes the field invisible, with a zero rectangle and an empty appearance, and does the same to its widget; rades signs the field of the form's author as it was. Both are in `EXPECTED` (`field /Rect`, `field /Kids`).
-
-The `bb-stamp-<rotate>` cases give DSS the same text and box, measured from the upper left corner of the page once turned. Only the appearance may differ (`field /AP`): DSS embeds a font and draws its own way. DSS puts a stamp on one page only, so for `tests/pades-copies` it signs without the stamp copies, and the signature and its field are what is compared.
-
-A case named `bt-*` is signed by DSS at B-T, with the token of `tests/tsa/bt-pades-*.tsr` that rades added, so the `signature-time-stamp` has to be the same. DSS only adds one, and only while signing: the second token of `bt-*-twice` and the tokens on finished signatures of other programs (`bt-autofirma`, `bt-adbe`) have nothing to compare with, and `Dss.java` validates them.

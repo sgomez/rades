@@ -180,6 +180,8 @@ B-14, B-15, B-17, B-18, V-03, V-04, V-05, V-09, V-10, V-16, V-17, A-12
 
 The validation material a signature carries is read in M14. The anchors of B-17 come from the caller here, and from trusted lists in M17. DSS's policy goes back to failing on missing revocation data here.
 
+Done: B-14, B-15, B-17, B-18, V-03, V-04, V-05, V-09, V-10, V-16, V-17 and A-12, with a verdict for every signature, countersignature and time stamp of every format. Fetching is the caller's, `caIssuers` and CRL downloads included (ADR-0010). The sub-indications that only past validation or a signature policy give wait in M15 and M16b. Where rades differs from DSS on purpose, an exception to point 2 of [Done means](#done-means), a `#rades-verdict` or `#rades-time-stamp` line of the manifests and of `tests/revocation/cases.tsv` says why: mostly what DSS only warns of, such as a change that is not allowed or time stamps out of order, and what rades does not compute. Two differences have no case there: rades holds revocation data without `nextUpdate` fresh for 24 hours, where DSS does not hold it fresh, and `certHash` does not make the data of an expired certificate count. Path validation also runs NIST's PKITS (`just pkits`).
+
 ### M14. B-LT
 
 Validation material in every format: augmenting to B-LT, and validating with the material a signature carries.

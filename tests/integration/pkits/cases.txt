@@ -167,6 +167,10 @@ InvalidURInameConstraintsTest37
 rejected UnsupportedAlgorithm
 InvalidDSASignatureTest6
 
+rejected RevocationDataNotFresh
+InvalidOldCRLnextUpdateTest11
+InvaliddeltaCRLTest10
+
 excluded DSA is not supported
 ValidDSASignaturesTest4
 ValidDSAParameterInheritanceTest5
@@ -223,6 +227,3 @@ excluded delta CRLs are rejected, so what only a delta says is not seen
 InvaliddeltaCRLTest4
 ValiddeltaCRLTest5
 
-excluded the freshness of revocation data is not checked yet (#617)
-InvalidOldCRLnextUpdateTest11
-InvaliddeltaCRLTest10

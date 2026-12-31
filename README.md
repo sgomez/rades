@@ -11,7 +11,7 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 ## Conformance
 
-| Format | B-B | B-T | B-LT | B-LTA | Signature checks (no trust chain or revocation) |
+| Format | B-B | B-T | B-LT | B-LTA | Validation |
 | --- | --- | --- | --- | --- | --- |
 | CAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/cades-bb-matrix.md) | — | — | ✅ |
 | PAdES | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | ⭐ [complete](https://github.com/sgomez/rades/blob/main/docs/pades-bb-matrix.md) | — | — | ✅ PDF revisions |
@@ -22,7 +22,11 @@ Its first consumer is [rFirma](https://github.com/sgomez/rfirma).
 
 Each level's cell links to its requirements matrix, which names what is covered and the milestone of the rest.
 
-Signature checks are the part of EN 319 102-1's basic validation that needs neither a trust anchor nor revocation data, at the current time. They do not say that a signature is valid: rades does not check who issued the certificate or whether it is revoked. Each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives typed findings for every signature, countersignature and time stamp, and no indication ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). A signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item. For XAdES, FacturaE and their containers the report also says what each signature covers and leaves uncovered. General XPath, general XPath Filter 2.0, XSLT and the OOXML transform are reported as unsupported. brainpoolP512r1, FRP256v1, MD5 and MD2 are read and reported as unsupported.
+Each format's `validate`, with its [`validation::Context`](https://docs.rs/rades/latest/rades/validation/struct.Context.html), gives for every signature, countersignature and time stamp its typed findings and one [`Verdict`](https://docs.rs/rades/latest/rades/validation/struct.Verdict.html): EN 319 102-1's indication (`TOTAL-PASSED`, `TOTAL-FAILED` or `INDETERMINATE`) and sub-indication, by the process for signatures with time (§5.5), with the findings that caused it ([ADR-0008](https://github.com/sgomez/rades/blob/main/docs/adr/0008-basic-validation-reports-findings.md)). Documents and containers have no verdict, and a signature that fails to verify is still read. ✅ in that column means done as [the roadmap](https://github.com/sgomez/rades/blob/main/docs/roadmap.md#done-means) defines a validation item.
+
+**`TOTAL-PASSED` depends on the trust anchors you give**: it says that the chain reaches one of them, not that the signature is qualified or that you should trust whoever signed. Without any, an altered signature is still `TOTAL-FAILED` and an intact one `INDETERMINATE`. rades opens no connection: you give the CRLs and OCSP responses, and [`missing`](https://docs.rs/rades/latest/rades/validation/enum.MissingMaterial.html) lists what to fetch and from where. The [constraints](https://docs.rs/rades/latest/rades/validation/struct.Constraints.html) are strict by default; from 2027-01-01 that makes a chain signed with RSA under 3000 bits `INDETERMINATE` unless you move its end date. The validation data a signature embeds (B-LT), archive time stamps, its signature policy and trusted lists are not judged yet.
+
+For XAdES, FacturaE and their containers the report also says what each signature covers and leaves uncovered. General XPath, general XPath Filter 2.0, XSLT and the OOXML transform are reported as unsupported. brainpoolP512r1, FRP256v1, MD5 and MD2 are read and reported as unsupported.
 
 PDF revisions: [`pades::Document::revisions_after_signing`](https://docs.rs/rades/latest/rades/pades/struct.Document.html#method.revisions_after_signing) lists what changed after each signature, to warn a person before co-signing, and `validate` adds a finding for each change that a certification, a field lock or the general rule does not allow ([ADR-0009](https://github.com/sgomez/rades/blob/main/docs/adr/0009-pdf-revisions-judged-by-their-changes.md)).
 

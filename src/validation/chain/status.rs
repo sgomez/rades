@@ -83,10 +83,9 @@ impl Used {
     /// Adds its dates and those of the data of its responders, for `certificate`, which it decides.
     pub(super) fn add_dates(&self, certificate: Id, role: Role, dates: &mut Vec<Dates>) {
         dates.push(self.dates(certificate, role));
-        if let Some(responder) = &self.responder
-            && let Some(used) = &responder.status.data
-        {
-            used.add_dates(responder.id, Role::Responder, dates);
+        let responder = self.responder.as_ref();
+        if let Some((id, used)) = responder.and_then(|r| Some((r.id, r.status.data.as_ref()?))) {
+            used.add_dates(id, Role::Responder, dates);
         }
     }
 
