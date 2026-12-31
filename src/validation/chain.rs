@@ -4,6 +4,7 @@ mod extension;
 mod freshness;
 mod name;
 mod names;
+mod ocsp;
 mod path;
 mod policies;
 mod result;
@@ -24,6 +25,7 @@ use std::time::Duration;
 
 use self::name::NameKey;
 use self::names::{NameConstraints, Names};
+use self::ocsp::{Answers, Proving};
 use self::path::Authority;
 use self::policies::Policies;
 pub use self::result::{CertificateChain, RevocationData};
@@ -152,8 +154,11 @@ impl Pool {
 
     /// Those whose subject is the issuer of `certificate`.
     fn issuers(&self, certificate: &Candidate) -> &[Candidate] {
-        let found = self.by_subject.get(&certificate.issuer);
-        found.map_or(&[], Vec::as_slice)
+        self.of_subject(&certificate.issuer)
+    }
+
+    fn of_subject(&self, subject: &NameKey) -> &[Candidate] {
+        self.by_subject.get(subject).map_or(&[], Vec::as_slice)
     }
 
     fn is_empty(&self) -> bool {
@@ -213,6 +218,8 @@ pub(crate) struct Chains {
     tsa_anchors: Option<Pool>,
     material: Pool,
     crls: Crls,
+    answers: Answers,
+    proving: RefCell<Proving>,
     /// The status of the first certificate by the second, and whether that is a trust anchor.
     statuses: RefCell<HashMap<(Id, Id, bool), Rc<Status>>>,
     /// Filled when a signature first references a certificate it does not carry.
@@ -230,6 +237,8 @@ impl Chains {
             tsa_anchors: context.tsa_trust_anchors.map(Pool::of),
             material: Pool::default(),
             crls: Crls::default(),
+            answers: Answers::default(),
+            proving: RefCell::default(),
             statuses: RefCell::default(),
             digests: RefCell::default(),
             verified: RefCell::default(),
@@ -240,6 +249,8 @@ impl Chains {
             let certificates = context.material.map(ValidationMaterial::certificates);
             chains.material = Pool::of(certificates.unwrap_or_default());
             chains.crls = Crls::of(context.material.map_or(&[], ValidationMaterial::crls));
+            let responses = context.material.map(ValidationMaterial::ocsp_responses);
+            chains.answers = Answers::of(responses.unwrap_or_default());
         }
         chains
     }
@@ -312,7 +323,7 @@ impl Chains {
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
             kinds.extend(status.kinds(path[at].id, at > 0, self.now));
-            revocation_data.push(status.data.as_ref().map(|data| data.crl.clone()));
+            revocation_data.push(status.data.as_ref().map(|used| used.data.clone()));
         }
         revocation_data.push(None);
         let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();

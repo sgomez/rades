@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use sha2::{Digest as _, Sha256};
 use x509_cert::ext::Extension;
 use x509_cert::name::Name;
 use x509_cert::spki::AlgorithmIdentifierOwned;
@@ -110,20 +111,39 @@ impl OcspResponse {
     /// What the response says of `certificate`, which `issuer` issued; `None` if nothing.
     #[must_use]
     pub fn entry(&self, certificate: &Certificate, issuer: &Certificate) -> Option<&OcspEntry> {
-        self.singles
-            .iter()
-            .find(|single| {
-                HashFunction::from_oid(single.cert_id.hash_algorithm.oid).is_some_and(|hash| {
-                    CertId::of(certificate, issuer, hash)
-                        .is_ok_and(|asked| asked.names(&single.cert_id))
-                })
-            })
-            .map(|single| &single.entry)
+        self.entries(certificate, issuer).next()
+    }
+
+    /// The SHA-256 of the bytes received, by which a finding names the response.
+    #[must_use]
+    pub fn sha256(&self) -> [u8; 32] {
+        Sha256::digest(&self.der).into()
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "judging revocation reads them"))]
 impl OcspResponse {
+    /// Every one of `certificate`, since a response may repeat it.
+    pub(crate) fn entries(
+        &self,
+        certificate: &Certificate,
+        issuer: &Certificate,
+    ) -> impl Iterator<Item = &OcspEntry> {
+        let singles = self.singles.iter().filter(|single| {
+            let id = &single.cert_id;
+            id.serial_number.as_bytes() == certificate.serial_number()
+                && HashFunction::from_oid(id.hash_algorithm.oid).is_some_and(|hash| {
+                    CertId::of(certificate, issuer, hash).is_ok_and(|asked| asked.names(id))
+                })
+        });
+        singles.map(|single| &single.entry)
+    }
+
+    /// Those of the certificates it is about.
+    pub(crate) fn serial_numbers(&self) -> impl Iterator<Item = &[u8]> {
+        let singles = self.singles.iter();
+        singles.map(|single| single.cert_id.serial_number.as_bytes())
+    }
+
     /// The `ResponseData` as received, which the signature is over.
     pub(crate) fn signed_part(&self) -> &[u8] {
         &self.signed
@@ -151,7 +171,6 @@ impl OcspResponse {
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "judging revocation reads them"))]
 impl OcspEntry {
     /// The `singleExtensions`, such as `archiveCutOff`.
     pub(crate) fn extensions(&self) -> &[Extension] {

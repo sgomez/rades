@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::path::is_exempt;
+use crate::ocsp::OcspResponse;
 use crate::{Certificate, Crl};
 
 /// The certificates from that of a signer or a TSA to a trust anchor, both included.
@@ -10,7 +11,14 @@ use crate::{Certificate, Crl};
 pub struct CertificateChain {
     pub(super) certificates: Vec<Arc<Certificate>>,
     /// That used for each certificate.
-    pub(super) revocation_data: Vec<Option<Crl>>,
+    pub(super) revocation_data: Vec<Option<Data>>,
+}
+
+/// The revocation data of a chain, shared with the report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Data {
+    Crl(Box<Crl>),
+    Ocsp(Arc<OcspResponse>),
 }
 
 /// What told that a certificate was not revoked, or that it was.
@@ -19,6 +27,8 @@ pub struct CertificateChain {
 pub enum RevocationData<'a> {
     /// A CRL of its issuer.
     Crl(&'a Crl),
+    /// An OCSP response of its issuer or of a responder that this issued.
+    Ocsp(&'a OcspResponse),
 }
 
 impl CertificateChain {
@@ -33,7 +43,12 @@ impl CertificateChain {
     /// that needs none.
     pub fn revocation_data(&self) -> impl ExactSizeIterator<Item = Option<RevocationData<'_>>> {
         let data = self.revocation_data.iter();
-        data.map(|crl| crl.as_ref().map(RevocationData::Crl))
+        data.map(|data| {
+            data.as_ref().map(|data| match data {
+                Data::Crl(crl) => RevocationData::Crl(crl),
+                Data::Ocsp(response) => RevocationData::Ocsp(response),
+            })
+        })
     }
 
     /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding

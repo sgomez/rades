@@ -23,27 +23,41 @@ pub const PRINTABLE: u8 = 0x13;
 /// The certificate `name` with the fields of its `TBSCertificate` edited, signed with the key of
 /// `issuer`, `root` or `intermediate`.
 pub fn issue(name: &str, issuer: &str, edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Certificate {
-    let digest = |tbs: &[u8]| sha2::Sha384::digest(tbs).to_vec();
-    issue_with(name, issuer, "1.2.840.10045.4.3.3", digest, edit)
+    Certificate::from_der(&issue_der(name, issuer, edit)).unwrap()
 }
 
-/// The same, signed over a SHA-1.
+/// The same in DER.
+pub fn issue_der(name: &str, issuer: &str, edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    let digest = |tbs: &[u8]| sha2::Sha384::digest(tbs).to_vec();
+    issue_der_with(name, issuer, "1.2.840.10045.4.3.3", digest, edit)
+}
+
+/// The same as [`issue`], signed over a SHA-1.
 pub fn issue_with_sha1(
     name: &str,
     issuer: &str,
     edit: impl FnOnce(&mut Vec<Vec<u8>>),
 ) -> Certificate {
-    let digest = |tbs: &[u8]| sha1::Sha1::digest(tbs).to_vec();
-    issue_with(name, issuer, "1.2.840.10045.4.1", digest, edit)
+    Certificate::from_der(&issue_der_with_sha1(name, issuer, edit)).unwrap()
 }
 
-fn issue_with(
+/// The same in DER.
+pub fn issue_der_with_sha1(
+    name: &str,
+    issuer: &str,
+    edit: impl FnOnce(&mut Vec<Vec<u8>>),
+) -> Vec<u8> {
+    let digest = |tbs: &[u8]| sha1::Sha1::digest(tbs).to_vec();
+    issue_der_with(name, issuer, "1.2.840.10045.4.1", digest, edit)
+}
+
+fn issue_der_with(
     name: &str,
     issuer: &str,
     algorithm: &str,
     digest: impl FnOnce(&[u8]) -> Vec<u8>,
     edit: impl FnOnce(&mut Vec<Vec<u8>>),
-) -> Certificate {
+) -> Vec<u8> {
     let algorithm = tlv(0x30, &oid(algorithm));
     let mut tbs = children(&children(&super::certificate_der(name))[0]);
     tbs[ALGORITHM].clone_from(&algorithm);
@@ -51,7 +65,7 @@ fn issue_with(
     let tbs = tlv(0x30, &tbs.concat());
     let value = super::sign_ecdsa_prehash(issuer, &digest(&tbs));
     let value = tlv(0x03, &[&[0], &value[..]].concat());
-    Certificate::from_der(&tlv(0x30, &[tbs, algorithm, value].concat())).unwrap()
+    tlv(0x30, &[tbs, algorithm, value].concat())
 }
 
 fn oid(id: &str) -> Vec<u8> {

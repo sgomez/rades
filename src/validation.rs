@@ -12,6 +12,7 @@ mod end_dates;
 mod finding;
 mod hash;
 mod material;
+mod revocation_fault;
 mod sub_indication;
 mod time_stamp;
 mod verdict;
@@ -23,11 +24,11 @@ pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
 pub use document::DocumentReport;
 pub use finding::{
-    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, PathRule,
-    RevocationDataFault, SignedObject,
+    ChangeRule, Finding, FindingKind, FormatFault, JudgedAt, Material, PathRule, SignedObject,
 };
 pub use hash::HashFunction;
 pub use material::ValidationMaterial;
+pub use revocation_fault::{ResponderFault, RevocationDataFault};
 pub use sub_indication::SubIndication;
 pub use time_stamp::TimeStampReport;
 pub use verdict::{Indication, Verdict};
