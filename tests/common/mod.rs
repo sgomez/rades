@@ -9,6 +9,7 @@ pub mod foreign;
 pub mod issue;
 pub mod legacy;
 pub mod mutation;
+pub mod ocsp;
 pub mod pades;
 pub mod pdf;
 pub mod plain_xmldsig;

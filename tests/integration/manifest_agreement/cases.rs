@@ -7,11 +7,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use der::DateTime;
+use rades::ocsp::OcspResponse;
 use rades::validation::{Context, SignatureReport, TimeStampReport, ValidationMaterial};
 
 /// The sections rades is to agree on whole.
-const SECTIONS: [&str; 5] = [
+const SECTIONS: [&str; 6] = [
     "# CRL, B-B",
+    "# OCSP, B-B",
     "# Time stamp, B-T",
     "# Expired signer",
     "# Broken chain, B-B",
@@ -24,7 +26,12 @@ fn judged(entry: &[&str]) -> (Vec<SignatureReport>, Vec<TimeStampReport>) {
     // XAdES signatures carry only the certificate of the signer.
     material.add_certificate(common::revocation::certificate("ca"));
     for data in entry[2].split(',').filter(|data| *data != "-") {
-        material.add_crl(common::crl(&format!("revocation/{data}")));
+        let path = format!("revocation/{data}");
+        if Path::new(data).extension() == Some("ocsp".as_ref()) {
+            material.add_ocsp_response(OcspResponse::from_der(&common::read(&path)).unwrap());
+        } else {
+            material.add_crl(common::crl(&path));
+        }
     }
     let time: DateTime = entry[3].parse().unwrap();
     let anchors = [common::revocation::certificate("root")];

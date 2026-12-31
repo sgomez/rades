@@ -44,7 +44,7 @@ impl Chains {
     }
 
     /// The rules that the names of `below` break among those that `ca` sets.
-    fn broken_names(
+    pub(super) fn broken_names(
         &self,
         ca: &Candidate,
         below: &Candidate,
