@@ -7,7 +7,7 @@ use der::Decode;
 use super::algorithm::hash_function;
 use crate::Certificate;
 use crate::cms;
-use crate::validation::FindingKind;
+use crate::validation::{FindingKind, HashFunction};
 use crate::xades::{CertificateReference, IssuerSerial, Signature};
 
 /// The certificate of `KeyInfo` or `CertificateValues` that the signed digest names or, failing
@@ -22,6 +22,13 @@ pub(super) fn signer(signature: &Signature) -> Option<&Certificate> {
                 .find(|certificate| binds(reference, certificate) == Some(true))
         })
         .or_else(|| certificates.first())
+}
+
+/// The signed digest of the signing certificate, `None` if rades does not compute it.
+pub(super) fn referenced(signature: &Signature) -> Option<(HashFunction, &[u8])> {
+    let reference = reference(signature)?;
+    let hash = hash_function(reference.digest_method()).ok()?;
+    Some((hash, reference.digest()?))
 }
 
 /// What the signed properties say of the signing certificate, `certificate` if there is one.

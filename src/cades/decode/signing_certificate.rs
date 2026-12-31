@@ -52,6 +52,12 @@ impl CertId {
         &self.hash
     }
 
+    /// The hash and its function, `None` if rades does not compute it.
+    pub(crate) fn referenced(&self) -> Option<(HashFunction, &[u8])> {
+        let hash = HashFunction::from_oid(self.hash_algorithm.oid)?;
+        Some((hash, &self.hash))
+    }
+
     /// Whether the hash is that of `certificate`, `None` if rades does not compute its algorithm.
     pub(crate) fn binds(&self, certificate: &Certificate) -> Option<bool> {
         let digest = HashFunction::from_oid(self.hash_algorithm.oid)?.digest(certificate.der());

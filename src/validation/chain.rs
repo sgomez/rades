@@ -1,6 +1,7 @@
 //! Chains from a certificate to a trust anchor, by the names and the signatures of the certificates.
 
 mod name;
+mod signer;
 #[cfg(test)]
 mod tests;
 
@@ -111,6 +112,8 @@ pub(crate) struct Chains {
     /// `None` if those of the signers serve the TSAs too.
     tsa_anchors: Option<Pool>,
     material: Pool,
+    /// Filled when a signature first references a certificate it does not carry.
+    digests: RefCell<signer::Digests>,
     /// Whether the key of the second certificate made the signature of the first, by their ids.
     verified: RefCell<HashMap<(Id, Id), bool>>,
     left: Cell<usize>,
@@ -122,6 +125,7 @@ impl Chains {
             anchors: Pool::of(context.trust_anchors),
             tsa_anchors: context.tsa_trust_anchors.map(Pool::of),
             material: Pool::default(),
+            digests: RefCell::default(),
             verified: RefCell::default(),
             left: Cell::new(LIMIT),
         };

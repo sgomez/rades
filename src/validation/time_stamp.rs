@@ -55,7 +55,8 @@ impl TimeStampReport {
         self.gen_time
     }
 
-    /// The certificate the time stamp identifies as the TSA's, `None` if it does not carry it.
+    /// The certificate the time stamp identifies as the TSA's, `None` if neither it nor the
+    /// material has it.
     #[must_use]
     pub fn tsa_certificate(&self) -> Option<&Certificate> {
         self.tsa_certificate.as_ref()
@@ -172,8 +173,8 @@ pub(crate) fn judge_token_by(
 ) -> TimeStampReport {
     let mut findings: Vec<_> = check_imprint(token, object, context, digest).collect();
     let info = Some(token.info());
-    findings.extend(check_signer(token.signer(), info, context));
-    let certificate = token.certificate();
+    let certificate = token.signer().certificate_in(context);
+    findings.extend(check_signer(token.signer(), certificate, info, context));
     let misnamed = certificate
         .zip(token.tsa())
         .is_some_and(|(certificate, name)| !name.is_ok_and(|name| names(&name, certificate)));
@@ -215,14 +216,15 @@ pub(crate) fn judge_other(value: &[u8], context: &InputContext<'_>) -> TimeStamp
     let fault = FormatFault::NotTimeStampToken;
     let mut findings = vec![context.finding(FindingKind::FormatFailure { fault })];
     let decoded = decode_other(value);
-    let signer = decoded.as_ref().and_then(|decoded| {
+    let certificate = decoded.as_ref().and_then(|decoded| {
         let [signer] = decoded.signers() else {
             return None;
         };
-        findings.extend(check_signer(signer, decoded.content(), context));
-        Some(signer)
+        let certificate = signer.certificate_in(context);
+        let info = decoded.content();
+        findings.extend(check_signer(signer, certificate, info, context));
+        certificate
     });
-    let certificate = signer.and_then(Signer::certificate);
     let chain = context.tsa_chain(certificate);
     findings.extend(
         chain
@@ -267,10 +269,15 @@ fn check_imprint(
 }
 
 /// The signature of the TSA over `info`, and its certificate.
-fn check_signer(tsa: &Signer, info: Option<&[u8]>, context: &Context<'_>) -> Vec<Finding> {
+fn check_signer(
+    tsa: &Signer,
+    certificate: Option<&Certificate>,
+    info: Option<&[u8]>,
+    context: &Context<'_>,
+) -> Vec<Finding> {
     let info = info.map(Digested::new);
-    let mut kinds = tsa.check(&SignedObject::TimeStampInfo, info.as_ref(), context.now());
-    let certificate = tsa.certificate();
+    let object = SignedObject::TimeStampInfo;
+    let mut kinds = tsa.check(certificate, &object, info.as_ref(), context.now());
     if certificate.is_some_and(|certificate| !is_for_time_stamping(certificate)) {
         kinds.push(FindingKind::NotTimeStampingCertificate);
     }
