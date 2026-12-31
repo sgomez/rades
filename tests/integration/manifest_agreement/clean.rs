@@ -1,13 +1,24 @@
-//! A XAdES signature or time stamp with no failure has no finding at all.
+//! A signature or time stamp that passes has no finding, unless it only informs of a fault in it.
 
-use super::{contents, context, manifests, nodes, rades_verdicts, validate};
+use super::{contents, context, manifests, nodes, password, rades_verdicts, validate, validate_pdf};
 
 use std::path::Path;
 
-use rades::validation::Indication;
+use rades::validation::{FindingKind, Indication};
+
+fn only_informs(kind: &FindingKind) -> bool {
+    matches!(
+        kind,
+        FindingKind::IssuerSerialMismatch
+            | FindingKind::KeyIdentifierMismatch
+            | FindingKind::NoSigningCertificateReference
+            | FindingKind::SeveralSigningCertificateReferences
+            | FindingKind::TsaNameMismatch
+    )
+}
 
 #[test]
-fn every_xades_signature_that_passes_has_no_finding() {
+fn a_correct_signature_that_passes_has_no_finding() {
     let mut unexplained = Vec::new();
     for path in manifests() {
         let dir = path.parent().unwrap();
@@ -16,22 +27,28 @@ fn every_xades_signature_that_passes_has_no_finding() {
         for line in lines {
             let entry: Vec<_> = line.split_whitespace().collect();
             let extension = Path::new(entry[0]).extension().unwrap().to_str().unwrap();
-            let xades = extension == "xml" || entry[2].starts_with("XAdES");
-            if !xades || rades_verdicts(&manifest, entry[0]).is_some() {
+            if rades_verdicts(&manifest, entry[0]).is_some() {
                 continue;
             }
             let signature = std::fs::read(dir.join(entry[0])).unwrap();
             let contents = contents(dir, entry.get(3));
-            let (signatures, _) = validate(extension, &signature, &contents, &context());
+            let (signatures, document) = match extension {
+                "pdf" => validate_pdf(&signature, password(&manifest, entry[0]), &context()),
+                _ => validate(extension, &signature, &contents, &context()),
+            };
+            let document = document.iter().map(|stamp| (stamp.verdict(), stamp.findings()));
+            let document: Vec<_> = document.collect();
+            let mut reports = document;
             for node in signatures.iter().flat_map(nodes) {
                 let stamps = node.content_time_stamps().iter();
                 let stamps = stamps.chain(node.signature_time_stamps());
                 let stamps = stamps.map(|stamp| (stamp.verdict(), stamp.findings()));
-                let reports = stamps.chain([(node.verdict(), node.findings())]);
-                let passed = reports.filter(|(v, _)| v.indication() == Indication::TotalPassed);
-                for (_, findings) in passed.filter(|(_, findings)| !findings.is_empty()) {
-                    unexplained.push(format!("{}: {findings:?}", entry[0]));
-                }
+                reports.extend(stamps.chain([(node.verdict(), node.findings())]));
+            }
+            let passed = reports.iter().filter(|(v, _)| v.indication() == Indication::TotalPassed);
+            let faulty = passed.filter(|(_, findings)| !findings.iter().all(|f| only_informs(f.kind())));
+            for (_, findings) in faulty {
+                unexplained.push(format!("{}: {findings:?}", entry[0]));
             }
         }
     }

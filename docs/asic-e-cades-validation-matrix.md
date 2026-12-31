@@ -2,7 +2,7 @@
 
 What `asic::Container::validate` judges of the form, from EN 319 162-1 V1.1.1 (P1), EN 319 162-2 V1.1.1 (P2) and TS 119 164-3 V1.1.1; the research is in `docs/research/asic-e-cades-validation.md` on the branch `research/asic-e-cades-validation` (#584). Each row names its test or the reason it has none. Tests are `file::test` under `tests/`, but for those given by their path. Creating the form is M5b.
 
-The findings are those of basic validation at the current time, with no trust anchor (`docs/roadmap.md`, M13d). The CMS is judged by the code of CAdES, so a case that only concerns it may name a CAdES test.
+The findings of the form are M13d's and the chain and verdict M16a's (`docs/roadmap.md`), the same as in every format. The CMS is judged by the code of CAdES, so a case that only concerns it may name a CAdES test. A case of `tests/revocation/cases.tsv` is run by `manifest_agreement::cases::rades_agrees_with_dss_on_the_cases_of_revocation`.
 
 ## The manifest and the files it lists
 
@@ -66,9 +66,13 @@ TS 119 164-2 has no case for this form.
 | `CAdES/BESN/2` | In | `cades_acceptance::an_expired_certificate_is_out_of_bounds_now` |
 | `CAdES/BESN/4` | In | `cades_identification::a_reference_to_another_certificate_leaves_the_signer_unidentified_but_verified` |
 | `CAdES/BESN/5` | In | `cades_identification::a_signature_that_binds_no_certificate_is_reported`. The finding has no sub-indication, and DSS passes it as plain CMS |
-| `CAdES/TN/1` | In | `asic_validate_e_cades_etsi::a_certificate_expired_at_its_signature_time_stamp_is_out_of_bounds`, out of bounds now; judging at the time of the time stamp is M16a |
+| `CAdES/TN/1` | In | `asic_validate_e_cades_etsi::a_certificate_expired_at_its_signature_time_stamp_is_out_of_bounds`, with no anchor; `best_signature_time::a_certificate_expired_at_the_best_signature_time_does_not_go_on_whatever_else_does` judges at the time of the time stamp |
 | `CAdES/TN/3` | In | `cades_validate_time_stamps::a_time_stamp_over_something_else_is_a_hash_failure_of_the_token_only` |
 | `CAdES/TN/4` | In | `cades_validate_time_stamps::an_expired_tsa_certificate_is_out_of_bounds_now_whatever_the_time_it_claims` |
-| `CAdES/BESN/3`, `/6`, `CAdES/TN/2`, `/5`, `/6` | Out | A revoked or untrusted certificate: M16a |
+| `CAdES/BESN/3` | In | Cases `crl-signer-revoked` and `crl-signer-on-hold` |
+| `CAdES/BESN/6` | In | Case `chain-unknown-root` |
+| `CAdES/TN/2` | In | Case `bt-signer-revoked-before` |
+| `CAdES/TN/5` | In | Case `bt-tsa-revoked-before`: the time stamp does not pass and is dropped, so the signature is judged at the current time, and passes if it is good then, as in DSS |
+| `CAdES/TN/6` | In | Case `bt-tsa-unknown-root`, with the same outcome as `CAdES/TN/5` |
 | `CAdES/EPESN/1`, `/2` | Out | The signature policy: M16b |
 | The `C`, `X`, `XL`, `A` and `AN` cases | Out | Long-term and legacy forms: M15 and M18 |
