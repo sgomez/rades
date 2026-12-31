@@ -8,7 +8,7 @@ use super::cms::{children, tlv};
 
 /// Positions of fields of a `TBSCertificate`.
 pub const SERIAL: usize = 1;
-const ALGORITHM: usize = 2;
+pub const ALGORITHM: usize = 2;
 pub const ISSUER: usize = 3;
 pub const VALIDITY: usize = 4;
 pub const SUBJECT: usize = 5;

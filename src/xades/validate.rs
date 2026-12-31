@@ -153,7 +153,7 @@ fn report(
         signature,
         members,
         certificate,
-        context.now(),
+        context.terms(),
     ));
     let chain = context.signer_chain(certificate);
     let content_time_stamps = time_stamp::content(signature, &references, context);

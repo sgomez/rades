@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::{Missing, MissingMaterial, SignatureReport, TimeStampReport};
+use super::{Constraints, Missing, MissingMaterial, SignatureReport, TimeStampReport};
 
 /// What validation found in a PDF, each signature and document time stamp with the full name of
 /// its field and its own verdict. The PDF has none: which signatures it should have is yours to know
@@ -15,6 +15,7 @@ pub struct DocumentReport {
     pub(crate) signatures: Vec<(String, SignatureReport)>,
     pub(crate) document_time_stamps: Vec<(String, TimeStampReport)>,
     pub(crate) validation_time: Duration,
+    pub(crate) constraints: Constraints,
 }
 
 impl DocumentReport {
@@ -35,6 +36,12 @@ impl DocumentReport {
     #[must_use]
     pub fn validation_time(&self) -> Duration {
         self.validation_time
+    }
+
+    /// The constraints of the [`Context`](super::Context) it was validated with.
+    #[must_use]
+    pub fn constraints(&self) -> Constraints {
+        self.constraints
     }
 
     /// What the caller may fetch to change some verdict, without duplicates: see

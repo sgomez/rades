@@ -153,8 +153,10 @@ impl OcspBuilder {
     }
 
     pub fn sign(&self) -> OcspResponse {
-        if self.key == "signer-rsa" {
-            return self.sign_by(SHA256_WITH_RSA, super::sign_rsa_sha256);
+        if self.key.starts_with("signer-rsa") {
+            return self.sign_by(SHA256_WITH_RSA, |data| {
+                super::sign_rsa_sha256_with(&self.key, data)
+            });
         }
         self.sign_by(ECDSA_WITH_SHA256, |data| {
             super::sign_ecdsa_prehash(&self.key, &sha2::Sha256::digest(data))

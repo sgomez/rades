@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::revocation::Status;
+use super::status::Status;
 use super::{Candidate, Chains, Id, Pool};
 use crate::Certificate;
 use crate::validation::{Digested, FindingKind};
@@ -38,7 +38,7 @@ impl Gaps {
     pub(super) fn add(&mut self, certificate: &Candidate, issuer: &Candidate, status: &Status) {
         let mut next = Some((certificate.id, &certificate.certificate, status));
         while let Some((id, certificate, status)) = next {
-            let unproven = status.unproven.iter();
+            let unproven = status.unproven.certificates.iter();
             self.judged.push(Judged {
                 id,
                 certificate: Arc::clone(certificate),

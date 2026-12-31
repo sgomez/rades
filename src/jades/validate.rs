@@ -1,7 +1,5 @@
 //! Basic validation of the signatures of a JWS.
 
-use std::time::Duration;
-
 use base64ct::{Base64, Encoding as _};
 use der::Decode;
 
@@ -14,8 +12,8 @@ use crate::cms::IssuerSerial;
 use crate::json::{self, Value, base64url};
 use crate::validation::{
     Chains, Context, Digested, FindingKind, HashFunction, InputContext, Material, Nested,
-    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, ValidationReport,
-    Verification, judge_hash, judge_time_stamps, judge_value, verify,
+    ReadAlgorithm, Scheme, SignatureReport, SignatureSummary, SignedObject, Terms,
+    ValidationReport, Verification, judge_hash, judge_time_stamps, judge_value, verify,
 };
 use crate::{Certificate, SignatureAlgorithm, ecdsa};
 
@@ -287,7 +285,7 @@ fn report(
     if let (Some(certificate), Some(octets)) = (certificate, &payload.octets) {
         kinds.extend(check_value(signature, certificate, octets));
     }
-    kinds.extend(judge_algorithms(signature, certificate, context.now()));
+    kinds.extend(judge_algorithms(signature, certificate, context.terms()));
     let chain = context.signer_chain(certificate);
     let stamped = payload.stamped.as_deref().map(Digested::new);
     let content_time_stamps = judge_time_stamps(
@@ -394,21 +392,21 @@ fn check_value(
     }
 }
 
-/// What the algorithm of each piece of material is worth at `now`, whether or not it was checked.
+/// What the algorithm of each piece of material is worth by `terms`, whether or not it was checked.
 fn judge_algorithms(
     signature: &Signature,
     certificate: Option<&Certificate>,
-    now: Duration,
+    terms: Terms,
 ) -> Vec<FindingKind> {
-    let mut kinds = judge_value(signature.scheme(), certificate, now);
+    let mut kinds = judge_value(signature.scheme(), certificate, terms);
     let sig_d = signature.sig_d().filter(|_| signature.is_signed("sigD"));
     if let Some(method) = sig_d.as_ref().and_then(sig_d::SigD::hash_method) {
         let hash = hash_function(method);
-        kinds.extend(judge_hash(hash, Material::MessageDigest, now));
+        kinds.extend(judge_hash(hash, Material::MessageDigest, terms));
     }
     if let Some(reference) = signature.certificate_reference() {
         let material = Material::SigningCertificateReference;
-        kinds.extend(judge_hash(reference.hash, material, now));
+        kinds.extend(judge_hash(reference.hash, material, terms));
     }
     kinds
 }

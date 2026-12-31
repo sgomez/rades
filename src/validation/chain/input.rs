@@ -118,7 +118,7 @@ impl<'a> InputContext<'a> {
         });
         if let Some(certificate) = certificate.filter(|c| !anchors.ids.contains(&c.sha256())) {
             let material = Material::SigningCertificateSignature;
-            let weak = judge_certificate(certificate, material, self.now());
+            let weak = judge_certificate(certificate, material, self.terms());
             judged.kinds.splice(..0, weak);
         }
         judged
