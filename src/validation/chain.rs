@@ -1,13 +1,18 @@
 //! Chains from a certificate to a trust anchor: how they are found and which one is chosen.
 
+mod extension;
 mod freshness;
 mod name;
+mod names;
 mod path;
+mod policies;
+mod result;
 mod revocation;
 mod scope;
 mod signer;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use std::borrow::Borrow;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -18,15 +23,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use self::name::NameKey;
-use self::path::{Authority, is_exempt};
+use self::names::{NameConstraints, Names};
+use self::path::Authority;
+use self::policies::Policies;
+pub use self::result::{CertificateChain, RevocationData};
 use self::revocation::{Crls, Status};
 use super::algorithm::certificate_scheme;
 use super::{
-    Context, Digested, FindingKind, Material, ValidationMaterial, Verification, judge_certificate,
-    verify,
+    Context, Digested, FindingKind, Material, PathRule, ValidationMaterial, Verification,
+    judge_certificate, verify,
 };
+use crate::Certificate;
 use crate::jades::Reference;
-use crate::{Certificate, Crl};
 
 /// What verifying one signature takes of the work limit, apart from the size of the certificates.
 const VERIFICATION: usize = 64;
@@ -34,45 +42,6 @@ const VERIFICATION: usize = 64;
 const OCTETS: usize = 1024;
 /// The work that building the chains of a whole input may take.
 const LIMIT: usize = VERIFICATION * if cfg!(test) { 8 } else { 4096 };
-
-/// The certificates from that of a signer or a TSA to a trust anchor, both included.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CertificateChain {
-    certificates: Vec<Arc<Certificate>>,
-    /// That used for each certificate.
-    revocation_data: Vec<Option<Crl>>,
-}
-
-/// What told that a certificate was not revoked, or that it was.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum RevocationData<'a> {
-    /// A CRL of its issuer.
-    Crl(&'a Crl),
-}
-
-impl CertificateChain {
-    /// Each certificate before the one of its issuer, the trust anchor last; it is the only one if
-    /// the signer's or the TSA's is itself an anchor.
-    pub fn certificates(&self) -> impl ExactSizeIterator<Item = &Certificate> {
-        self.certificates.iter().map(AsRef::as_ref)
-    }
-
-    /// The revocation data that decided for each of [`certificates`](Self::certificates), in their
-    /// order: the latest acceptable one. `None` without any, as for the trust anchor or a certificate
-    /// that needs none.
-    pub fn revocation_data(&self) -> impl ExactSizeIterator<Item = Option<RevocationData<'_>>> {
-        let data = self.revocation_data.iter();
-        data.map(|crl| crl.as_ref().map(RevocationData::Crl))
-    }
-
-    /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding
-    /// says that it is: from revocation data, or because it needs none.
-    pub(super) fn has_own_status(&self) -> bool {
-        self.revocation_data.first().is_some_and(Option::is_some)
-            || self.certificates.first().is_some_and(|c| is_exempt(c))
-    }
-}
 
 /// The chain of a certificate, if it has one, and what is wrong with it or that there is none.
 pub(crate) struct JudgedChain {
@@ -88,17 +57,56 @@ struct Candidate {
     certificate: Arc<Certificate>,
     id: Id,
     issuer: NameKey,
+    subject: NameKey,
+    is_self_issued: bool,
     authority: OnceCell<Authority>,
+    names: OnceCell<Result<Names, PathRule>>,
+    name_constraints: OnceCell<Result<Option<NameConstraints>, PathRule>>,
+    policies: OnceCell<Policies>,
 }
 
 impl Candidate {
     fn new(certificate: &Certificate) -> Self {
+        let tbs = certificate.inner().tbs_certificate();
+        let [issuer, subject] = [tbs.issuer(), tbs.subject()].map(NameKey::of);
         Self {
             id: certificate.sha256(),
-            issuer: NameKey::of(certificate.inner().tbs_certificate().issuer()),
+            is_self_issued: issuer == subject,
+            issuer,
+            subject,
             certificate: Arc::new(certificate.clone()),
             authority: OnceCell::new(),
+            names: OnceCell::new(),
+            name_constraints: OnceCell::new(),
+            policies: OnceCell::new(),
         }
+    }
+
+    fn names(&self) -> &Result<Names, PathRule> {
+        self.names.get_or_init(|| Names::of(&self.certificate))
+    }
+
+    fn read_name_constraints(&self) -> &Result<Option<NameConstraints>, PathRule> {
+        let read = || NameConstraints::of(&self.certificate);
+        self.name_constraints.get_or_init(read)
+    }
+
+    fn name_constraints(&self) -> Option<&NameConstraints> {
+        self.read_name_constraints().as_ref().ok()?.as_ref()
+    }
+
+    fn policies(&self) -> &Policies {
+        self.policies
+            .get_or_init(|| Policies::of(&self.certificate))
+    }
+
+    /// The rules broken by its extensions about names and policies that cannot be read.
+    fn malformed(&self) -> impl Iterator<Item = PathRule> {
+        let constraints = self.read_name_constraints().as_ref().err();
+        constraints
+            .into_iter()
+            .chain(&self.policies().faults)
+            .copied()
     }
 
     /// What it is worth as that of a CA at `at`, which is the same for a whole input.
@@ -135,7 +143,7 @@ impl Pool {
         for certificate in certificates {
             let candidate = Candidate::new(certificate);
             if pool.ids.insert(candidate.id) {
-                let subject = NameKey::of(certificate.inner().tbs_certificate().subject());
+                let subject = candidate.subject.clone();
                 pool.by_subject.entry(subject).or_default().push(candidate);
             }
         }
@@ -254,7 +262,7 @@ impl Chains {
         }
         let search = |accepts| self.search(&first, anchors, carried, accepts);
         let shortest = search(Accepts::Any)?.ok_or(FindingKind::NoCertificateChainFound)?;
-        if self.is_sound(&shortest) && self.is_unrevoked(&shortest)? {
+        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest)? {
             return self.judge(&shortest);
         }
         // Only now, since these may try every path there is.
@@ -286,18 +294,20 @@ impl Chains {
     }
 
     /// Whether nothing is wrong above the certificate of the signer or the TSA, which is in every path.
-    fn is_sound(&self, path: &[&Candidate]) -> bool {
+    fn is_sound(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
         let mut below = 0;
-        path[1..path.len() - 1].iter().all(|ca| {
+        let are_sound = path[1..path.len() - 1].iter().all(|ca| {
             let authority = ca.authority(self.now);
             let sound = authority.weaknesses.is_empty() && authority.is_valid(below);
             below = authority.count(below);
             sound
-        })
+        });
+        Ok(are_sound && self.broken_together(path)?.is_empty())
     }
 
     fn judge(&self, path: &[&Candidate]) -> Result<JudgedChain, FindingKind> {
         let mut kinds = path::judge(path, self.now);
+        kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
@@ -355,6 +365,12 @@ impl Chains {
                 };
                 if is_new
                     && self.is_issuer(issuer, child.candidate, &tbs)?
+                    && (accepts == Accepts::Any || {
+                        let mut path: Vec<_> = path_to(&reached, position).collect();
+                        path.reverse();
+                        path.push(issuer);
+                        self.can_end(&path)?
+                    })
                     && self.allows(accepts, &child, issuer, false)?
                 {
                     seen.insert(issuer.id);

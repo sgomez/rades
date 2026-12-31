@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use common::cms::tlv;
 use common::crl::CrlBuilder;
-use common::issue::{VALIDITY, extension, issue, set_extensions};
+use common::issue::{UTF8, VALIDITY, extension, issue, name, set_extensions};
 use rades::validation::{
     Context, Finding, FindingKind, PathRule, SignatureReport, ValidationMaterial, Verdict,
 };
 use rades::{Certificate, ObjectIdentifier};
 
 /// 2026-12-31T00:00:00Z, when the certificates of the test PKI and the cases of revocation are valid.
-const NOW: Duration = Duration::from_secs(1_798_675_200);
+pub(crate) const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// Signed by `signer-rsa`, without the certificate of its CA.
 const SIGNATURE: &str = "cades/bb-attached-rsa-sha256.p7m";
 const GENERAL_FAILURE: &str = "INDETERMINATE/CERTIFICATE_CHAIN_GENERAL_FAILURE";
@@ -24,24 +24,37 @@ const NO_REV_AVAIL: &str = "2.5.29.56";
 const NULL: &[u8] = b"\x05\x00";
 
 /// That of a signature under the root of the test PKI.
-fn under_root(signature: &[u8], cas: &[Certificate]) -> SignatureReport {
+pub(crate) fn under_root(signature: &[u8], cas: &[Certificate]) -> SignatureReport {
     let anchors = [common::certificate("root")];
     let material = material(cas.to_vec());
     let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
     report(signature, &context)
 }
 
-fn kinds(findings: &[Finding]) -> Vec<&FindingKind> {
+/// The same with a CRL of each of `cas`, which [`common::issue::chain`] generated.
+pub(crate) fn under_root_listing(signature: &[u8], cas: &[Certificate]) -> SignatureReport {
+    let anchors = [common::certificate("root")];
+    let mut material = material(cas.to_vec());
+    for ca in cas {
+        let common_name = &ca.subject_attributes().last().unwrap().1;
+        let subject = name(UTF8, "rades test", common_name);
+        material.add_crl(CrlBuilder::named(&subject, "intermediate").sign());
+    }
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
+    report(signature, &context)
+}
+
+pub(crate) fn kinds(findings: &[Finding]) -> Vec<&FindingKind> {
     findings.iter().map(Finding::kind).collect()
 }
 
-fn fault(certificate: &Certificate, rule: PathRule) -> FindingKind {
+pub(crate) fn fault(certificate: &Certificate, rule: PathRule) -> FindingKind {
     let certificate = certificate.sha256();
     FindingKind::PathFault { certificate, rule }
 }
 
 /// Asserts that `rule` alone, broken by `certificate`, is found and keeps it from passing.
-fn assert_fault(findings: &[Finding], verdict: &Verdict, certificate: &Certificate, rule: PathRule) {
+pub(crate) fn assert_fault(findings: &[Finding], verdict: &Verdict, certificate: &Certificate, rule: PathRule) {
     let expected = fault(certificate, rule);
     assert_eq!(kinds(findings), [&expected]);
     assert_eq!(kinds(verdict.causes()), [&expected]);
@@ -49,7 +62,7 @@ fn assert_fault(findings: &[Finding], verdict: &Verdict, certificate: &Certifica
 }
 
 /// Checks a signature of `tests/revocation`, which has the certificates of its CAs, with `crls`.
-fn assert_case(file: &str, crls: &[&str], at_fault: &str, rule: PathRule) {
+pub(crate) fn assert_case(file: &str, crls: &[&str], at_fault: &str, rule: PathRule) {
     let anchors = [common::revocation::certificate("root")];
     let mut material = ValidationMaterial::new();
     let crls = crls.iter().map(|crl| common::crl(&format!("revocation/{crl}.crl")));

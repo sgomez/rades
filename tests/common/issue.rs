@@ -86,3 +86,31 @@ pub fn name(tag: u8, organization: &str, common_name: &str) -> Vec<u8> {
     ];
     tlv(0x30, &rdns.concat())
 }
+
+/// The certificates of CAs below the root of the test PKI, each issued by the one before it, and
+/// that of a signer below the last. `cas` has the common name of each and its extensions, and
+/// `edit` changes the signer. A CA with the name of the one before it is self-issued.
+pub fn chain(
+    cas: &[(&str, Vec<Vec<u8>>)],
+    edit: impl FnOnce(&mut Vec<Vec<u8>>),
+) -> (Vec<Certificate>, Certificate) {
+    let mut issuer = children(&children(&super::certificate_der("root"))[0])[SUBJECT].clone();
+    let mut signed_by = "root";
+    let mut certificates = Vec::new();
+    for (common_name, extensions) in cas {
+        let subject = name(UTF8, "rades test", common_name);
+        certificates.push(issue("intermediate", signed_by, |tbs| {
+            tbs[ISSUER].clone_from(&issuer);
+            tbs[SUBJECT].clone_from(&subject);
+            let is_ca = extension("2.5.29.19", true, b"\x30\x03\x01\x01\xff");
+            set_extensions(tbs, &[&[is_ca], &extensions[..]].concat());
+        }));
+        issuer = subject;
+        signed_by = "intermediate";
+    }
+    let signer = issue("signer-rsa", signed_by, |tbs| {
+        tbs[ISSUER] = issuer;
+        edit(tbs);
+    });
+    (certificates, signer)
+}
