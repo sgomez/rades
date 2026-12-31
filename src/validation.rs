@@ -2,6 +2,7 @@
 
 mod acceptance;
 mod algorithm;
+mod best_signature_time;
 mod chain;
 mod chronology;
 mod container;
@@ -18,6 +19,7 @@ mod verdict;
 mod verify;
 
 pub use algorithm::{EllipticCurve, ReadAlgorithm};
+pub use best_signature_time::BestSignatureTime;
 pub use chain::{CertificateChain, RevocationData};
 pub use container::{ContainerReport, FileReport, SignatureFileReport};
 pub use coverage::{Coverage, DigestCheck, ManifestCoverage, Reached, ReferenceCoverage};
@@ -36,6 +38,7 @@ use std::time::Duration;
 
 use acceptance::acceptance;
 pub(crate) use algorithm::signature_scheme;
+use best_signature_time::chain_at;
 pub(crate) use chain::{Chains, InputContext, JudgedChain};
 use chronology::chronology;
 pub(crate) use digested::Digested;
@@ -62,6 +65,7 @@ pub struct Context<'a> {
     trust_anchors: &'a [Certificate],
     tsa_trust_anchors: Option<&'a [Certificate]>,
     material: Option<&'a ValidationMaterial>,
+    existed_at: Option<Duration>,
 }
 
 impl<'a> Context<'a> {
@@ -75,6 +79,7 @@ impl<'a> Context<'a> {
             trust_anchors: &[],
             tsa_trust_anchors: None,
             material: None,
+            existed_at: None,
         }
     }
 
@@ -119,6 +124,18 @@ impl<'a> Context<'a> {
     #[must_use]
     pub fn material(mut self, material: &'a ValidationMaterial) -> Self {
         self.material = Some(material);
+        self
+    }
+
+    /// Vouches that the whole input already existed at `time`, since the Unix epoch, as an archive of
+    /// yours may prove. It counts for each signature and countersignature that no time stamp proves
+    /// earlier, and never for a time stamp, which is judged at the current time.
+    ///
+    /// Give only a time you can prove: one before the certificate of a signer was valid makes its
+    /// verdict `TOTAL-FAILED/NOT_YET_VALID`.
+    #[must_use]
+    pub fn existed_at(mut self, time: Duration) -> Self {
+        self.existed_at = Some(time);
         self
     }
 
@@ -210,7 +227,7 @@ pub struct SignatureReport {
     summary: SignatureSummary,
     findings: Vec<Finding>,
     verdict: Verdict,
-    best_signature_time: Duration,
+    best_signature_time: BestSignatureTime,
     chain: Option<CertificateChain>,
     content_time_stamps: Vec<TimeStampReport>,
     signature_time_stamps: Vec<TimeStampReport>,
@@ -234,12 +251,15 @@ impl SignatureReport {
         mut kinds: Vec<FindingKind>,
         judged: JudgedChain,
         nested: Nested,
-        context: &Context<'_>,
+        context: &InputContext<'_>,
     ) -> Self {
+        let best_signature_time = BestSignatureTime::of(&nested.signature_time_stamps, context);
+        let certificate = summary.signing_certificate();
+        let judged = chain_at(judged, certificate, best_signature_time.time(), context);
         kinds.extend(judged.kinds);
         let findings = kinds.into_iter().map(|kind| context.finding(kind));
         let mut findings: Vec<_> = findings.collect();
-        findings.extend(acceptance(&summary, context));
+        findings.extend(acceptance(&summary, best_signature_time, context));
         findings.extend(chronology(
             summary.signing_certificate(),
             &nested.content_time_stamps,
@@ -248,13 +268,13 @@ impl SignatureReport {
         let circumstances = Circumstances {
             certificate: summary.signing_certificate(),
             chain: judged.chain.as_ref(),
-            best_signature_time: context.now(),
+            best_signature_time: best_signature_time.time(),
             content_time_stamps: &nested.content_time_stamps,
             signature_time_stamps: &nested.signature_time_stamps,
         };
         Self {
             verdict: Verdict::derive(&findings, &circumstances),
-            best_signature_time: context.now(),
+            best_signature_time,
             summary,
             findings,
             chain: judged.chain,
@@ -276,7 +296,7 @@ impl SignatureReport {
         let circumstances = Circumstances {
             certificate: self.summary.signing_certificate(),
             chain: self.chain.as_ref(),
-            best_signature_time: self.best_signature_time,
+            best_signature_time: self.best_signature_time.time(),
             content_time_stamps: &self.content_time_stamps,
             signature_time_stamps: &self.signature_time_stamps,
         };
@@ -300,6 +320,13 @@ impl SignatureReport {
     #[must_use]
     pub fn verdict(&self) -> &Verdict {
         &self.verdict
+    }
+
+    /// The time at which the verdict takes this signature to have existed, and what proves it. That
+    /// of a countersignature is its own.
+    #[must_use]
+    pub fn best_signature_time(&self) -> BestSignatureTime {
+        self.best_signature_time
     }
 
     /// The chain of the signing certificate, `None` if no one reaches a trust anchor. What is wrong

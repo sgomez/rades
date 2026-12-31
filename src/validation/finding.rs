@@ -40,6 +40,8 @@ pub enum JudgedAt {
     Now(Duration),
     /// The time the signer claims to have signed at.
     ClaimedSigningTime(Duration),
+    /// The [`BestSignatureTime`](super::BestSignatureTime) of the signature.
+    BestSignatureTime(Duration),
     /// The `genTime` of a time stamp, which is only a claim unless its own verdict is
     /// [`TotalPassed`](super::Indication::TotalPassed).
     TimeStamp(Duration),
@@ -159,7 +161,8 @@ pub enum FindingKind {
     NoClaimedSigningTime,
     /// The claimed signing time is outside the validity of the signing certificate.
     ClaimedSigningTimeOutsideCertificate,
-    /// The current time is outside the validity of the certificate of the signer or the TSA.
+    /// The time judged is outside the validity of the certificate of the signer or the TSA: the
+    /// current time or, if the caller vouches for one before that validity, the best-signature-time.
     OutsideCertificateValidity,
     /// The certificate of the TSA is not one for time stamping only: it needs exactly one extended
     /// key usage, critical, `id-kp-timeStamping` (RFC 3161, section 2.3).

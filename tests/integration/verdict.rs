@@ -209,3 +209,13 @@ fn a_document_time_stamp_has_a_verdict_with_what_the_format_found_of_it() {
         assert_verdict(stamps[0].verdict(), indication, causes, file);
     }
 }
+
+#[test]
+fn an_imprint_weak_at_its_own_time_counts_even_if_it_is_reliable_now() {
+    // 2012-07-01T00:00:00Z, when SHA-1 still was, and the token is from much later.
+    let context = Context::new(Duration::from_secs(1_341_100_800));
+    let signature = common::read(&format!("{TOKEN}imprint-sha1.p7m"));
+    let report = cades::decode(&signature).unwrap().validate(&context);
+    let stamp = &report.signatures()[0].signature_time_stamps()[0];
+    assert!(names(stamp.verdict().causes()).contains(&"WeakAlgorithm".to_owned()));
+}

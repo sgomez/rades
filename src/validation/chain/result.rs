@@ -1,7 +1,10 @@
 //! The chain that validation reports, and the revocation data that decided it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use super::Id;
+use super::freshness::is_fresh;
 use super::path::is_exempt;
 use crate::{Certificate, Crl};
 
@@ -34,6 +37,14 @@ impl CertificateChain {
     pub fn revocation_data(&self) -> impl ExactSizeIterator<Item = Option<RevocationData<'_>>> {
         let data = self.revocation_data.iter();
         data.map(|crl| crl.as_ref().map(RevocationData::Crl))
+    }
+
+    /// Whether the revocation data used for `certificate` is fresh at `at`.
+    pub(in crate::validation) fn has_fresh_data(&self, certificate: &Id, at: Duration) -> bool {
+        let mut pairs = self.certificates.iter().zip(&self.revocation_data);
+        let used = pairs.find(|(other, _)| other.sha256() == *certificate);
+        used.and_then(|(_, crl)| crl.as_ref())
+            .is_some_and(|crl| is_fresh(crl.this_update(), crl.next_update(), at))
     }
 
     /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding
