@@ -1,7 +1,10 @@
 //! The chain that validation reports, and the revocation data that decided it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use super::Id;
+use super::freshness::is_fresh;
 use super::path::is_exempt;
 use crate::ocsp::OcspResponse;
 use crate::{Certificate, Crl};
@@ -12,6 +15,15 @@ pub struct CertificateChain {
     pub(super) certificates: Vec<Arc<Certificate>>,
     /// That used for each certificate.
     pub(super) revocation_data: Vec<Option<Data>>,
+    pub(super) dates: Vec<Dates>,
+}
+
+/// When the data that decided for a certificate, a responder's too, was issued and is due again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Dates {
+    pub(super) certificate: Id,
+    pub(super) this_update: Duration,
+    pub(super) next_update: Option<Duration>,
 }
 
 /// The revocation data of a chain, shared with the report.
@@ -49,6 +61,13 @@ impl CertificateChain {
                 Data::Ocsp(response) => RevocationData::Ocsp(response),
             })
         })
+    }
+
+    /// Whether the revocation data used for `certificate` is fresh at `at`.
+    pub(in crate::validation) fn has_fresh_data(&self, certificate: &Id, at: Duration) -> bool {
+        let mut dates = self.dates.iter();
+        let used = dates.find(|dates| dates.certificate == *certificate);
+        used.is_some_and(|used| is_fresh(used.this_update, used.next_update, at))
     }
 
     /// Whether the certificate of the signer or the TSA is known not to be revoked, unless a finding

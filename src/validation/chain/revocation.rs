@@ -21,7 +21,7 @@ use super::freshness::{fresh_until, is_fresh};
 use super::name::NameKey;
 use super::ocsp::{Answer, Signer};
 use super::path::is_exempt;
-use super::result::Data;
+use super::result::{Data, Dates};
 use super::{Candidate, Chains, Id, VERIFICATION, scope};
 use crate::crl::CrlEntry;
 use crate::ocsp::{OcspEntry, OcspStatus};
@@ -164,6 +164,20 @@ impl Used {
         is_fresh(self.this_update, self.next_update, at)
     }
 
+    /// Adds its dates and those of the data of its responders, for `certificate`, which it decides.
+    pub(super) fn add_dates(&self, certificate: Id, dates: &mut Vec<Dates>) {
+        dates.push(Dates {
+            certificate,
+            this_update: self.this_update,
+            next_update: self.next_update,
+        });
+        if let Some((responder, status)) = &self.responder
+            && let Some(used) = &status.data
+        {
+            used.add_dates(*responder, dates);
+        }
+    }
+
     /// Whether nothing is against it at `at`.
     fn passes(&self, at: Duration) -> bool {
         self.is_fresh(at)
@@ -187,16 +201,16 @@ pub(super) struct Status {
 }
 
 impl Status {
-    /// Whether it is known at `at` not to be revoked, with nothing against what says so.
+    /// Whether it is known not to be revoked by `at`, with nothing against what says so.
     pub(super) fn passes(&self, at: Duration) -> bool {
         self.is_exempt
             || self.data.as_ref().is_some_and(|data| data.passes(at))
-                && self.revoked.is_none()
+                && !self.is_revoked(at)
                 && self.weaknesses.is_empty()
     }
 
-    pub(super) fn is_revoked(&self) -> bool {
-        self.revoked.is_some()
+    pub(super) fn is_revoked(&self, at: Duration) -> bool {
+        self.revoked.is_some_and(|revocation| revocation.time <= at)
     }
 
     /// Whether some data says whether it was revoked, or it needs none.

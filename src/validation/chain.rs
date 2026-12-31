@@ -173,10 +173,10 @@ enum Accepts {
     Any,
     /// Every one whose CAs break no rule.
     Valid,
-    /// Of these, those with no weak algorithm on a CA nor one known to be revoked.
-    Sound,
-    /// Of these, those of which every certificate is known not to be revoked.
-    Passing,
+    /// Of these, those with no weak algorithm on a CA nor one known to be revoked by this time.
+    Sound(Duration),
+    /// Of these, those of which every certificate is known not to be revoked by this time.
+    Passing(Duration),
 }
 
 /// A certificate at the end of a path from that of the signer or the TSA.
@@ -260,12 +260,14 @@ impl Chains {
         !self.anchors.is_empty() || self.tsa_anchors.as_ref().is_some_and(|a| !a.is_empty())
     }
 
-    /// The chain of `certificate` to one of `anchors`, through `carried` and the material.
+    /// The chain of `certificate` to one of `anchors`, through `carried` and the material, for a
+    /// signature that existed at `at`.
     fn build(
         &self,
         certificate: &Certificate,
         anchors: &Pool,
         carried: Option<&Pool>,
+        at: Duration,
     ) -> Result<JudgedChain, FindingKind> {
         let first = Candidate::new(certificate);
         if anchors.ids.contains(&first.id) {
@@ -273,11 +275,11 @@ impl Chains {
         }
         let search = |accepts| self.search(&first, anchors, carried, accepts);
         let shortest = search(Accepts::Any)?.ok_or(FindingKind::NoCertificateChainFound)?;
-        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest)? {
+        if self.is_sound(&shortest)? && self.is_unrevoked(&shortest, at)? {
             return self.judge(&shortest);
         }
         // Only now, since these may try every path there is.
-        for accepts in [Accepts::Passing, Accepts::Sound, Accepts::Valid] {
+        for accepts in [Accepts::Passing(at), Accepts::Sound(at), Accepts::Valid] {
             if let Some(better) = search(accepts)? {
                 return self.judge(&better);
             }
@@ -285,10 +287,10 @@ impl Chains {
         self.judge(&shortest)
     }
 
-    /// Whether every certificate of `path` is known not to be revoked.
-    fn is_unrevoked(&self, path: &[&Candidate]) -> Result<bool, FindingKind> {
+    /// Whether every certificate of `path` is known not to be revoked by `at`.
+    fn is_unrevoked(&self, path: &[&Candidate], at: Duration) -> Result<bool, FindingKind> {
         for status in self.statuses_of(path) {
-            if !status?.passes(self.now) {
+            if !status?.passes(at) {
                 return Ok(false);
             }
         }
@@ -320,16 +322,21 @@ impl Chains {
         let mut kinds = path::judge(path, self.now);
         kinds.extend(self.broken_together(path)?);
         let mut revocation_data = Vec::new();
+        let mut dates = Vec::new();
         for (at, status) in self.statuses_of(path).enumerate() {
             let status = status?;
             kinds.extend(status.kinds(path[at].id, at > 0, self.now));
             revocation_data.push(status.data.as_ref().map(|used| used.data.clone()));
+            if let Some(used) = &status.data {
+                used.add_dates(path[at].id, &mut dates);
+            }
         }
         revocation_data.push(None);
         let certificates = path.iter().map(|c| Arc::clone(&c.certificate)).collect();
         let chain = CertificateChain {
             certificates,
             revocation_data,
+            dates,
         };
         Ok(JudgedChain {
             chain: Some(chain),
@@ -367,7 +374,7 @@ impl Chains {
                 self.spend(1 + child.length / VERIFICATION)?;
                 let is_new = match accepts {
                     Accepts::Any => !seen.contains(&issuer.id),
-                    Accepts::Valid | Accepts::Sound | Accepts::Passing => {
+                    Accepts::Valid | Accepts::Sound(_) | Accepts::Passing(_) => {
                         let authority = issuer.authority(self.now);
                         authority.is_valid(child.count)
                             && (accepts == Accepts::Valid || authority.weaknesses.is_empty())
@@ -410,8 +417,8 @@ impl Chains {
         Ok(match accepts {
             Accepts::Any | Accepts::Valid => true,
             // That of the signer or the TSA is the same in every path.
-            Accepts::Sound => child.issued.is_none() || !status()?.is_revoked(),
-            Accepts::Passing => status()?.passes(self.now),
+            Accepts::Sound(at) => child.issued.is_none() || !status()?.is_revoked(at),
+            Accepts::Passing(at) => status()?.passes(at),
         })
     }
 
@@ -494,19 +501,34 @@ impl<'a> InputContext<'a> {
 
     /// The chain of the certificate of a signer.
     pub(crate) fn signer_chain(&self, certificate: Option<&Certificate>) -> JudgedChain {
-        self.chain(certificate, &self.chains.anchors)
+        self.signer_chain_at(certificate, self.now())
+    }
+
+    /// The same for a signature that existed at `at`.
+    pub(super) fn signer_chain_at(
+        &self,
+        certificate: Option<&Certificate>,
+        at: Duration,
+    ) -> JudgedChain {
+        self.chain(certificate, &self.chains.anchors, at)
     }
 
     /// The same of the certificate of a TSA.
     pub(crate) fn tsa_chain(&self, certificate: Option<&Certificate>) -> JudgedChain {
         let anchors = self.chains.tsa_anchors.as_ref();
-        self.chain(certificate, anchors.unwrap_or(&self.chains.anchors))
+        let anchors = anchors.unwrap_or(&self.chains.anchors);
+        self.chain(certificate, anchors, self.now())
     }
 
-    fn chain(&self, certificate: Option<&Certificate>, anchors: &Pool) -> JudgedChain {
+    fn chain(
+        &self,
+        certificate: Option<&Certificate>,
+        anchors: &Pool,
+        at: Duration,
+    ) -> JudgedChain {
         let built = match certificate {
             Some(certificate) if !anchors.is_empty() => {
-                self.chains.build(certificate, anchors, self.carried)
+                self.chains.build(certificate, anchors, self.carried, at)
             }
             _ => Err(FindingKind::NoCertificateChainFound),
         };

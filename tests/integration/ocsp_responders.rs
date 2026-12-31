@@ -3,8 +3,8 @@
 use crate::chain::{report, sign};
 use crate::common;
 use crate::ocsp_status::{
-    GENERAL_FAILURE, KEY_COMPROMISE, PASSED, REVOKED, REVOKED_NO_POE, TRY_LATER, certificate, judged, kinds, missing,
-    rejected, signer, verdict,
+    DECEMBER_20, GENERAL_FAILURE, JUST_BEFORE, KEY_COMPROMISE, PASSED, REVOKED, REVOKED_NO_POE, TRY_LATER,
+    certificate, judged, kinds, missing, rejected, signer, verdict, verdict_at,
 };
 
 use std::time::Duration;
@@ -167,6 +167,17 @@ fn a_responder_with_a_name_that_the_ca_may_not_certify_is_rejected() {
     let fault = RevocationDataFault::Responder { fault: ResponderFault::Path { rule } };
     let found = [rejected(&signer(), &response, fault), missing(&signer())];
     assert_eq!(kinds(report.findings()), found);
+}
+
+#[test]
+fn stale_data_of_a_responder_goes_on_if_fresh_at_the_best_signature_time() {
+    let responder = checked();
+    let response = answer(&responder, &signer()).sign();
+    let own = OcspBuilder::of("intermediate", &responder).next_update(Some(REVOKED)).sign();
+    let material = [responder.as_slice()];
+    let verdict = |time| verdict_at(&material, &[response.clone(), own.clone()], time);
+    assert_eq!(verdict(JUST_BEFORE), PASSED);
+    assert_eq!(verdict(DECEMBER_20), TRY_LATER);
 }
 
 #[test]

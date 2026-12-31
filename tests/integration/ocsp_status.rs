@@ -20,7 +20,8 @@ use rades::{Certificate, Crl, RevocationReason};
 const NOW: Duration = Duration::from_secs(1_798_675_200);
 /// 2026-12-20T00:00:00Z, as a `GeneralizedTime` and as [`DECEMBER_20`].
 pub(crate) const REVOKED: &str = "20261220000000Z";
-const DECEMBER_20: Duration = Duration::from_secs(1_797_724_800);
+pub(crate) const DECEMBER_20: Duration = Duration::from_secs(1_797_724_800);
+pub(crate) const JUST_BEFORE: Duration = Duration::from_secs(DECEMBER_20.as_secs() - 1);
 pub(crate) const PASSED: &str = "TOTAL-PASSED";
 pub(crate) const REVOKED_NO_POE: &str = "INDETERMINATE/REVOKED_NO_POE";
 pub(crate) const TRY_LATER: &str = "INDETERMINATE/TRY_LATER";
@@ -82,6 +83,23 @@ pub(crate) fn rejected(der: &[u8], response: &OcspResponse, fault: RevocationDat
 pub(crate) fn missing(der: &[u8]) -> FindingKind {
     let certificate = certificate(der).sha256();
     FindingKind::RevocationDataMissing { certificate }
+}
+
+/// The verdict of a signature that the caller knows to have existed at `time`.
+pub(crate) fn verdict_at(given: &[&[u8]], responses: &[OcspResponse], time: Duration) -> String {
+    let anchors = [common::certificate("root")];
+    let mut material = ValidationMaterial::new();
+    material.add_certificate(common::certificate("intermediate"));
+    for der in given {
+        material.add_certificate(certificate(der));
+    }
+    material.add_crl(CrlBuilder::of("root").sign());
+    for response in responses {
+        material.add_ocsp_response(response.clone());
+    }
+    let context = Context::new(NOW).trust_anchors(&anchors).material(&material);
+    let signature = sign(&certificate(&signer()), Vec::new());
+    verdict(&report(&signature, &context.existed_at(time)))
 }
 
 fn assert_found(response: &OcspResponse, found: &[FindingKind], indication: &str) {
@@ -167,6 +185,13 @@ fn a_response_is_fresh_until_its_next_update() {
     };
     assert_found(&stale, &[not_fresh], TRY_LATER);
     assert_found(&until("20261231000001Z"), &[], PASSED);
+}
+
+#[test]
+fn a_response_fresh_at_the_best_signature_time_goes_on() {
+    let response = of_ca().next_update(Some(REVOKED)).sign();
+    assert_eq!(verdict_at(&[], std::slice::from_ref(&response), JUST_BEFORE), PASSED);
+    assert_eq!(verdict_at(&[], std::slice::from_ref(&response), DECEMBER_20), TRY_LATER);
 }
 
 #[test]

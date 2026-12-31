@@ -3,6 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use super::acceptance::valid_at;
 use super::chronology::out_of_order;
 use super::end_dates::is_past;
 use super::{
@@ -117,7 +118,8 @@ impl Verdict {
     }
 
     /// The findings that keep it from [`TotalPassed`](Indication::TotalPassed), that of the
-    /// indication first. The other findings only inform.
+    /// indication first. The others only inform, or no longer count for a signature that existed at
+    /// its [`BestSignatureTime`](super::BestSignatureTime).
     #[must_use]
     pub fn causes(&self) -> &[Finding] {
         &self.causes
@@ -126,7 +128,7 @@ impl Verdict {
 
 impl Circumstances<'_> {
     /// The step that `finding` alone would not let pass, and what that step would give; `None` if
-    /// it only informs.
+    /// it only informs or the best-signature-time makes up for it.
     fn weigh(&self, finding: &Finding) -> Option<(Step, Indication)> {
         use Indication::{Indeterminate, TotalFailed};
         let x509 = |sub| (Step::X509, Indeterminate(sub));
@@ -169,16 +171,25 @@ impl Circumstances<'_> {
             FindingKind::PathFault { .. } | FindingKind::RevocationDataMissing { .. } => {
                 x509(SubIndication::CertificateChainGeneralFailure)
             }
-            FindingKind::CertificateRevoked { certificate, .. } => x509(self.revoked(certificate)),
-            FindingKind::RevocationDataNotFresh { .. } | FindingKind::CertificateOnHold { .. } => {
-                x509(SubIndication::TryLater)
+            FindingKind::CertificateRevoked {
+                certificate, time, ..
+            } => (*time <= self.best_signature_time).then(|| x509(self.revoked(certificate)))?,
+            FindingKind::CertificateOnHold { since, .. } => {
+                (*since <= self.best_signature_time).then_some(x509(SubIndication::TryLater))?
+            }
+            FindingKind::RevocationDataNotFresh { certificate, .. } => {
+                let at = self.best_signature_time;
+                let was_fresh = self
+                    .chain
+                    .is_some_and(|c| c.has_fresh_data(certificate, at));
+                (!was_fresh).then_some(x509(SubIndication::TryLater))?
             }
             FindingKind::RevocationIssuerOutsideValidity { .. } => {
                 x509(SubIndication::RevocationOutOfBoundsNoPoe)
             }
             FindingKind::ChainWorkLimitReached => x509(SubIndication::Custom),
             FindingKind::NotTimeStampingCertificate => x509(SubIndication::ChainConstraintsFailure),
-            FindingKind::OutsideCertificateValidity => (Step::X509, self.outside_validity()),
+            FindingKind::OutsideCertificateValidity => (Step::X509, self.outside_validity()?),
             FindingKind::ExpiredBeforeContentTimeStamp => {
                 passed_at(self.content_time_stamps, finding)
                     .then_some((Step::X509, TotalFailed(SubIndication::Expired)))?
@@ -189,7 +200,7 @@ impl Circumstances<'_> {
             }
             FindingKind::WeakAlgorithm {
                 material, end_date, ..
-            } => self.weak_algorithm(*material, *end_date),
+            } => self.weak_algorithm(*material, *end_date)?,
             FindingKind::WeakKey => (
                 Step::Acceptance,
                 Indeterminate(SubIndication::CryptoConstraintsFailure),
@@ -230,19 +241,27 @@ impl Circumstances<'_> {
     }
 
     /// A certificate known to be revoked has that indication, which is before in the order of the step.
-    fn outside_validity(&self) -> Indication {
-        let premature = |c: &Certificate| self.best_signature_time < c.not_before();
-        if self.certificate.is_some_and(premature) {
-            Indication::TotalFailed(SubIndication::NotYetValid)
-        } else if self.chain.is_some_and(CertificateChain::has_own_status) {
-            Indication::Indeterminate(SubIndication::OutOfBoundsNotRevoked)
+    fn outside_validity(&self) -> Option<Indication> {
+        let certificate = self.certificate?;
+        if self.best_signature_time < certificate.not_before() {
+            Some(Indication::TotalFailed(SubIndication::NotYetValid))
+        } else if !self.chain.is_some_and(CertificateChain::has_own_status) {
+            Some(Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe))
         } else {
-            Indication::Indeterminate(SubIndication::OutOfBoundsNoPoe)
+            (!valid_at(certificate, self.best_signature_time)).then_some(Indication::Indeterminate(
+                SubIndication::OutOfBoundsNotRevoked,
+            ))
         }
     }
 
-    /// A signature made after a content time stamp was made with an algorithm already weak then.
-    fn weak_algorithm(&self, material: Material, end: Option<Duration>) -> (Step, Indication) {
+    /// Certificates and revocation data are judged at the current time, and an imprint at its
+    /// `genTime`. A signature made after a content time stamp was made with an algorithm already weak
+    /// then.
+    fn weak_algorithm(
+        &self,
+        material: Material,
+        end: Option<Duration>,
+    ) -> Option<(Step, Indication)> {
         let no_poe = Indication::Indeterminate(SubIndication::CryptoConstraintsFailureNoPoe);
         if matches!(
             material,
@@ -250,19 +269,23 @@ impl Circumstances<'_> {
                 | Material::CaCertificateSignature { .. }
                 | Material::RevocationDataSignature { .. }
         ) {
-            return (Step::X509, no_poe);
+            return Some((Step::X509, no_poe));
         }
         let mut times = passed(self.content_time_stamps).filter_map(TimeStampReport::gen_time);
         let indication = if times.any(|time| is_past(end, time)) {
             Indication::Indeterminate(SubIndication::CryptoConstraintsFailure)
-        } else {
+        } else if material == Material::TimeStampImprint || is_past(end, self.best_signature_time) {
             no_poe
+        } else {
+            return None;
         };
-        (Step::Acceptance, indication)
+        Some((Step::Acceptance, indication))
     }
 }
 
-fn passed(time_stamps: &[TimeStampReport]) -> impl Iterator<Item = &TimeStampReport> + Clone {
+pub(super) fn passed(
+    time_stamps: &[TimeStampReport],
+) -> impl Iterator<Item = &TimeStampReport> + Clone {
     time_stamps.iter().filter(|stamp| stamp.passed())
 }
 

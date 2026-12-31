@@ -293,7 +293,7 @@ impl Chains {
         }
         drop(proving);
         let status = self.status(responder, issuer, is_anchor)?;
-        Ok(if status.is_revoked() {
+        Ok(if status.is_revoked(self.now) {
             Err(ResponderFault::Revoked)
         } else if status.is_known() {
             Ok(Some(status))
