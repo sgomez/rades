@@ -92,8 +92,8 @@ impl SignerPath {
 /// - [`Error::CountersignatureTooDeep`] if rades could not decode the result.
 /// - [`Error::AlgorithmMismatch`] if `algorithm` does not fit the certificate's key.
 /// - [`Error::AlgorithmNotInFormat`] for Ed25519.
-/// - Those of [`sign`](super::sign()) about the policy, the signer location and the signer
-///   attributes.
+/// - Those of [`sign`](super::sign()) about the policy, the commitment type, the signer location
+///   and the signer attributes.
 pub fn countersign(
     signature: &[u8],
     targets: &[SignerPath],

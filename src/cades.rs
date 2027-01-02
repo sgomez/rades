@@ -112,7 +112,7 @@ pub struct Options {
     content_identifier: Option<Vec<u8>>,
     content_reference: Option<ContentReference>,
     signature_policy: Option<ExplicitPolicy>,
-    commitment_type: Option<CommitmentTypeIndication>,
+    commitment_types: Vec<CommitmentTypeIndication>,
     signer_location: Option<SignerLocation>,
     signer_attributes: Option<SignerAttributesV2>,
     content_time_stamp: Option<TimeStampToken>,
@@ -156,10 +156,11 @@ impl Options {
         self
     }
 
-    /// Adds the `commitment-type-indication` signed attribute.
+    /// Adds the `commitment-type-indication` signed attribute, one per signer: with more than one
+    /// given, phase 1 refuses.
     #[must_use]
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
-        self.commitment_type = Some(indication);
+        self.commitment_types.push(indication);
         self
     }
 
@@ -243,6 +244,7 @@ pub struct PendingSignature {
 ///   than roles in text.
 /// - [`Error::NoClaimedRoles`] if the signer attributes claim no role.
 /// - [`Error::EmptyText`] if a role or a text of the signer location is empty.
+/// - [`Error::SeveralCommitmentTypes`] if more than one commitment type is given.
 /// - [`Error::ContentTimeStampMismatch`] if the content time stamp is not over the content.
 /// - [`Error::ContentTimeStampNeedsContent`] if it is over another algorithm than the digest given
 ///   as content.

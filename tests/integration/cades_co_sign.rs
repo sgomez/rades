@@ -519,3 +519,12 @@ fn a_signature_streamed_by_openssl_is_co_signed_in_der() {
     );
     common::assert_golden("cades/openssl-ber-cosign.p7m", &after);
 }
+
+#[test]
+fn a_co_signer_with_two_commitment_types_is_refused() {
+    let options = options().commitment_type(CommitmentTypeIndication::new(
+        CommitmentType::ProofOfOrigin,
+    ));
+    let result = start(&attached(), None, "signer-ecdsa", ECDSA_SHA256, &options);
+    assert_eq!(result.err(), Some(Error::SeveralCommitmentTypes));
+}

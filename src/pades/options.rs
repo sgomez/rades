@@ -135,7 +135,8 @@ impl Options {
         self
     }
 
-    /// Adds a `commitment-type-indication` attribute.
+    /// Adds a `commitment-type-indication` attribute, one per signer: with more than one given,
+    /// phase 1 refuses.
     #[must_use]
     pub fn commitment_type(mut self, indication: CommitmentTypeIndication) -> Self {
         self.cades = self.cades.commitment_type(indication);

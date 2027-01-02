@@ -479,3 +479,13 @@ fn a_signature_streamed_by_openssl_is_countersigned_in_der() {
     assert_covers(&signer.countersignatures()[0], signer);
     common::assert_golden("cades/openssl-ber-countersign.p7m", &after);
 }
+
+#[test]
+fn a_countersigner_with_two_commitment_types_is_refused() {
+    let approval = CommitmentTypeIndication::new(CommitmentType::ProofOfApproval);
+    let options = Options::default()
+        .commitment_type(approval.clone())
+        .commitment_type(approval);
+    let result = start(&attached(), &[SignerPath::signer(0)], P384, &options);
+    assert_eq!(result.err(), Some(Error::SeveralCommitmentTypes));
+}
