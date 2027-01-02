@@ -2,7 +2,7 @@
 
 use crate::common;
 
-use common::cms::{children, resigned, tlv};
+use common::cms::{attribute, children, resigned, tlv};
 use der::asn1::{ObjectIdentifier, SetOfVec};
 use der::{Decode, Encode};
 use rades::cades::{self, Content, Options};
@@ -306,6 +306,45 @@ fn every_commitment_of_the_attribute_is_returned() {
     let decoded = cades::decode(&both).unwrap();
     assert_eq!(decoded.signers()[0].commitment_types(), commitments);
     common::assert_golden("cades/bb-detached-rsa-sha256-commitments.p7m", &both);
+}
+
+#[test]
+fn more_than_one_type_is_refused_before_any_data_to_sign() {
+    let content = common::read("cades/content.txt");
+    let origin = CommitmentTypeIndication::new(CommitmentType::ProofOfOrigin);
+    for second in [CommitmentType::ProofOfApproval, CommitmentType::ProofOfOrigin] {
+        let options =
+            with(origin.clone()).commitment_type(CommitmentTypeIndication::new(second));
+        let result = cades::sign(
+            Content::Detached(&content),
+            &common::certificate("signer-rsa"),
+            RSA_SHA256,
+            SigningTime::from_unix_seconds(SIGNING_TIME).unwrap(),
+            &options,
+        );
+        assert_eq!(result.err(), Some(Error::SeveralCommitmentTypes));
+    }
+    assert_eq!(
+        Error::SeveralCommitmentTypes.to_string(),
+        "cades and pades allow one commitment type per signer"
+    );
+}
+
+#[test]
+fn every_attribute_of_the_signer_is_returned() {
+    let commitments = [
+        CommitmentType::ProofOfOrigin,
+        CommitmentType::ProofOfApproval,
+    ]
+    .map(CommitmentTypeIndication::new);
+    let content = common::read("cades/content.txt");
+    let one = signature(Content::Detached(&content), &with(commitments[0].clone()));
+    let second = indication_der(&with(commitments[1].clone())).unwrap();
+    let both = resigned(&one, |attributes| {
+        attributes.push(attribute(&ID_COMMITMENT_TYPE.to_der().unwrap(), &second));
+    });
+    let decoded = cades::decode(&both).unwrap();
+    assert_eq!(decoded.signers()[0].commitment_types(), commitments);
 }
 
 #[test]

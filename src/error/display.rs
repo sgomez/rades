@@ -229,6 +229,9 @@ impl fmt::Display for Error {
             Self::CommitmentTypeWithoutOid => {
                 f.write_str("commitment type has no object identifier, which a cms signature needs")
             }
+            Self::SeveralCommitmentTypes => {
+                f.write_str("cades and pades allow one commitment type per signer")
+            }
             Self::CommitmentTypeWithoutUri => {
                 f.write_str("commitment type has no uri, which an xades signature needs")
             }

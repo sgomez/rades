@@ -236,3 +236,24 @@ fn an_asic_s_without_one_data_object_is_refused() {
         Error::Asic(AsicError::NotOneDataObject)
     );
 }
+
+#[test]
+fn a_signer_with_two_commitment_types_is_refused() {
+    let approval = rades::CommitmentTypeIndication::new(rades::CommitmentType::ProofOfApproval);
+    let options = cades::Options::default()
+        .commitment_type(approval.clone())
+        .commitment_type(approval);
+    let container = Container::new_s(DataObject::new(
+        "hello.txt",
+        "text/plain",
+        b"hello".to_vec(),
+    ))
+    .unwrap();
+    let result = container.sign_cades(
+        &common::certificate("signer-rsa"),
+        SignatureAlgorithm::RsaPkcs1v15(DigestAlgorithm::Sha256),
+        SigningTime::from_unix_seconds(1_792_584_000).unwrap(),
+        &options,
+    );
+    assert_eq!(result.err(), Some(Error::SeveralCommitmentTypes));
+}

@@ -162,6 +162,18 @@ fn a_policy_and_a_commitment_without_a_reason_are_in() {
 }
 
 #[test]
+fn two_commitment_types_are_refused_before_any_data_to_sign() {
+    let options = Options::default()
+        .commitment_type(commitment())
+        .commitment_type(commitment());
+    let error = pending(&blank(), "signer-rsa", RSA_SHA256, &options).unwrap_err();
+    assert!(
+        matches!(error, Error::SeveralCommitmentTypes),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn every_option_matches_its_golden_vector() {
     for (name, options) in [
         ("texts", texts()),

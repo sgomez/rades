@@ -314,6 +314,9 @@ pub enum Error {
     NotAnExternalUri,
     /// A commitment type named by a URI alone, which CAdES and PAdES cannot write.
     CommitmentTypeWithoutOid,
+    /// More than one commitment type for a CAdES or PAdES signer, whose format allows one
+    /// (EN 319 122-1, section 5.2.3).
+    SeveralCommitmentTypes,
     /// A commitment type named by an OID alone, which XAdES cannot write.
     CommitmentTypeWithoutUri,
     /// A commitment qualifier, which XAdES does not write.

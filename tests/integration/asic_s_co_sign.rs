@@ -464,3 +464,20 @@ fn each_cades_target_stamps_its_own_signer_after_a_co_signature() {
         assert_eq!(signer.signature_time_stamps().len(), 1);
     }
 }
+
+#[test]
+fn a_cades_co_signer_with_two_commitment_types_is_refused() {
+    let approval = rades::CommitmentTypeIndication::new(rades::CommitmentType::ProofOfApproval);
+    let options = cades::Options::default()
+        .commitment_type(approval.clone())
+        .commitment_type(approval);
+    let signed = cades_signed();
+    let result = Container::open(&signed).unwrap().co_sign_cades(
+        CADES,
+        &common::certificate("signer-ecdsa"),
+        ECDSA_SHA256,
+        time(),
+        &options,
+    );
+    assert_eq!(result.err(), Some(Error::SeveralCommitmentTypes));
+}

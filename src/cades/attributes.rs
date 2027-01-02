@@ -98,11 +98,13 @@ fn optional_attributes(options: &Options) -> Result<Vec<DerAttribute>, Error> {
             values: SetOfVec::try_from(vec![Any::from_der(&policy.to_der()?)?])?,
         });
     }
-    if let Some(indication) = &options.commitment_type {
-        attributes.push(DerAttribute {
-            oid: ID_COMMITMENT_TYPE_INDICATION,
-            values: SetOfVec::try_from(vec![Any::from_der(&indication.to_der()?)?])?,
-        });
+    match options.commitment_types.as_slice() {
+        [] => {}
+        [indication] => attributes.push(raw_attribute(
+            ID_COMMITMENT_TYPE_INDICATION,
+            &indication.to_der()?,
+        )?),
+        _ => return Err(Error::SeveralCommitmentTypes),
     }
     if let Some(location) = &options.signer_location {
         attributes.push(raw_attribute(ID_SIGNER_LOCATION, &location.to_der()?)?);
